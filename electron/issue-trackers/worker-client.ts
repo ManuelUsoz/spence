@@ -7,13 +7,15 @@ import type { TrackerAuthShape } from './tracker-auth';
 import { attachTransport } from './transport';
 import type { IssueWorkerResult, IssueWorkerTask } from './issue-worker';
 
+type WorkerValue = Extract<IssueWorkerResult, { ok: true }>['value'];
+
 export const runIssueWorker = (
   auth: TrackerAuthShape,
   task: IssueWorkerTask,
-): Effect.Effect<void, IssueTrackerError> =>
+): Effect.Effect<WorkerValue, IssueTrackerError> =>
   Effect.tryPromise({
     try: () =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<WorkerValue>((resolve, reject) => {
         const { port1, port2 } = new MessageChannel();
         const worker = new Worker(path.join(__dirname, 'issue-worker.js'), {
           workerData: port2,
@@ -45,7 +47,7 @@ export const runIssueWorker = (
         };
         worker.once('message', (result: IssueWorkerResult) => {
           if (!finish()) return;
-          if (result.ok) resolve();
+          if (result.ok) resolve(result.value);
           else reject(new IssueTrackerError({ reason: result.reason, detail: result.detail }));
         });
         worker.once('error', fail);

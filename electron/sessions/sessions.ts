@@ -332,6 +332,10 @@ export interface SessionsShape {
   readonly getComposer: (id: SessionId) => Effect.Effect<ComposerDraft>;
   /** Stores unsent Composer text and images in main across window reloads. */
   readonly setComposer: (id: SessionId, draft: ComposerDraft) => Effect.Effect<void>;
+  readonly getBindingImpact: (
+    id: ProjectId,
+  ) => Effect.Effect<{ readonly drafts: number; readonly attachments: number }>;
+  readonly clearIssueAttachments: (id: ProjectId) => Effect.Effect<void>;
   /** Prepares a reviewed Summary handoff for Switch Agent, Model change, or `memoryLost` recovery. */
   readonly prepareHandoff: (input: {
     readonly sessionId: SessionId;
@@ -6753,8 +6757,35 @@ export const layerSessions = Layer.effect(
 
     const setComposer = (id: SessionId, draft: ComposerDraft): Effect.Effect<void> =>
       Effect.sync(() => {
-        if (draft.text === '' && draft.images.length === 0) composers.delete(id);
+        if (
+          draft.text === '' &&
+          draft.images.length === 0 &&
+          (draft.pullRequests?.length ?? 0) === 0 &&
+          (draft.issues?.length ?? 0) === 0
+        )
+          composers.delete(id);
         else composers.set(id, draft);
+      });
+    const getBindingImpact = (id: ProjectId) =>
+      Effect.sync(() => {
+        let drafts = 0;
+        let attachments = 0;
+        for (const draft of composers.values()) {
+          const count = draft.issues?.filter((issue) => issue.projectId === id).length ?? 0;
+          if (count > 0) drafts++;
+          attachments += count;
+        }
+        return { drafts, attachments };
+      });
+    const clearIssueAttachments = (id: ProjectId) =>
+      Effect.sync(() => {
+        for (const [sessionId, draft] of composers) {
+          if (draft.issues?.some((issue) => issue.projectId === id))
+            composers.set(sessionId, {
+              ...draft,
+              issues: draft.issues.filter((issue) => issue.projectId !== id),
+            });
+        }
       });
 
     yield* browserService.setOriginPermissionHandler({
@@ -6826,6 +6857,8 @@ export const layerSessions = Layer.effect(
       restoreTabs,
       getComposer,
       setComposer,
+      getBindingImpact,
+      clearIssueAttachments,
       prepareHandoff,
       revalidateHandoff,
       executeHandoff,

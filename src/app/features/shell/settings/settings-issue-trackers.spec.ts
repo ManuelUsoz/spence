@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Effect } from 'effect';
+import { Effect, Stream } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { IssueTrackersRpcs } from '../../../../shared/issue-trackers/issue-trackers.rpc';
 import { makeDesktopTestLayer } from '../../../core/desktop-layers';
@@ -10,6 +10,7 @@ describe('SettingsIssueTrackers', () => {
   it('shows GitHub delegation and supports session-only Azure account entry', async () => {
     let token = '';
     const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () =>
         Effect.succeed({ status: 'disconnected' as const, secretStorageAvailable: false }),
       'IssueTrackers.connectAzure': (input) =>
@@ -18,6 +19,12 @@ describe('SettingsIssueTrackers', () => {
         }),
       'IssueTrackers.verifyAzure': () => Effect.void,
       'IssueTrackers.disconnectAzure': () => Effect.void,
+      'IssueTrackers.discoverScopes': () => Effect.succeed([]),
+      'IssueTrackers.suggestBinding': () => Effect.succeed(null),
+      'IssueTrackers.discoverProjects': () => Effect.succeed([]),
+      'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
+      'IssueTrackers.setBinding': () => Effect.die('unused'),
+      'IssueTrackers.clearBinding': () => Effect.die('unused'),
     });
     await TestBed.configureTestingModule({
       imports: [SettingsIssueTrackers],

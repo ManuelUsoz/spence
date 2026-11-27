@@ -15,7 +15,10 @@ describe('issue tracker transport', () => {
       const dispose = attachTransport(port1, auth, async (_url, init) => {
         seen.push(new Headers(init.headers).get('authorization') ?? '');
         expect(new Headers(init.headers).get('if-none-match')).toBe('etag-1');
-        return new Response('{"name":"Ada"}', { status: 200, headers: { etag: 'etag-2' } });
+        return new Response('{"name":"Ada"}', {
+          status: 200,
+          headers: { etag: 'etag-2', 'x-ms-continuationtoken': 'next' },
+        });
       });
       const result = yield* Effect.promise(() =>
         requestTransport(port2, {
@@ -27,6 +30,7 @@ describe('issue tracker transport', () => {
       );
       expect(result.status).toBe(200);
       expect(result.headers?.['etag']).toBe('etag-2');
+      expect(result.headers?.['x-ms-continuationtoken']).toBe('next');
       expect(result.body).toContain('Ada');
       expect(JSON.stringify(result)).not.toContain('secret');
       expect(seen).toEqual([`Basic ${Buffer.from(':secret').toString('base64')}`]);

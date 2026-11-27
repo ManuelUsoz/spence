@@ -22,6 +22,7 @@ import { RemoteDevices } from '../../../core/remote-devices';
 import { ProjectsState } from '../projects-state';
 import { SettingsState } from '../settings-state';
 import { SettingsStore } from './settings-store';
+import { ProjectIssueTracker } from './project-issue-tracker';
 
 const getDefault = (device: DeviceId | undefined) =>
   DesktopApi.use((api) => api['ExecutionSettings.get']()).pipe(onDevice(device));
@@ -51,7 +52,7 @@ const setTargetRemote = (
 
 @Component({
   selector: 'app-settings-projects',
-  imports: [HlmInputImports, HlmSelectImports],
+  imports: [HlmInputImports, HlmSelectImports, ProjectIssueTracker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 class="mt-9 mb-1.5 text-sm font-semibold" i18n>Projects</h2>
@@ -190,6 +191,9 @@ const setTargetRemote = (
                 (keydown.enter)="targetRemoteInput.blur()"
               />
             </div>
+            @if (project.device === undefined) {
+              <app-project-issue-tracker [project]="project" />
+            }
           </li>
         }
       </ul>

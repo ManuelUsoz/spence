@@ -70,6 +70,58 @@ const addFolder = (world: World, folder: string) =>
 const unknownId = ProjectId.make('nope');
 
 describe('Projects', () => {
+  it.effect('forgets a tracker binding when a Project is removed and later re-added', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const project = yield* addFolder(world, '/work/app');
+        if (project === null) return expect.unreachable();
+        const binding = {
+          kind: 'github-issues' as const,
+          canonicalPath: 'owner/repo',
+          scope: { opaque: 'all', label: 'Entire project' },
+        };
+        yield* Projects.use((p) => p.setSettings(project.id, { issueTracker: binding }));
+        expect((yield* Projects.use((p) => p.check(project.id))).settings.issueTracker).toEqual(
+          binding,
+        );
+        yield* Projects.use((p) => p.remove(project.id));
+        expect((yield* addFolder(world, '/work/app'))?.settings.issueTracker).toBeUndefined();
+      }),
+    ),
+  );
+
+  it.effect('keeps a shared binding cache until the last Project releases it', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const first = yield* addFolder(world, '/work/one');
+        const second = yield* addFolder(world, '/work/two');
+        if (first === null || second === null) return expect.unreachable();
+        const binding = {
+          kind: 'github-issues' as const,
+          canonicalPath: 'owner/repo',
+          scope: { opaque: 'all', label: 'Entire project' },
+        };
+        yield* Projects.use((p) => p.setSettings(first.id, { issueTracker: binding }));
+        yield* Projects.use((p) => p.setSettings(second.id, { issueTracker: binding }));
+        const { bindingCacheDirectory } = yield* Effect.promise(
+          () => import('../issue-trackers/binding-cache'),
+        );
+        const dir = path.join(world.root, bindingCacheDirectory(binding));
+        yield* Effect.promise(() => mkdir(dir, { recursive: true }));
+        yield* Effect.promise(() => writeFile(path.join(dir, 'summaries.json'), 'cached'));
+        yield* Projects.use((p) => p.remove(first.id));
+        expect(
+          yield* Effect.promise(() => readFile(path.join(dir, 'summaries.json'), 'utf8')),
+        ).toBe('cached');
+        yield* Projects.use((p) => p.remove(second.id));
+        expect(
+          yield* Effect.promise(() =>
+            readFile(path.join(dir, 'summaries.json'), 'utf8').catch(() => null),
+          ),
+        ).toBeNull();
+      }),
+    ),
+  );
   it.effect('adds a picked folder named after it, and lists it', () =>
     withProjects('linux', (world) =>
       Effect.gen(function* () {

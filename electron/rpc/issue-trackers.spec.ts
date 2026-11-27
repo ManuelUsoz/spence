@@ -1,8 +1,9 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Context, Effect, Layer } from 'effect';
+import { Context, Effect, Layer, Stream } from 'effect';
 import { RpcClient, RpcServer } from 'effect/rpc';
 import { MessageChannel } from 'node:worker_threads';
 import { IssueTrackersRpcs } from '../../src/shared/issue-trackers/issue-trackers.rpc';
+import { ProjectId } from '../../src/shared/projects/projects.rpc';
 import { layerClientProtocol } from '../../src/shared/rpc/message-port-protocol';
 import { clientPort, serverPort } from './ipc-fakes';
 import { layerIpcServer, RpcPortHandoff } from './ipc-server';
@@ -12,6 +13,8 @@ describe('IssueTrackersRpcs', () => {
     Effect.gen(function* () {
       let received = '';
       const handlers = IssueTrackersRpcs.toLayer({
+        'IssueTrackers.changes': () =>
+          Stream.make({ projectId: ProjectId.make('p'), status: 'scope-missing' as const }),
         'IssueTrackers.getAccount': () =>
           Effect.succeed({ status: 'connected' as const, secretStorageAvailable: true }),
         'IssueTrackers.connectAzure': ({ token }) =>
@@ -20,6 +23,13 @@ describe('IssueTrackersRpcs', () => {
           }),
         'IssueTrackers.verifyAzure': () => Effect.void,
         'IssueTrackers.disconnectAzure': () => Effect.void,
+        'IssueTrackers.discoverScopes': () =>
+          Effect.succeed([{ opaque: 'all', label: 'Entire project' }]),
+        'IssueTrackers.suggestBinding': () => Effect.succeed(null),
+        'IssueTrackers.discoverProjects': () => Effect.succeed([]),
+        'IssueTrackers.getBindingImpact': () => Effect.succeed({ drafts: 2, attachments: 3 }),
+        'IssueTrackers.setBinding': () => Effect.void,
+        'IssueTrackers.clearBinding': () => Effect.void,
       });
       const context = yield* Layer.build(
         RpcServer.layer(IssueTrackersRpcs).pipe(
@@ -39,6 +49,18 @@ describe('IssueTrackersRpcs', () => {
       });
       yield* client['IssueTrackers.verifyAzure']();
       yield* client['IssueTrackers.disconnectAzure']();
+      expect(
+        yield* client['IssueTrackers.discoverScopes']({
+          kind: 'github-issues',
+          path: 'owner/repo',
+        }),
+      ).toEqual([{ opaque: 'all', label: 'Entire project' }]);
+      expect(
+        yield* client['IssueTrackers.getBindingImpact']({ projectId: ProjectId.make('p') }),
+      ).toEqual({ drafts: 2, attachments: 3 });
+      expect(yield* Stream.runCollect(client['IssueTrackers.changes']())).toEqual([
+        { projectId: ProjectId.make('p'), status: 'scope-missing' },
+      ]);
     }).pipe(Effect.scoped),
   );
 });

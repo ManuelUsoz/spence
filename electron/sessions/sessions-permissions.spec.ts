@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
 import {
   SessionId,
   TurnId,
@@ -654,6 +655,27 @@ describe('Permission requests and the Permission mode', () => {
               status: 'idle',
             },
           ]);
+        }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'counts and clears Issue attachments in drafts for one Project',
+    () =>
+      withSessions((project) =>
+        Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const id = yield* sessions.create(project);
+          yield* sessions.setComposer(id, {
+            text: '',
+            images: [],
+            issues: [{ projectId: project, key: IssueKey.make('123'), title: 'Bug' }],
+          });
+          expect(yield* sessions.getBindingImpact(project)).toEqual({ drafts: 1, attachments: 1 });
+          yield* sessions.clearIssueAttachments(project);
+          expect(yield* sessions.getBindingImpact(project)).toEqual({ drafts: 0, attachments: 0 });
+          expect((yield* sessions.getComposer(id)).issues).toEqual([]);
         }),
       ),
     TIMEOUT,

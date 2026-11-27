@@ -347,10 +347,17 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerNotificationsUnused,
   layerPullRequestsUnused,
   IssueTrackersRpcs.toLayer({
+    'IssueTrackers.changes': () => Stream.empty,
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),
     'IssueTrackers.verifyAzure': () => Effect.die('unused'),
     'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
+    'IssueTrackers.discoverScopes': () => Effect.die('unused'),
+    'IssueTrackers.suggestBinding': () => Effect.die('unused'),
+    'IssueTrackers.discoverProjects': () => Effect.die('unused'),
+    'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
+    'IssueTrackers.setBinding': () => Effect.die('unused'),
+    'IssueTrackers.clearBinding': () => Effect.die('unused'),
   }),
 );
 

@@ -17,11 +17,19 @@ export const PermissionMode = Schema.Literals(['auto', 'ask']).annotate({
 });
 export type PermissionMode = typeof PermissionMode.Type;
 
+export const TrackerBinding = Schema.Struct({
+  kind: Schema.Literals(['github-issues', 'azure-boards']),
+  canonicalPath: Schema.String,
+  scope: Schema.Struct({ opaque: Schema.String, label: Schema.String }),
+});
+export type TrackerBinding = typeof TrackerBinding.Type;
+
 /** A Project's overrides of Spence's Settings; a key it does not set comes from Settings. */
 export const ProjectSettings = Schema.Struct({
   defaultPermissionMode: Schema.optionalKey(PermissionMode),
   worktreeSetupCommand: Schema.optionalKey(Schema.String),
   targetRemote: Schema.optionalKey(Schema.String),
+  issueTracker: Schema.optionalKey(TrackerBinding),
 }).annotate({ identifier: 'ProjectSettings' });
 export type ProjectSettings = typeof ProjectSettings.Type;
 
@@ -30,6 +38,7 @@ export const ProjectSettingsPatch = Schema.Struct({
   defaultPermissionMode: Schema.optionalKey(Schema.NullOr(PermissionMode)),
   worktreeSetupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
   targetRemote: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  issueTracker: Schema.optionalKey(Schema.NullOr(TrackerBinding)),
 }).annotate({ identifier: 'ProjectSettingsPatch' });
 export type ProjectSettingsPatch = typeof ProjectSettingsPatch.Type;
 

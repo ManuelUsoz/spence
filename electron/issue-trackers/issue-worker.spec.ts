@@ -39,6 +39,27 @@ describe('issue-worker', () => {
         reason: 'Forbidden',
         detail: expect.stringContaining('Issues: read'),
       });
+      const scopeResponse = new Promise<unknown>((resolve) => worker.once('message', resolve));
+      worker.postMessage({ kind: 'discoverScopes', tracker: 'github-issues', path: 'owner/repo' });
+      for (let i = 0; i < 2; i++) {
+        const scopeRequest = await new Promise<{ id: number }>((resolve) =>
+          port1.once('message', resolve),
+        );
+        port1.postMessage({ id: scopeRequest.id, response: { status: 200, body: '[]' } });
+      }
+      expect(await scopeResponse).toEqual({
+        ok: true,
+        value: [{ opaque: 'all', label: 'Entire project' }],
+      });
+      const suggestion = new Promise<unknown>((resolve) => worker.once('message', resolve));
+      worker.postMessage({
+        kind: 'parseRemotes',
+        remotes: ['https://dev.azure.com/org/project/_git/repo'],
+      });
+      expect(await suggestion).toEqual({
+        ok: true,
+        value: { kind: 'azure-boards', canonicalPath: 'org/project' },
+      });
     } finally {
       port1.close();
       await worker.terminate();

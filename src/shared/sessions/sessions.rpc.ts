@@ -11,6 +11,7 @@ import {
 } from '../agents/agents.rpc';
 import { AssetRef } from '../assets/assets.rpc';
 import { DeviceId } from '../devices/devices.rpc';
+import { IssueKey } from '../issue-trackers/issue-key';
 import { PermissionMode, ProjectId, Timestamp } from '../projects/projects.rpc';
 import {
   CheckRunId,
@@ -925,6 +926,9 @@ export const ComposerDraft = Schema.Struct({
   text: Schema.String,
   images: Schema.Array(ComposerImage),
   pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
+  issues: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ projectId: ProjectId, key: IssueKey, title: Schema.String })),
+  ),
 }).annotate({ identifier: 'ComposerDraft' });
 export type ComposerDraft = typeof ComposerDraft.Type;
 

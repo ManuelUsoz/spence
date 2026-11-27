@@ -1,13 +1,35 @@
-import { Layer, ManagedRuntime } from 'effect';
+import { Effect, Layer, ManagedRuntime } from 'effect';
 import { isMainThread, parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
 import { makeIssueTrackerRegistry } from './issue-tracker';
 import { requestTransport } from './transport';
 
 export type IssueWorkerTask =
-  { readonly kind: 'verifyAzure' } | { readonly kind: 'checkGitHubIssues'; readonly path: string };
+  | { readonly kind: 'verifyAzure' }
+  | { readonly kind: 'checkGitHubIssues'; readonly path: string }
+  | { readonly kind: 'parseRemotes'; readonly remotes: ReadonlyArray<string> }
+  | {
+      readonly kind: 'discoverProjects';
+      readonly tracker: 'github-issues' | 'azure-boards';
+      readonly organization: string;
+    }
+  | {
+      readonly kind: 'discoverScopes';
+      readonly tracker: 'github-issues' | 'azure-boards';
+      readonly path: string;
+    };
 export type IssueWorkerResult =
-  | { readonly ok: true }
+  | {
+      readonly ok: true;
+      readonly value?:
+        | ReadonlyArray<{ readonly opaque: string; readonly label: string }>
+        | ReadonlyArray<{
+            readonly kind: 'github-issues' | 'azure-boards';
+            readonly canonicalPath: string;
+          }>
+        | { readonly kind: 'github-issues' | 'azure-boards'; readonly canonicalPath: string }
+        | null;
+    }
   | { readonly ok: false; readonly reason: IssueTrackerError['reason']; readonly detail: string };
 
 if (!isMainThread && parentPort !== null) {
@@ -17,11 +39,26 @@ if (!isMainThread && parentPort !== null) {
   const registry = makeIssueTrackerRegistry((request) => requestTransport(port, request));
   parent.on('message', (task: IssueWorkerTask) => {
     const operation =
-      task.kind === 'verifyAzure'
-        ? registry.azure.verify()
-        : registry.github.checkIssues(task.path);
+      task.kind === 'parseRemotes'
+        ? Effect.succeed(
+            task.remotes.map(registry.parseRemoteUrl).find((value) => value !== null) ?? null,
+          )
+        : task.kind === 'discoverProjects'
+          ? task.tracker === 'github-issues'
+            ? registry.github.discoverProjects()
+            : registry.azure.discoverProjects(task.organization)
+          : task.kind === 'verifyAzure'
+            ? registry.azure.verify()
+            : task.kind === 'checkGitHubIssues'
+              ? registry.github.checkIssues(task.path)
+              : task.tracker === 'github-issues'
+                ? registry.github.discoverScopes(task.path)
+                : registry.azure.discoverScopes(task.path);
     void runtime.runPromise(operation).then(
-      () => parent.postMessage({ ok: true } satisfies IssueWorkerResult),
+      (value) =>
+        parent.postMessage(
+          value === undefined ? { ok: true } : ({ ok: true, value } satisfies IssueWorkerResult),
+        ),
       (error: unknown) =>
         parent.postMessage({
           ok: false,

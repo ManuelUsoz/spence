@@ -23,6 +23,7 @@ import { layerSettingsMain } from '../settings/window';
 import { layerStoreUserData } from '../store/store';
 import { layerBranchOrigins } from '../worktrees/branch-origins';
 import { layerSessionsLive } from './sessions';
+import { layerBindingEvents, notifyBindingEvents } from '../issue-trackers/binding-events';
 
 /** Production `HostAuth` layer for the Local device. */
 export const layerHostAuthMain = layerHostAuth.pipe(
@@ -119,6 +120,7 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     const result = yield* auth.pollDeviceFlow(host, flowId, persistMode);
     if (result.status === 'complete') {
       yield* evictIfAccountChanged(prevHandle, result.account.handle);
+      yield* notifyBindingEvents;
     }
     return result;
   }),
@@ -130,6 +132,7 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     const prevHandle = before.accounts.find((a) => a.host === host)?.handle ?? null;
     const account = yield* auth.connectPat(host, token, persistMode);
     yield* evictIfAccountChanged(prevHandle, account.handle);
+    yield* notifyBindingEvents;
     return account;
   }),
   'HostAuth.checkGhCli': ({ host }) => HostAuth.use((auth) => auth.checkGhCli(host)),
@@ -139,12 +142,15 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     const prevHandle = before.accounts.find((a) => a.host === host)?.handle ?? null;
     const account = yield* auth.importGhCli(host, persistMode);
     yield* evictIfAccountChanged(prevHandle, account.handle);
+    yield* notifyBindingEvents;
     return account;
   }),
-  'HostAuth.verify': ({ host }) => HostAuth.use((auth) => auth.verify(host)),
+  'HostAuth.verify': ({ host }) =>
+    HostAuth.use((auth) => auth.verify(host)).pipe(Effect.ensuring(notifyBindingEvents)),
   'HostAuth.disconnect': Effect.fnUntraced(function* ({ host }) {
     const auth = yield* HostAuth;
     yield* auth.disconnect(host);
+    yield* notifyBindingEvents;
     const pr = yield* Effect.serviceOption(PullRequestsService);
     if (Option.isSome(pr)) {
       yield* pr.value.evictAll();
@@ -220,5 +226,5 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
 
 /** Local-only Pull requests & HostAuth handlers wired to production `HostAuth` and `PullRequestsService`. */
 export const layerPullRequestsHandlers = layerPullRequestsHandlersWith.pipe(
-  Layer.provide(layerPullRequestsServiceMain),
+  Layer.provide(Layer.mergeAll(layerPullRequestsServiceMain, layerBindingEvents)),
 );

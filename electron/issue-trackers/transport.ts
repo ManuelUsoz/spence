@@ -69,6 +69,7 @@ export const attachTransport = (
               'retry-after',
               'x-ratelimit-remaining',
               'x-ratelimit-reset',
+              'x-ms-continuationtoken',
             ]) {
               const value = response.headers.get(name);
               if (value !== null) responseHeaders[name] = value;

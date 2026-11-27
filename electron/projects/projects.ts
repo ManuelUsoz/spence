@@ -10,6 +10,7 @@ import {
   type ProjectSettingsPatch,
 } from '../../src/shared/projects/projects.rpc';
 import { layerSessionStoreLive, SessionStore } from '../sessions/session-store';
+import { bindingCacheDirectory } from '../issue-trackers/binding-cache';
 import { layerStoreUserData, Store, type VersionedFile } from '../store/store';
 import { folderKey } from './folder-key';
 import { FolderPicker, Folders, layerFolderPicker, layerFolders } from './folders';
@@ -94,6 +95,10 @@ const applyPatch = (settings: ProjectSettings, patch: ProjectSettingsPatch): Pro
     const trimmed = patch.targetRemote === null ? '' : patch.targetRemote.trim();
     next = trimmed.length === 0 ? rest : { ...rest, targetRemote: trimmed };
   }
+  if (patch.issueTracker !== undefined) {
+    const { issueTracker: _cleared, ...rest } = next;
+    next = patch.issueTracker === null ? rest : { ...rest, issueTracker: patch.issueTracker };
+  }
   return next;
 };
 
@@ -154,7 +159,19 @@ export const layerProjects = Layer.effect(
           const projects = yield* read;
           const project = yield* findActive(projects, id);
           const next = change(project, yield* Clock.currentTimeMillis);
-          yield* write(replace(projects, next));
+          const updated = replace(projects, next);
+          yield* write(updated);
+          const previousBinding = project.settings?.issueTracker;
+          if (previousBinding !== undefined) {
+            const directory = bindingCacheDirectory(previousBinding);
+            const referenced = updated.some(
+              (candidate) =>
+                isActive(candidate) &&
+                candidate.settings?.issueTracker !== undefined &&
+                bindingCacheDirectory(candidate.settings.issueTracker) === directory,
+            );
+            if (!referenced) yield* store.removeDir(directory);
+          }
           return next;
         }),
       );
@@ -224,7 +241,10 @@ export const layerProjects = Layer.effect(
     });
 
     const remove = Effect.fn('Projects.remove')(function* (id: ProjectId) {
-      yield* update(id, (project, now) => ({ ...project, removedAt: now }));
+      yield* update(id, (project, now) => {
+        const { issueTracker: _cleared, ...settings } = project.settings ?? {};
+        return { ...project, settings, removedAt: now };
+      });
     });
 
     /** Points an active Project, and the Sessions in its old folder, at `folder` (a real path). */

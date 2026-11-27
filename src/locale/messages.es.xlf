@@ -3740,6 +3740,74 @@
         <source>Edited</source>
         <target>Editado</target>
       </trans-unit>
+      <trans-unit id="5061336117765133957" datatype="html">
+        <source>Issue tracker</source>
+        <target>Gestor de incidencias</target>
+      </trans-unit>
+      <trans-unit id="5789755019593038075" datatype="html">
+        <source>Unbind</source>
+        <target>Desvincular</target>
+      </trans-unit>
+      <trans-unit id="3233880908022484394" datatype="html">
+        <source>owner/repository or organization/project</source>
+        <target>propietario/repositorio u organización/proyecto</target>
+      </trans-unit>
+      <trans-unit id="735047346492870977" datatype="html">
+        <source> Discover projects </source>
+        <target> Descubrir proyectos </target>
+      </trans-unit>
+      <trans-unit id="7047572971445448461" datatype="html">
+        <source>Choose a project</source>
+        <target>Elige un proyecto</target>
+      </trans-unit>
+      <trans-unit id="2944994372237995777" datatype="html">
+        <source> Choose scope </source>
+        <target> Elegir alcance </target>
+      </trans-unit>
+      <trans-unit id="8964288831791883529" datatype="html">
+        <source>Select a scope</source>
+        <target>Selecciona un alcance</target>
+      </trans-unit>
+      <trans-unit id="1153546119552504405" datatype="html">
+        <source> Bind </source>
+        <target> Vincular </target>
+      </trans-unit>
+      <trans-unit id="2498177503072649827" datatype="html">
+        <source>Change issue tracker binding?</source>
+        <target>¿Cambiar la vinculación del gestor de incidencias?</target>
+      </trans-unit>
+      <trans-unit id="2276972813455342033" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>: <x id="INTERPOLATION_1" equiv-text="{{ oldLabel() }}"/> → <x id="INTERPOLATION_2" equiv-text="{{ newLabel() }}"/>. <x id="INTERPOLATION_3" equiv-text="{{ impact().drafts }}"/> drafts, <x id="INTERPOLATION_4" equiv-text="{{ impact().attachments }}"/> attachments will be removed. </source>
+        <target> <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>: <x id="INTERPOLATION_1" equiv-text="{{ oldLabel() }}"/> → <x id="INTERPOLATION_2" equiv-text="{{ newLabel() }}"/>. Se eliminarán <x id="INTERPOLATION_4" equiv-text="{{ impact().attachments }}"/> adjuntos de <x id="INTERPOLATION_3" equiv-text="{{ impact().drafts }}"/> borradores. </target>
+      </trans-unit>
+      <trans-unit id="2059379852720358428" datatype="html">
+        <source>Rebind</source>
+        <target>Volver a vincular</target>
+      </trans-unit>
+      <trans-unit id="3348838157629906715" datatype="html">
+        <source>Could not discover projects. Enter a path manually.</source>
+        <target>No se pudieron descubrir proyectos. Introduce una ruta manualmente.</target>
+      </trans-unit>
+      <trans-unit id="6990121826957916876" datatype="html">
+        <source>Entire project</source>
+        <target>Proyecto completo</target>
+      </trans-unit>
+      <trans-unit id="4016227414143939397" datatype="html">
+        <source>Could not discover scopes. You can still choose the entire project.</source>
+        <target>No se pudieron descubrir los alcances. Aún puedes elegir el proyecto completo.</target>
+      </trans-unit>
+      <trans-unit id="2378796716767382346" datatype="html">
+        <source>Could not check affected drafts.</source>
+        <target>No se pudieron comprobar los borradores afectados.</target>
+      </trans-unit>
+      <trans-unit id="6956684777878635922" datatype="html">
+        <source>Unbound</source>
+        <target>Sin vincular</target>
+      </trans-unit>
+      <trans-unit id="8707859175601614490" datatype="html">
+        <source>Could not change the issue tracker binding.</source>
+        <target>No se pudo cambiar la vinculación del gestor de incidencias.</target>
+      </trans-unit>
       <trans-unit id="2036385784445048444" datatype="html">
         <source>Restart and update Spence?</source>
         <target state="translated">¿Reiniciar y actualizar Spence?</target>
