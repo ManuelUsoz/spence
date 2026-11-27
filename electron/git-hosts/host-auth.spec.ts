@@ -184,6 +184,24 @@ describe('HostAuth', () => {
     ),
   );
 
+  it.effect(
+    'accepts a fine-grained token without a classic scope header and keeps it connected',
+    () =>
+      withTempDir((dir) => {
+        const layer = makeLayer({
+          storeRoot: dir,
+          httpHandler: (req) => Effect.succeed(jsonResponse(req, 200, { login: 'octocat' })),
+        });
+        return HostAuth.use((auth) =>
+          Effect.gen(function* () {
+            const account = yield* auth.connectPat('github', 'github_pat_fine', 'secure');
+            expect(account.status).toBe('connected');
+            expect(account.scopes).toEqual([]);
+            expect((yield* auth.verify('github')).status).toBe('connected');
+          }),
+        ).pipe(Effect.provide(layer));
+      }),
+  );
   it.effect('validates Classic PAT scopes (requiring repo and read:org) and connects', () =>
     withTempDir((dir) =>
       Effect.gen(function* () {
