@@ -1,3 +1,4 @@
+import { IssueTrackersRpcs } from '../../shared/issue-trackers/issue-trackers.rpc';
 import { UpdateRpcs } from '../../shared/app-info/update.rpc';
 import { Effect, Layer, Stream } from 'effect';
 import { RpcClient, RpcTest, type Rpc, type RpcGroup } from 'effect/rpc';
@@ -345,6 +346,12 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerMessagingUnused,
   layerNotificationsUnused,
   layerPullRequestsUnused,
+  IssueTrackersRpcs.toLayer({
+    'IssueTrackers.getAccount': () => Effect.die('unused'),
+    'IssueTrackers.connectAzure': () => Effect.die('unused'),
+    'IssueTrackers.verifyAzure': () => Effect.die('unused'),
+    'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
+  }),
 );
 
 type DesktopHandler = Rpc.ToHandler<RpcGroup.Rpcs<typeof DesktopRpcs>>;

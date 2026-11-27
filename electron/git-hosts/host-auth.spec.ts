@@ -4,6 +4,7 @@ import { HttpClient, HttpClientResponse } from 'effect/http';
 import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
 import { layerSecretStorageFake } from '../devices/secret-storage';
 import { layerStore } from '../store/store';
 import { layerGitHubHttp } from './github-http';
@@ -309,6 +310,29 @@ describe('HostAuth', () => {
       ),
   );
 
+  it.effect('keeps the Host account connected when Issues permission is forbidden', () =>
+    withTempDir((dir) => {
+      const layer = makeLayer({
+        storeRoot: dir,
+        httpHandler: (req) =>
+          Effect.succeed(
+            jsonResponse(req, 200, { login: 'octocat' }, { 'x-oauth-scopes': 'repo, read:org' }),
+          ),
+      });
+      return HostAuth.use((auth) =>
+        Effect.gen(function* () {
+          yield* auth.connectPat('github', 'pat_good', 'secure');
+          const failure = new IssueTrackerError({
+            reason: 'Forbidden',
+            detail: 'Grant Issues: read.',
+          });
+          yield* Effect.flip(auth.withToken('github', () => Effect.fail(failure)));
+          const accounts = yield* auth.getAccounts;
+          expect(accounts.accounts[0]?.status).toBe('connected');
+        }),
+      ).pipe(Effect.provide(layer));
+    }),
+  );
   it.effect('transitions to needs-reconnect on 401 and purges pull-requests/ on disconnect', () =>
     withTempDir((dir) =>
       Effect.gen(function* () {
@@ -316,6 +340,9 @@ describe('HostAuth', () => {
         const prDir = path.join(dir, 'pull-requests', 'projects', 'p1');
         mkdirSync(prDir, { recursive: true });
         writeFileSync(path.join(prDir, 'summaries.json'), '{}');
+        const issueDir = path.join(dir, 'issue-trackers', 'cache', 'github');
+        mkdirSync(issueDir, { recursive: true });
+        writeFileSync(path.join(issueDir, 'summaries.json'), '{}');
 
         const layer = makeLayer({
           storeRoot: dir,
@@ -348,6 +375,7 @@ describe('HostAuth', () => {
             const after = yield* auth.getAccounts;
             expect(after.accounts).toEqual([]);
             expect(existsSync(path.join(dir, 'pull-requests'))).toBe(false);
+            expect(existsSync(issueDir)).toBe(false);
           }),
         ).pipe(Effect.provide(layer));
       }),

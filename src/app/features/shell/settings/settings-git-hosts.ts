@@ -355,7 +355,7 @@ const openExternalUrl = (url: string) =>
             <h2 hlmAlertDialogTitle class="text-lg font-medium" i18n>Disconnect GitHub account?</h2>
             <p hlmAlertDialogDescription i18n>
               This removes <span class="font-mono text-xs">@{{ account.handle }}</span> and clears
-              cached Pull requests from this Device.
+              cached Pull requests and Issues from this Device.
             </p>
           </hlm-alert-dialog-header>
           <hlm-alert-dialog-footer>

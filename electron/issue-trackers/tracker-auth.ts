@@ -86,15 +86,21 @@ export const layerTrackerAuth = Layer.effect(
       }),
       withToken: (kind, use) => {
         if (kind === 'github')
-          return hosts
-            .withToken('github', use)
-            .pipe(
-              Effect.mapError((error) =>
-                error instanceof GitHostError
-                  ? new IssueTrackerError({ reason: 'NotAuthenticated', detail: error.detail })
-                  : error,
-              ),
-            );
+          return hosts.withToken('github', use).pipe(
+            Effect.mapError((error) =>
+              error instanceof GitHostError
+                ? new IssueTrackerError({
+                    reason:
+                      error.reason === 'HostError' ||
+                      error.reason === 'ValidationFailed' ||
+                      error.reason === 'Conflict'
+                        ? 'TrackerError'
+                        : error.reason,
+                    detail: error.detail,
+                  })
+                : error,
+            ),
+          );
         return Effect.gen(function* () {
           const stored = yield* read();
           const token =

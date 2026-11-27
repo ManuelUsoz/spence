@@ -4108,9 +4108,9 @@
         <source>Disconnect GitHub account?</source>
         <target state="translated">¿Desconectar cuenta de GitHub?</target>
       </trans-unit>
-      <trans-unit id="4492621289333105725" datatype="html">
-        <source> This removes <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> and clears cached Pull requests from this Device. </source>
-        <target state="translated"> Esto elimina <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> y borra los Pull requests en caché de este Dispositivo. </target>
+      <trans-unit id="3432554945261430970" datatype="html">
+        <source> This removes <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> and clears cached Pull requests and Issues from this Device. </source>
+        <target> Esto elimina <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> y borra las solicitudes de cambios e incidencias almacenadas en este dispositivo. </target>
       </trans-unit>
       <trans-unit id="1619503028303150156" datatype="html">
         <source>gh CLI not found on Merged PATH.</source>
@@ -4159,6 +4159,62 @@
       <trans-unit id="2791145711254308885" datatype="html">
         <source>GitHub authentication failed.</source>
         <target state="translated">Falló la autenticación con GitHub.</target>
+      </trans-unit>
+      <trans-unit id="598633276648025055" datatype="html">
+        <source>Issue trackers</source>
+        <target>Seguimiento de incidencias</target>
+      </trans-unit>
+      <trans-unit id="1866424142360338253" datatype="html">
+        <source>Uses your GitHub account from Git hosts</source>
+        <target>Usa tu cuenta de GitHub de los servicios Git</target>
+      </trans-unit>
+      <trans-unit id="3926546522536300277" datatype="html">
+        <source> Go to Git hosts </source>
+        <target> Ir a servicios Git </target>
+      </trans-unit>
+      <trans-unit id="255263873297846945" datatype="html">
+        <source>Could not load Issue tracker accounts.</source>
+        <target>No se pudieron cargar las cuentas de seguimiento de incidencias.</target>
+      </trans-unit>
+      <trans-unit id="1166482527017074136" datatype="html">
+        <source> Secure storage is unavailable. Use session-only authentication; the token stays in memory until you quit. </source>
+        <target> El almacenamiento seguro no está disponible. Usa la autenticación solo para esta sesión; el token permanecerá en memoria hasta que salgas. </target>
+      </trans-unit>
+      <trans-unit id="3208980041287937682" datatype="html">
+        <source>Connected</source>
+        <target>Conectado</target>
+      </trans-unit>
+      <trans-unit id="1877101314983899996" datatype="html">
+        <source> Enter a Personal Access Token with Work Items: Read and Project and Team: read. </source>
+        <target> Introduce un token de acceso personal con Work Items: Read y Project and Team: read. </target>
+      </trans-unit>
+      <trans-unit id="2641489518336550839" datatype="html">
+        <source>Azure DevOps personal access token</source>
+        <target>Token de acceso personal de Azure DevOps</target>
+      </trans-unit>
+      <trans-unit id="4942088247788583869" datatype="html">
+        <source>Disconnect Azure DevOps?</source>
+        <target>¿Desconectar Azure DevOps?</target>
+      </trans-unit>
+      <trans-unit id="3055336458174966479" datatype="html">
+        <source> This removes the token and clears cached Issues on this Device. Project bindings remain disconnected. </source>
+        <target> Esto elimina el token y borra las incidencias almacenadas en este dispositivo. Las vinculaciones de proyectos permanecen desconectadas. </target>
+      </trans-unit>
+      <trans-unit id="2224801811598572023" datatype="html">
+        <source>Could not connect Azure DevOps. Check your token and try again.</source>
+        <target>No se pudo conectar Azure DevOps. Comprueba el token e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="1821757992520987076" datatype="html">
+        <source>Azure DevOps account verified.</source>
+        <target>Cuenta de Azure DevOps verificada.</target>
+      </trans-unit>
+      <trans-unit id="9152079677741259393" datatype="html">
+        <source>Could not verify Azure DevOps. Check your token and permissions, then try again.</source>
+        <target>No se pudo verificar Azure DevOps. Comprueba el token y los permisos e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="8454604970622602970" datatype="html">
+        <source>Could not disconnect Azure DevOps. Try again.</source>
+        <target>No se pudo desconectar Azure DevOps. Inténtalo de nuevo.</target>
       </trans-unit>
       <trans-unit id="1762579199463627317" datatype="html">
         <source>Open Settings</source>

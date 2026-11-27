@@ -3,6 +3,7 @@ import { Effect, Layer } from 'effect';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { GitHostError } from '../../src/shared/pull-requests/pull-requests.rpc';
 import { layerSecretStorageFake } from '../devices/secret-storage';
 import { HostAuth } from '../git-hosts/host-auth';
 import { layerStore } from '../store/store';
@@ -58,6 +59,19 @@ describe('TrackerAuth', () => {
         expect(yield* Effect.flip(auth.withToken('github', () => Effect.fail(failure)))).toEqual(
           failure,
         );
+      }).pipe(Effect.provide(makeLayer(dir, true))),
+    ),
+  );
+  it.effect('preserves an expired GitHub credential as an Issue tracker error', () =>
+    withDir((dir) =>
+      Effect.gen(function* () {
+        const auth = yield* TrackerAuth;
+        const error = yield* Effect.flip(
+          auth.withToken('github', () =>
+            Effect.fail(new GitHostError({ reason: 'TokenExpired', detail: 'Expired' })),
+          ),
+        );
+        expect(error).toMatchObject({ _tag: 'IssueTrackerError', reason: 'TokenExpired' });
       }).pipe(Effect.provide(makeLayer(dir, true))),
     ),
   );

@@ -654,6 +654,7 @@ export const layerHostAuth = Layer.effect(
           delete nextAccounts[host];
           yield* writeStored({ accounts: nextAccounts });
           yield* store.removeDir('pull-requests');
+          yield* store.removeDir('issue-trackers/cache/github');
         }),
       );
 

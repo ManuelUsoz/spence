@@ -1,3 +1,4 @@
+import { layerIssueTrackersHandlers } from './issue-trackers';
 import { layerUpdateHandlers } from './update';
 import { Layer } from 'effect';
 import { DeviceScopedRpcs } from '../../src/shared/rpc/remote-rpcs';
@@ -53,6 +54,7 @@ export const layerDesktopHandlers = Layer.mergeAll(
   layerProjectPickerHandlers,
   layerSourceControlEditorHandlers,
   layerPullRequestsHandlers,
+  layerIssueTrackersHandlers,
   relayRemoteAssets(routeToDevices(DeviceScopedRpcs)(layerDeviceScopedHandlers)),
 );
 

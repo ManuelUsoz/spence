@@ -1,0 +1,131 @@
+import { Effect, Layer, ManagedRuntime } from 'effect';
+import type { MessagePort } from 'node:worker_threads';
+import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
+import type { TrackerAuthShape } from './tracker-auth';
+
+export interface TransportRequest {
+  readonly kind: 'github' | 'azure-devops';
+  readonly url: string;
+  readonly method: 'GET' | 'POST';
+  readonly body?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+export interface TransportResponse {
+  readonly status: number;
+  readonly body: string;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+type Outbound = { readonly id: number; readonly request: TransportRequest };
+type Inbound = {
+  readonly id: number;
+  readonly response?: TransportResponse;
+  readonly error?: { readonly reason: IssueTrackerError['reason']; readonly detail: string };
+};
+let nextId = 0;
+
+/** Execute only known HTTPS tracker endpoints; redirects must never receive credentials. */
+export const attachTransport = (
+  port: MessagePort,
+  auth: Pick<TrackerAuthShape, 'withToken'>,
+  fetcher: (url: string, init: RequestInit) => Promise<Response>,
+) => {
+  const runtime = ManagedRuntime.make(Layer.empty);
+  const listener = (message: Outbound) => {
+    const { id, request } = message;
+    const execute = Effect.gen(function* () {
+      const url = new URL(request.url);
+      const allowed =
+        request.kind === 'github'
+          ? url.hostname === 'api.github.com'
+          : url.hostname === 'dev.azure.com' || url.hostname === 'app.vssps.visualstudio.com';
+      if (url.protocol !== 'https:' || !allowed || url.username || url.password || url.port)
+        return yield* new IssueTrackerError({
+          reason: 'Forbidden',
+          detail: 'Tracker transport rejected the destination.',
+        });
+      return yield* auth.withToken(request.kind, (token) =>
+        Effect.tryPromise({
+          try: async () => {
+            const authorization =
+              request.kind === 'github'
+                ? `Bearer ${token}`
+                : `Basic ${Buffer.from(`:${token}`).toString('base64')}`;
+            const headers = new Headers({
+              authorization,
+              accept: 'application/json',
+              'content-type': 'application/json',
+            });
+            const etag = request.headers?.['if-none-match'];
+            if (etag !== undefined) headers.set('if-none-match', etag);
+            const response = await fetcher(request.url, {
+              method: request.method,
+              redirect: 'manual',
+              headers,
+              ...(request.body === undefined ? {} : { body: request.body }),
+            });
+            const responseHeaders: Record<string, string> = {};
+            for (const name of [
+              'etag',
+              'retry-after',
+              'x-ratelimit-remaining',
+              'x-ratelimit-reset',
+            ]) {
+              const value = response.headers.get(name);
+              if (value !== null) responseHeaders[name] = value;
+            }
+            return {
+              status: response.status,
+              body: await response.text(),
+              headers: responseHeaders,
+            };
+          },
+          catch: () =>
+            new IssueTrackerError({
+              reason: 'NetworkUnavailable',
+              detail: 'Could not reach the issue tracker.',
+            }),
+        }),
+      );
+    });
+    void runtime
+      .runPromise(
+        execute.pipe(
+          Effect.match({
+            onFailure: (error): Inbound => ({
+              id,
+              error: { reason: error.reason, detail: error.detail },
+            }),
+            onSuccess: (response): Inbound => ({ id, response }),
+          }),
+        ),
+      )
+      .then((response) => port.postMessage(response));
+  };
+  port.on('message', listener);
+  return () => {
+    port.off('message', listener);
+    void runtime.dispose();
+  };
+};
+
+export const requestTransport = (
+  port: MessagePort,
+  request: TransportRequest,
+): Promise<TransportResponse> => {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const listener = (message: Inbound) => {
+      if (message.id !== id) return;
+      port.off('message', listener);
+      if (message.response !== undefined) resolve(message.response);
+      else
+        reject(
+          new IssueTrackerError(
+            message.error ?? { reason: 'TrackerError', detail: 'Invalid transport response.' },
+          ),
+        );
+    };
+    port.on('message', listener);
+    port.postMessage({ id, request } satisfies Outbound);
+  });
+};
