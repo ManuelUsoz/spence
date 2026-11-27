@@ -10,6 +10,8 @@ describe('SettingsIssueTrackers', () => {
   it('shows GitHub delegation and supports session-only Azure account entry', async () => {
     let token = '';
     const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () =>
         Effect.succeed({ status: 'disconnected' as const, secretStorageAvailable: false }),

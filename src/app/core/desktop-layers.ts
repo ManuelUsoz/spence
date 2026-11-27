@@ -347,6 +347,8 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerNotificationsUnused,
   layerPullRequestsUnused,
   IssueTrackersRpcs.toLayer({
+    'IssueTrackers.listIssues': () => Effect.die('unused'),
+    'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.changes': () => Stream.empty,
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),

@@ -3,6 +3,219 @@ import { Effect } from 'effect';
 import { makeIssueTrackerRegistry } from './issue-tracker';
 
 describe('IssueTrackerRegistry', () => {
+  it.effect('hydrates work items returned by an Azure tree saved query', () =>
+    Effect.gen(function* () {
+      let ids: unknown;
+      const registry = makeIssueTrackerRegistry(async (request) => {
+        if (request.url.includes('/wiql/'))
+          return {
+            status: 200,
+            body: JSON.stringify({
+              workItemRelations: [
+                { target: { id: 21 } },
+                { source: { id: 21 }, target: { id: 22 } },
+              ],
+            }),
+          };
+        if (request.url.includes('workitemsbatch')) {
+          ids = JSON.parse(request.body ?? '{}').ids;
+          return { status: 200, body: '{"value":[]}' };
+        }
+        return { status: 200, body: '{}' };
+      });
+      yield* registry.azure.listIssues('org/project', 'query:abc');
+      expect(ids).toEqual([21, 22]);
+    }),
+  );
+  it.effect('hydrates Azure results in batches of at most 200', () =>
+    Effect.gen(function* () {
+      const batches: number[][] = [];
+      const registry = makeIssueTrackerRegistry(async (request) => {
+        if (request.url.includes('/wiql'))
+          return {
+            status: 200,
+            body: JSON.stringify({
+              workItems: Array.from({ length: 201 }, (_, index) => ({ id: index + 1 })),
+            }),
+          };
+        if (request.url.includes('workitemsbatch')) {
+          const body: { ids: number[] } = JSON.parse(request.body ?? '{}');
+          batches.push(body.ids);
+          return { status: 200, body: JSON.stringify({ value: [] }) };
+        }
+        return { status: 200, body: '{}' };
+      });
+      yield* registry.azure.listIssues('org/project', 'tag:urgent');
+      expect(batches.map((batch) => batch.length)).toEqual([200, 1]);
+    }),
+  );
+  it.effect('reads Azure descriptions and paged comments as Markdown', () =>
+    Effect.gen(function* () {
+      const registry = makeIssueTrackerRegistry(async (request) => ({
+        status: 200,
+        body: request.url.includes('/comments')
+          ? request.url.includes('continuationToken=next')
+            ? JSON.stringify({
+                comments: [
+                  {
+                    text: '<p>Second</p>',
+                    createdBy: { displayName: 'Bob' },
+                    createdDate: '2026-01-02',
+                  },
+                ],
+              })
+            : JSON.stringify({
+                comments: [
+                  {
+                    text: '<p><strong>First</strong></p>',
+                    createdBy: { displayName: 'Alice' },
+                    createdDate: '2026-01-01',
+                  },
+                ],
+              })
+          : request.url.includes('/workitemtypes/')
+            ? JSON.stringify({ value: [{ name: 'Active', category: 'In Progress' }] })
+            : JSON.stringify({
+                id: 10,
+                fields: {
+                  'System.Title': 'Bug',
+                  'System.WorkItemType': 'Bug',
+                  'System.State': 'Active',
+                  'System.Description': '<p>Hello <strong>world</strong></p>',
+                },
+              }),
+        ...(request.url.includes('/comments') && !request.url.includes('continuationToken=next')
+          ? { headers: { 'x-ms-continuationtoken': 'next' } }
+          : {}),
+      }));
+      const issue = yield* registry.azure.getIssue('org/project', '10');
+      expect(issue).toMatchObject({
+        body: 'Hello **world**',
+        comments: [
+          { body: '**First**', author: 'Alice' },
+          { body: 'Second', author: 'Bob' },
+        ],
+        linked: [],
+      });
+    }),
+  );
+  it.effect('lists Azure issues in the selected area and keeps Resolved open', () =>
+    Effect.gen(function* () {
+      const requests: Array<{ url: string; body?: string }> = [];
+      const registry = makeIssueTrackerRegistry(async (request) => {
+        requests.push(request);
+        return {
+          status: 200,
+          body: request.url.includes('/wiql')
+            ? JSON.stringify({ workItems: [{ id: 10 }, { id: 11 }] })
+            : request.url.includes('/workitemtypes/')
+              ? JSON.stringify({
+                  states: [
+                    { name: 'Resolved', category: 'Resolved' },
+                    { name: 'Done', category: 'Completed' },
+                  ],
+                })
+              : JSON.stringify({
+                  value: [
+                    {
+                      id: 10,
+                      fields: {
+                        'System.Title': 'Bug',
+                        'System.WorkItemType': 'Bug',
+                        'System.State': 'Resolved',
+                      },
+                    },
+                    {
+                      id: 11,
+                      fields: {
+                        'System.Title': 'Done',
+                        'System.WorkItemType': 'Bug',
+                        'System.State': 'Done',
+                      },
+                    },
+                  ],
+                }),
+        };
+      });
+      const issues = yield* registry.azure.listIssues('org/project', 'area:project\\Team');
+      expect(requests[0]?.body).toContain('[System.AreaPath] UNDER');
+      expect(issues).toEqual([
+        expect.objectContaining({ key: '10', type: 'Bug', state: 'Resolved', isClosed: false }),
+        expect.objectContaining({ key: '11', state: 'Done', isClosed: true }),
+      ]);
+    }),
+  );
+  it.effect('reads a GitHub issue and its comments as Markdown', () =>
+    Effect.gen(function* () {
+      const registry = makeIssueTrackerRegistry(async (request) => ({
+        status: 200,
+        body: request.url.includes('/comments')
+          ? JSON.stringify([
+              { body: '**Comment**', user: { login: 'alice' }, created_at: '2026-01-01' },
+            ])
+          : JSON.stringify({
+              number: 12,
+              title: 'Fix',
+              type: { name: 'Bug' },
+              body: 'Description',
+              state: 'open',
+              labels: [],
+              assignees: [],
+              user: { login: 'author' },
+              updated_at: '2026-01-01',
+              comments: 1,
+              html_url: 'https://github.com/o/r/issues/12',
+            }),
+      }));
+      const detail = yield* registry.github.getIssue('o/r', '12');
+      expect(detail).toMatchObject({
+        key: '12',
+        body: 'Description',
+        linked: [],
+        comments: [{ body: '**Comment**', author: 'alice', createdAt: '2026-01-01' }],
+      });
+    }),
+  );
+  it.effect('lists scoped GitHub issues without pull requests', () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+      const registry = makeIssueTrackerRegistry(async (request) => {
+        urls.push(request.url);
+        return {
+          status: 200,
+          body: JSON.stringify([
+            {
+              number: 12,
+              title: 'Fix',
+              state: 'closed',
+              type: { name: 'Bug' },
+              labels: [{ name: 'bug' }],
+              assignees: [],
+              user: { login: 'author' },
+              updated_at: '2026-01-01',
+              comments: 2,
+              html_url: 'https://github.com/o/r/issues/12',
+            },
+            { number: 13, title: 'PR', pull_request: {}, state: 'open' },
+          ]),
+        };
+      });
+      const issues = yield* registry.github.listIssues('o/r', 'label:bug');
+      expect(urls[0]).toContain('labels=bug');
+      expect(issues).toEqual([
+        expect.objectContaining({
+          key: '12',
+          title: 'Fix',
+          type: 'Bug',
+          state: 'closed',
+          isClosed: true,
+          labels: ['bug'],
+          author: 'author',
+          commentCount: 2,
+        }),
+      ]);
+    }),
+  );
   it('suggests tracker projects from supported Git remotes', () => {
     const registry = makeIssueTrackerRegistry(async () => ({ status: 200, body: '{}' }));
     expect(registry.parseRemoteUrl('git@github.com:owner/repo.git')).toEqual({

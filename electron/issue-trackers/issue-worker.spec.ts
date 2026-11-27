@@ -60,6 +60,25 @@ describe('issue-worker', () => {
         ok: true,
         value: { kind: 'azure-boards', canonicalPath: 'org/project' },
       });
+      const listResponse = new Promise<unknown>((resolve) => worker.once('message', resolve));
+      worker.postMessage({
+        kind: 'listIssues',
+        tracker: 'github-issues',
+        path: 'owner/repo',
+        scope: 'all',
+      });
+      const listRequest = await new Promise<{ id: number }>((resolve) =>
+        port1.once('message', resolve),
+      );
+      port1.postMessage({
+        id: listRequest.id,
+        response: { status: 200, body: '[{"number":1,"title":"Issue","state":"open"}]' },
+      });
+      const userRequest = await new Promise<{ id: number }>((resolve) =>
+        port1.once('message', resolve),
+      );
+      port1.postMessage({ id: userRequest.id, response: { status: 200, body: '{"login":"me"}' } });
+      expect(await listResponse).toMatchObject({ ok: true, value: [{ key: '1', title: 'Issue' }] });
     } finally {
       port1.close();
       await worker.terminate();

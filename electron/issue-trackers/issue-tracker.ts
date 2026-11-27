@@ -1,4 +1,7 @@
 import { Effect } from 'effect';
+import TurndownService from 'turndown';
+import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
+import type { IssueDetail, IssueSummary } from '../../src/shared/issue-trackers/issue-trackers.rpc';
 import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
 import type { TransportRequest, TransportResponse } from './transport';
 
@@ -10,6 +13,11 @@ export interface IssueTrackerRegistry {
     url: string,
   ) => { readonly kind: 'github-issues' | 'azure-boards'; readonly canonicalPath: string } | null;
   readonly github: IssueTracker & {
+    readonly listIssues: (
+      path: string,
+      scope: string,
+    ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueTrackerError>;
+    readonly getIssue: (path: string, key: string) => Effect.Effect<IssueDetail, IssueTrackerError>;
     readonly discoverProjects: () => Effect.Effect<
       ReadonlyArray<{ readonly kind: 'github-issues'; readonly canonicalPath: string }>,
       IssueTrackerError
@@ -23,6 +31,11 @@ export interface IssueTrackerRegistry {
     >;
   };
   readonly azure: IssueTracker & {
+    readonly listIssues: (
+      path: string,
+      scope: string,
+    ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueTrackerError>;
+    readonly getIssue: (path: string, key: string) => Effect.Effect<IssueDetail, IssueTrackerError>;
     readonly discoverProjects: (
       org: string,
     ) => Effect.Effect<
@@ -185,6 +198,58 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
     } while (continuation !== undefined && continuation !== '');
     return result;
   };
+  const githubSummary = (entry: unknown): IssueSummary[] => {
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      'pull_request' in entry ||
+      !('number' in entry) ||
+      typeof entry.number !== 'number'
+    )
+      return [];
+    const value = (key: string): unknown => Reflect.get(entry, key);
+    const string = (key: string) => (typeof value(key) === 'string' ? String(value(key)) : '');
+    const names = (key: string, field: string): string[] => {
+      const items = value(key);
+      return Array.isArray(items)
+        ? items.flatMap((item: unknown) =>
+            typeof item === 'object' &&
+            item !== null &&
+            typeof Reflect.get(item, field) === 'string'
+              ? [String(Reflect.get(item, field))]
+              : [],
+          )
+        : [];
+    };
+    const user = value('user');
+    const issueType = value('type');
+    return [
+      {
+        key: IssueKey.make(String(entry.number)),
+        title: string('title'),
+        type:
+          typeof issueType === 'object' &&
+          issueType !== null &&
+          typeof Reflect.get(issueType, 'name') === 'string'
+            ? String(Reflect.get(issueType, 'name'))
+            : 'Issue',
+        state: string('state'),
+        isClosed: string('state') === 'closed',
+        assignedToMe: false,
+        labels: names('labels', 'name'),
+        assignees: names('assignees', 'login'),
+        author:
+          typeof user === 'object' &&
+          user !== null &&
+          typeof Reflect.get(user, 'login') === 'string'
+            ? String(Reflect.get(user, 'login'))
+            : '',
+        updatedAt: string('updated_at'),
+        commentCount: typeof value('comments') === 'number' ? Number(value('comments')) : 0,
+        url: string('html_url'),
+      },
+    ];
+  };
   return {
     parseRemoteUrl: (raw) => {
       const normalized = raw.replace(/^git@([^:]+):/, 'ssh://git@$1/');
@@ -213,6 +278,88 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
     },
     github: {
       verify: () => fromPromise(registry.github.verify),
+      listIssues: (path, scope) =>
+        fromPromise(async () => {
+          const parts = path.split('/');
+          if (parts.length !== 2 || parts.some((part) => !part || part === '.' || part === '..'))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid GitHub repository path.',
+              }),
+            );
+          const params = new URLSearchParams({ state: 'all', sort: 'updated', per_page: '100' });
+          if (scope.startsWith('label:')) params.set('labels', scope.slice(6));
+          if (scope.startsWith('milestone:')) params.set('milestone', scope.slice(10));
+          const entries = await githubPages(
+            `https://api.github.com/repos/${parts.map(encodeURIComponent).join('/')}/issues?${params}`,
+            true,
+          );
+          const userResponse = await execute({
+            kind: 'github',
+            url: 'https://api.github.com/user',
+            method: 'GET',
+          });
+          await checkStatus(userResponse, true);
+          const user: unknown = JSON.parse(userResponse.body);
+          const login: unknown =
+            typeof user === 'object' && user !== null ? Reflect.get(user, 'login') : undefined;
+          return entries.flatMap(githubSummary).map((issue) => ({
+            ...issue,
+            assignedToMe:
+              typeof login === 'string' &&
+              issue.assignees.some((name) => name.toLowerCase() === login.toLowerCase()),
+          }));
+        }),
+      getIssue: (path, key) =>
+        fromPromise(async () => {
+          const parts = path.split('/');
+          if (
+            parts.length !== 2 ||
+            parts.some((part) => !part || part === '.' || part === '..') ||
+            !/^\d+$/.test(key)
+          )
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid GitHub issue reference.',
+              }),
+            );
+          const base = `https://api.github.com/repos/${parts.map(encodeURIComponent).join('/')}/issues/${key}`;
+          const response = await execute({ kind: 'github', url: base, method: 'GET' });
+          await checkStatus(response, true);
+          const entry: unknown = JSON.parse(response.body);
+          const summary = githubSummary(entry)[0];
+          if (summary === undefined)
+            return Promise.reject(
+              new IssueTrackerError({ reason: 'NotFound', detail: 'Issue not found.' }),
+            );
+          const comments = await githubPages(`${base}/comments?per_page=100`, true);
+          return {
+            ...summary,
+            body:
+              typeof entry === 'object' &&
+              entry !== null &&
+              typeof Reflect.get(entry, 'body') === 'string'
+                ? String(Reflect.get(entry, 'body'))
+                : '',
+            linked: [],
+            comments: comments.flatMap((item: unknown) => {
+              if (typeof item !== 'object' || item === null) return [];
+              const user: unknown = Reflect.get(item, 'user');
+              return [
+                {
+                  body: String(Reflect.get(item, 'body') ?? ''),
+                  author:
+                    typeof user === 'object' && user !== null
+                      ? String(Reflect.get(user, 'login') ?? '')
+                      : '',
+                  createdAt: String(Reflect.get(item, 'created_at') ?? ''),
+                },
+              ];
+            }),
+          };
+        }),
       discoverProjects: () =>
         fromPromise(async () => {
           const data = await githubPages('https://api.github.com/user/repos?per_page=100', false);
@@ -273,6 +420,296 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
     },
     azure: {
       verify: () => fromPromise(registry.azure.verify),
+      getIssue: (path, key) =>
+        fromPromise(async () => {
+          const parts = path.split('/');
+          if (
+            parts.length !== 2 ||
+            parts.some((part) => !part || part === '.' || part === '..') ||
+            !/^\d+$/.test(key)
+          )
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid Azure issue reference.',
+              }),
+            );
+          const base = `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_apis/wit`;
+          const response = await execute({
+            kind: 'azure-devops',
+            url: `${base}/workitems/${key}?api-version=7.1`,
+            method: 'GET',
+          });
+          await checkStatus(response, true);
+          const item: unknown = JSON.parse(response.body);
+          const fields: unknown =
+            typeof item === 'object' && item !== null ? Reflect.get(item, 'fields') : null;
+          if (typeof fields !== 'object' || fields === null)
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid tracker response.',
+              }),
+            );
+          const field = (name: string) => Reflect.get(fields, `System.${name}`);
+          const type = String(field('WorkItemType') ?? '');
+          const state = String(field('State') ?? '');
+          const states = await execute({
+            kind: 'azure-devops',
+            url: `${base}/workitemtypes/${encodeURIComponent(type)}/states?api-version=7.1`,
+            method: 'GET',
+          });
+          await checkStatus(states, true);
+          const parsed: unknown = JSON.parse(states.body);
+          const values: unknown =
+            typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'value') : [];
+          const match: unknown = Array.isArray(values)
+            ? values.find(
+                (value: unknown) =>
+                  typeof value === 'object' &&
+                  value !== null &&
+                  Reflect.get(value, 'name') === state,
+              )
+            : undefined;
+          const category: unknown =
+            typeof match === 'object' && match !== null
+              ? Reflect.get(match, 'category')
+              : undefined;
+          const markdown = new TurndownService({ headingStyle: 'atx' });
+          const comments: IssueDetail['comments'][number][] = [];
+          let continuation: string | undefined;
+          const seen = new Set<string>();
+          do {
+            const page = await execute({
+              kind: 'azure-devops',
+              url: `${base}/workItems/${key}/comments?api-version=7.1-preview.4${continuation === undefined ? '' : `&continuationToken=${encodeURIComponent(continuation)}`}`,
+              method: 'GET',
+            });
+            await checkStatus(page, true);
+            const data: unknown = JSON.parse(page.body);
+            const items: unknown =
+              typeof data === 'object' && data !== null ? Reflect.get(data, 'comments') : [];
+            if (Array.isArray(items))
+              for (const comment of items) {
+                if (typeof comment !== 'object' || comment === null) continue;
+                const user: unknown = Reflect.get(comment, 'createdBy');
+                comments.push({
+                  body: markdown.turndown(String(Reflect.get(comment, 'text') ?? '')),
+                  author:
+                    typeof user === 'object' && user !== null
+                      ? String(Reflect.get(user, 'displayName') ?? '')
+                      : '',
+                  createdAt: String(Reflect.get(comment, 'createdDate') ?? ''),
+                });
+              }
+            const bodyToken: unknown =
+              typeof data === 'object' && data !== null
+                ? Reflect.get(data, 'continuationToken')
+                : undefined;
+            continuation =
+              page.headers?.['x-ms-continuationtoken'] ??
+              (typeof bodyToken === 'string' ? bodyToken : undefined);
+            if (continuation !== undefined && seen.has(continuation))
+              return Promise.reject(
+                new IssueTrackerError({
+                  reason: 'TrackerError',
+                  detail: 'Repeated continuation token.',
+                }),
+              );
+            if (continuation !== undefined) seen.add(continuation);
+          } while (continuation !== undefined && continuation !== '');
+          const identity = (name: string) => {
+            const value: unknown = field(name);
+            return typeof value === 'object' && value !== null
+              ? String(Reflect.get(value, 'displayName') ?? '')
+              : '';
+          };
+          return {
+            key: IssueKey.make(key),
+            title: String(field('Title') ?? ''),
+            type,
+            state,
+            isClosed: category === 'Completed' || category === 'Removed',
+            assignedToMe: false,
+            labels: String(field('Tags') ?? '')
+              .split(';')
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+            assignees: [identity('AssignedTo')].filter(Boolean),
+            author: identity('CreatedBy'),
+            updatedAt: String(field('ChangedDate') ?? ''),
+            commentCount: Number(field('CommentCount') ?? 0),
+            url: `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_workitems/edit/${key}`,
+            body: markdown.turndown(String(field('Description') ?? '')),
+            comments,
+            linked: [],
+          };
+        }),
+      listIssues: (path, scope) =>
+        fromPromise(async () => {
+          const parts = path.split('/');
+          if (parts.length !== 2 || parts.some((part) => !part || part === '.' || part === '..'))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid Azure project path.',
+              }),
+            );
+          const base = `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_apis/wit`;
+          const quote = (value: string) => value.replace(/'/g, "''");
+          let condition = `[System.TeamProject] = '${quote(parts[1] ?? '')}'`;
+          if (scope.startsWith('area:'))
+            condition += ` AND [System.AreaPath] UNDER '${quote(scope.slice(5))}'`;
+          if (scope.startsWith('tag:'))
+            condition += ` AND [System.Tags] CONTAINS '${quote(scope.slice(4))}'`;
+          const saved = scope.startsWith('query:');
+          const response = await execute({
+            kind: 'azure-devops',
+            url: `${base}/wiql${saved ? `/${encodeURIComponent(scope.slice(6))}` : ''}?api-version=7.1`,
+            method: saved ? 'GET' : 'POST',
+            ...(saved
+              ? {}
+              : {
+                  body: JSON.stringify({
+                    query: `SELECT [System.Id] FROM WorkItems WHERE ${condition} ORDER BY [System.ChangedDate] DESC`,
+                  }),
+                }),
+          });
+          await checkStatus(response, true);
+          const result: unknown = JSON.parse(response.body);
+          const workItems: unknown =
+            typeof result === 'object' && result !== null ? Reflect.get(result, 'workItems') : [];
+          const relations: unknown =
+            typeof result === 'object' && result !== null
+              ? Reflect.get(result, 'workItemRelations')
+              : [];
+          const references = Array.isArray(workItems)
+            ? workItems
+            : Array.isArray(relations)
+              ? relations.flatMap((relation: unknown) =>
+                  typeof relation === 'object' && relation !== null
+                    ? [Reflect.get(relation, 'target')]
+                    : [],
+                )
+              : [];
+          const ids = [
+            ...new Set(
+              references.flatMap((item: unknown) =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof Reflect.get(item, 'id') === 'number'
+                  ? [Number(Reflect.get(item, 'id'))]
+                  : [],
+              ),
+            ),
+          ];
+          const entries: unknown[] = [];
+          for (let i = 0; i < ids.length; i += 200) {
+            const batch = await execute({
+              kind: 'azure-devops',
+              url: `${base}/workitemsbatch?api-version=7.1`,
+              method: 'POST',
+              body: JSON.stringify({
+                ids: ids.slice(i, i + 200),
+                fields: [
+                  'System.Id',
+                  'System.Title',
+                  'System.WorkItemType',
+                  'System.State',
+                  'System.Tags',
+                  'System.AssignedTo',
+                  'System.CreatedBy',
+                  'System.ChangedDate',
+                  'System.CommentCount',
+                ],
+              }),
+            });
+            await checkStatus(batch, true);
+            const parsed: unknown = JSON.parse(batch.body);
+            const values: unknown =
+              typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'value') : [];
+            if (Array.isArray(values)) entries.push(...values);
+          }
+          const profileResponse = await execute({
+            kind: 'azure-devops',
+            url: 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1',
+            method: 'GET',
+          });
+          await checkStatus(profileResponse, true);
+          const profile: unknown = JSON.parse(profileResponse.body);
+          const profileId: unknown =
+            typeof profile === 'object' && profile !== null
+              ? Reflect.get(profile, 'id')
+              : undefined;
+          const types = new Map<string, Map<string, string>>();
+          const summaries: IssueSummary[] = [];
+          for (const entry of entries) {
+            if (typeof entry !== 'object' || entry === null) continue;
+            const fields: unknown = Reflect.get(entry, 'fields');
+            if (typeof fields !== 'object' || fields === null) continue;
+            const field = (name: string) => Reflect.get(fields, `System.${name}`);
+            const type = String(field('WorkItemType') ?? '');
+            if (!types.has(type)) {
+              const states = await execute({
+                kind: 'azure-devops',
+                url: `${base}/workitemtypes/${encodeURIComponent(type)}/states?api-version=7.1`,
+                method: 'GET',
+              });
+              await checkStatus(states, true);
+              const parsed: unknown = JSON.parse(states.body);
+              const values: unknown =
+                typeof parsed === 'object' && parsed !== null
+                  ? (Reflect.get(parsed, 'value') ?? Reflect.get(parsed, 'states'))
+                  : [];
+              const mapping = new Map<string, string>();
+              if (Array.isArray(values))
+                for (const value of values)
+                  if (
+                    typeof value === 'object' &&
+                    value !== null &&
+                    typeof Reflect.get(value, 'name') === 'string' &&
+                    typeof Reflect.get(value, 'category') === 'string'
+                  )
+                    mapping.set(
+                      String(Reflect.get(value, 'name')),
+                      String(Reflect.get(value, 'category')),
+                    );
+              types.set(type, mapping);
+            }
+            const state = String(field('State') ?? '');
+            const category = types.get(type)?.get(state);
+            const identity = (name: string) => {
+              const value: unknown = field(name);
+              return typeof value === 'object' && value !== null
+                ? String(Reflect.get(value, 'displayName') ?? '')
+                : '';
+            };
+            const id = String(Reflect.get(entry, 'id') ?? '');
+            const assigned: unknown = field('AssignedTo');
+            summaries.push({
+              key: IssueKey.make(id),
+              title: String(field('Title') ?? ''),
+              type,
+              state,
+              isClosed: category === 'Completed' || category === 'Removed',
+              assignedToMe:
+                typeof profileId === 'string' &&
+                typeof assigned === 'object' &&
+                assigned !== null &&
+                Reflect.get(assigned, 'id') === profileId,
+              labels: String(field('Tags') ?? '')
+                .split(';')
+                .map((tag) => tag.trim())
+                .filter(Boolean),
+              assignees: [identity('AssignedTo')].filter(Boolean),
+              author: identity('CreatedBy'),
+              updatedAt: String(field('ChangedDate') ?? ''),
+              commentCount: Number(field('CommentCount') ?? 0),
+              url: `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_workitems/edit/${id}`,
+            });
+          }
+          return summaries;
+        }),
       discoverProjects: (org) =>
         fromPromise(async () => {
           if (!org || org.includes('/') || org === '.' || org === '..')

@@ -25,6 +25,8 @@ describe('Project issue tracker', () => {
       Deferred.make<ReadonlyArray<{ readonly opaque: string; readonly label: string }>>(),
     );
     const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -78,6 +80,8 @@ describe('Project issue tracker', () => {
   it('does not bind before a scope is selected', async () => {
     const save = vi.fn(() => Effect.void);
     const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -112,6 +116,8 @@ describe('Project issue tracker', () => {
   it('asks before unbinding and names affected drafts', async () => {
     const clear = vi.fn(() => Effect.void);
     const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -168,6 +174,8 @@ describe('Project issue tracker', () => {
   it('asks before rebinding and names both bindings and affected drafts', async () => {
     const save = vi.fn(() => Effect.void);
     const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),

@@ -2,6 +2,32 @@ import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { IssueTrackerError } from './issue-tracker-error';
 import { ProjectId, TrackerBinding } from '../projects/projects.rpc';
+import { IssueKey } from './issue-key';
+
+export const IssueSummary = Schema.Struct({
+  key: IssueKey,
+  title: Schema.String,
+  type: Schema.String,
+  state: Schema.String,
+  isClosed: Schema.Boolean,
+  assignedToMe: Schema.Boolean,
+  labels: Schema.Array(Schema.String),
+  assignees: Schema.Array(Schema.String),
+  author: Schema.String,
+  updatedAt: Schema.String,
+  commentCount: Schema.Number,
+  url: Schema.String,
+});
+export type IssueSummary = typeof IssueSummary.Type;
+export const IssueDetail = Schema.Struct({
+  ...IssueSummary.fields,
+  body: Schema.String,
+  comments: Schema.Array(
+    Schema.Struct({ body: Schema.String, author: Schema.String, createdAt: Schema.String }),
+  ),
+  linked: Schema.Array(Schema.Never),
+});
+export type IssueDetail = typeof IssueDetail.Type;
 
 export const TrackerAccountState = Schema.Struct({
   status: Schema.Literals(['connected', 'disconnected']),
@@ -29,6 +55,16 @@ export const ProjectIssuesState = Schema.Struct({
 });
 export type ProjectIssuesState = typeof ProjectIssuesState.Type;
 export const IssueTrackersRpcs = RpcGroup.make(
+  Rpc.make('IssueTrackers.listIssues', {
+    payload: { projectId: ProjectId },
+    success: Schema.Array(IssueSummary),
+    error: IssueTrackerError,
+  }),
+  Rpc.make('IssueTrackers.getIssue', {
+    payload: { projectId: ProjectId, key: IssueKey },
+    success: IssueDetail,
+    error: IssueTrackerError,
+  }),
   Rpc.make('IssueTrackers.changes', { stream: true, success: ProjectIssuesState }),
   Rpc.make('IssueTrackers.getAccount', { success: TrackerAccountState, error: IssueTrackerError }),
   Rpc.make('IssueTrackers.connectAzure', {

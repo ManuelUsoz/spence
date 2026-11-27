@@ -33,6 +33,7 @@ import { BROWSER_PANE_VIEW, BrowserPaneState } from '../../core/browser-pane';
 import { DeviceScopeDirective } from '../../core/device-scope.directive';
 import { FontPresets } from '../../core/font-presets';
 import { Keymap } from '../../core/keymap';
+import { IssuesState } from '../../core/issues-state';
 import { PanelRegistry, type PanelRenderContext } from '../../core/panel-registry';
 import { PULL_REQUESTS_PAGE_VIEW, PullRequestsState } from '../../core/pull-requests-state';
 import { RemoteDevices } from '../../core/remote-devices';
@@ -54,6 +55,7 @@ import { SettingsState } from './settings-state';
 import { TabStrip } from './tab-strip';
 import { TabSwitcher } from './tab-switcher';
 import { WorkspaceRail } from './workspace-rail';
+import { IssuesPage } from './issues-page';
 
 const clampPaneWidth = (container: HTMLElement, width: number): number => {
   const maxAllowed =
@@ -88,6 +90,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     TabStrip,
     TabSwitcher,
     WorkspaceRail,
+    IssuesPage,
     SessionConfirmDialog,
     SendToSessionDialog,
   ],
@@ -130,6 +133,16 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
           <div class="min-h-0 flex-1 overflow-y-auto p-6">
             <app-settings-page />
           </div>
+        } @else if (issuesState.open()) {
+          @if (activeProject(); as project) {
+            @if (project.device === undefined) {
+              <app-issues-page [projectId]="project.id" />
+            } @else {
+              <p class="text-muted-foreground p-6 text-sm" i18n>
+                Issues are available for Local Projects only.
+              </p>
+            }
+          }
         } @else if (prState.prPageOpen()) {
           @let project = activeProject();
           @if (prPageView !== null) {
@@ -294,6 +307,7 @@ export class Shell {
   private readonly document = inject(DOCUMENT);
   protected readonly settings = inject(SettingsState);
   protected readonly prState = inject(PullRequestsState);
+  protected readonly issuesState = inject(IssuesState);
   protected readonly prPageView = inject(PULL_REQUESTS_PAGE_VIEW);
   private readonly destroyRef = inject(DestroyRef);
   private stopActiveDrag: (() => void) | undefined;
@@ -411,6 +425,7 @@ export class Shell {
       this.tabs.activations();
       untracked(() => {
         this.settings.set(false);
+        this.issuesState.open.set(false);
         if (this.prState.prPageOpen()) {
           this.prState.closePrPage(this.activeProject()?.id ?? null);
         }

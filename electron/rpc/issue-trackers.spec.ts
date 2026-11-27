@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Stream } from 'effect';
 import { RpcClient, RpcServer } from 'effect/rpc';
 import { MessageChannel } from 'node:worker_threads';
 import { IssueTrackersRpcs } from '../../src/shared/issue-trackers/issue-trackers.rpc';
+import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
 import { ProjectId } from '../../src/shared/projects/projects.rpc';
 import { layerClientProtocol } from '../../src/shared/rpc/message-port-protocol';
 import { clientPort, serverPort } from './ipc-fakes';
@@ -12,7 +13,24 @@ describe('IssueTrackersRpcs', () => {
   it.live('round trips account operations over binary MessagePort RPC', () =>
     Effect.gen(function* () {
       let received = '';
+      const issue = {
+        key: IssueKey.make('12'),
+        title: 'Fix',
+        type: 'Bug',
+        state: 'Resolved',
+        isClosed: false,
+        assignedToMe: true,
+        labels: ['urgent'],
+        assignees: ['Alice'],
+        author: 'Bob',
+        updatedAt: '2026-01-01',
+        commentCount: 1,
+        url: 'https://example.com/12',
+      };
       const handlers = IssueTrackersRpcs.toLayer({
+        'IssueTrackers.listIssues': () => Effect.succeed([issue]),
+        'IssueTrackers.getIssue': () =>
+          Effect.succeed({ ...issue, body: 'Body', comments: [], linked: [] }),
         'IssueTrackers.changes': () =>
           Stream.make({ projectId: ProjectId.make('p'), status: 'scope-missing' as const }),
         'IssueTrackers.getAccount': () =>
@@ -41,6 +59,12 @@ describe('IssueTrackersRpcs', () => {
       Context.get(context, RpcPortHandoff).bind(serverPort(port1));
       const protocol = yield* Layer.build(layerClientProtocol(clientPort(port2)));
       const client = yield* RpcClient.make(IssueTrackersRpcs).pipe(Effect.provideContext(protocol));
+      expect(yield* client['IssueTrackers.listIssues']({ projectId: ProjectId.make('p') })).toEqual(
+        [issue],
+      );
+      expect(
+        yield* client['IssueTrackers.getIssue']({ projectId: ProjectId.make('p'), key: issue.key }),
+      ).toMatchObject({ ...issue, body: 'Body', linked: [] });
       yield* client['IssueTrackers.connectAzure']({ token: 'pat', persistMode: 'secure' });
       expect(received).toBe('pat');
       expect(yield* client['IssueTrackers.getAccount']()).toEqual({

@@ -4740,6 +4740,10 @@
         <source>Changes apply at once</source>
         <target state="translated">Los cambios se aplican al instante</target>
       </trans-unit>
+      <trans-unit id="2883972582214501605" datatype="html">
+        <source> Issues are available for Local Projects only. </source>
+        <target state="translated"> Las incidencias solo están disponibles para proyectos locales. </target>
+      </trans-unit>
       <trans-unit id="3570771475105662960" datatype="html">
         <source>Resize Browser pane</source>
         <target state="translated">Cambiar tamaño del panel del Navegador</target>

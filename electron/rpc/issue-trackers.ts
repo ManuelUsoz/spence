@@ -1,5 +1,6 @@
 import { Effect, Layer, Stream } from 'effect';
 import { IssueTrackersRpcs } from '../../src/shared/issue-trackers/issue-trackers.rpc';
+import type { IssueSummary } from '../../src/shared/issue-trackers/issue-trackers.rpc';
 import { layerSecretStorageLive } from '../devices/secret-storage-electron';
 import { layerTrackerAuth, TrackerAuth } from '../issue-trackers/tracker-auth';
 import { runIssueWorker } from '../issue-trackers/worker-client';
@@ -20,6 +21,60 @@ const layerBindingStatesMain = layerBindingStates.pipe(
   Layer.provide(Layer.mergeAll(layerProjectsLive, layerTrackerAuthMain, layerBindingEvents)),
 );
 export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
+  'IssueTrackers.listIssues': Effect.fnUntraced(function* ({ projectId }) {
+    const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
+      Effect.mapError(
+        (error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail }),
+      ),
+    );
+    const binding = project.settings.issueTracker;
+    if (binding === undefined)
+      return yield* new IssueTrackerError({
+        reason: 'TrackerUnavailable',
+        detail: 'Configure an issue tracker for this project.',
+      });
+    const result = yield* TrackerAuth.use((auth) =>
+      runIssueWorker(auth, {
+        kind: 'listIssues',
+        tracker: binding.kind,
+        path: binding.canonicalPath,
+        scope: binding.scope.opaque,
+      }),
+    );
+    if (!Array.isArray(result))
+      return yield* new IssueTrackerError({
+        reason: 'TrackerError',
+        detail: 'Invalid issue list.',
+      });
+    return result.filter((item): item is IssueSummary => 'isClosed' in item);
+  }),
+  'IssueTrackers.getIssue': Effect.fnUntraced(function* ({ projectId, key }) {
+    const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
+      Effect.mapError(
+        (error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail }),
+      ),
+    );
+    const binding = project.settings.issueTracker;
+    if (binding === undefined)
+      return yield* new IssueTrackerError({
+        reason: 'TrackerUnavailable',
+        detail: 'Configure an issue tracker for this project.',
+      });
+    const result = yield* TrackerAuth.use((auth) =>
+      runIssueWorker(auth, {
+        kind: 'getIssue',
+        tracker: binding.kind,
+        path: binding.canonicalPath,
+        key,
+      }),
+    );
+    if (result === null || result === undefined || Array.isArray(result) || !('body' in result))
+      return yield* new IssueTrackerError({
+        reason: 'TrackerError',
+        detail: 'Invalid issue detail.',
+      });
+    return result;
+  }),
   'IssueTrackers.changes': () =>
     Stream.unwrap(BindingStates.use((states) => Effect.succeed(states.changes))),
   'IssueTrackers.getAccount': () => TrackerAuth.use((auth) => auth.getAzureState),
