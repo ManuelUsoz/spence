@@ -93,6 +93,8 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
     FilesRpcs.toLayer({
       'Files.list': ({ sessionId, path }) => Files.use((f) => f.list(sessionId, path)),
       'Files.read': ({ sessionId, path }) => Files.use((f) => f.read(sessionId, path)),
+      'Files.search': ({ sessionId, query, limit }) =>
+        Files.use((f) => f.search(sessionId, query, limit)),
     }).pipe(Layer.provide(layerFiles.pipe(Layer.provide(layerSessions)))),
   );
   const group = WorktreesRpcs.merge(FilesRpcs);
@@ -239,6 +241,13 @@ describe('Files over the MessagePort transport', () => {
 
       const escaped = yield* client['Files.read']({ sessionId, path: '../outside' });
       expect(escaped._tag).toBe('Invalid');
+
+      const searched = yield* client['Files.search']({ sessionId, query: 'main' });
+      expect(searched).toEqual({
+        _tag: 'Matches',
+        paths: ['src/main.ts'],
+        truncated: false,
+      });
     }).pipe(Effect.scoped),
   );
 });

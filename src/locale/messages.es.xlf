@@ -2506,6 +2506,14 @@
         <source>Spence closed while the Turn was running</source>
         <target>Spence se cerró mientras el Turno estaba en ejecución</target>
       </trans-unit>
+      <trans-unit id="1221378730241687818" datatype="html">
+        <source> Retry last Turn </source>
+        <target state="translated"> Reintentar último Turno </target>
+      </trans-unit>
+      <trans-unit id="122124829042544092" datatype="html">
+        <source> Edit &amp; resend </source>
+        <target state="translated"> Editar y reenviar </target>
+      </trans-unit>
       <trans-unit id="1984987890333468401" datatype="html">
         <source> Verify again </source>
         <target state="translated"> Volver a verificar </target>
@@ -2621,6 +2629,10 @@
       <trans-unit id="6944624327744535984" datatype="html">
         <source><x id="START_BLOCK_IF" equiv-text="@if (prLookupLoading()) {"/> Looking up Pull request… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No matching Pull requests. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
         <target state="translated"><x id="START_BLOCK_IF" equiv-text="@if (prLookupLoading()) {"/> Buscando Pull request… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No hay Pull requests que coincidan. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></target>
+      </trans-unit>
+      <trans-unit id="7275214181290680023" datatype="html">
+        <source><x id="START_BLOCK_IF" equiv-text="@if (fileMentionLoading()) {"/> Searching files… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No matching files. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
+        <target state="translated"><x id="START_BLOCK_IF" equiv-text="@if (fileMentionLoading()) {"/> Buscando archivos… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No hay archivos que coincidan. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></target>
       </trans-unit>
       <trans-unit id="2851884518340083917" datatype="html">
         <source>Attach image</source>

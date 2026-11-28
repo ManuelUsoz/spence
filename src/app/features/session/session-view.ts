@@ -122,6 +122,12 @@ import {
   stripAtMentionToken,
 } from './composer-pr-picker';
 import {
+  lastTurnRecovery,
+  parseActiveFileMention,
+  replaceFileMentionToken,
+  userPromptHistory,
+} from './composer-ergonomics';
+import {
   addComposerQuote,
   computeSelectionPopoverPosition,
   extractAgentSelection,
@@ -710,6 +716,41 @@ function greetingFor(hour: number): string {
                       }
                     } @else {
                       {{ row.outcome.detail }}
+                    }
+                  </div>
+                }
+              }
+              @if (lastTurnRecovery(); as recovery) {
+                @if (recovery.turnId === row.turnId) {
+                  <div
+                    class="mt-1.5 flex flex-wrap items-center gap-2"
+                    data-testid="last-turn-recovery"
+                  >
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="retry-last-turn"
+                      [disabled]="!canRetryLastTurn()"
+                      (click)="retryLastTurn()"
+                      i18n
+                    >
+                      Retry last Turn
+                    </button>
+                    @if (recovery.canEditAndResend) {
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-testid="edit-resend-last-turn"
+                        [disabled]="sending()"
+                        (click)="editAndResendLastTurn()"
+                        i18n
+                      >
+                        Edit &amp; resend
+                      </button>
                     }
                   </div>
                 }
@@ -1377,6 +1418,46 @@ function greetingFor(hour: number): string {
                   </div>
                 </div>
               }
+              @if (fileMentionOpen()) {
+                <div
+                  [class]="commandsListClass()"
+                  role="listbox"
+                  aria-label="Files"
+                  i18n-aria-label
+                  data-testid="composer-file-popover"
+                >
+                  <div class="max-h-60 overflow-y-auto p-1">
+                    @for (filePath of fileMentionResults(); track filePath; let i = $index) {
+                      <button
+                        type="button"
+                        role="option"
+                        [attr.aria-selected]="selectedFileMention() === i"
+                        [attr.data-file-index]="i"
+                        [attr.data-file-path]="filePath"
+                        data-testid="file-mention-option"
+                        class="flex w-full items-center rounded-sm px-2.5 py-1.5 text-left outline-none"
+                        [class]="
+                          selectedFileMention() === i
+                            ? 'bg-accent text-accent-foreground'
+                            : 'hover:bg-accent/50'
+                        "
+                        (mouseenter)="selectedFileMention.set(i)"
+                        (mousedown)="$event.preventDefault(); pickFileMention(filePath)"
+                      >
+                        <span class="truncate font-mono text-xs">{{ filePath }}</span>
+                      </button>
+                    } @empty {
+                      <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
+                        @if (fileMentionLoading()) {
+                          Searching files…
+                        } @else {
+                          No matching files.
+                        }
+                      </p>
+                    }
+                  </div>
+                </div>
+              }
             </div>
             @if (workerHint(); as hint) {
               <p class="text-muted-foreground ps-1 text-xs" data-testid="worker-hint">{{ hint }}</p>
@@ -1854,6 +1935,14 @@ export class SessionView implements OnInit {
   protected readonly prMentionOpen = signal(false);
   protected readonly selectedPrMention = signal(0);
   private dismissedPrMention: { readonly start: number; readonly query: string } | null = null;
+  protected readonly fileMentionOpen = signal(false);
+  protected readonly selectedFileMention = signal(0);
+  protected readonly fileMentionResults = signal<ReadonlyArray<string>>([]);
+  protected readonly fileMentionLoading = signal(false);
+  private dismissedFileMention: { readonly start: number; readonly query: string } | null = null;
+  private fileSearchSeq = 0;
+  private historyIndex: number | null = null;
+  private historyStash = '';
   protected readonly prLookupSummary = signal<PullRequestSummary | null>(null);
   protected readonly prLookupLoading = signal(false);
   private lastPrLookupKey: string | null = null;
@@ -1876,6 +1965,12 @@ export class SessionView implements OnInit {
     const caret = this.composerCaret();
     if (caret.start !== caret.end) return null;
     return parseActiveAtMention(this.draft(), caret.start);
+  });
+
+  protected readonly activeFileMention = computed(() => {
+    const caret = this.composerCaret();
+    if (caret.start !== caret.end) return null;
+    return parseActiveFileMention(this.draft(), caret.start);
   });
 
   protected readonly prMentionResults = computed((): ReadonlyArray<PullRequestSummary> => {
@@ -2358,6 +2453,26 @@ export class SessionView implements OnInit {
       this.composerReady() &&
       !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned'),
   );
+  protected readonly lastTurnRecovery = computed(() => lastTurnRecovery(this.thread()));
+  protected readonly canRetryLastTurn = computed(() => {
+    if (this.lastTurnRecovery() === null) return false;
+    if (
+      this.running() ||
+      this.sending() ||
+      this.compacting() ||
+      this.clearing() ||
+      this.stoppingAgent() ||
+      this.deviceAway() !== null ||
+      this.folderMissing() ||
+      this.unconfirmedExit() !== undefined ||
+      this.memoryLost()
+    ) {
+      return false;
+    }
+    const status = this.agentStatus();
+    if (status !== 'ready' && status !== 'stopped') return false;
+    return !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned');
+  });
   protected readonly editingQueued = signal<MessageId | null>(null);
   /** The send mode this Session chose; until it does, the Setting’s default. */
   protected readonly sendMode = signal<SendMode | null>(null);
@@ -2454,6 +2569,11 @@ export class SessionView implements OnInit {
         run: (operation) => this.onSessionOperation(operation),
       }),
     );
+    effect(() => {
+      this.sessionId();
+      this.historyIndex = null;
+      this.historyStash = '';
+    });
     effect(() => {
       const live = this.live();
       if (live !== null) this.tabs.seedLive(this.sessionId(), live);
@@ -2862,6 +2982,8 @@ export class SessionView implements OnInit {
 
   protected onInput(value: string): void {
     this.composerTouched = true;
+    this.historyIndex = null;
+    this.historyStash = '';
     const previousQuery = this.activeSlash()?.query ?? null;
     const composer = this.composerInput()?.nativeElement;
     const caret =
@@ -2872,6 +2994,7 @@ export class SessionView implements OnInit {
           }
         : { start: value.length, end: value.length };
     const previousPrQuery = this.activeAtMention()?.query ?? null;
+    const previousFileQuery = this.activeFileMention()?.query ?? null;
     this.draft.set(value);
     this.composerCaret.set(caret);
     const atToken = this.activeAtMention();
@@ -2894,6 +3017,29 @@ export class SessionView implements OnInit {
       if (this.dismissedPrMention === null) {
         this.updateCommandsPlacement();
         this.prMentionOpen.set(true);
+      }
+    }
+    const fileToken = this.activeFileMention();
+    if (fileToken === null) {
+      this.fileMentionOpen.set(false);
+      this.dismissedFileMention = null;
+    } else {
+      if (
+        this.dismissedFileMention !== null &&
+        (this.dismissedFileMention.start !== fileToken.start ||
+          fileToken.query === '' ||
+          (!fileToken.query.startsWith(this.dismissedFileMention.query) &&
+            !this.dismissedFileMention.query.startsWith(fileToken.query)))
+      ) {
+        this.dismissedFileMention = null;
+      }
+      if (fileToken.query !== previousFileQuery) {
+        this.selectedFileMention.set(0);
+      }
+      if (this.dismissedFileMention === null) {
+        this.updateCommandsPlacement();
+        this.fileMentionOpen.set(true);
+        void this.searchFileMentions(fileToken.query);
       }
     }
     const token = this.activeSlash();
@@ -2947,6 +3093,10 @@ export class SessionView implements OnInit {
       this.prMentionOpen.set(false);
       this.dismissedPrMention = null;
     }
+    if (this.fileMentionOpen() && this.activeFileMention() === null) {
+      this.fileMentionOpen.set(false);
+      this.dismissedFileMention = null;
+    }
   }
 
   protected onKeyup(event: KeyboardEvent): void {
@@ -2980,6 +3130,50 @@ export class SessionView implements OnInit {
     this.prMentionOpen.set(false);
     const token = this.activeAtMention();
     this.dismissedPrMention = token === null ? null : { start: token.start, query: token.query };
+  }
+
+  private dismissFileMentions(): void {
+    this.fileMentionOpen.set(false);
+    const token = this.activeFileMention();
+    this.dismissedFileMention = token === null ? null : { start: token.start, query: token.query };
+  }
+
+  private applyComposerText(text: string, caret = text.length): void {
+    this.draft.set(text);
+    const composer = this.composerInput()?.nativeElement;
+    if (composer !== undefined) {
+      composer.value = text;
+      composer.setSelectionRange(caret, caret);
+    }
+    this.composerCaret.set({ start: caret, end: caret });
+  }
+
+  private async searchFileMentions(query: string): Promise<void> {
+    const seq = ++this.fileSearchSeq;
+    this.fileMentionLoading.set(true);
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) => api['Files.search']({ sessionId: this.sessionId(), query })),
+      { signal: this.aborts.signal },
+    );
+    if (seq !== this.fileSearchSeq || this.aborts.signal.aborted) return;
+    this.fileMentionLoading.set(false);
+    if (Exit.isSuccess(exit) && exit.value._tag === 'Matches') {
+      const paths = exit.value.paths;
+      this.fileMentionResults.set(paths);
+      this.selectedFileMention.update((index) => Math.min(index, Math.max(0, paths.length - 1)));
+    } else {
+      this.fileMentionResults.set([]);
+    }
+  }
+
+  protected pickFileMention(filePath: string): void {
+    const mention = this.activeFileMention();
+    if (mention !== null) {
+      const replaced = replaceFileMentionToken(this.draft(), mention, filePath);
+      this.applyComposerText(replaced.text, replaced.caret);
+    }
+    this.fileMentionOpen.set(false);
+    this.dismissedFileMention = null;
   }
 
   protected attachPrItem(attachment: ComposerPullRequestAttachment): void {
@@ -3176,6 +3370,55 @@ export class SessionView implements OnInit {
         }
       }
     }
+    if (event.key === '#' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      this.dismissedFileMention = null;
+    }
+    if (this.fileMentionOpen()) {
+      const results = this.fileMentionResults();
+      switch (event.key) {
+        case 'ArrowDown': {
+          event.preventDefault();
+          this.selectedFileMention.update((index) =>
+            Math.min(index + 1, Math.max(0, results.length - 1)),
+          );
+          return;
+        }
+        case 'ArrowUp': {
+          event.preventDefault();
+          this.selectedFileMention.update((index) => Math.max(index - 1, 0));
+          return;
+        }
+        case 'Escape': {
+          event.preventDefault();
+          this.dismissFileMentions();
+          return;
+        }
+        case 'Enter': {
+          if (event.shiftKey || event.isComposing) {
+            if (event.shiftKey) this.dismissFileMentions();
+            return;
+          }
+          const selected = results[this.selectedFileMention()];
+          if (selected !== undefined) {
+            event.preventDefault();
+            this.pickFileMention(selected);
+            return;
+          }
+          this.dismissFileMentions();
+          break;
+        }
+        case 'Tab': {
+          event.preventDefault();
+          const selected = results[this.selectedFileMention()];
+          if (selected !== undefined) {
+            this.pickFileMention(selected);
+          } else {
+            this.dismissFileMentions();
+          }
+          return;
+        }
+      }
+    }
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       this.dismissedSlash = null;
     }
@@ -3219,6 +3462,63 @@ export class SessionView implements OnInit {
           }
           return;
         }
+      }
+    }
+
+    if (
+      !this.prMentionOpen() &&
+      !this.fileMentionOpen() &&
+      !this.commandsOpen() &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      const composer = this.composerInput()?.nativeElement;
+      const text = this.draft();
+      const caretStart = composer?.selectionStart ?? text.length;
+      const caretEnd = composer?.selectionEnd ?? caretStart;
+      if (event.key === 'ArrowUp') {
+        const history = userPromptHistory(this.thread());
+        if (history.length > 0) {
+          if (this.historyIndex === null && text === '') {
+            event.preventDefault();
+            this.historyStash = '';
+            this.historyIndex = history.length - 1;
+            const entry = history[this.historyIndex];
+            if (entry !== undefined) this.applyComposerText(entry);
+            return;
+          }
+          if (
+            this.historyIndex !== null &&
+            this.historyIndex > 0 &&
+            !text.slice(0, caretStart).includes('\n')
+          ) {
+            event.preventDefault();
+            this.historyIndex -= 1;
+            const entry = history[this.historyIndex];
+            if (entry !== undefined) this.applyComposerText(entry);
+            return;
+          }
+        }
+      } else if (
+        event.key === 'ArrowDown' &&
+        this.historyIndex !== null &&
+        !text.slice(caretEnd).includes('\n')
+      ) {
+        event.preventDefault();
+        const history = userPromptHistory(this.thread());
+        if (this.historyIndex < history.length - 1) {
+          this.historyIndex += 1;
+          const entry = history[this.historyIndex];
+          if (entry !== undefined) this.applyComposerText(entry);
+        } else {
+          const stash = this.historyStash;
+          this.historyIndex = null;
+          this.historyStash = '';
+          this.applyComposerText(stash);
+        }
+        return;
       }
     }
 
@@ -3671,6 +3971,18 @@ export class SessionView implements OnInit {
       destroyRef: this.destroyRef,
     });
     this.keymap.registerEscape({
+      layer: 'commands',
+      when: () => this.focused() && this.fileMentionOpen(),
+      run: () => this.dismissFileMentions(),
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.registerEscape({
+      layer: 'commands',
+      when: () => this.focused() && this.prMentionOpen(),
+      run: () => this.dismissPrMentions(),
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.registerEscape({
       layer: 'stopTurn',
       when: () =>
         this.focused() &&
@@ -3823,6 +4135,8 @@ export class SessionView implements OnInit {
   protected async send(): Promise<void> {
     if (this.running()) return this.submitWhileRunning();
     if (!this.canSend()) return;
+    this.fileMentionOpen.set(false);
+    this.prMentionOpen.set(false);
     const { text, images, quotes, trimmed, parts } = this.composeParts();
     if (images.length === 0 && quotes.length === 0) {
       if (trimmed === '/coordinate' || trimmed === '/divide-and-conquer') {
@@ -3911,8 +4225,99 @@ export class SessionView implements OnInit {
       this.attachedPullRequests.set([]);
       this.attachedQuotes.set([]);
       this.expandedQuotes.set(new Set());
+      this.historyIndex = null;
+      this.historyStash = '';
       this.carets.clear(this.sessionId());
     }
+  }
+
+  protected async retryLastTurn(): Promise<void> {
+    const recovery = this.lastTurnRecovery();
+    if (recovery === null || !this.canRetryLastTurn()) return;
+    const message = recovery.message;
+    const parts: Array<MessagePart> = [
+      ...message.images.map((image) => ({
+        _tag: 'image' as const,
+        mimeType: image.mimeType,
+        data: image.data,
+      })),
+      ...message.quotes.map((quote) => ({
+        _tag: 'quote' as const,
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      })),
+    ];
+    if (message.text.trim() !== '') {
+      parts.push({ _tag: 'text', text: message.text });
+    }
+    const pullRequests = this.pullRequestsFromParts(message.pullRequests);
+    this.sending.set(true);
+    const exit = await this.runtime.run(
+      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests),
+      { signal: this.aborts.signal },
+    );
+    this.sending.set(false);
+    if (Exit.isSuccess(exit)) {
+      this.sentTurn = exit.value;
+      this.messageSent.emit(this.sessionId());
+      if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
+        this.restoreFailedTurn(exit.value);
+      }
+      return;
+    }
+    if (!this.aborts.signal.aborted) {
+      const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+        toast.error(failure.detail);
+      } else {
+        toast.error($localize`Could not send the Message.`);
+      }
+    }
+  }
+
+  protected editAndResendLastTurn(): void {
+    const recovery = this.lastTurnRecovery();
+    if (recovery === null || !recovery.canEditAndResend || this.sending()) return;
+    const message = recovery.message;
+    this.historyIndex = null;
+    this.historyStash = '';
+    this.images.set(
+      message.images.map((image) => ({
+        name: '',
+        mimeType: image.mimeType,
+        data: image.data,
+      })),
+    );
+    this.attachedQuotes.set(
+      message.quotes.map((quote) => ({
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      })),
+    );
+    this.attachedPullRequests.set(this.pullRequestsFromParts(message.pullRequests));
+    this.applyComposerText(message.text);
+    this.composerInput()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  private pullRequestsFromParts(
+    parts: ReadonlyArray<PullRequestPart>,
+  ): ReadonlyArray<ComposerPullRequestAttachment> {
+    const pid = this.projectId();
+    if (pid === null) return [];
+    return parts.map((part) => ({
+      kind: part.kind,
+      projectId: pid,
+      ref: part.ref,
+      title: part.title,
+      state: part.state,
+      headSha: part.headSha,
+      url: part.url,
+      ...(part.threadId === undefined ? {} : { threadId: part.threadId }),
+      ...(part.path === undefined ? {} : { path: part.path }),
+      ...(part.line === undefined ? {} : { line: part.line }),
+      ...(part.checkId === undefined ? {} : { checkId: part.checkId }),
+      ...(part.checkName === undefined ? {} : { checkName: part.checkName }),
+    }));
   }
 
   /** Sends the Composer the way the send mode says, while a Turn runs. */
@@ -3925,6 +4330,7 @@ export class SessionView implements OnInit {
     if (!this.running() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
+    this.fileMentionOpen.set(false);
     const { text, images, quotes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     this.sending.set(true);
@@ -3951,6 +4357,7 @@ export class SessionView implements OnInit {
     if (!this.running() || !this.steeringSupported() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
+    this.fileMentionOpen.set(false);
     const { text, images, quotes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     this.sending.set(true);

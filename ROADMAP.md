@@ -12,7 +12,7 @@ Domain terms follow [`GLOSSARY.md`](./GLOSSARY.md). Detailed implementation spec
 
 ### Wave 1 — Pull requests, Issue trackers & Chat / Agent experience
 
-#### 1. Git hosts & Pull requests (v1)
+#### ~~1. Git hosts & Pull requests (v1)~~ — **DONE**
 
 Spec: [`docs/specs/git-hosts-and-pull-requests.md`](./docs/specs/git-hosts-and-pull-requests.md)
 
@@ -24,7 +24,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 - GitHub Issues and Azure DevOps Boards (read-only) behind `IssueTrackerRegistry`, dedicated Issues page, per-Project `TrackerBinding` / `TrackerScope`, and `!` Composer Issue picker sharing the attachment cap and snapshot pipeline with PRs.
 
-#### 3. Agent visibility (calm-by-default, inspect-on-demand)
+#### ~~3. Agent visibility (calm-by-default, inspect-on-demand)~~ — **DONE**
 
 - **Expandable live Ticker**: keep the Ticker a single quiet line by default, clickable during a running Turn to inspect completed Steps, the active Step's elapsed timer, and files touched so far.
 - **Live command output tail**: allow expanding an active or finished command Step to view its rolling stdout/stderr tail and exit code.
@@ -38,7 +38,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 - **Context-threshold nudge**: when reported **Context usage** crosses a configurable threshold (e.g., 75–80%), surface a quiet action chip near the Composer offering **Compact** or **Summary handoff** to a fresh Session before quality degrades or auto-compaction fires.
 - **Attachment context budget indicator**: show a compact size/cap indicator on Composer attachments (`@` PRs, `!` Issues, Images, files) before Send.
 
-#### 5. Chat & Composer ergonomics
+#### ~~5. Chat & Composer ergonomics~~ — **DONE**
 
 - **Lightweight Edit & Retry for the last Turn**: **Retry last Turn** on error or interruption, and **Edit & resend** when a failed Turn made no file changes (full checkpointed rewind moves to `0.2.0`).
 - **Composer prompt history & file mentions**: up-arrow recall of previous Messages when the Composer is empty, plus a fast file-path mention picker backed by the existing `files` domain.

@@ -40,6 +40,16 @@ export const TextFile = Schema.Union([
 ]).annotate({ identifier: 'TextFile' });
 export type TextFile = typeof TextFile.Type;
 
+/** Relative POSIX file paths matching a Composer `#` mention query. */
+export const FileSearchResult = Schema.Union([
+  Schema.TaggedStruct('Matches', {
+    paths: Schema.Array(Schema.String),
+    truncated: Schema.Boolean,
+  }),
+  Schema.TaggedStruct('Missing', { detail: Schema.String }),
+]).annotate({ identifier: 'FileSearchResult' });
+export type FileSearchResult = typeof FileSearchResult.Type;
+
 export class FilesError extends Schema.TaggedError<FilesError>()('FilesError', {
   reason: Schema.Literals(['SessionNotFound']),
   detail: Schema.String,
@@ -56,6 +66,16 @@ export const FilesRpcs = RpcGroup.make(
   Rpc.make('Files.read', {
     payload: { sessionId: SessionId, path: Schema.String },
     success: TextFile,
+    error: FilesError,
+  }),
+  /** Relative POSIX file paths in the Session's folder matching `query`. `.git` is never listed. */
+  Rpc.make('Files.search', {
+    payload: {
+      sessionId: SessionId,
+      query: Schema.String,
+      limit: Schema.optional(Schema.Number),
+    },
+    success: FileSearchResult,
     error: FilesError,
   }),
 );
