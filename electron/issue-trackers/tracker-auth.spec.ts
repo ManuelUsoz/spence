@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { GitHostError } from '../../src/shared/pull-requests/pull-requests.rpc';
@@ -31,6 +31,17 @@ const makeLayer = (dir: string, available: boolean) =>
   );
 
 describe('TrackerAuth', () => {
+  it.effect('evicts Azure binding caches on disconnect', () =>
+    withDir((dir) =>
+      Effect.gen(function* () {
+        const cache = path.join(dir, 'issue-trackers', 'cache', 'azure-boards', 'binding');
+        mkdirSync(cache, { recursive: true });
+        writeFileSync(path.join(cache, 'summaries.json'), '{}');
+        yield* TrackerAuth.use((auth) => auth.disconnectAzure);
+        expect(existsSync(cache)).toBe(false);
+      }).pipe(Effect.provide(makeLayer(dir, true))),
+    ),
+  );
   it.effect('refuses insecure persistence but supports a session-only PAT', () =>
     withDir((dir) =>
       Effect.gen(function* () {

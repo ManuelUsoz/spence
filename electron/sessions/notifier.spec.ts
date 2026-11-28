@@ -186,6 +186,7 @@ const stubSessions = (changes: Stream.Stream<SessionChange>) =>
       setComposer: () => Effect.die('unused'),
       getBindingImpact: () => Effect.die('unused'),
       clearIssueAttachments: () => Effect.die('unused'),
+      issueDraftRefs: Effect.die('unused'),
       attachCrossDeviceTools: () => Effect.die('unused'),
     } satisfies SessionsShape),
   );

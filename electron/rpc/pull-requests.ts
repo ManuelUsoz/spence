@@ -24,6 +24,8 @@ import { layerStoreUserData } from '../store/store';
 import { layerBranchOrigins } from '../worktrees/branch-origins';
 import { layerSessionsLive } from './sessions';
 import { layerBindingEvents, notifyBindingEvents } from '../issue-trackers/binding-events';
+import { invalidateIssueWorkers } from '../issue-trackers/worker-client';
+import { resetGitHubBudget } from '../git-hosts/github-budget';
 
 /** Production `HostAuth` layer for the Local device. */
 export const layerHostAuthMain = layerHostAuth.pipe(
@@ -101,6 +103,10 @@ const evictIfAccountChanged = Effect.fnUntraced(function* (
   prevHandle: string | null,
   nextHandle: string | null,
 ) {
+  yield* Effect.sync(() => {
+    invalidateIssueWorkers();
+    resetGitHubBudget();
+  });
   if ((prevHandle !== null && prevHandle !== nextHandle) || nextHandle === null) {
     const pr = yield* Effect.serviceOption(PullRequestsService);
     if (Option.isSome(pr)) {
@@ -150,6 +156,10 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
   'HostAuth.disconnect': Effect.fnUntraced(function* ({ host }) {
     const auth = yield* HostAuth;
     yield* auth.disconnect(host);
+    yield* Effect.sync(() => {
+      invalidateIssueWorkers();
+      resetGitHubBudget();
+    });
     yield* notifyBindingEvents;
     const pr = yield* Effect.serviceOption(PullRequestsService);
     if (Option.isSome(pr)) {

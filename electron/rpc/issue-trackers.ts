@@ -1,10 +1,19 @@
-import { Effect, Layer, Stream } from 'effect';
+import { Clock, Effect, Layer, Stream } from 'effect';
 import { IssueTrackersRpcs } from '../../src/shared/issue-trackers/issue-trackers.rpc';
 import type { IssueSummary } from '../../src/shared/issue-trackers/issue-trackers.rpc';
 import { layerSecretStorageLive } from '../devices/secret-storage-electron';
 import { layerTrackerAuth, TrackerAuth } from '../issue-trackers/tracker-auth';
-import { runIssueWorker } from '../issue-trackers/worker-client';
-import { layerStoreUserData } from '../store/store';
+import { invalidateIssueWorkers, runIssueWorker } from '../issue-trackers/worker-client';
+import { layerStoreUserData, Store } from '../store/store';
+import {
+  readCachedDetail,
+  bindingCacheDirectory,
+  readCachedAt,
+  readCachedSummaries,
+  reconcileCachedSummaries,
+  saveCachedDetail,
+  saveCachedSummaries,
+} from '../issue-trackers/binding-cache';
 import { layerHostAuthMain } from './pull-requests';
 import { Projects, layerProjectsLive } from '../projects/projects';
 import { Sessions } from '../sessions/sessions';
@@ -18,10 +27,21 @@ export const layerTrackerAuthMain = layerTrackerAuth.pipe(
   Layer.provide(Layer.mergeAll(layerStoreUserData, layerSecretStorageLive, layerHostAuthMain)),
 );
 const layerBindingStatesMain = layerBindingStates.pipe(
-  Layer.provide(Layer.mergeAll(layerProjectsLive, layerTrackerAuthMain, layerBindingEvents)),
+  Layer.provide(
+    Layer.mergeAll(layerProjectsLive, layerTrackerAuthMain, layerBindingEvents, layerStoreUserData),
+  ),
 );
 export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
-  'IssueTrackers.listIssues': Effect.fnUntraced(function* ({ projectId }) {
+  'IssueTrackers.listIssues': Effect.fnUntraced(function* ({
+    projectId,
+    background,
+    cacheOnly,
+    query,
+    page,
+    state,
+    assignedOnly,
+    reconcile,
+  }) {
     const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
       Effect.mapError(
         (error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail }),
@@ -33,12 +53,20 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
         reason: 'TrackerUnavailable',
         detail: 'Configure an issue tracker for this project.',
       });
+    const store = yield* Store;
+    const filterKey = JSON.stringify([state ?? 'all', assignedOnly ?? false]);
+    if (cacheOnly === true) return yield* readCachedSummaries(store, binding, filterKey);
     const result = yield* TrackerAuth.use((auth) =>
       runIssueWorker(auth, {
         kind: 'listIssues',
         tracker: binding.kind,
         path: binding.canonicalPath,
         scope: binding.scope.opaque,
+        ...(background === undefined ? {} : { background }),
+        ...(query === undefined ? {} : { query }),
+        ...(page === undefined ? {} : { page }),
+        ...(state === undefined ? {} : { state }),
+        ...(assignedOnly === undefined ? {} : { assignedOnly }),
       }),
     );
     if (!Array.isArray(result))
@@ -46,9 +74,40 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
         reason: 'TrackerError',
         detail: 'Invalid issue list.',
       });
-    return result.filter((item): item is IssueSummary => 'isClosed' in item);
+    const summaries = result.filter(
+      (item): item is IssueSummary => typeof item === 'object' && 'isClosed' in item,
+    );
+    if (
+      binding.kind === 'azure-boards' &&
+      query === undefined &&
+      (page === undefined || page === 1) &&
+      background !== true
+    ) {
+      const cachedAt = yield* readCachedAt(store, binding);
+      const now = yield* Clock.currentTimeMillis;
+      if (reconcile === true || (cachedAt !== undefined && now - cachedAt > 3_600_000)) {
+        const keys = yield* TrackerAuth.use((auth) =>
+          runIssueWorker(auth, {
+            kind: 'listAzureKeys',
+            path: binding.canonicalPath,
+            scope: binding.scope.opaque,
+          }),
+        );
+        if (Array.isArray(keys) && keys.every((key) => typeof key === 'string'))
+          yield* reconcileCachedSummaries(store, binding, keys);
+      }
+    }
+    if (query === undefined)
+      yield* saveCachedSummaries(
+        store,
+        binding,
+        summaries,
+        filterKey,
+        (page ?? 1) > 1 || background === true,
+      );
+    return summaries;
   }),
-  'IssueTrackers.getIssue': Effect.fnUntraced(function* ({ projectId, key }) {
+  'IssueTrackers.getIssue': Effect.fnUntraced(function* ({ projectId, key, cacheOnly }) {
     const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
       Effect.mapError(
         (error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail }),
@@ -60,6 +119,16 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
         reason: 'TrackerUnavailable',
         detail: 'Configure an issue tracker for this project.',
       });
+    const store = yield* Store;
+    if (cacheOnly === true) {
+      const cached = yield* readCachedDetail(store, binding, key);
+      if (cached === null)
+        return yield* new IssueTrackerError({
+          reason: 'NotFound',
+          detail: 'Not available offline.',
+        });
+      return cached;
+    }
     const result = yield* TrackerAuth.use((auth) =>
       runIssueWorker(auth, {
         kind: 'getIssue',
@@ -73,13 +142,30 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
         reason: 'TrackerError',
         detail: 'Invalid issue detail.',
       });
+    const projects = yield* Projects.use((projects) => projects.list);
+    const refs = yield* Sessions.use((sessions) => sessions.issueDraftRefs);
+    const sharedProjects = new Set(
+      projects
+        .filter(
+          (candidate) =>
+            candidate.settings.issueTracker !== undefined &&
+            bindingCacheDirectory(candidate.settings.issueTracker) ===
+              bindingCacheDirectory(binding),
+        )
+        .map((candidate) => candidate.id),
+    );
+    const pinned = new Set(
+      refs.filter((ref) => sharedProjects.has(ref.projectId)).map((ref) => ref.key),
+    );
+    yield* saveCachedDetail(store, binding, result, pinned);
     return result;
   }),
-  'IssueTrackers.changes': () =>
-    Stream.unwrap(BindingStates.use((states) => Effect.succeed(states.changes))),
+  'IssueTrackers.changes': ({ projectId }) =>
+    Stream.unwrap(BindingStates.use((states) => Effect.succeed(states.changes(projectId)))),
   'IssueTrackers.getAccount': () => TrackerAuth.use((auth) => auth.getAzureState),
   'IssueTrackers.connectAzure': ({ token, persistMode }) =>
     TrackerAuth.use((auth) => auth.connectAzure(token, persistMode)).pipe(
+      Effect.tap(() => Effect.sync(invalidateIssueWorkers)),
       Effect.tap(() => BindingStates.use((states) => states.changed)),
     ),
   'IssueTrackers.verifyAzure': () =>
@@ -88,6 +174,7 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
     ).pipe(Effect.ensuring(BindingStates.use((states) => states.changed))),
   'IssueTrackers.disconnectAzure': () =>
     TrackerAuth.use((auth) => auth.disconnectAzure).pipe(
+      Effect.tap(() => Effect.sync(invalidateIssueWorkers)),
       Effect.tap(() => BindingStates.use((states) => states.changed)),
     ),
   'IssueTrackers.discoverScopes': ({ kind, path }) =>
@@ -95,7 +182,10 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
       runIssueWorker(auth, { kind: 'discoverScopes', tracker: kind, path }).pipe(
         Effect.map((scopes) =>
           Array.isArray(scopes)
-            ? scopes.filter((item): item is { opaque: string; label: string } => 'opaque' in item)
+            ? scopes.filter(
+                (item): item is { opaque: string; label: string } =>
+                  typeof item === 'object' && 'opaque' in item,
+              )
             : [],
         ),
       ),
@@ -107,7 +197,7 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
           Array.isArray(projects)
             ? projects.filter(
                 (item): item is { kind: 'github-issues' | 'azure-boards'; canonicalPath: string } =>
-                  'canonicalPath' in item,
+                  typeof item === 'object' && 'canonicalPath' in item,
               )
             : [],
         ),
@@ -186,6 +276,7 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
       layerProjectsLive,
       layerSessionsLive,
       layerBindingStatesMain,
+      layerStoreUserData,
     ),
   ),
 );

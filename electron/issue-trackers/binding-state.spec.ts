@@ -36,6 +36,20 @@ describe('binding availability', () => {
           Effect.succeed([]),
         )).status,
       ).toBe('disconnected');
+      expect(
+        (yield* bindingState(
+          project,
+          Effect.void,
+          Effect.fail(new IssueTrackerError({ reason: 'NetworkUnavailable', detail: 'Offline' })),
+        )).status,
+      ).toBe('offline');
+      expect(
+        (yield* bindingState(
+          project,
+          Effect.void,
+          Effect.fail(new IssueTrackerError({ reason: 'RateLimited', detail: 'Throttled' })),
+        )).status,
+      ).toBe('rate-limited');
     }),
   );
 });

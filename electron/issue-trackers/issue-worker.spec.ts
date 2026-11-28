@@ -72,17 +72,64 @@ describe('issue-worker', () => {
       );
       port1.postMessage({
         id: listRequest.id,
-        response: { status: 200, body: '[{"number":1,"title":"Issue","state":"open"}]' },
+        response: {
+          status: 200,
+          body: '[{"number":1,"title":"Issue","state":"open"}]',
+          headers: { etag: '"v1"' },
+        },
       });
       const userRequest = await new Promise<{ id: number }>((resolve) =>
         port1.once('message', resolve),
       );
       port1.postMessage({ id: userRequest.id, response: { status: 200, body: '{"login":"me"}' } });
       expect(await listResponse).toMatchObject({ ok: true, value: [{ key: '1', title: 'Issue' }] });
+      const pollResponse = new Promise<unknown>((resolve) => worker.once('message', resolve));
+      worker.postMessage({
+        kind: 'listIssues',
+        tracker: 'github-issues',
+        path: 'owner/repo',
+        scope: 'all',
+        background: true,
+      });
+      const pollRequest = await new Promise<{
+        id: number;
+        request: { headers: Record<string, string> };
+      }>((resolve) => port1.once('message', resolve));
+      expect(pollRequest.request.headers['if-none-match']).toBe('"v1"');
+      port1.postMessage({ id: pollRequest.id, response: { status: 304, body: '' } });
+      expect(await pollResponse).toMatchObject({ ok: true, value: [{ key: '1', title: 'Issue' }] });
     } finally {
       port1.close();
       await worker.terminate();
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+it('correlates simultaneous worker tasks', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'spence-issue-worker-'));
+  const bundle = path.join(dir, 'worker.cjs');
+  await build({
+    entryPoints: ['electron/issue-trackers/issue-worker.ts'],
+    outfile: bundle,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+  });
+  const { port1, port2 } = new MessageChannel();
+  const worker = new Worker(bundle, { workerData: port2, transferList: [port2] });
+  try {
+    const response = new Promise<unknown>((resolve) => worker.once('message', resolve));
+    worker.postMessage({ id: 7, task: { kind: 'parseRemotes', remotes: [] } });
+    expect(
+      await Promise.race([
+        response,
+        new Promise((resolve) => setTimeout(() => resolve('timeout'), 1000)),
+      ]),
+    ).toEqual({ id: 7, result: { ok: true, value: null } });
+  } finally {
+    port1.close();
+    await worker.terminate();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

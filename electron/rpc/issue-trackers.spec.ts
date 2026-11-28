@@ -82,9 +82,11 @@ describe('IssueTrackersRpcs', () => {
       expect(
         yield* client['IssueTrackers.getBindingImpact']({ projectId: ProjectId.make('p') }),
       ).toEqual({ drafts: 2, attachments: 3 });
-      expect(yield* Stream.runCollect(client['IssueTrackers.changes']())).toEqual([
-        { projectId: ProjectId.make('p'), status: 'scope-missing' },
-      ]);
+      expect(
+        yield* Stream.runCollect(
+          client['IssueTrackers.changes']({ projectId: ProjectId.make('p') }),
+        ),
+      ).toEqual([{ projectId: ProjectId.make('p'), status: 'scope-missing' }]);
     }).pipe(Effect.scoped),
   );
 });

@@ -2,6 +2,7 @@ import { Effect, Layer, ManagedRuntime } from 'effect';
 import type { MessagePort } from 'node:worker_threads';
 import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
 import type { TrackerAuthShape } from './tracker-auth';
+import { observeGitHubBudget, shouldSkipGitHubPoll } from '../git-hosts/github-budget';
 
 export interface TransportRequest {
   readonly kind: 'github' | 'azure-devops';
@@ -9,6 +10,7 @@ export interface TransportRequest {
   readonly method: 'GET' | 'POST';
   readonly body?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly background?: boolean;
 }
 export interface TransportResponse {
   readonly status: number;
@@ -43,6 +45,12 @@ export const attachTransport = (
           reason: 'Forbidden',
           detail: 'Tracker transport rejected the destination.',
         });
+      if (
+        request.kind === 'github' &&
+        request.background === true &&
+        shouldSkipGitHubPoll(Date.now())
+      )
+        return { status: 304, body: '' };
       return yield* auth.withToken(request.kind, (token) =>
         Effect.tryPromise({
           try: async () => {
@@ -74,6 +82,7 @@ export const attachTransport = (
               const value = response.headers.get(name);
               if (value !== null) responseHeaders[name] = value;
             }
+            if (request.kind === 'github') observeGitHubBudget(responseHeaders, Date.now());
             return {
               status: response.status,
               body: await response.text(),

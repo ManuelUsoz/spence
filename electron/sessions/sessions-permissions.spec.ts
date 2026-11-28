@@ -673,8 +673,12 @@ describe('Permission requests and the Permission mode', () => {
             issues: [{ projectId: project, key: IssueKey.make('123'), title: 'Bug' }],
           });
           expect(yield* sessions.getBindingImpact(project)).toEqual({ drafts: 1, attachments: 1 });
+          expect(yield* sessions.issueDraftRefs).toEqual([
+            { projectId: project, key: IssueKey.make('123'), title: 'Bug' },
+          ]);
           yield* sessions.clearIssueAttachments(project);
           expect(yield* sessions.getBindingImpact(project)).toEqual({ drafts: 0, attachments: 0 });
+          expect(yield* sessions.issueDraftRefs).toEqual([]);
           expect((yield* sessions.getComposer(id)).issues).toEqual([]);
         }),
       ),

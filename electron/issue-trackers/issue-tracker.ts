@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 import TurndownService from 'turndown';
 import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
 import type { IssueDetail, IssueSummary } from '../../src/shared/issue-trackers/issue-trackers.rpc';
@@ -13,6 +13,31 @@ export interface IssueTrackerRegistry {
     url: string,
   ) => { readonly kind: 'github-issues' | 'azure-boards'; readonly canonicalPath: string } | null;
   readonly github: IssueTracker & {
+    readonly searchIssues: (
+      path: string,
+      scope: string,
+      query: string,
+      page: number,
+      state?: 'open' | 'closed' | 'all',
+      assignedOnly?: boolean,
+    ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueTrackerError>;
+    readonly pollIssues: (
+      path: string,
+      scope: string,
+      etag?: string,
+      page?: number,
+      background?: boolean,
+      state?: 'open' | 'closed' | 'all',
+      assignedOnly?: boolean,
+    ) => Effect.Effect<
+      | { readonly unchanged: true; readonly etag: string }
+      | {
+          readonly unchanged: false;
+          readonly etag: string;
+          readonly issues: ReadonlyArray<IssueSummary>;
+        },
+      IssueTrackerError
+    >;
     readonly listIssues: (
       path: string,
       scope: string,
@@ -31,9 +56,19 @@ export interface IssueTrackerRegistry {
     >;
   };
   readonly azure: IssueTracker & {
+    readonly listKeys: (
+      path: string,
+      scope: string,
+    ) => Effect.Effect<ReadonlyArray<string>, IssueTrackerError>;
     readonly listIssues: (
       path: string,
       scope: string,
+      changedAfter?: string,
+      query?: string,
+      page?: number,
+      background?: boolean,
+      state?: 'open' | 'closed' | 'all',
+      assignedOnly?: boolean,
     ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueTrackerError>;
     readonly getIssue: (path: string, key: string) => Effect.Effect<IssueDetail, IssueTrackerError>;
     readonly discoverProjects: (
@@ -51,27 +86,56 @@ export interface IssueTrackerRegistry {
   };
 }
 type Execute = (request: TransportRequest) => Promise<TransportResponse>;
-const checkStatus = (response: TransportResponse, issues: boolean): Promise<void> => {
+const checkStatus = (
+  response: TransportResponse,
+  issues: boolean,
+  now = Date.now(),
+): Promise<void> => {
   if (response.status >= 200 && response.status < 300) return Promise.resolve();
+  const rateLimited =
+    response.status === 429 ||
+    (response.status === 403 &&
+      (response.headers?.['x-ratelimit-remaining'] === '0' ||
+        /rate limit|abuse detection/i.test(response.body)));
   const reason =
     response.status === 401
       ? 'TokenExpired'
-      : response.status === 403
-        ? 'Forbidden'
-        : response.status === 404
-          ? 'NotFound'
-          : response.status === 410 && issues
-            ? 'TrackerUnavailable'
-            : response.status === 429
-              ? 'RateLimited'
-              : response.status >= 500
-                ? 'TrackerUnavailable'
-                : 'TrackerError';
+      : rateLimited
+        ? 'RateLimited'
+        : response.status === 403
+          ? 'Forbidden'
+          : response.status === 404
+            ? 'NotFound'
+            : response.status === 410 && issues
+              ? 'TrackerUnavailable'
+              : response.status === 429
+                ? 'RateLimited'
+                : response.status >= 500
+                  ? 'TrackerUnavailable'
+                  : 'TrackerError';
   const detail =
     reason === 'Forbidden' && issues
       ? 'Grant Issues: read to the GitHub token.'
       : `Issue tracker returned HTTP ${response.status}.`;
-  return Promise.reject(new IssueTrackerError({ reason, detail }));
+  const retryAfter = response.headers?.['retry-after'];
+  const reset = response.headers?.['x-ratelimit-reset'];
+  const seconds = retryAfter === undefined ? NaN : Number(retryAfter);
+  const date = retryAfter === undefined ? NaN : Date.parse(retryAfter);
+  const resetAt =
+    Number.isFinite(seconds) && seconds >= 0
+      ? now + seconds * 1_000
+      : Number.isFinite(date)
+        ? date
+        : reset !== undefined && Number.isFinite(Number(reset))
+          ? Number(reset) * 1_000
+          : undefined;
+  return Promise.reject(
+    new IssueTrackerError({
+      reason,
+      detail,
+      ...(reason === 'RateLimited' && resetAt !== undefined ? { resetAt } : {}),
+    }),
+  );
 };
 const makePromiseRegistry = (execute: Execute) => ({
   github: {
@@ -136,20 +200,116 @@ const makePromiseRegistry = (execute: Execute) => ({
   },
 });
 
-const fromPromise = <A>(run: () => Promise<A>): Effect.Effect<A, IssueTrackerError> =>
-  Effect.tryPromise({
-    try: run,
-    catch: (error) =>
-      error instanceof IssueTrackerError
-        ? error
-        : new IssueTrackerError({
-            reason: 'TrackerError',
-            detail: 'Issue tracker operation failed.',
-          }),
-  });
+const fromPromise = <A>(run: (now: number) => Promise<A>): Effect.Effect<A, IssueTrackerError> =>
+  Effect.flatMap(Clock.currentTimeMillis, (now) =>
+    Effect.tryPromise({
+      try: () => run(now),
+      catch: (error) =>
+        error instanceof IssueTrackerError
+          ? error
+          : new IssueTrackerError({
+              reason: 'TrackerError',
+              detail: 'Issue tracker operation failed.',
+            }),
+    }),
+  );
 
-export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry => {
+export const makeIssueTrackerRegistry = (transport: Execute): IssueTrackerRegistry => {
+  const pending = new Map<string, Promise<TransportResponse>>();
+  let githubRemaining = Infinity;
+  let githubResetAt = Infinity;
+  let githubBackoffUntil = 0;
+  let githubBackoffStrikes = 0;
+  let azureBackoffUntil = 0;
+  let githubLogin: string | undefined;
+  const active = new Map<TransportRequest['kind'], number>();
+  const queues = new Map<TransportRequest['kind'], Array<() => void>>();
+  const execute = (request: TransportRequest, now = Date.now()): Promise<TransportResponse> => {
+    const key = JSON.stringify(request);
+    const existing = pending.get(key);
+    if (existing !== undefined) return existing;
+    const run = async (): Promise<TransportResponse> => {
+      if ((active.get(request.kind) ?? 0) >= 4) {
+        await new Promise<void>((resolve) => {
+          const queue = queues.get(request.kind) ?? [];
+          queue.push(resolve);
+          queues.set(request.kind, queue);
+        });
+      } else {
+        active.set(request.kind, (active.get(request.kind) ?? 0) + 1);
+      }
+      try {
+        const response = await transport(request);
+        if (request.kind === 'azure-devops' && response.status === 429) {
+          const retry = response.headers?.['retry-after'];
+          const seconds = retry === undefined ? NaN : Number(retry);
+          const date = retry === undefined ? NaN : Date.parse(retry);
+          azureBackoffUntil =
+            Number.isFinite(seconds) && seconds >= 0
+              ? now + seconds * 1_000
+              : Number.isFinite(date)
+                ? date
+                : now + 60_000;
+        }
+        if (request.kind === 'github') {
+          const remaining = response.headers?.['x-ratelimit-remaining'];
+          const reset = response.headers?.['x-ratelimit-reset'];
+          if (remaining !== undefined && Number.isFinite(Number(remaining))) {
+            githubRemaining = Number(remaining);
+            if (reset === undefined) githubResetAt = now + 3_600_000;
+          }
+          if (reset !== undefined && Number.isFinite(Number(reset)))
+            githubResetAt = Number(reset) * 1_000;
+          const limited =
+            response.status === 429 ||
+            (response.status === 403 &&
+              (remaining === '0' || /rate limit|abuse detection/i.test(response.body)));
+          if (limited) {
+            githubBackoffStrikes++;
+            const retry = response.headers?.['retry-after'];
+            const seconds = retry === undefined ? NaN : Number(retry);
+            const date = retry === undefined ? NaN : Date.parse(retry);
+            githubBackoffUntil =
+              Number.isFinite(seconds) && seconds >= 0
+                ? now + seconds * 1_000
+                : Number.isFinite(date)
+                  ? date
+                  : reset !== undefined && Number.isFinite(Number(reset))
+                    ? Number(reset) * 1_000
+                    : now + Math.min(3_600_000, 60_000 * 2 ** (githubBackoffStrikes - 1));
+          }
+        }
+        return response;
+      } finally {
+        const next = queues.get(request.kind)?.shift();
+        if (next !== undefined) next();
+        else active.set(request.kind, (active.get(request.kind) ?? 1) - 1);
+      }
+    };
+    const result = run();
+    pending.set(key, result);
+    void result.then(
+      () => pending.delete(key),
+      () => pending.delete(key),
+    );
+    return result;
+  };
   const registry = makePromiseRegistry(execute);
+  const checkGitHubReadStatus = async (response: TransportResponse, now: number): Promise<void> => {
+    try {
+      await checkStatus(response, true, now);
+    } catch (error) {
+      if (error instanceof IssueTrackerError && error.reason === 'RateLimited')
+        return Promise.reject(
+          new IssueTrackerError({
+            reason: 'RateLimited',
+            detail: error.detail,
+            resetAt: githubBackoffUntil,
+          }),
+        );
+      return Promise.reject(error);
+    }
+  };
   const githubPages = async (url: string, issues: boolean): Promise<unknown[]> => {
     const result: unknown[] = [];
     for (let page = 1; ; page++) {
@@ -278,6 +438,205 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
     },
     github: {
       verify: () => fromPromise(registry.github.verify),
+      searchIssues: (path, scope, query, page, state, assignedOnly) =>
+        fromPromise(async () => {
+          const parts = path.split('/');
+          if (parts.length !== 2 || parts.some((part) => !part || part === '.' || part === '..'))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid GitHub repository path.',
+              }),
+            );
+          const qualifiers = [`repo:${path}`, 'is:issue', query];
+          if (state !== undefined && state !== 'all') qualifiers.push(`is:${state}`);
+          if (assignedOnly === true) qualifiers.push('assignee:@me');
+          if (scope.startsWith('label:'))
+            qualifiers.push(`label:"${scope.slice(6).replace(/"/g, '\\"')}"`);
+          if (scope.startsWith('milestone:')) {
+            const milestone = await execute({
+              kind: 'github',
+              url: `https://api.github.com/repos/${parts.map(encodeURIComponent).join('/')}/milestones/${encodeURIComponent(scope.slice(10))}`,
+              method: 'GET',
+            });
+            await checkStatus(milestone, true);
+            const parsed: unknown = JSON.parse(milestone.body);
+            const title: unknown =
+              typeof parsed === 'object' && parsed !== null
+                ? Reflect.get(parsed, 'title')
+                : undefined;
+            if (typeof title !== 'string')
+              return Promise.reject(
+                new IssueTrackerError({
+                  reason: 'TrackerError',
+                  detail: 'Invalid GitHub milestone response.',
+                }),
+              );
+            qualifiers.push(`milestone:"${title.replace(/"/g, '\\"')}"`);
+          }
+          const params = new URLSearchParams({
+            q: qualifiers.join(' '),
+            sort: 'updated',
+            order: 'desc',
+            per_page: '100',
+            page: String(page),
+          });
+          const response = await execute({
+            kind: 'github',
+            url: `https://api.github.com/search/issues?${params}`,
+            method: 'GET',
+          });
+          await checkStatus(response, true);
+          const data: unknown = JSON.parse(response.body);
+          const items: unknown =
+            typeof data === 'object' && data !== null ? Reflect.get(data, 'items') : undefined;
+          if (!Array.isArray(items))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid tracker response.',
+              }),
+            );
+          const userResponse = await execute({
+            kind: 'github',
+            url: 'https://api.github.com/user',
+            method: 'GET',
+          });
+          await checkStatus(userResponse, true);
+          const user: unknown = JSON.parse(userResponse.body);
+          const login: unknown =
+            typeof user === 'object' && user !== null ? Reflect.get(user, 'login') : undefined;
+          if (typeof login === 'string') githubLogin = login;
+          return items.flatMap(githubSummary).map((issue) => ({
+            ...issue,
+            assignedToMe:
+              typeof login === 'string' &&
+              issue.assignees.some((name) => name.toLowerCase() === login.toLowerCase()),
+          }));
+        }),
+      pollIssues: (
+        path,
+        scope,
+        etag,
+        page = 1,
+        background = etag !== undefined,
+        state = 'all',
+        assignedOnly = false,
+      ) =>
+        fromPromise(async (now) => {
+          if (background && now < githubBackoffUntil)
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'RateLimited',
+                detail: 'GitHub is throttling requests.',
+                resetAt: githubBackoffUntil,
+              }),
+            );
+          if (background && githubRemaining < 200 && now < githubResetAt)
+            return { unchanged: true as const, etag: etag ?? '' };
+          const parts = path.split('/');
+          if (parts.length !== 2 || parts.some((part) => !part || part === '.' || part === '..'))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid GitHub repository path.',
+              }),
+            );
+          const params = new URLSearchParams({ state, sort: 'updated', per_page: '100' });
+          if (assignedOnly) {
+            if (githubLogin === undefined) {
+              const response = await execute({
+                kind: 'github',
+                url: 'https://api.github.com/user',
+                method: 'GET',
+              });
+              await checkStatus(response, true);
+              const user: unknown = JSON.parse(response.body);
+              const login: unknown =
+                typeof user === 'object' && user !== null ? Reflect.get(user, 'login') : undefined;
+              if (typeof login !== 'string')
+                return Promise.reject(
+                  new IssueTrackerError({
+                    reason: 'TrackerError',
+                    detail: 'Invalid GitHub user response.',
+                  }),
+                );
+              githubLogin = login;
+            }
+            params.set('assignee', githubLogin);
+          }
+          if (scope.startsWith('label:')) params.set('labels', scope.slice(6));
+          if (scope.startsWith('milestone:')) params.set('milestone', scope.slice(10));
+          const response = await execute(
+            {
+              kind: 'github',
+              url: `https://api.github.com/repos/${parts.map(encodeURIComponent).join('/')}/issues?${params}&page=1`,
+              method: 'GET',
+              ...(etag === undefined ? {} : { headers: { 'if-none-match': etag } }),
+              background,
+            },
+            now,
+          );
+          const nextEtag = response.headers?.['etag'] ?? etag ?? '';
+          if (response.status === 304) return { unchanged: true as const, etag: nextEtag };
+          await checkGitHubReadStatus(response, now);
+          const entries: unknown = JSON.parse(response.body);
+          if (!Array.isArray(entries))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid tracker response.',
+              }),
+            );
+          const collected = entries.flatMap(githubSummary);
+          let rawPageLength = entries.length;
+          let rawPage = 1;
+          while (collected.length < page * 100 && rawPageLength === 100) {
+            rawPage++;
+            const next = await execute(
+              {
+                kind: 'github',
+                url: `https://api.github.com/repos/${parts.map(encodeURIComponent).join('/')}/issues?${params}&page=${rawPage}`,
+                method: 'GET',
+                background,
+              },
+              now,
+            );
+            await checkGitHubReadStatus(next, now);
+            const data: unknown = JSON.parse(next.body);
+            if (!Array.isArray(data))
+              return Promise.reject(
+                new IssueTrackerError({
+                  reason: 'TrackerError',
+                  detail: 'Invalid tracker response.',
+                }),
+              );
+            rawPageLength = data.length;
+            collected.push(...data.flatMap(githubSummary));
+          }
+          const userResponse = await execute({
+            kind: 'github',
+            url: 'https://api.github.com/user',
+            method: 'GET',
+          });
+          await checkGitHubReadStatus(userResponse, now);
+          const user: unknown = JSON.parse(userResponse.body);
+          const login: unknown =
+            typeof user === 'object' && user !== null ? Reflect.get(user, 'login') : undefined;
+          if (typeof login === 'string') githubLogin = login;
+          githubBackoffStrikes = 0;
+          githubBackoffUntil = 0;
+          return {
+            unchanged: false as const,
+            etag: nextEtag,
+            issues: collected.slice((page - 1) * 100, page * 100).map((issue) => ({
+              ...issue,
+              assignedToMe:
+                typeof login === 'string' &&
+                issue.assignees.some((name) => name.toLowerCase() === login.toLowerCase()),
+            })),
+          };
+        }),
       listIssues: (path, scope) =>
         fromPromise(async () => {
           const parts = path.split('/');
@@ -420,6 +779,65 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
     },
     azure: {
       verify: () => fromPromise(registry.azure.verify),
+      listKeys: (path, scope) =>
+        fromPromise(async () => {
+          const parts = path.split('/');
+          if (parts.length !== 2 || parts.some((part) => !part || part === '.' || part === '..'))
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'TrackerError',
+                detail: 'Invalid Azure project path.',
+              }),
+            );
+          const base = `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_apis/wit`;
+          const quote = (value: string) => value.replace(/'/g, "''");
+          let condition = `[System.TeamProject] = '${quote(parts[1] ?? '')}'`;
+          if (scope.startsWith('area:'))
+            condition += ` AND [System.AreaPath] UNDER '${quote(scope.slice(5))}'`;
+          if (scope.startsWith('tag:'))
+            condition += ` AND [System.Tags] CONTAINS '${quote(scope.slice(4))}'`;
+          const saved = scope.startsWith('query:');
+          const response = await execute({
+            kind: 'azure-devops',
+            url: `${base}/wiql${saved ? `/${encodeURIComponent(scope.slice(6))}` : ''}?api-version=7.1`,
+            method: saved ? 'GET' : 'POST',
+            ...(saved
+              ? {}
+              : {
+                  body: JSON.stringify({
+                    query: `SELECT [System.Id] FROM WorkItems WHERE ${condition}`,
+                  }),
+                }),
+          });
+          await checkStatus(response, true);
+          const parsed: unknown = JSON.parse(response.body);
+          const items: unknown =
+            typeof parsed === 'object' && parsed !== null
+              ? Reflect.get(parsed, 'workItems')
+              : undefined;
+          const relations: unknown =
+            typeof parsed === 'object' && parsed !== null
+              ? Reflect.get(parsed, 'workItemRelations')
+              : undefined;
+          const refs = Array.isArray(items)
+            ? items
+            : Array.isArray(relations)
+              ? relations.flatMap((item: unknown) =>
+                  typeof item === 'object' && item !== null ? [Reflect.get(item, 'target')] : [],
+                )
+              : [];
+          return [
+            ...new Set(
+              refs.flatMap((item: unknown) =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof Reflect.get(item, 'id') === 'number'
+                  ? [String(Reflect.get(item, 'id'))]
+                  : [],
+              ),
+            ),
+          ];
+        }),
       getIssue: (path, key) =>
         fromPromise(async () => {
           const parts = path.split('/');
@@ -545,8 +963,17 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
             linked: [],
           };
         }),
-      listIssues: (path, scope) =>
-        fromPromise(async () => {
+      listIssues: (path, scope, changedAfter, query, page, background, state, assignedOnly) =>
+        fromPromise(async (now) => {
+          const executeAt: Execute = (request) => execute(request, now);
+          if (background === true && now < azureBackoffUntil)
+            return Promise.reject(
+              new IssueTrackerError({
+                reason: 'RateLimited',
+                detail: 'Azure DevOps is throttling requests.',
+                resetAt: azureBackoffUntil,
+              }),
+            );
           const parts = path.split('/');
           if (parts.length !== 2 || parts.some((part) => !part || part === '.' || part === '..'))
             return Promise.reject(
@@ -558,12 +985,84 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
           const base = `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_apis/wit`;
           const quote = (value: string) => value.replace(/'/g, "''");
           let condition = `[System.TeamProject] = '${quote(parts[1] ?? '')}'`;
+          const types = new Map<string, Map<string, string>>();
+          let serverFiltered = false;
+          if (state !== undefined && state !== 'all' && changedAfter === undefined) {
+            const response = await executeAt({
+              kind: 'azure-devops',
+              url: `${base}/workitemtypes?api-version=7.1`,
+              method: 'GET',
+            });
+            await checkStatus(response, true, now);
+            const parsed: unknown = JSON.parse(response.body);
+            const values: unknown =
+              typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'value') : [];
+            const names = Array.isArray(values)
+              ? values.flatMap((item: unknown) =>
+                  typeof item === 'object' &&
+                  item !== null &&
+                  typeof Reflect.get(item, 'name') === 'string'
+                    ? [String(Reflect.get(item, 'name'))]
+                    : [],
+                )
+              : [];
+            const clauses: string[] = [];
+            for (const name of names) {
+              const response = await executeAt({
+                kind: 'azure-devops',
+                url: `${base}/workitemtypes/${encodeURIComponent(name)}/states?api-version=7.1`,
+                method: 'GET',
+              });
+              await checkStatus(response, true, now);
+              const parsed: unknown = JSON.parse(response.body);
+              const values: unknown =
+                typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'value') : [];
+              const mapping = new Map<string, string>();
+              if (Array.isArray(values))
+                for (const item of values)
+                  if (
+                    typeof item === 'object' &&
+                    item !== null &&
+                    typeof Reflect.get(item, 'name') === 'string' &&
+                    typeof Reflect.get(item, 'category') === 'string'
+                  )
+                    mapping.set(
+                      String(Reflect.get(item, 'name')),
+                      String(Reflect.get(item, 'category')),
+                    );
+              types.set(name, mapping);
+              const closed = [...mapping]
+                .filter(([, category]) => category === 'Completed' || category === 'Removed')
+                .map(([name]) => `'${quote(name)}'`);
+              if (state === 'closed' && closed.length > 0)
+                clauses.push(
+                  `([System.WorkItemType] = '${quote(name)}' AND [System.State] IN (${closed.join(', ')}))`,
+                );
+              if (state === 'open')
+                clauses.push(
+                  `([System.WorkItemType] = '${quote(name)}'${closed.length > 0 ? ` AND [System.State] NOT IN (${closed.join(', ')})` : ''})`,
+                );
+            }
+            if (names.length > 0) {
+              if (state === 'open')
+                clauses.push(
+                  `[System.WorkItemType] NOT IN (${names.map((name) => `'${quote(name)}'`).join(', ')})`,
+                );
+              condition += ` AND (${clauses.length > 0 ? clauses.join(' OR ') : '[System.Id] = 0'})`;
+              serverFiltered = true;
+            }
+          }
+          if (changedAfter !== undefined)
+            condition += ` AND [System.ChangedDate] >= '${quote(changedAfter)}'`;
+          if (query !== undefined && query.length >= 2)
+            condition += ` AND [System.Title] CONTAINS '${quote(query)}'`;
+          if (assignedOnly === true) condition += ' AND [System.AssignedTo] = @Me';
           if (scope.startsWith('area:'))
             condition += ` AND [System.AreaPath] UNDER '${quote(scope.slice(5))}'`;
           if (scope.startsWith('tag:'))
             condition += ` AND [System.Tags] CONTAINS '${quote(scope.slice(4))}'`;
           const saved = scope.startsWith('query:');
-          const response = await execute({
+          const response = await executeAt({
             kind: 'azure-devops',
             url: `${base}/wiql${saved ? `/${encodeURIComponent(scope.slice(6))}` : ''}?api-version=7.1`,
             method: saved ? 'GET' : 'POST',
@@ -575,7 +1074,7 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
                   }),
                 }),
           });
-          await checkStatus(response, true);
+          await checkStatus(response, true, now);
           const result: unknown = JSON.parse(response.body);
           const workItems: unknown =
             typeof result === 'object' && result !== null ? Reflect.get(result, 'workItems') : [];
@@ -592,7 +1091,7 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
                     : [],
                 )
               : [];
-          const ids = [
+          let ids = [
             ...new Set(
               references.flatMap((item: unknown) =>
                 typeof item === 'object' &&
@@ -603,14 +1102,52 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
               ),
             ),
           ];
+          if (
+            saved &&
+            (changedAfter !== undefined ||
+              query !== undefined ||
+              serverFiltered ||
+              assignedOnly === true)
+          ) {
+            const narrowed = await executeAt({
+              kind: 'azure-devops',
+              url: `${base}/wiql?api-version=7.1`,
+              method: 'POST',
+              body: JSON.stringify({
+                query: `SELECT [System.Id] FROM WorkItems WHERE ${condition} ORDER BY [System.ChangedDate] DESC`,
+              }),
+            });
+            await checkStatus(narrowed, true, now);
+            const parsed: unknown = JSON.parse(narrowed.body);
+            const values: unknown =
+              typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'workItems') : [];
+            const matches = new Set(
+              Array.isArray(values)
+                ? values.flatMap((item: unknown) =>
+                    typeof item === 'object' &&
+                    item !== null &&
+                    typeof Reflect.get(item, 'id') === 'number'
+                      ? [Number(Reflect.get(item, 'id'))]
+                      : [],
+                  )
+                : [],
+            );
+            ids = ids.filter((id) => matches.has(id));
+          }
+          const pageIds =
+            page === undefined ||
+            changedAfter !== undefined ||
+            (state !== undefined && state !== 'all' && !serverFiltered)
+              ? ids
+              : ids.slice((page - 1) * 100, page * 100);
           const entries: unknown[] = [];
-          for (let i = 0; i < ids.length; i += 200) {
-            const batch = await execute({
+          for (let i = 0; i < pageIds.length; i += 200) {
+            const batch = await executeAt({
               kind: 'azure-devops',
               url: `${base}/workitemsbatch?api-version=7.1`,
               method: 'POST',
               body: JSON.stringify({
-                ids: ids.slice(i, i + 200),
+                ids: pageIds.slice(i, i + 200),
                 fields: [
                   'System.Id',
                   'System.Title',
@@ -624,24 +1161,23 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
                 ],
               }),
             });
-            await checkStatus(batch, true);
+            await checkStatus(batch, true, now);
             const parsed: unknown = JSON.parse(batch.body);
             const values: unknown =
               typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'value') : [];
             if (Array.isArray(values)) entries.push(...values);
           }
-          const profileResponse = await execute({
+          const profileResponse = await executeAt({
             kind: 'azure-devops',
             url: 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1',
             method: 'GET',
           });
-          await checkStatus(profileResponse, true);
+          await checkStatus(profileResponse, true, now);
           const profile: unknown = JSON.parse(profileResponse.body);
           const profileId: unknown =
             typeof profile === 'object' && profile !== null
               ? Reflect.get(profile, 'id')
               : undefined;
-          const types = new Map<string, Map<string, string>>();
           const summaries: IssueSummary[] = [];
           for (const entry of entries) {
             if (typeof entry !== 'object' || entry === null) continue;
@@ -650,12 +1186,12 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
             const field = (name: string) => Reflect.get(fields, `System.${name}`);
             const type = String(field('WorkItemType') ?? '');
             if (!types.has(type)) {
-              const states = await execute({
+              const states = await executeAt({
                 kind: 'azure-devops',
                 url: `${base}/workitemtypes/${encodeURIComponent(type)}/states?api-version=7.1`,
                 method: 'GET',
               });
-              await checkStatus(states, true);
+              await checkStatus(states, true, now);
               const parsed: unknown = JSON.parse(states.body);
               const values: unknown =
                 typeof parsed === 'object' && parsed !== null
@@ -708,7 +1244,17 @@ export const makeIssueTrackerRegistry = (execute: Execute): IssueTrackerRegistry
               url: `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_workitems/edit/${id}`,
             });
           }
-          return summaries;
+          const filtered =
+            state === undefined || state === 'all'
+              ? summaries
+              : summaries.filter((issue) => issue.isClosed === (state === 'closed'));
+          return state !== undefined &&
+            state !== 'all' &&
+            page !== undefined &&
+            changedAfter === undefined &&
+            !serverFiltered
+            ? filtered.slice((page - 1) * 100, page * 100)
+            : filtered;
         }),
       discoverProjects: (org) =>
         fromPromise(async () => {

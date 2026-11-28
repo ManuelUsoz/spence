@@ -9,7 +9,9 @@ export type BindingStatus =
   | 'needs-reconnect'
   | 'scope-missing'
   | 'available'
-  | 'tracker-unavailable';
+  | 'tracker-unavailable'
+  | 'offline'
+  | 'rate-limited';
 export const bindingState = Effect.fnUntraced(function* (
   project: Project,
   auth: Effect.Effect<void, IssueTrackerError>,
@@ -19,6 +21,7 @@ export const bindingState = Effect.fnUntraced(function* (
   const state = (status: BindingStatus, detail?: string) => ({
     projectId: project.id,
     status,
+    ...(binding === undefined ? {} : { kind: binding.kind }),
     ...(detail === undefined ? {} : { detail }),
   });
   if (binding === undefined) return state('unbound');
@@ -34,6 +37,13 @@ export const bindingState = Effect.fnUntraced(function* (
     Effect.match({ onFailure: (error) => ({ error }), onSuccess: (value) => ({ value }) }),
   );
   if ('error' in discovered) {
+    if (discovered.error.reason === 'NetworkUnavailable')
+      return state('offline', discovered.error.detail);
+    if (discovered.error.reason === 'RateLimited')
+      return {
+        ...state('rate-limited', discovered.error.detail),
+        ...(discovered.error.resetAt === undefined ? {} : { resetAt: discovered.error.resetAt }),
+      };
     if (discovered.error.reason === 'TokenExpired')
       return state('needs-reconnect', discovered.error.detail);
     if (discovered.error.reason === 'NotAuthenticated')

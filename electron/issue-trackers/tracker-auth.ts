@@ -82,7 +82,7 @@ export const layerTrackerAuth = Layer.effect(
       disconnectAzure: Effect.gen(function* () {
         sessionToken = undefined;
         yield* store.writeVersioned(accountFile, {});
-        yield* store.removeDir('issue-trackers/cache/azure-devops');
+        yield* store.removeDir('issue-trackers/cache/azure-boards');
       }),
       withToken: (kind, use) => {
         if (kind === 'github')

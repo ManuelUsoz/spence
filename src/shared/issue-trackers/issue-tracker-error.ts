@@ -15,5 +15,6 @@ export class IssueTrackerError extends Schema.TaggedError<IssueTrackerError>()(
       'TrackerError',
     ]),
     detail: Schema.String,
+    resetAt: Schema.optionalKey(Schema.Number),
   },
 ) {}

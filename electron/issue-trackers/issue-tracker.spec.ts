@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
+import { TestClock } from 'effect/testing';
 import { makeIssueTrackerRegistry } from './issue-tracker';
 
 describe('IssueTrackerRegistry', () => {
@@ -389,3 +390,342 @@ describe('IssueTrackerRegistry', () => {
     }),
   );
 });
+
+it('coalesces identical concurrent GitHub reads', async () => {
+  let calls = 0;
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const registry = makeIssueTrackerRegistry(async () => {
+    calls++;
+    await gate;
+    return { status: 200, body: '[]' };
+  });
+  const first = Effect.runPromise(registry.github.checkIssues('owner/repo'));
+  const second = Effect.runPromise(registry.github.checkIssues('owner/repo'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(calls).toBe(1);
+  release?.();
+  await Promise.all([first, second]);
+});
+
+it('limits concurrent reads per tracker to four', async () => {
+  const releases: Array<() => void> = [];
+  let active = 0;
+  let maximum = 0;
+  const registry = makeIssueTrackerRegistry(async () => {
+    active++;
+    maximum = Math.max(maximum, active);
+    await new Promise<void>((resolve) => releases.push(resolve));
+    active--;
+    return { status: 200, body: '[]' };
+  });
+  const reads = Array.from({ length: 5 }, (_, index) =>
+    Effect.runPromise(registry.github.checkIssues(`owner/repo${index}`)),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(active).toBe(4);
+  releases.shift()?.();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(maximum).toBe(4);
+  for (const release of releases) release();
+  await Promise.all(reads);
+});
+
+it.effect('skips GitHub list hydration after a not-modified response', () =>
+  Effect.gen(function* () {
+    const requests: Array<{ url: string; headers?: Readonly<Record<string, string>> }> = [];
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      requests.push(request);
+      return { status: 304, body: '', headers: { etag: '"v1"' } };
+    });
+    const result = yield* registry.github.pollIssues('owner/repo', 'all', '"v1"');
+    expect(result).toEqual({ unchanged: true, etag: '"v1"' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.headers?.['if-none-match']).toBe('"v1"');
+  }),
+);
+
+it.effect('skips background GitHub polls when the shared budget is below 200', () =>
+  Effect.gen(function* () {
+    let calls = 0;
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      calls++;
+      return request.url.endsWith('/user')
+        ? { status: 200, body: '{"login":"me"}' }
+        : { status: 200, body: '[]', headers: { etag: 'v1', 'x-ratelimit-remaining': '199' } };
+    });
+    yield* registry.github.pollIssues('owner/repo', 'all');
+    const before = calls;
+    const result = yield* registry.github.pollIssues('owner/repo', 'all', 'v1');
+    expect(result).toEqual({ unchanged: true, etag: 'v1' });
+    expect(calls).toBe(before);
+  }),
+);
+
+it.effect('limits an Azure delta sync to items changed since the overlap timestamp', () =>
+  Effect.gen(function* () {
+    let query = '';
+    let hydrated: unknown;
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.includes('/wiql')) {
+        query = JSON.parse(request.body ?? '{}').query;
+        return { status: 200, body: '{"workItems":[{"id":42}]}' };
+      }
+      if (request.url.includes('workitemsbatch')) {
+        hydrated = JSON.parse(request.body ?? '{}').ids;
+        return { status: 200, body: '{"value":[]}' };
+      }
+      return { status: 200, body: '{}' };
+    });
+    yield* registry.azure.listIssues('org/project', 'all', '2026-01-02T03:02:00.000Z');
+    expect(query).toContain("[System.ChangedDate] >= '2026-01-02T03:02:00.000Z'");
+    expect(hydrated).toEqual([42]);
+  }),
+);
+
+it.effect('uses GitHub issue search for a text query', () =>
+  Effect.gen(function* () {
+    let searchUrl = '';
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.includes('/search/issues')) {
+        searchUrl = request.url;
+        return { status: 200, body: '{"items":[]}' };
+      }
+      return { status: 200, body: '{"login":"me"}' };
+    });
+    yield* registry.github.searchIssues('owner/repo', 'all', 'login', 1);
+    const query = new URL(searchUrl).searchParams.get('q');
+    expect(query).toContain('is:issue');
+    expect(query).toContain('repo:owner/repo');
+    expect(query).toContain('login');
+  }),
+);
+
+it.effect('uses WIQL Contains for Azure text search', () =>
+  Effect.gen(function* () {
+    let query = '';
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.includes('/wiql')) {
+        query = JSON.parse(request.body ?? '{}').query;
+        return { status: 200, body: '{"workItems":[]}' };
+      }
+      return { status: 200, body: '{}' };
+    });
+    yield* registry.azure.listIssues('org/project', 'all', undefined, 'login');
+    expect(query).toContain("[System.Title] CONTAINS 'login'");
+  }),
+);
+
+it.effect('recognizes a GitHub rate limit and exposes its reset time', () =>
+  Effect.gen(function* () {
+    const registry = makeIssueTrackerRegistry(async () => ({
+      status: 403,
+      body: '{"message":"API rate limit exceeded"}',
+      headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '2000000000' },
+    }));
+    const error = yield* Effect.flip(registry.github.checkIssues('owner/repo'));
+    expect(error.reason).toBe('RateLimited');
+    expect(error.resetAt).toBe(2_000_000_000_000);
+  }),
+);
+
+it.effect('suspends GitHub background reads after secondary throttling', () =>
+  Effect.gen(function* () {
+    let calls = 0;
+    const registry = makeIssueTrackerRegistry(async () => {
+      calls++;
+      return { status: 403, body: '{"message":"secondary rate limit"}' };
+    });
+    const first = yield* Effect.flip(registry.github.pollIssues('owner/repo', 'all', 'v1'));
+    expect(first.reason).toBe('RateLimited');
+    const second = yield* Effect.flip(registry.github.pollIssues('owner/repo', 'all', 'v1'));
+    expect(second.reason).toBe('RateLimited');
+    expect(calls).toBe(1);
+    yield* TestClock.adjust('61 seconds');
+    yield* Effect.flip(registry.github.pollIssues('owner/repo', 'all', 'v1'));
+    expect(calls).toBe(2);
+  }),
+);
+
+it.effect('suspends Azure background sync until Retry-After', () =>
+  Effect.gen(function* () {
+    let calls = 0;
+    const registry = makeIssueTrackerRegistry(async () => {
+      calls++;
+      return { status: 429, body: '{}', headers: { 'retry-after': '60' } };
+    });
+    const first = yield* Effect.flip(
+      registry.azure.listIssues('org/project', 'all', undefined, undefined, 1, true),
+    );
+    expect(first.reason).toBe('RateLimited');
+    const second = yield* Effect.flip(
+      registry.azure.listIssues('org/project', 'all', undefined, undefined, 1, true),
+    );
+    expect(second.reason).toBe('RateLimited');
+    expect(calls).toBe(1);
+    yield* TestClock.adjust('61 seconds');
+    yield* Effect.flip(
+      registry.azure.listIssues('org/project', 'all', undefined, undefined, 1, true),
+    );
+    expect(calls).toBe(2);
+  }),
+);
+
+it.effect('intersects Azure saved-query results with changed IDs', () =>
+  Effect.gen(function* () {
+    let hydrated: unknown;
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.includes('/wiql/'))
+        return { status: 200, body: '{"workItems":[{"id":1},{"id":2}]}' };
+      if (request.url.includes('/wiql?'))
+        return { status: 200, body: '{"workItems":[{"id":2},{"id":3}]}' };
+      if (request.url.includes('workitemsbatch')) {
+        hydrated = JSON.parse(request.body ?? '{}').ids;
+        return { status: 200, body: '{"value":[]}' };
+      }
+      return { status: 200, body: '{}' };
+    });
+    yield* registry.azure.listIssues('org/project', 'query:abc', '2026-01-02T03:02:00.000Z');
+    expect(hydrated).toEqual([2]);
+  }),
+);
+
+it.effect('requests the selected GitHub state and assignee', () =>
+  Effect.gen(function* () {
+    let listUrl = '';
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.endsWith('/user')) return { status: 200, body: '{"login":"alice"}' };
+      listUrl = request.url;
+      return { status: 200, body: '[]' };
+    });
+    yield* registry.github.pollIssues('owner/repo', 'all', undefined, 1, false, 'closed', true);
+    const params = new URL(listUrl).searchParams;
+    expect(params.get('state')).toBe('closed');
+    expect(params.get('assignee')).toBe('alice');
+  }),
+);
+
+it.effect('paginates Azure closed results using native state categories', () =>
+  Effect.gen(function* () {
+    let query = '';
+    let hydrated: unknown[] = [];
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.includes('/workitemtypes?'))
+        return { status: 200, body: '{"value":[{"name":"Bug"}]}' };
+      if (request.url.includes('/workitemtypes/Bug/states'))
+        return {
+          status: 200,
+          body: '{"value":[{"name":"Active","category":"InProgress"},{"name":"Resolved","category":"Completed"}]}',
+        };
+      if (request.url.includes('/wiql')) {
+        query = JSON.parse(request.body ?? '{}').query;
+        return {
+          status: 200,
+          body: JSON.stringify({
+            workItems: Array.from({ length: 201 }, (_, index) => ({ id: index + 1 })),
+          }),
+        };
+      }
+      if (request.url.includes('workitemsbatch')) {
+        hydrated = JSON.parse(request.body ?? '{}').ids;
+        return { status: 200, body: '{"value":[]}' };
+      }
+      return { status: 200, body: '{}' };
+    });
+    yield* registry.azure.listIssues(
+      'org/project',
+      'all',
+      undefined,
+      undefined,
+      2,
+      false,
+      'closed',
+    );
+    expect(query).toContain("[System.State] IN ('Resolved')");
+    expect(hydrated).toHaveLength(100);
+    expect(hydrated[0]).toBe(101);
+  }),
+);
+
+it.effect('lists all Azure scope keys for hard-delete reconciliation', () =>
+  Effect.gen(function* () {
+    const registry = makeIssueTrackerRegistry(async () => ({
+      status: 200,
+      body: '{"workItems":[{"id":1},{"id":3}]}',
+    }));
+    expect(yield* registry.azure.listKeys('org/project', 'all')).toEqual(['1', '3']);
+  }),
+);
+
+it.effect('fills each GitHub page with Issues even when the endpoint includes Pull requests', () =>
+  Effect.gen(function* () {
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.endsWith('/user')) return { status: 200, body: '{"login":"me"}' };
+      const page = Number(new URL(request.url).searchParams.get('page'));
+      return {
+        status: 200,
+        body: JSON.stringify(
+          Array.from({ length: 100 }, (_, index) => {
+            const number = (page - 1) * 100 + index + 1;
+            return {
+              number,
+              title: `Item ${number}`,
+              state: 'open',
+              ...(number <= 20 ? { pull_request: {} } : {}),
+            };
+          }),
+        ),
+      };
+    });
+    const first = yield* registry.github.pollIssues('owner/repo', 'all');
+    if (first.unchanged) return expect.unreachable();
+    expect(first.issues).toHaveLength(100);
+    expect(first.issues[0]?.key).toBe('21');
+    expect(first.issues[99]?.key).toBe('120');
+    const second = yield* registry.github.pollIssues('owner/repo', 'all', undefined, 2);
+    if (second.unchanged) return expect.unreachable();
+    expect(second.issues[0]?.key).toBe('121');
+  }),
+);
+
+it.effect('searches a GitHub milestone by its provider title', () =>
+  Effect.gen(function* () {
+    let searchUrl = '';
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      if (request.url.includes('/milestones/7'))
+        return { status: 200, body: '{"title":"Launch plan"}' };
+      if (request.url.includes('/search/issues')) {
+        searchUrl = request.url;
+        return { status: 200, body: '{"items":[]}' };
+      }
+      return { status: 200, body: '{"login":"me"}' };
+    });
+    yield* registry.github.searchIssues('owner/repo', 'milestone:7', 'bug', 1);
+    expect(new URL(searchUrl).searchParams.get('q')).toContain('milestone:"Launch plan"');
+  }),
+);
+
+it.effect('suspends background sync when a later GitHub page is rate limited', () =>
+  Effect.gen(function* () {
+    let calls = 0;
+    const registry = makeIssueTrackerRegistry(async (request) => {
+      calls++;
+      if (new URL(request.url).searchParams.get('page') === '1')
+        return {
+          status: 200,
+          body: JSON.stringify(
+            Array.from({ length: 100 }, (_, index) => ({ number: index + 1, pull_request: {} })),
+          ),
+        };
+      return { status: 429, body: '{}', headers: { 'retry-after': '120' } };
+    });
+    const first = yield* Effect.flip(registry.github.pollIssues('owner/repo', 'all'));
+    expect(first.reason).toBe('RateLimited');
+    const count = calls;
+    const second = yield* Effect.flip(registry.github.pollIssues('owner/repo', 'all', 'v1'));
+    expect(second.reason).toBe('RateLimited');
+    expect(calls).toBe(count);
+  }),
+);

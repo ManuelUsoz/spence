@@ -50,22 +50,40 @@ export const ProjectIssuesState = Schema.Struct({
     'scope-missing',
     'available',
     'tracker-unavailable',
+    'offline',
+    'rate-limited',
   ]),
   detail: Schema.optionalKey(Schema.String),
+  resetAt: Schema.optionalKey(Schema.Number),
+  cachedAt: Schema.optionalKey(Schema.Number),
+  kind: Schema.optionalKey(Schema.Literals(['github-issues', 'azure-boards'])),
 });
 export type ProjectIssuesState = typeof ProjectIssuesState.Type;
 export const IssueTrackersRpcs = RpcGroup.make(
   Rpc.make('IssueTrackers.listIssues', {
-    payload: { projectId: ProjectId },
+    payload: {
+      projectId: ProjectId,
+      background: Schema.optionalKey(Schema.Boolean),
+      cacheOnly: Schema.optionalKey(Schema.Boolean),
+      query: Schema.optionalKey(Schema.String),
+      page: Schema.optionalKey(Schema.Number),
+      state: Schema.optionalKey(Schema.Literals(['open', 'closed', 'all'])),
+      assignedOnly: Schema.optionalKey(Schema.Boolean),
+      reconcile: Schema.optionalKey(Schema.Boolean),
+    },
     success: Schema.Array(IssueSummary),
     error: IssueTrackerError,
   }),
   Rpc.make('IssueTrackers.getIssue', {
-    payload: { projectId: ProjectId, key: IssueKey },
+    payload: { projectId: ProjectId, key: IssueKey, cacheOnly: Schema.optionalKey(Schema.Boolean) },
     success: IssueDetail,
     error: IssueTrackerError,
   }),
-  Rpc.make('IssueTrackers.changes', { stream: true, success: ProjectIssuesState }),
+  Rpc.make('IssueTrackers.changes', {
+    payload: { projectId: ProjectId },
+    stream: true,
+    success: ProjectIssuesState,
+  }),
   Rpc.make('IssueTrackers.getAccount', { success: TrackerAccountState, error: IssueTrackerError }),
   Rpc.make('IssueTrackers.connectAzure', {
     payload: { token: Schema.String, persistMode: Schema.Literals(['secure', 'session-only']) },

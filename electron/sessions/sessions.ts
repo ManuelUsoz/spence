@@ -336,6 +336,9 @@ export interface SessionsShape {
     id: ProjectId,
   ) => Effect.Effect<{ readonly drafts: number; readonly attachments: number }>;
   readonly clearIssueAttachments: (id: ProjectId) => Effect.Effect<void>;
+  readonly issueDraftRefs: Effect.Effect<
+    ReadonlyArray<NonNullable<ComposerDraft['issues']>[number]>
+  >;
   /** Prepares a reviewed Summary handoff for Switch Agent, Model change, or `memoryLost` recovery. */
   readonly prepareHandoff: (input: {
     readonly sessionId: SessionId;
@@ -6787,6 +6790,9 @@ export const layerSessions = Layer.effect(
             });
         }
       });
+    const issueDraftRefs = Effect.sync(() =>
+      [...composers.values()].flatMap((draft) => draft.issues ?? []),
+    );
 
     yield* browserService.setOriginPermissionHandler({
       getPermissionMode: (id) => open.get(id)?.state.options.permissionMode,
@@ -6859,6 +6865,7 @@ export const layerSessions = Layer.effect(
       setComposer,
       getBindingImpact,
       clearIssueAttachments,
+      issueDraftRefs,
       prepareHandoff,
       revalidateHandoff,
       executeHandoff,

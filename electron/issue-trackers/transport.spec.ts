@@ -1,10 +1,57 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
+import { HttpClient, HttpClientResponse } from 'effect/http';
 import { MessageChannel } from 'node:worker_threads';
 import type { TrackerAuthShape } from './tracker-auth';
 import { attachTransport, requestTransport } from './transport';
+import { GitHubHttp, layerGitHubHttp } from '../git-hosts/github-http';
 
 describe('issue tracker transport', () => {
+  it.effect('shares the GitHub budget with pull request reads', () =>
+    Effect.gen(function* () {
+      const client = Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response('{}', {
+                status: 200,
+                headers: { 'x-ratelimit-remaining': '199', 'x-ratelimit-reset': '2000000000' },
+              }),
+            ),
+          ),
+        ),
+      );
+      yield* GitHubHttp.use((http) => http.getJson('https://api.github.com/user')).pipe(
+        Effect.provide(layerGitHubHttp.pipe(Layer.provide(client))),
+      );
+      const { port1, port2 } = new MessageChannel();
+      let calls = 0;
+      const dispose = attachTransport(
+        port1,
+        { withToken: (_kind, use) => use('secret') },
+        async () => {
+          calls++;
+          return new Response('[]');
+        },
+      );
+      const result = yield* Effect.promise(() =>
+        requestTransport(port2, {
+          kind: 'github',
+          url: 'https://api.github.com/repos/o/r/issues',
+          method: 'GET',
+          headers: { 'if-none-match': 'v1' },
+          background: true,
+        }),
+      );
+      expect(result.status).toBe(304);
+      expect(calls).toBe(0);
+      dispose();
+      port1.close();
+      port2.close();
+    }),
+  );
   it.effect('round trips over a MessagePort and attaches authorization only in main', () =>
     Effect.gen(function* () {
       const { port1, port2 } = new MessageChannel();

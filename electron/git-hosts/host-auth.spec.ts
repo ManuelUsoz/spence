@@ -358,7 +358,7 @@ describe('HostAuth', () => {
         const prDir = path.join(dir, 'pull-requests', 'projects', 'p1');
         mkdirSync(prDir, { recursive: true });
         writeFileSync(path.join(prDir, 'summaries.json'), '{}');
-        const issueDir = path.join(dir, 'issue-trackers', 'cache', 'github');
+        const issueDir = path.join(dir, 'issue-trackers', 'cache', 'github-issues');
         mkdirSync(issueDir, { recursive: true });
         writeFileSync(path.join(issueDir, 'summaries.json'), '{}');
 

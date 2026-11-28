@@ -1,4 +1,4 @@
-import { Effect, Layer, ManagedRuntime } from 'effect';
+import { Clock, Effect, Layer, ManagedRuntime } from 'effect';
 import { isMainThread, parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
 import type { IssueDetail, IssueSummary } from '../../src/shared/issue-trackers/issue-trackers.rpc';
@@ -9,6 +9,16 @@ export type IssueWorkerTask =
   | {
       readonly kind: 'listIssues';
       readonly tracker: 'github-issues' | 'azure-boards';
+      readonly path: string;
+      readonly scope: string;
+      readonly background?: boolean;
+      readonly query?: string;
+      readonly page?: number;
+      readonly state?: 'open' | 'closed' | 'all';
+      readonly assignedOnly?: boolean;
+    }
+  | {
+      readonly kind: 'listAzureKeys';
       readonly path: string;
       readonly scope: string;
     }
@@ -42,54 +52,148 @@ export type IssueWorkerResult =
           }>
         | { readonly kind: 'github-issues' | 'azure-boards'; readonly canonicalPath: string }
         | ReadonlyArray<IssueSummary>
+        | ReadonlyArray<string>
         | IssueDetail
         | null;
     }
-  | { readonly ok: false; readonly reason: IssueTrackerError['reason']; readonly detail: string };
+  | {
+      readonly ok: false;
+      readonly reason: IssueTrackerError['reason'];
+      readonly detail: string;
+      readonly resetAt?: number;
+    };
 
 if (!isMainThread && parentPort !== null) {
   const parent = parentPort;
   const port: MessagePort = workerData;
   const runtime = ManagedRuntime.make(Layer.empty);
   const registry = makeIssueTrackerRegistry((request) => requestTransport(port, request));
-  parent.on('message', (task: IssueWorkerTask) => {
+  const githubLists = new Map<string, { etag: string; issues: ReadonlyArray<IssueSummary> }>();
+  const azureLists = new Map<string, { syncedAt: number; issues: ReadonlyArray<IssueSummary> }>();
+  parent.on('message', (message: IssueWorkerTask | { id: number; task: IssueWorkerTask }) => {
+    const task = 'task' in message ? message.task : message;
+    const send = (result: IssueWorkerResult) =>
+      parent.postMessage('task' in message ? { id: message.id, result } : result);
     const operation =
       task.kind === 'listIssues'
-        ? (task.tracker === 'github-issues' ? registry.github : registry.azure).listIssues(
-            task.path,
-            task.scope,
-          )
-        : task.kind === 'getIssue'
-          ? (task.tracker === 'github-issues' ? registry.github : registry.azure).getIssue(
-              task.path,
-              task.key,
-            )
-          : task.kind === 'parseRemotes'
-            ? Effect.succeed(
-                task.remotes.map(registry.parseRemoteUrl).find((value) => value !== null) ?? null,
+        ? task.query !== undefined && task.query.length >= 2
+          ? task.tracker === 'github-issues'
+            ? registry.github.searchIssues(
+                task.path,
+                task.scope,
+                task.query,
+                task.page ?? 1,
+                task.state,
+                task.assignedOnly,
               )
-            : task.kind === 'discoverProjects'
-              ? task.tracker === 'github-issues'
-                ? registry.github.discoverProjects()
-                : registry.azure.discoverProjects(task.organization)
-              : task.kind === 'verifyAzure'
-                ? registry.azure.verify()
-                : task.kind === 'checkGitHubIssues'
-                  ? registry.github.checkIssues(task.path)
-                  : task.tracker === 'github-issues'
-                    ? registry.github.discoverScopes(task.path)
-                    : registry.azure.discoverScopes(task.path);
+            : registry.azure.listIssues(
+                task.path,
+                task.scope,
+                undefined,
+                task.query,
+                task.page ?? 1,
+                false,
+                task.state,
+                task.assignedOnly,
+              )
+          : task.tracker === 'github-issues'
+            ? Effect.gen(function* () {
+                const cacheKey = JSON.stringify([
+                  task.path,
+                  task.scope,
+                  task.page ?? 1,
+                  task.state,
+                  task.assignedOnly,
+                ]);
+                const cached = githubLists.get(cacheKey);
+                const result = yield* registry.github.pollIssues(
+                  task.path,
+                  task.scope,
+                  task.background ? cached?.etag : undefined,
+                  task.page ?? 1,
+                  task.background,
+                  task.state,
+                  task.assignedOnly,
+                );
+                if (result.unchanged) return cached?.issues ?? [];
+                githubLists.set(cacheKey, { etag: result.etag, issues: result.issues });
+                return result.issues;
+              })
+            : Effect.gen(function* () {
+                const cacheKey = JSON.stringify([
+                  task.path,
+                  task.scope,
+                  task.page ?? 1,
+                  task.state,
+                  task.assignedOnly,
+                ]);
+                const cached = azureLists.get(cacheKey);
+                const delta = task.background === true && cached !== undefined;
+                const syncedAt = yield* Clock.currentTimeMillis;
+                const issues = yield* registry.azure.listIssues(
+                  task.path,
+                  task.scope,
+                  delta ? new Date(cached.syncedAt - 120_000).toISOString() : undefined,
+                  undefined,
+                  task.page ?? 1,
+                  task.background,
+                  delta ? undefined : task.state,
+                  delta ? false : task.assignedOnly,
+                );
+                const merged = delta
+                  ? [
+                      ...issues,
+                      ...cached.issues.filter(
+                        (old) => !issues.some((issue) => issue.key === old.key),
+                      ),
+                    ]
+                  : issues;
+                const filtered = merged.filter(
+                  (issue) =>
+                    (task.state === undefined ||
+                      task.state === 'all' ||
+                      issue.isClosed === (task.state === 'closed')) &&
+                    (task.assignedOnly !== true || issue.assignedToMe),
+                );
+                azureLists.set(cacheKey, { syncedAt, issues: filtered });
+                return filtered;
+              })
+        : task.kind === 'listAzureKeys'
+          ? registry.azure.listKeys(task.path, task.scope)
+          : task.kind === 'getIssue'
+            ? (task.tracker === 'github-issues' ? registry.github : registry.azure).getIssue(
+                task.path,
+                task.key,
+              )
+            : task.kind === 'parseRemotes'
+              ? Effect.succeed(
+                  task.remotes.map(registry.parseRemoteUrl).find((value) => value !== null) ?? null,
+                )
+              : task.kind === 'discoverProjects'
+                ? task.tracker === 'github-issues'
+                  ? registry.github.discoverProjects()
+                  : registry.azure.discoverProjects(task.organization)
+                : task.kind === 'verifyAzure'
+                  ? registry.azure.verify()
+                  : task.kind === 'checkGitHubIssues'
+                    ? registry.github.checkIssues(task.path)
+                    : task.tracker === 'github-issues'
+                      ? registry.github.discoverScopes(task.path)
+                      : registry.azure.discoverScopes(task.path);
     void runtime.runPromise(operation).then(
       (value) =>
-        parent.postMessage(
+        send(
           value === undefined ? { ok: true } : ({ ok: true, value } satisfies IssueWorkerResult),
         ),
       (error: unknown) =>
-        parent.postMessage({
+        send({
           ok: false,
           reason: error instanceof IssueTrackerError ? error.reason : 'TrackerError',
           detail:
             error instanceof IssueTrackerError ? error.detail : 'Issue tracker worker failed.',
+          ...(error instanceof IssueTrackerError && error.resetAt !== undefined
+            ? { resetAt: error.resetAt }
+            : {}),
         } satisfies IssueWorkerResult),
     );
   });
