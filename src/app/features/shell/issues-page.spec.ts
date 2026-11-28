@@ -5,6 +5,7 @@ import { IssueKey } from '../../../shared/issue-trackers/issue-key';
 import { IssueTrackerError } from '../../../shared/issue-trackers/issue-tracker-error';
 import { IssueTrackersRpcs } from '../../../shared/issue-trackers/issue-trackers.rpc';
 import { ProjectId } from '../../../shared/projects/projects.rpc';
+import { IssuesState } from '../../core/issues-state';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { IssuesPage } from './issues-page';
@@ -19,6 +20,7 @@ describe('IssuesPage', () => {
           ? Stream.die('offline')
           : Stream.make({ projectId, status: 'unbound' as const }),
       'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -60,6 +62,7 @@ describe('IssuesPage', () => {
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.changes': () => Stream.make({ projectId, status }),
       'IssueTrackers.listIssues': () => Effect.succeed([]),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -111,6 +114,7 @@ describe('IssuesPage', () => {
           },
         ]);
       },
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.getAccount': () => Effect.die('unused'),
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -138,6 +142,21 @@ describe('IssuesPage', () => {
       expect(root.textContent).toContain('Fix login');
     });
     expect(root.textContent).toContain('Active');
+    const row = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Fix login'),
+    );
+    row?.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="reference-issue"]')?.click();
+    expect(TestBed.inject(IssuesState).reference()).toEqual({
+      projectId,
+      key: IssueKey.make('1'),
+      title: 'Fix login',
+    });
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.includes('Back to Issues'))
+      ?.click();
+    fixture.detectChanges();
     const state = root.querySelector<HTMLSelectElement>('[aria-label="Issue state"]');
     if (state === null) return;
     state.value = 'Closed';
@@ -170,6 +189,7 @@ it('polls only while the Issues page window has focus', async () => {
       if (background) polls++;
       return Effect.succeed([]);
     },
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -227,6 +247,7 @@ it('keeps cached Issues readable when the tracker is offline', async () => {
       cacheOnly
         ? Effect.succeed([issue])
         : Effect.fail(new IssueTrackerError({ reason: 'NetworkUnavailable', detail: 'Offline' })),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': ({ cacheOnly }) =>
       cacheOnly
         ? Effect.succeed({ ...issue, body: 'Cached description', comments: [], linked: [] })
@@ -289,6 +310,7 @@ it('loads the next page on request', async () => {
           ? [makeIssue(101)]
           : Array.from({ length: 100 }, (_, index) => makeIssue(index + 1)),
       ),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -344,6 +366,7 @@ it('shows cached Issues when tracker discovery starts offline', async () => {
           url: '',
         },
       ]),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -398,6 +421,7 @@ it('returns from offline to live Issues after Retry', async () => {
           url: '',
         },
       ]),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),
@@ -498,6 +522,7 @@ it('ignores a list response from a previously selected Project', async () => {
               return delayed;
             })
           : Effect.succeed([makeIssue('Second Project')]),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.getAccount': () => Effect.die('unused'),
     'IssueTrackers.connectAzure': () => Effect.die('unused'),

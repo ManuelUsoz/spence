@@ -435,6 +435,25 @@ export class Shell {
       this.tabs.setSettingsOpen(this.settings.open());
     });
     effect(() => {
+      const issue = this.issuesState.reference();
+      if (issue === null) return;
+      this.issuesState.reference.set(null);
+      this.issuesState.open.set(false);
+      const tab = this.tabs.newTab(issue.projectId);
+      const panel = allTabPanels(tab)[0];
+      if (panel !== undefined) this.issuesState.pendingDraft.set({ issue, panelId: panel.id });
+    });
+    effect(() => {
+      const projectId = this.issuesState.configureProject();
+      if (projectId !== null) {
+        this.issuesState.configureProject.set(null);
+        this.settings.showProject(projectId);
+      }
+    });
+    effect(() => {
+      if (this.issuesState.openSettings() > 0) this.settings.show();
+    });
+    effect(() => {
       if (this.prState.openSettingsRequested() > 0) {
         untracked(() => this.settings.show());
       }

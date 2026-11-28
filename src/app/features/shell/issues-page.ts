@@ -16,6 +16,7 @@ import type {
   ProjectIssuesState,
 } from '../../../shared/issue-trackers/issue-trackers.rpc';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import { IssuesState } from '../../core/issues-state';
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { SettingsState } from './settings-state';
@@ -174,6 +175,14 @@ import { SettingsState } from './settings-state';
                 </button>
                 <p class="text-muted-foreground font-mono text-xs">#{{ issue.key }}</p>
                 <h2 class="text-lg">{{ issue.title }}</h2>
+                <button
+                  type="button"
+                  class="underline text-sm"
+                  data-testid="reference-issue"
+                  (click)="referenceIssue(issue)"
+                >
+                  Reference in Session
+                </button>
                 <p class="text-muted-foreground text-sm">{{ issue.type }} · {{ issue.state }}</p>
                 @if (detail(); as full) {
                   <app-markdown-view class="mt-5 text-sm" [text]="full.body" />
@@ -218,6 +227,7 @@ import { SettingsState } from './settings-state';
 export class IssuesPage {
   readonly projectId = input.required<ProjectId>();
   protected readonly settings = inject(SettingsState);
+  private readonly issuesState = inject(IssuesState);
   private readonly runtime = inject(EffectRuntime);
   private lastRefresh = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -531,6 +541,13 @@ export class IssuesPage {
         ),
       ),
     );
+  }
+  protected referenceIssue(issue: IssueSummary): void {
+    this.issuesState.reference.set({
+      projectId: this.projectId(),
+      key: issue.key,
+      title: issue.title,
+    });
   }
   protected open(issue: IssueSummary): void {
     const projectId = this.projectId();

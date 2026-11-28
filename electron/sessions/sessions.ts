@@ -6760,14 +6760,37 @@ export const layerSessions = Layer.effect(
 
     const setComposer = (id: SessionId, draft: ComposerDraft): Effect.Effect<void> =>
       Effect.sync(() => {
+        const seenPrs = new Set<string>();
+        const pullRequests = (draft.pullRequests ?? [])
+          .filter((attachment) => {
+            const key = composerPullRequestAttachmentKey(attachment);
+            if (seenPrs.has(key)) return false;
+            seenPrs.add(key);
+            return true;
+          })
+          .slice(0, MAX_COMPOSER_PULL_REQUESTS);
+        const seenIssues = new Set<string>();
+        const issues = (draft.issues ?? [])
+          .filter((issue) => {
+            const key = JSON.stringify([issue.projectId, issue.key]);
+            if (seenIssues.has(key)) return false;
+            seenIssues.add(key);
+            return true;
+          })
+          .slice(0, MAX_COMPOSER_PULL_REQUESTS - pullRequests.length);
+        const bounded = {
+          ...draft,
+          ...(draft.pullRequests === undefined ? {} : { pullRequests }),
+          ...(draft.issues === undefined ? {} : { issues }),
+        };
         if (
           draft.text === '' &&
           draft.images.length === 0 &&
-          (draft.pullRequests?.length ?? 0) === 0 &&
-          (draft.issues?.length ?? 0) === 0
+          pullRequests.length === 0 &&
+          issues.length === 0
         )
           composers.delete(id);
-        else composers.set(id, draft);
+        else composers.set(id, bounded);
       });
     const getBindingImpact = (id: ProjectId) =>
       Effect.sync(() => {

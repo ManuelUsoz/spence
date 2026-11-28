@@ -29,6 +29,8 @@ describe('IssueTrackersRpcs', () => {
       };
       const handlers = IssueTrackersRpcs.toLayer({
         'IssueTrackers.listIssues': () => Effect.succeed([issue]),
+        'IssueTrackers.lookupByKey': () =>
+          Effect.succeed({ ...issue, body: 'Lookup', comments: [], linked: [] }),
         'IssueTrackers.getIssue': () =>
           Effect.succeed({ ...issue, body: 'Body', comments: [], linked: [] }),
         'IssueTrackers.changes': () =>
@@ -65,6 +67,12 @@ describe('IssueTrackersRpcs', () => {
       expect(
         yield* client['IssueTrackers.getIssue']({ projectId: ProjectId.make('p'), key: issue.key }),
       ).toMatchObject({ ...issue, body: 'Body', linked: [] });
+      expect(
+        yield* client['IssueTrackers.lookupByKey']({
+          projectId: ProjectId.make('p'),
+          key: issue.key,
+        }),
+      ).toMatchObject({ body: 'Lookup' });
       yield* client['IssueTrackers.connectAzure']({ token: 'pat', persistMode: 'secure' });
       expect(received).toBe('pat');
       expect(yield* client['IssueTrackers.getAccount']()).toEqual({

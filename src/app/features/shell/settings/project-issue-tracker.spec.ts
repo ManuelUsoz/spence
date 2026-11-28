@@ -26,6 +26,7 @@ describe('Project issue tracker', () => {
     );
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
@@ -81,6 +82,7 @@ describe('Project issue tracker', () => {
     const save = vi.fn(() => Effect.void);
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
@@ -117,6 +119,7 @@ describe('Project issue tracker', () => {
     const clear = vi.fn(() => Effect.void);
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),
@@ -175,6 +178,7 @@ describe('Project issue tracker', () => {
     const save = vi.fn(() => Effect.void);
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () => Effect.die('unused'),

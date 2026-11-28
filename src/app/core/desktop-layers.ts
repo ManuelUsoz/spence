@@ -348,6 +348,7 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerPullRequestsUnused,
   IssueTrackersRpcs.toLayer({
     'IssueTrackers.listIssues': () => Effect.die('unused'),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
     'IssueTrackers.changes': () => Stream.empty,
     'IssueTrackers.getAccount': () => Effect.die('unused'),

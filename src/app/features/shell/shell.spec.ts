@@ -11,6 +11,10 @@ import {
   type InstallEvent,
   type InstallStatus,
 } from '../../../shared/agents/agents.rpc';
+import { IssueKey } from '../../../shared/issue-trackers/issue-key';
+import { IssueTrackersRpcs } from '../../../shared/issue-trackers/issue-trackers.rpc';
+import { IssuesState } from '../../core/issues-state';
+import { SessionTab } from '../session/session-tab';
 import { AppInfoRpcs } from '../../../shared/app-info/app-info.rpc';
 import {
   BROWSER_DEFAULT_WIDTH,
@@ -264,6 +268,12 @@ interface DesktopFixtureOptions {
     readonly openLog?: () => void;
   };
   readonly useRealInstallOffer?: boolean;
+  readonly referenceTest?: {
+    created: Array<unknown>;
+    renamed: Array<string>;
+    drafts: Array<unknown>;
+    prompts: Array<unknown>;
+  };
 }
 
 const defaults: Settings = {
@@ -288,6 +298,39 @@ const desktopLayer = (options: DesktopFixtureOptions = {}) => {
   const restored = options.restored ?? { workspace: EMPTY_WORKSPACE, sessions: [] };
   return makeDesktopTestLayer(
     Layer.mergeAll(
+      IssueTrackersRpcs.toLayer({
+        'IssueTrackers.changes': () =>
+          Stream.succeed({ projectId: p1, status: 'available' as const }),
+        'IssueTrackers.listIssues': () =>
+          Effect.succeed([
+            {
+              key: IssueKey.make('42'),
+              title: 'Fix login',
+              type: 'Issue',
+              state: 'Open',
+              isClosed: false,
+              assignedToMe: false,
+              labels: [],
+              assignees: [],
+              author: 'alice',
+              updatedAt: '2026-01-01',
+              commentCount: 0,
+              url: 'https://example.com/42',
+            },
+          ]),
+        'IssueTrackers.lookupByKey': () => Effect.die('unused'),
+        'IssueTrackers.getIssue': () => Effect.die('unused'),
+        'IssueTrackers.getAccount': () => Effect.die('unused'),
+        'IssueTrackers.connectAzure': () => Effect.die('unused'),
+        'IssueTrackers.verifyAzure': () => Effect.die('unused'),
+        'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
+        'IssueTrackers.discoverScopes': () => Effect.die('unused'),
+        'IssueTrackers.suggestBinding': () => Effect.die('unused'),
+        'IssueTrackers.discoverProjects': () => Effect.die('unused'),
+        'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
+        'IssueTrackers.setBinding': () => Effect.die('unused'),
+        'IssueTrackers.clearBinding': () => Effect.die('unused'),
+      }),
       BrowserRpcs.toLayer({
         'Browser.getState': ({ sessionId }) =>
           Effect.succeed(spy?.states.get(sessionId) ?? makeBrowserState(sessionId)),
@@ -462,9 +505,18 @@ const desktopLayer = (options: DesktopFixtureOptions = {}) => {
         'Session.changes': () => options.changes ?? Stream.empty,
         'Session.list': ({ projectId }) =>
           Effect.succeed([...(sessionsByProject[projectId] ?? [])]),
-        'Session.create': () => Effect.die('unused'),
+        'Session.create': (payload) =>
+          options.referenceTest === undefined
+            ? Effect.die('unused')
+            : Effect.sync(() => {
+                options.referenceTest?.created.push(payload);
+                return sLocal;
+              }),
         'Session.setAgent': () => Effect.die('unused'),
-        'Session.prompt': () => Effect.die('unused'),
+        'Session.prompt': (payload) => {
+          options.referenceTest?.prompts.push(payload);
+          return Effect.die('unused');
+        },
         'Session.steer': () => Effect.die('unused'),
         'Session.enqueue': () => Effect.die('unused'),
         'Session.setQueue': () => Effect.die('unused'),
@@ -480,10 +532,41 @@ const desktopLayer = (options: DesktopFixtureOptions = {}) => {
         'Session.revalidateHandoff': () => Effect.die('unused'),
         'Session.executeHandoff': () => Effect.die('unused'),
         'Session.listHandoffAttempts': () => Effect.die('unused'),
-        'Session.events': () => Stream.empty,
-        'Session.getComposer': () => Effect.die('unused'),
-        'Session.setComposer': () => Effect.die('unused'),
-        'Session.rename': () => Effect.die('unused'),
+        'Session.events': () =>
+          options.referenceTest === undefined
+            ? Stream.empty
+            : Stream.succeed({
+                _tag: 'Live' as const,
+                state: {
+                  isDraft: true,
+                  agentStatus: 'ready' as const,
+                  status: 'idle' as const,
+                  title: { autoIsPlaceholder: false },
+                  options: { permissionMode: 'auto' as const },
+                  commands: [],
+                  commandsLoaded: true,
+                  queue: [],
+                  canAttachImages: true,
+                  imageLimits: { maxBase64Bytes: 1000, maxDimensionPx: 100, maxPerMessage: 2 },
+                  agentName: 'Claude',
+                },
+              }),
+        'Session.getComposer': () =>
+          options.referenceTest === undefined
+            ? Effect.die('unused')
+            : Effect.succeed({ text: '', images: [] }),
+        'Session.setComposer': ({ draft }) =>
+          options.referenceTest === undefined
+            ? Effect.die('unused')
+            : Effect.sync(() => {
+                options.referenceTest?.drafts.push(draft);
+              }),
+        'Session.rename': ({ title }) =>
+          options.referenceTest === undefined
+            ? Effect.die('unused')
+            : Effect.sync(() => {
+                options.referenceTest?.renamed.push(title);
+              }),
         'Session.retryAgent': () => Effect.die('unused'),
         'Session.loginAgent': () => Effect.die('unused'),
         'Session.openAgentLog': () => Effect.die('unused'),
@@ -568,7 +651,14 @@ const mountShell = async (
       { provide: DESKTOP_LAYER, useValue: desktopLayer(options) },
       { provide: KEYMAP_PLATFORM, useValue: platform },
       { provide: BROWSER_PANE_VIEW, useValue: BrowserPaneStub },
-      { provide: PANEL_DEFINITION, multi: true, useValue: sessionPanelDef },
+      {
+        provide: PANEL_DEFINITION,
+        multi: true,
+        useValue:
+          options.referenceTest === undefined
+            ? sessionPanelDef
+            : { kind: 'Session', component: SessionTab },
+      },
       { provide: PANEL_DEFINITION, multi: true, useFactory: createChangesPanelDef },
       { provide: PANEL_DEFINITION, multi: true, useValue: workersPanelDef },
       ...(options.extraPanels ?? []).map((def) => ({
@@ -623,6 +713,43 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = '';
+});
+
+describe('Reference in Session', () => {
+  it('opens an unsent titled draft on the current Project checkout with the Issue attached', async () => {
+    const calls = { created: [], renamed: [], drafts: [], prompts: [] };
+    const { fixture, tabs } = await mountShell('other', { referenceTest: calls });
+    tabs.switchProject(p1);
+    TestBed.inject(IssuesState).open.set(true);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Fix login');
+    });
+    const row = [...fixture.nativeElement.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Fix login'),
+    );
+    expect(row).toBeDefined();
+    if (!(row instanceof HTMLButtonElement)) return;
+    row.click();
+    fixture.detectChanges();
+    const reference = fixture.nativeElement.querySelector('[data-testid="reference-issue"]');
+    expect(reference).not.toBeNull();
+    reference?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')?.textContent,
+      ).toContain('Fix login');
+    });
+    expect(calls.created).toEqual([{ projectId: p1 }]);
+    expect(calls.renamed).toEqual(['#42 · Fix login']);
+    expect(calls.drafts).toContainEqual(
+      expect.objectContaining({
+        issues: [{ projectId: p1, key: IssueKey.make('42'), title: 'Fix login' }],
+      }),
+    );
+    expect(calls.prompts).toEqual([]);
+  });
 });
 
 describe('Shell keyboard shortcuts', () => {

@@ -11,6 +11,7 @@ describe('SettingsIssueTrackers', () => {
     let token = '';
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.listIssues': () => Effect.die('unused'),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
       'IssueTrackers.getIssue': () => Effect.die('unused'),
       'IssueTrackers.changes': () => Stream.empty,
       'IssueTrackers.getAccount': () =>

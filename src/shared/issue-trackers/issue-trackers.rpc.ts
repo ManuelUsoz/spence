@@ -75,7 +75,16 @@ export const IssueTrackersRpcs = RpcGroup.make(
     error: IssueTrackerError,
   }),
   Rpc.make('IssueTrackers.getIssue', {
-    payload: { projectId: ProjectId, key: IssueKey, cacheOnly: Schema.optionalKey(Schema.Boolean) },
+    payload: {
+      projectId: ProjectId,
+      key: IssueKey,
+      cacheOnly: Schema.optionalKey(Schema.Boolean),
+    },
+    success: IssueDetail,
+    error: IssueTrackerError,
+  }),
+  Rpc.make('IssueTrackers.lookupByKey', {
+    payload: { projectId: ProjectId, key: IssueKey },
     success: IssueDetail,
     error: IssueTrackerError,
   }),

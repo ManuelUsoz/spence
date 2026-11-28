@@ -18,6 +18,8 @@ import { layerHostAuthMain } from './pull-requests';
 import { Projects, layerProjectsLive } from '../projects/projects';
 import { Sessions } from '../sessions/sessions';
 import { layerSessionsLive } from './sessions';
+import type { IssueKey } from '../../src/shared/issue-trackers/issue-key';
+import type { ProjectId } from '../../src/shared/projects/projects.rpc';
 import { IssueTrackerError } from '../../src/shared/issue-trackers/issue-tracker-error';
 import { runGit } from '../git-hosts/git-exec';
 import { BindingStates, layerBindingStates } from '../issue-trackers/binding-states';
@@ -31,6 +33,68 @@ const layerBindingStatesMain = layerBindingStates.pipe(
     Layer.mergeAll(layerProjectsLive, layerTrackerAuthMain, layerBindingEvents, layerStoreUserData),
   ),
 );
+const getIssue = Effect.fnUntraced(function* ({
+  projectId,
+  key,
+  cacheOnly,
+  sessionOnly,
+}: {
+  projectId: ProjectId;
+  key: IssueKey;
+  cacheOnly?: boolean;
+  sessionOnly?: boolean;
+}) {
+  const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
+    Effect.mapError((error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail })),
+  );
+  const binding = project.settings.issueTracker;
+  if (binding === undefined)
+    return yield* new IssueTrackerError({
+      reason: 'TrackerUnavailable',
+      detail: 'Configure an issue tracker for this project.',
+    });
+  const store = yield* Store;
+  if (cacheOnly === true) {
+    const cached = yield* readCachedDetail(store, binding, key);
+    if (cached === null)
+      return yield* new IssueTrackerError({
+        reason: 'NotFound',
+        detail: 'Not available offline.',
+      });
+    return cached;
+  }
+  const result = yield* TrackerAuth.use((auth) =>
+    runIssueWorker(auth, {
+      kind: 'getIssue',
+      tracker: binding.kind,
+      path: binding.canonicalPath,
+      key,
+    }),
+  );
+  if (result === null || result === undefined || Array.isArray(result) || !('body' in result))
+    return yield* new IssueTrackerError({
+      reason: 'TrackerError',
+      detail: 'Invalid issue detail.',
+    });
+  if (sessionOnly === true) return result;
+  const projects = yield* Projects.use((projects) => projects.list);
+  const refs = yield* Sessions.use((sessions) => sessions.issueDraftRefs);
+  const sharedProjects = new Set(
+    projects
+      .filter(
+        (candidate) =>
+          candidate.settings.issueTracker !== undefined &&
+          bindingCacheDirectory(candidate.settings.issueTracker) === bindingCacheDirectory(binding),
+      )
+      .map((candidate) => candidate.id),
+  );
+  const pinned = new Set(
+    refs.filter((ref) => sharedProjects.has(ref.projectId)).map((ref) => ref.key),
+  );
+  yield* saveCachedDetail(store, binding, result, pinned);
+  return result;
+});
+
 export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
   'IssueTrackers.listIssues': Effect.fnUntraced(function* ({
     projectId,
@@ -107,59 +171,9 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
       );
     return summaries;
   }),
-  'IssueTrackers.getIssue': Effect.fnUntraced(function* ({ projectId, key, cacheOnly }) {
-    const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
-      Effect.mapError(
-        (error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail }),
-      ),
-    );
-    const binding = project.settings.issueTracker;
-    if (binding === undefined)
-      return yield* new IssueTrackerError({
-        reason: 'TrackerUnavailable',
-        detail: 'Configure an issue tracker for this project.',
-      });
-    const store = yield* Store;
-    if (cacheOnly === true) {
-      const cached = yield* readCachedDetail(store, binding, key);
-      if (cached === null)
-        return yield* new IssueTrackerError({
-          reason: 'NotFound',
-          detail: 'Not available offline.',
-        });
-      return cached;
-    }
-    const result = yield* TrackerAuth.use((auth) =>
-      runIssueWorker(auth, {
-        kind: 'getIssue',
-        tracker: binding.kind,
-        path: binding.canonicalPath,
-        key,
-      }),
-    );
-    if (result === null || result === undefined || Array.isArray(result) || !('body' in result))
-      return yield* new IssueTrackerError({
-        reason: 'TrackerError',
-        detail: 'Invalid issue detail.',
-      });
-    const projects = yield* Projects.use((projects) => projects.list);
-    const refs = yield* Sessions.use((sessions) => sessions.issueDraftRefs);
-    const sharedProjects = new Set(
-      projects
-        .filter(
-          (candidate) =>
-            candidate.settings.issueTracker !== undefined &&
-            bindingCacheDirectory(candidate.settings.issueTracker) ===
-              bindingCacheDirectory(binding),
-        )
-        .map((candidate) => candidate.id),
-    );
-    const pinned = new Set(
-      refs.filter((ref) => sharedProjects.has(ref.projectId)).map((ref) => ref.key),
-    );
-    yield* saveCachedDetail(store, binding, result, pinned);
-    return result;
-  }),
+  'IssueTrackers.getIssue': (input) => getIssue(input),
+  'IssueTrackers.lookupByKey': ({ projectId, key }) =>
+    getIssue({ projectId, key, sessionOnly: true }),
   'IssueTrackers.changes': ({ projectId }) =>
     Stream.unwrap(BindingStates.use((states) => Effect.succeed(states.changes(projectId)))),
   'IssueTrackers.getAccount': () => TrackerAuth.use((auth) => auth.getAzureState),
