@@ -15,7 +15,6 @@ import { HlmContextMenuImports } from '@ui/context-menu';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmInputImports } from '@ui/input';
 import { HlmKbdImports } from '@ui/kbd';
-import { HlmSidebarImports } from '@ui/sidebar';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { TabId, type WorkspaceTab } from '../../../shared/tabs/tabs.rpc';
 import { Keymap } from '../../core/keymap';
@@ -43,7 +42,6 @@ import { WorkspaceDragService } from './workspace-drag';
     HlmDropdownMenuImports,
     HlmInputImports,
     HlmKbdImports,
-    HlmSidebarImports,
     HlmTooltipImports,
     ActivityTooltipContent,
     HostChip,
@@ -51,12 +49,7 @@ import { WorkspaceDragService } from './workspace-drag';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block shrink-0' },
   template: `
-    <div
-      class="border-border/60 flex h-11 min-w-0 items-center gap-1.5 border-b px-3"
-      data-testid="tab-strip"
-    >
-      <button hlmSidebarTrigger srOnlyText="Toggle sidebar" i18n-srOnlyText></button>
-
+    <div class="flex h-full min-w-0 items-center gap-1.5 px-1" data-testid="tab-strip">
       <div
         role="tablist"
         aria-label="Project Tabs"
@@ -266,8 +259,8 @@ export class TabStrip {
 
   protected tabContainerClasses(tabId: TabId, isActive: boolean): string {
     const base = isActive
-      ? 'bg-accent text-foreground border-border'
-      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground border-transparent';
+      ? 'bg-background text-foreground border-border shadow-2xs'
+      : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground border-transparent';
     const target = this.isDropTarget(tabId) ? ' ring-ring border-ring ring-2' : '';
     const dragging = this.drag.draggingTabId() === tabId ? ' opacity-60' : '';
     return `${base}${target}${dragging}`;

@@ -23,8 +23,8 @@ import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { KEYMAP_PLATFORM } from '../../core/keymap';
 import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
+import { AppTopbar } from './app-topbar';
 import { PanelHeader } from './panel-header';
-import { TabStrip } from './tab-strip';
 
 const studio = DeviceId.make('device-studio');
 
@@ -156,11 +156,11 @@ const layer = (served: Served) =>
 
 @Component({
   selector: 'app-remote-projects-host',
-  imports: [AppSidebar, TabStrip, PanelHeader],
+  imports: [AppTopbar, AppSidebar, PanelHeader],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <app-topbar />
     <app-sidebar />
-    <app-tab-strip />
     @if (tabs.focusedPanel(); as panel) {
       @if (tabs.activeProjectId(); as projectId) {
         <app-panel-header [panel]="panel" [projectId]="projectId" />
