@@ -139,6 +139,13 @@ export const PullRequestPart = Schema.TaggedStruct('pullRequest', {
 }).annotate({ identifier: 'PullRequestPart' });
 export type PullRequestPart = typeof PullRequestPart.Type;
 
+/** A highlighted excerpt from an Agent response quoted in a user Message. */
+export const QuotePart = Schema.TaggedStruct('quote', {
+  text: Schema.String,
+  messageId: Schema.optionalKey(MessageId),
+}).annotate({ identifier: 'QuotePart' });
+export type QuotePart = typeof QuotePart.Type;
+
 export const MessagePart = Schema.Union([
   TextPart,
   LinkPart,
@@ -146,6 +153,7 @@ export const MessagePart = Schema.Union([
   AudioPart,
   ResourcePart,
   PullRequestPart,
+  QuotePart,
 ]).annotate({ identifier: 'MessagePart' });
 export type MessagePart = typeof MessagePart.Type;
 
@@ -920,11 +928,25 @@ export const composerPullRequestAttachmentKey = (
   }
 };
 
-/** Unsent Composer text, attached images, and attached Pull request targets for one open Session. */
+export const MAX_COMPOSER_QUOTES = 10;
+
+/** An excerpt from an Agent response attached to an unsent Composer draft. */
+export const ComposerQuote = Schema.Struct({
+  text: Schema.String,
+  messageId: Schema.optionalKey(MessageId),
+}).annotate({ identifier: 'ComposerQuote' });
+export type ComposerQuote = typeof ComposerQuote.Type;
+
+/** Stable deduplication key for a `ComposerQuote`. */
+export const composerQuoteKey = (quote: ComposerQuote): string =>
+  `${quote.messageId ?? ''}:${quote.text}`;
+
+/** Unsent Composer text, attached images, attached Pull request targets, and quoted excerpts for one open Session. */
 export const ComposerDraft = Schema.Struct({
   text: Schema.String,
   images: Schema.Array(ComposerImage),
   pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
+  quotes: Schema.optionalKey(Schema.Array(ComposerQuote)),
 }).annotate({ identifier: 'ComposerDraft' });
 export type ComposerDraft = typeof ComposerDraft.Type;
 

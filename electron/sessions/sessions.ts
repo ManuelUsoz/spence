@@ -6753,8 +6753,16 @@ export const layerSessions = Layer.effect(
 
     const setComposer = (id: SessionId, draft: ComposerDraft): Effect.Effect<void> =>
       Effect.sync(() => {
-        if (draft.text === '' && draft.images.length === 0) composers.delete(id);
-        else composers.set(id, draft);
+        if (
+          draft.text === '' &&
+          draft.images.length === 0 &&
+          (draft.pullRequests ?? []).length === 0 &&
+          (draft.quotes ?? []).length === 0
+        ) {
+          composers.delete(id);
+        } else {
+          composers.set(id, draft);
+        }
       });
 
     yield* browserService.setOriginPermissionHandler({

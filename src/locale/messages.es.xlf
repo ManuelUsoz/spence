@@ -2594,6 +2594,10 @@
         <source>Remove Pull request attachment</source>
         <target state="translated">Quitar adjunto de Pull request</target>
       </trans-unit>
+      <trans-unit id="1021088464967841309" datatype="html">
+        <source>Remove quote</source>
+        <target state="translated">Quitar cita</target>
+      </trans-unit>
       <trans-unit id="8703062781631307974" datatype="html">
         <source>Coordinator for next Turn. Remove</source>
         <target state="translated">Coordinador para el siguiente Turno. Quitar</target>
@@ -2678,6 +2682,10 @@
         <source>Stop</source>
         <target>Detener</target>
       </trans-unit>
+      <trans-unit id="1103299628984958400" datatype="html">
+        <source>Quote</source>
+        <target state="translated">Citar</target>
+      </trans-unit>
       <trans-unit id="3204696500036450923" datatype="html">
         <source> Stop <x id="INTERPOLATION" equiv-text="{{ prompt.agentName }}"/>? </source>
         <target> ¿Detener <x id="INTERPOLATION"/>? </target>
@@ -2757,6 +2765,10 @@
       <trans-unit id="6483675625701187931" datatype="html">
         <source>You can attach up to 5 Pull request references per Message.</source>
         <target state="translated">Puedes adjuntar hasta 5 referencias de Pull request por Mensaje.</target>
+      </trans-unit>
+      <trans-unit id="808098772523639101" datatype="html">
+        <source>You can attach up to 10 quotes per Message.</source>
+        <target state="translated">Puedes adjuntar hasta 10 citas por Mensaje.</target>
       </trans-unit>
       <trans-unit id="255244378910474380" datatype="html">
         <source>Finish or cancel the active Turn before changing Model.</source>
@@ -4167,6 +4179,10 @@
       <trans-unit id="1193227428224808294" datatype="html">
         <source>Focus the Composer</source>
         <target>Enfocar el Compositor</target>
+      </trans-unit>
+      <trans-unit id="2621018668768680555" datatype="html">
+        <source>Quote selected text</source>
+        <target state="translated">Citar texto seleccionado</target>
       </trans-unit>
       <trans-unit id="4453182820561300314" datatype="html">
         <source>Switch between Ask and Auto</source>

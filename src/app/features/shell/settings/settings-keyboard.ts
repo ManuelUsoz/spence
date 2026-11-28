@@ -18,6 +18,7 @@ const shortcuts = (): ReadonlyArray<Shortcut> => [
   { label: $localize`Search this Project`, binding: { mod: true, key: 'k' } },
   { label: $localize`Open Settings`, binding: { mod: true, key: ',' } },
   { label: $localize`Focus the Composer`, binding: { mod: true, key: 'l' } },
+  { label: $localize`Quote selected text`, binding: { mod: true, shift: true, key: 'q' } },
   { label: $localize`Session actions`, binding: { mod: true, shift: true, key: 'k' } },
   { label: $localize`Switch between Ask and Auto`, binding: { mod: true, shift: true, key: 'a' } },
   { label: $localize`Send a message during a Turn`, binding: { mod: true, key: 'Enter' } },
