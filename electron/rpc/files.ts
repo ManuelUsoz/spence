@@ -7,6 +7,8 @@ import { layerSessionsLive } from './sessions';
 export const layerFilesHandlersWith = FilesRpcs.toLayer({
   'Files.list': ({ sessionId, path }) => Files.use((files) => files.list(sessionId, path)),
   'Files.read': ({ sessionId, path }) => Files.use((files) => files.read(sessionId, path)),
+  'Files.search': ({ sessionId, query, limit }) =>
+    Files.use((files) => files.search(sessionId, query, limit)),
 });
 
 export const layerFilesHandlers = layerFilesHandlersWith.pipe(

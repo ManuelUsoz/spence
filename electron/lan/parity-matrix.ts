@@ -490,10 +490,11 @@ const files: ParityCase = Effect.fnUntraced(function* (side) {
   const { sessionId } = yield* newSession(side);
   const listing = yield* side.call((api) => api['Files.list']({ sessionId, path: '' }));
   const read = yield* side.call((api) => api['Files.read']({ sessionId, path: 'README.md' }));
+  const search = yield* side.call((api) => api['Files.search']({ sessionId, query: 'README' }));
   const missing = yield* settle(
     side.call((api) => api['Files.read']({ sessionId, path: 'nowhere.md' })),
   );
-  return { outcome: { listing, read, missing } };
+  return { outcome: { listing, read, search, missing } };
 });
 
 const projects: ParityCase = Effect.fnUntraced(function* (side) {
@@ -983,8 +984,8 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
   },
   {
     id: 'files',
-    title: 'the Session’s files: list and preview',
-    covers: rpc('Files.list', 'Files.read'),
+    title: 'the Session’s files: list, search and preview',
+    covers: rpc('Files.list', 'Files.read', 'Files.search'),
     parity: { _tag: 'Same' },
     case: files,
   },

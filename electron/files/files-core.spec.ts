@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { listFolder, readTextFile } from './files-core';
+import { listFolder, readTextFile, searchFiles } from './files-core';
 
 // Each test runs real git commands; the 5 s default is too tight while the whole suite runs.
 vi.setConfig({ testTimeout: 60_000 });
@@ -160,5 +160,60 @@ describe('readTextFile', () => {
     for (const bad of ['../secret', '/etc/passwd', '.git/config', './.git/config', '.GIT/config']) {
       expect(await readTextFile(dir, bad)).toMatchObject({ _tag: 'Invalid' });
     }
+  });
+});
+
+describe('searchFiles', () => {
+  it('ranks basename prefix matches ahead of deeper substring matches and skips .git', async () => {
+    const dir = await makeRepo();
+    await mkdir(path.join(dir, 'src/app'), { recursive: true });
+    await writeFile(path.join(dir, 'README.md'), 'root');
+    await writeFile(path.join(dir, 'src/app/app-session.ts'), 'session');
+    await writeFile(path.join(dir, 'src/session.ts'), 'session');
+    await writeFile(path.join(dir, 'src/other.ts'), 'other');
+
+    const result = await searchFiles(dir, 'session', 'git', pathEnv);
+    expect(result).toEqual({
+      _tag: 'Matches',
+      paths: ['src/session.ts', 'src/app/app-session.ts'],
+      truncated: false,
+    });
+  });
+
+  it('returns shallow files first when query is empty and respects limit', async () => {
+    const dir = await makeRepo();
+    await mkdir(path.join(dir, 'src/nested'), { recursive: true });
+    await writeFile(path.join(dir, 'a.txt'), 'a');
+    await writeFile(path.join(dir, 'src/b.txt'), 'b');
+    await writeFile(path.join(dir, 'src/nested/c.txt'), 'c');
+
+    const result = await searchFiles(dir, '', 'git', pathEnv, 2);
+    expect(result).toEqual({
+      _tag: 'Matches',
+      paths: ['a.txt', 'src/b.txt'],
+      truncated: true,
+    });
+  });
+
+  it('falls back to recursive walk when folder is not a git repo', async () => {
+    const dir = await makeFolder();
+    await mkdir(path.join(dir, 'src'), { recursive: true });
+    await mkdir(path.join(dir, 'node_modules/pkg'), { recursive: true });
+    await writeFile(path.join(dir, 'src/main.ts'), 'main');
+    await writeFile(path.join(dir, 'node_modules/pkg/index.js'), 'ignored');
+
+    const result = await searchFiles(dir, 'main', null, pathEnv);
+    expect(result).toEqual({
+      _tag: 'Matches',
+      paths: ['src/main.ts'],
+      truncated: false,
+    });
+  });
+
+  it('reports Missing when the folder does not exist', async () => {
+    const dir = await makeFolder();
+    expect(await searchFiles(path.join(dir, 'missing'), 'a', 'git', pathEnv)).toMatchObject({
+      _tag: 'Missing',
+    });
   });
 });

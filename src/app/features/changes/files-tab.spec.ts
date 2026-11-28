@@ -56,6 +56,8 @@ const serve = (served: Served) =>
           served.files.get(path) ?? { _tag: 'NoPreview', reason: 'Missing' as const },
         );
       },
+      'Files.search': () =>
+        Effect.succeed({ _tag: 'Matches' as const, paths: [], truncated: false }),
     }),
   );
 
