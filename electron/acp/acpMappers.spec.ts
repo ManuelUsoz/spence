@@ -813,3 +813,41 @@ describe('toAcpPrompt', () => {
     ]);
   });
 });
+
+describe('toTurnCost & toTurnUsage', () => {
+  it('validates TurnCost and combines ACP usage fields with optional TurnCost', async () => {
+    const { toTurnCost, toTurnUsage } = await import('./acpMappers');
+    expect(toTurnCost({ amount: 0.0125, currency: 'USD' })).toEqual({
+      amount: 0.0125,
+      currency: 'USD',
+    });
+    expect(toTurnCost({ amount: -1, currency: 'USD' })).toBeUndefined();
+    expect(toTurnCost({ amount: 1, currency: ' ' })).toBeUndefined();
+
+    expect(
+      toTurnUsage(
+        {
+          inputTokens: 1000,
+          outputTokens: 250,
+          cachedReadTokens: 400,
+          cachedWriteTokens: 50,
+          thoughtTokens: 120,
+          totalTokens: 1820,
+        },
+        { amount: 0.0125, currency: 'USD' },
+      ),
+    ).toEqual({
+      inputTokens: 1000,
+      outputTokens: 250,
+      cachedTokens: 450,
+      thoughtTokens: 120,
+      totalTokens: 1820,
+      cost: { amount: 0.0125, currency: 'USD' },
+    });
+
+    expect(toTurnUsage(undefined, undefined)).toBeUndefined();
+    expect(toTurnUsage({}, { amount: 0.004, currency: 'USD' })).toEqual({
+      cost: { amount: 0.004, currency: 'USD' },
+    });
+  });
+});

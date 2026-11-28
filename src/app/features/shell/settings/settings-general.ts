@@ -7,6 +7,7 @@ import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { Schema } from 'effect';
 import {
   ChatBackgroundMode,
+  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
   DEFAULT_WALLPAPER_ID,
   FontPreset,
   Language,
@@ -342,6 +343,36 @@ const createWallpaperId = (): string =>
           </hlm-select-content>
         </hlm-select>
       </app-settings-row>
+
+      <app-settings-row
+        label="Context usage nudge"
+        i18n-label
+        hint="Show a quiet Compact or Summary handoff chip near the Composer when Context usage crosses this threshold."
+        i18n-hint
+        controlId="settings-context-nudge"
+      >
+        <hlm-select
+          data-testid="settings-context-nudge"
+          [value]="contextNudgeValue(current.settings)"
+          (valueChange)="onContextNudge($event)"
+        >
+          <hlm-select-trigger buttonId="settings-context-nudge">
+            @if (contextNudgeValue(current.settings) === 'off') {
+              <span i18n>Off</span>
+            } @else {
+              <span>{{ contextNudgeValue(current.settings) }}%</span>
+            }
+          </hlm-select-trigger>
+          <hlm-select-content *hlmSelectPortal>
+            <hlm-select-item value="off" data-value="off" i18n>Off</hlm-select-item>
+            <hlm-select-item value="70" data-value="70">70%</hlm-select-item>
+            <hlm-select-item value="75" data-value="75">75%</hlm-select-item>
+            <hlm-select-item value="80" data-value="80">80%</hlm-select-item>
+            <hlm-select-item value="85" data-value="85">85%</hlm-select-item>
+            <hlm-select-item value="90" data-value="90">90%</hlm-select-item>
+          </hlm-select-content>
+        </hlm-select>
+      </app-settings-row>
     }
   `,
 })
@@ -371,6 +402,26 @@ export class SettingsGeneral {
 
   protected onSendMode(value: unknown): void {
     if (isSendMode(value)) void this.store.change({ sendMode: value });
+  }
+
+  protected contextNudgeValue(settings: Settings): string {
+    const threshold =
+      settings.contextNudgeThreshold === undefined
+        ? DEFAULT_CONTEXT_NUDGE_THRESHOLD
+        : settings.contextNudgeThreshold;
+    return threshold === null ? 'off' : String(threshold);
+  }
+
+  protected onContextNudge(value: unknown): void {
+    if (value === 'off') {
+      void this.store.change({ contextNudgeThreshold: null });
+      return;
+    }
+    if (typeof value !== 'string') return;
+    const parsed = Number(value);
+    if (Number.isInteger(parsed) && parsed >= 50 && parsed <= 95) {
+      void this.store.change({ contextNudgeThreshold: parsed });
+    }
   }
 
   protected fontLabel(settings: Settings): string {

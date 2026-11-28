@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import {
+  composerAttachmentBudget,
+  contextNudgeState,
+  formatByteSize,
+  formatTurnUsageDetail,
+  formatTurnUsageSummary,
+} from './context-budget';
+
+describe('context-budget', () => {
+  it('computes contextNudgeState only when reported usage meets threshold', () => {
+    expect(contextNudgeState(undefined, 80)).toBeNull();
+    expect(contextNudgeState({ _tag: 'countOnly', used: 90_000 }, 80)).toBeNull();
+    expect(contextNudgeState({ _tag: 'reported', used: 79_000, capacity: 100_000 }, 80)).toBeNull();
+    expect(
+      contextNudgeState({ _tag: 'reported', used: 80_000, capacity: 100_000 }, null),
+    ).toBeNull();
+    expect(contextNudgeState({ _tag: 'reported', used: 82_400, capacity: 100_000 }, 80)).toEqual({
+      percent: 82,
+      used: 82_400,
+    });
+  });
+
+  it('formats byte sizes and composer attachment budgets with nearCap warning', () => {
+    expect(formatByteSize(512)).toBe('512 B');
+    expect(formatByteSize(2_048)).toBe('2.0 KB');
+    expect(formatByteSize(2 * 1024 * 1024)).toBe('2.0 MB');
+
+    expect(
+      composerAttachmentBudget({
+        imageCount: 0,
+        maxImages: 4,
+        imageBytes: 0,
+        prCount: 0,
+        maxPrs: 5,
+        quoteCount: 0,
+        maxQuotes: 10,
+        quoteChars: 0,
+        pasteCount: 0,
+        maxPastes: 5,
+        pasteChars: 0,
+      }),
+    ).toBeNull();
+
+    expect(
+      composerAttachmentBudget({
+        imageCount: 1,
+        maxImages: 4,
+        imageBytes: 2048,
+        prCount: 2,
+        maxPrs: 5,
+        quoteCount: 0,
+        maxQuotes: 10,
+        quoteChars: 0,
+        pasteCount: 0,
+        maxPastes: 5,
+        pasteChars: 0,
+      }),
+    ).toEqual({
+      label: '2/5 PRs · 1/4 img · ~2.0 KB',
+      nearCap: false,
+    });
+
+    expect(
+      composerAttachmentBudget({
+        imageCount: 0,
+        maxImages: 4,
+        imageBytes: 0,
+        prCount: 4,
+        maxPrs: 5,
+        quoteCount: 0,
+        maxQuotes: 10,
+        quoteChars: 0,
+        pasteCount: 1,
+        maxPastes: 5,
+        pasteChars: 3000,
+      }),
+    ).toEqual({
+      label: '4/5 PRs · 1/5 pastes · ~2.9 KB',
+      nearCap: true,
+    });
+  });
+
+  it('formats TurnUsage summary and detail lines', () => {
+    const usage = {
+      inputTokens: 1200,
+      outputTokens: 300,
+      cachedTokens: 400,
+      thoughtTokens: 150,
+      totalTokens: 1500,
+      cost: { amount: 0.0045, currency: 'USD' },
+    };
+
+    expect(formatTurnUsageSummary(usage, 'en-US')).toBe('1.5k tok · $0.0045');
+    expect(formatTurnUsageDetail(usage, 'en-US')).toBe(
+      '1,200 in · 300 out · 400 cached · 150 thought · $0.0045',
+    );
+    expect(formatTurnUsageSummary(undefined, 'en-US')).toBeNull();
+  });
+});

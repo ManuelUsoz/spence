@@ -32,7 +32,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 - **Richer Permission request preview in the Dock**: show the exact working directory + full command (or compact diff preview for file edits) directly inside the approval card.
 - **Sidebar & Tab micro-status**: show a subtle secondary line or hover tooltip with the current Step target for working/blocked Sessions (e.g., `running npm test · 14s`, `waiting for permission: git push`).
 
-#### 4. Context & token management
+#### ~~4. Context & token management~~ — **DONE**
 
 - **Per-Turn Usage & duration on Receipts**: show elapsed duration alongside Agent-reported input/output/cached tokens and cost folded inside each Turn's **Receipt**, making it obvious which Turn grew context.
 - **Context-threshold nudge**: when reported **Context usage** crosses a configurable threshold (e.g., 75–80%), surface a quiet action chip near the Composer offering **Compact** or **Summary handoff** to a fresh Session before quality degrades or auto-compaction fires.
@@ -42,6 +42,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 - **Lightweight Edit & Retry for the last Turn**: **Retry last Turn** on error or interruption, and **Edit & resend** when a failed Turn made no file changes (full checkpointed rewind moves to `0.2.0`).
 - **Composer prompt history & file mentions**: up-arrow recall of previous Messages when the Composer is empty, plus a fast file-path mention picker backed by the existing `files` domain.
+- **In-thread Find (`Mod+F`), one-click Message Copy, and large-paste folding**: search within the active Session thread with match navigation, copy full user/Agent Messages in one click, and fold large pastes in the Composer and thread.
 
 ---
 

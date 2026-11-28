@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import {
+  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
   DEFAULT_PULL_REQUEST_SETTINGS,
   DEFAULT_WALLPAPER_ID,
   type Language,
@@ -33,6 +34,7 @@ const DEFAULTS: SettingsValue = {
   customWallpapers: [],
   notifications: true,
   sendMode: 'queue',
+  contextNudgeThreshold: DEFAULT_CONTEXT_NUDGE_THRESHOLD,
   projectOrder: { by: 'lastUsed', direction: 'desc' },
   defaultPermissionMode: 'auto',
   defaultAgent: 'claude',

@@ -83,9 +83,11 @@ import {
   StepId,
   type ComposerDraft,
   type TranscriptItem,
+  type TurnCost,
   TurnId,
   type TurnOutcome,
   type TurnStarted,
+  type TurnUsage,
   WORKFLOW_INTERRUPTED_DETAIL,
   type UnconfirmedExit,
 } from '../../src/shared/sessions/sessions.rpc';
@@ -112,6 +114,8 @@ import {
   toAcpPrompt,
   toContextUsage,
   toPermissionRequest,
+  toTurnCost,
+  toTurnUsage,
   type TurnFold,
 } from '../acp/acpMappers';
 import { Agents } from '../agents/agents';
@@ -454,6 +458,10 @@ interface LiveSession {
     string,
     { readonly output: string; readonly truncated: boolean; readonly exitCode?: number }
   >;
+  /** Latest cumulative session cost reported via ACP `usage_update`. */
+  lastReportedCost: TurnCost | undefined;
+  /** Cumulative session cost snapshot when the active Turn started. */
+  turnStartCost: TurnCost | undefined;
 }
 
 const deriveLiveStatus = (
@@ -985,6 +993,8 @@ export const layerSessions = Layer.effect(
         liveActivity: undefined,
         liveActivityStepId: undefined,
         terminalBuffers: new Map(),
+        lastReportedCost: undefined,
+        turnStartCost: undefined,
       };
       yield* browserService.setSessionDevice(meta.id, meta.deviceId);
       return session;
@@ -1550,6 +1560,7 @@ export const layerSessions = Layer.effect(
 
     const startTurnFold = (session: LiveSession, turnId: TurnId, cwd: string): TurnFold => {
       session.terminalBuffers.clear();
+      session.turnStartCost = session.lastReportedCost;
       const fold = openTurn(turnId, cwd);
       session.running = fold;
       return fold;
@@ -1798,6 +1809,7 @@ export const layerSessions = Layer.effect(
       outcome: TurnOutcome,
       workflowModel?: string,
       beforePublish: Effect.Effect<void> = Effect.void,
+      usage?: TurnUsage,
     ): Effect.fn.Return<void> {
       if (session.deleted) return;
       const running = session.running;
@@ -1844,6 +1856,7 @@ export const layerSessions = Layer.effect(
           turnId: running.turnId,
           outcome,
           ...(actualModel === undefined ? {} : { actualModel }),
+          ...(usage === undefined ? {} : { usage }),
         },
       ]);
       yield* store.flush(session.meta.id).pipe(Effect.orDie);
@@ -2004,6 +2017,8 @@ export const layerSessions = Layer.effect(
             });
           }
           if (event.update.sessionUpdate === 'usage_update') {
+            const cost = toTurnCost(event.update.cost);
+            if (cost !== undefined) session.lastReportedCost = cost;
             const mapped = toContextUsage(event.update);
             if (mapped === undefined) return;
             session.compactionReported = true;
@@ -2165,7 +2180,25 @@ export const layerSessions = Layer.effect(
                 detail: WORKFLOW_INTERRUPTED_DETAIL,
               });
             }
-            return yield* endTurn(session, outcome);
+            const promptUsage = Exit.isSuccess(event.result) ? event.result.value.usage : undefined;
+            const lastCost = session.lastReportedCost;
+            const startCost = session.turnStartCost;
+            let turnCost: TurnCost | undefined;
+            if (lastCost !== undefined) {
+              if (startCost === undefined) {
+                if (lastCost.amount > 0) turnCost = lastCost;
+              } else if (startCost.currency === lastCost.currency) {
+                const delta = lastCost.amount - startCost.amount;
+                if (delta > 0) {
+                  turnCost = {
+                    amount: Math.round(delta * 1e6) / 1e6,
+                    currency: lastCost.currency,
+                  };
+                }
+              }
+            }
+            const usage = toTurnUsage(promptUsage, turnCost);
+            return yield* endTurn(session, outcome, undefined, Effect.void, usage);
           }
           const compacting = session.compacting;
           if (compacting === undefined) return;
@@ -2227,6 +2260,8 @@ export const layerSessions = Layer.effect(
     const detach = Effect.fnUntraced(function* (session: LiveSession, acp: AcpSession) {
       if (session.acp !== acp) return;
       session.acp = undefined;
+      session.lastReportedCost = undefined;
+      session.turnStartCost = undefined;
       session.terminalBuffers.clear();
       const binding = delegationBindings.get(session.meta.id);
       if (binding?.acp === acp) {
@@ -5485,6 +5520,8 @@ export const layerSessions = Layer.effect(
         session.state = { ...session.state, deviceId: nextDeviceId };
       }
       yield* browserService.setSessionDevice(id, sessionDeviceId(session));
+      session.lastReportedCost = undefined;
+      session.turnStartCost = undefined;
       yield* setState(session, { contextUsage: { _tag: 'unavailable' }, memoryLost: false });
       yield* lifetime.replace(id, openAcp(session, 'cleared')).pipe(
         Effect.mapError((error) => unavailable(error).error),
