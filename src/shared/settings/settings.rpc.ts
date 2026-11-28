@@ -186,6 +186,15 @@ export const DEFAULT_PULL_REQUEST_SETTINGS: PullRequestSettings = {
   worktreeBranchPattern: 'pr/{number}',
 };
 
+/** Default percentage of Context usage at which the Composer nudges to Compact or hand off. */
+export const DEFAULT_CONTEXT_NUDGE_THRESHOLD = 80;
+
+/** Context usage percentage threshold (50–95) for showing the quiet nudge near the Composer; `null` disables it. */
+export const ContextNudgeThreshold = Schema.NullOr(
+  Schema.Int.check(Schema.isGreaterThanOrEqualTo(50), Schema.isLessThanOrEqualTo(95)),
+).annotate({ identifier: 'ContextNudgeThreshold' });
+export type ContextNudgeThreshold = typeof ContextNudgeThreshold.Type;
+
 /**
  * Every Setting, fully resolved: defaults filled in, one entry per Catalog Agent. Language, Theme, notifications,
  * Project order and the cross-Project allow-list are the viewing Device's own and never reach a Paired device.
@@ -203,6 +212,8 @@ export const Settings = Schema.Struct({
   customWallpapers: Schema.optional(Schema.Array(CustomWallpaper)),
   notifications: Schema.Boolean,
   sendMode: SendMode,
+  /** Context usage percentage threshold (50–95) for nudging Compact/Handoff, or `null` when off. */
+  contextNudgeThreshold: Schema.optional(ContextNudgeThreshold),
   projectOrder: ProjectOrder,
   /** The Project pairs the user allowed to message each other; empty by default (cross-Project is off). */
   crossProjectAccess: Schema.Array(CrossProjectAccess),
@@ -248,6 +259,7 @@ export const SettingsPatch = Schema.Struct({
   customWallpapers: Schema.optional(Schema.Array(CustomWallpaper)),
   notifications: Schema.optional(Schema.Boolean),
   sendMode: Schema.optional(SendMode),
+  contextNudgeThreshold: Schema.optional(ContextNudgeThreshold),
   projectOrder: Schema.optional(ProjectOrder),
   /** Replaces the whole allow-list. */
   crossProjectAccess: Schema.optional(Schema.Array(CrossProjectAccess)),

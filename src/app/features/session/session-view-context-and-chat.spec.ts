@@ -1,0 +1,458 @@
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { Effect, Layer, Stream } from 'effect';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentId } from '../../../shared/agents/agents.rpc';
+import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
+import {
+  MessageId,
+  SessionId,
+  SessionsRpcs,
+  TurnId,
+  type ContextUsage,
+  type MessagePart,
+  type SessionStreamItem,
+} from '../../../shared/sessions/sessions.rpc';
+import { SettingsRpcs, type Settings } from '../../../shared/settings/settings.rpc';
+import { makeDesktopTestLayer } from '../../core/desktop-layers';
+import { DESKTOP_LAYER } from '../../core/effect-runtime';
+import { KEYMAP_PLATFORM } from '../../core/keymap';
+import { LARGE_PASTE_CHAR_THRESHOLD } from './composer-pastes';
+import { SessionView } from './session-view';
+
+const projectId = ProjectId.make('proj-ctx-1');
+const sessionId = SessionId.make('session-ctx-1');
+const turn1 = TurnId.make('turn-ctx-1');
+const turn2 = TurnId.make('turn-ctx-2');
+const msg1 = MessageId.make('msg-ctx-1');
+const msg2 = MessageId.make('msg-ctx-2');
+const msg3 = MessageId.make('msg-ctx-3');
+const now = Timestamp.make(1_700_000_000_000);
+
+const baseSettings: Settings = {
+  language: 'en',
+  theme: 'system',
+  notifications: true,
+  sendMode: 'queue',
+  contextNudgeThreshold: 80,
+  projectOrder: { by: 'lastUsed', direction: 'desc' },
+  defaultPermissionMode: 'auto',
+  defaultAgent: 'claude',
+  autoArchiveDays: null,
+  subagents: 'workers',
+  crossProjectAccess: [],
+  browserAllowedOrigins: [],
+  agents: {},
+};
+
+const liveState = (
+  overrides: {
+    readonly contextUsage?: ContextUsage;
+    readonly supportsCompaction?: boolean;
+  } = {},
+): SessionStreamItem => ({
+  _tag: 'Live',
+  state: {
+    agentId: AgentId.make('claude'),
+    agentStatus: 'ready',
+    status: 'idle',
+    title: { autoIsPlaceholder: false },
+    options: { permissionMode: 'auto' },
+    commands: [],
+    commandsLoaded: true,
+    queue: [],
+    canAttachImages: true,
+    capabilities: {
+      models: true,
+      effort: true,
+      images: true,
+      askMode: true,
+      resume: true,
+      contextUsage: true,
+      supportsCompaction: overrides.supportsCompaction ?? true,
+      supportsIsolatedSummary: true,
+      modelChangePreservesContext: true,
+      crossDeviceTools: true,
+    },
+    imageLimits: { maxBase64Bytes: 100_000, maxDimensionPx: 1000, maxPerMessage: 4 },
+    agentName: 'Claude',
+    ...(overrides.contextUsage === undefined ? {} : { contextUsage: overrides.contextUsage }),
+  },
+});
+
+const flush = async (fixture: ComponentFixture<SessionView>): Promise<void> => {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  fixture.detectChanges();
+};
+
+const getTextarea = (fixture: ComponentFixture<SessionView>): HTMLTextAreaElement => {
+  const el = fixture.nativeElement.querySelector('[data-testid="composer-input"]');
+  if (!(el instanceof HTMLTextAreaElement)) throw new Error('Expected composer textarea');
+  return el;
+};
+
+describe('SessionView context management & chat polish', () => {
+  const fixtures: Array<ComponentFixture<SessionView>> = [];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const f of fixtures.splice(0)) f.destroy();
+  });
+
+  const mount = (options: {
+    readonly contextUsage?: ContextUsage;
+    readonly threshold?: number | null;
+    readonly events?: ReadonlyArray<SessionStreamItem>;
+    readonly onCompact?: () => void;
+    readonly onPrompt?: (parts: ReadonlyArray<MessagePart>) => void;
+  }) => {
+    const settings: Settings = {
+      ...baseSettings,
+      contextNudgeThreshold: options.threshold === undefined ? 80 : options.threshold,
+    };
+    const layer = makeDesktopTestLayer(
+      Layer.mergeAll(
+        SettingsRpcs.toLayer({
+          'Settings.get': () => Effect.succeed(settings),
+          'Settings.update': () => Effect.succeed(settings),
+        }),
+        SessionsRpcs.toLayer({
+          'Session.events': () =>
+            Stream.fromIterable([
+              liveState({
+                ...(options.contextUsage === undefined
+                  ? {}
+                  : { contextUsage: options.contextUsage }),
+              }),
+              ...(options.events ?? []),
+            ]),
+          'Session.getComposer': () => Effect.succeed({ text: '', images: [] }),
+          'Session.setComposer': () => Effect.void,
+          'Session.prompt': ({ parts }) => {
+            options.onPrompt?.(parts);
+            return Effect.succeed(turn2);
+          },
+          'Session.changes': () => Stream.empty,
+          'Session.list': () => Effect.succeed([]),
+          'Session.create': () => Effect.succeed(sessionId),
+          'Session.setAgent': () => Effect.void,
+          'Session.steer': () => Effect.void,
+          'Session.enqueue': () => Effect.void,
+          'Session.setQueue': () => Effect.void,
+          'Session.clearQueue': () => Effect.void,
+          'Session.cancel': () => Effect.void,
+          'Session.stopAgent': () => Effect.succeed({ _tag: 'stopped' as const }),
+          'Session.rename': () => Effect.void,
+          'Session.retryAgent': () => Effect.void,
+          'Session.loginAgent': () => Effect.void,
+          'Session.openAgentLog': () => Effect.void,
+          'Session.answerPermission': () => Effect.void,
+          'Session.setOption': () => Effect.void,
+          'Session.clearContext': () => Effect.void,
+          'Session.compact': () => {
+            options.onCompact?.();
+            return Effect.void;
+          },
+          'Session.startEmptyContext': () => Effect.void,
+          'Session.archive': () => Effect.void,
+          'Session.unarchive': () => Effect.void,
+          'Session.countWorkers': () => Effect.succeed(0),
+          'Session.delete': () => Effect.void,
+          'Session.prepareHandoff': () => Effect.die('unused'),
+          'Session.revalidateHandoff': () => Effect.die('unused'),
+          'Session.executeHandoff': () => Effect.die('unused'),
+          'Session.listHandoffAttempts': () => Effect.succeed([]),
+          'Session.setTabs': () => Effect.void,
+          'Session.restoreTabs': () => Effect.succeed(null),
+        }),
+      ),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [SessionView],
+      providers: [
+        { provide: DESKTOP_LAYER, useValue: layer },
+        { provide: KEYMAP_PLATFORM, useValue: 'other' },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(SessionView);
+    fixtures.push(fixture);
+    fixture.componentRef.setInput('sessionId', sessionId);
+    fixture.componentRef.setInput('projectId', projectId);
+    fixture.componentRef.setInput('focused', true);
+    fixture.detectChanges();
+    return fixture;
+  };
+
+  it('shows per-Turn token and cost usage on folded and expanded Receipts', async () => {
+    const fixture = mount({
+      events: [
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: now,
+            item: {
+              _tag: 'Message',
+              id: msg1,
+              turnId: turn1,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'Summarize changes' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: Timestamp.make(now + 100),
+            item: { _tag: 'TurnStarted', turnId: turn1, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 3,
+            at: Timestamp.make(now + 200),
+            item: {
+              _tag: 'Message',
+              id: msg2,
+              turnId: turn1,
+              role: 'agent',
+              parts: [{ _tag: 'text', text: 'All good.' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 4,
+            at: Timestamp.make(now + 1500),
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn1,
+              outcome: { _tag: 'done' },
+              usage: {
+                inputTokens: 1200,
+                outputTokens: 300,
+                cachedTokens: 400,
+                totalTokens: 1500,
+                cost: { amount: 0.0045, currency: 'USD' },
+              },
+            },
+          },
+        },
+      ],
+    });
+    await flush(fixture);
+
+    const summary = fixture.nativeElement.querySelector('[data-testid="receipt-usage"]');
+    expect(summary?.textContent).toContain('1.5k tok');
+    expect(summary?.textContent).toContain('$0.0045');
+
+    const trigger = fixture.nativeElement.querySelector('[hlmTraceCollapsibleTrigger]');
+    if (!(trigger instanceof HTMLButtonElement)) throw new Error('Expected receipt trigger');
+    trigger.click();
+    fixture.detectChanges();
+
+    const detail = fixture.nativeElement.querySelector('[data-testid="receipt-usage-detail"]');
+    expect(detail?.textContent).toContain('1,200 in');
+    expect(detail?.textContent).toContain('300 out');
+    expect(detail?.textContent).toContain('400 cached');
+  });
+
+  it('shows context-threshold nudge when usage crosses threshold, compacts, and dismisses', async () => {
+    let compacted = 0;
+    const fixture = mount({
+      contextUsage: { _tag: 'reported', used: 85_000, capacity: 100_000 },
+      threshold: 80,
+      onCompact: () => {
+        compacted += 1;
+      },
+    });
+    await flush(fixture);
+
+    const nudge = fixture.nativeElement.querySelector('[data-testid="context-nudge"]');
+    expect(nudge?.textContent).toContain('85%');
+
+    const compactBtn = fixture.nativeElement.querySelector('[data-testid="context-nudge-compact"]');
+    if (!(compactBtn instanceof HTMLButtonElement)) throw new Error('Expected compact button');
+    compactBtn.click();
+    expect(compacted).toBe(1);
+
+    const dismissBtn = fixture.nativeElement.querySelector('[data-testid="context-nudge-dismiss"]');
+    if (!(dismissBtn instanceof HTMLButtonElement)) throw new Error('Expected dismiss button');
+    dismissBtn.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).toBeNull();
+  });
+
+  it('folds large pastes into Composer chips, shows attachment budget, and toggles long user messages', async () => {
+    const sentPrompts: Array<ReadonlyArray<MessagePart>> = [];
+    const longText = 'x'.repeat(LARGE_PASTE_CHAR_THRESHOLD + 50);
+    const fixture = mount({
+      events: [
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: now,
+            item: {
+              _tag: 'Message',
+              id: msg1,
+              turnId: turn1,
+              role: 'user',
+              parts: [{ _tag: 'text', text: longText }],
+            },
+          },
+        },
+      ],
+      onPrompt: (parts) => {
+        sentPrompts.push(parts);
+      },
+    });
+    await flush(fixture);
+
+    const toggleLong = fixture.nativeElement.querySelector('[data-testid="toggle-long-message"]');
+    expect(toggleLong?.textContent).toContain('Show full message');
+    if (!(toggleLong instanceof HTMLButtonElement)) throw new Error('Expected toggle button');
+    toggleLong.click();
+    fixture.detectChanges();
+    expect(toggleLong.textContent).toContain('Show less');
+
+    const textarea = getTextarea(fixture);
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        files: [],
+        items: [],
+        getData: (type: string) => (type === 'text/plain' ? longText : ''),
+      },
+    });
+    textarea.dispatchEvent(pasteEvent);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-paste-chip"]'),
+    ).not.toBeNull();
+    const budget = fixture.nativeElement.querySelector('[data-testid="attachment-budget"]');
+    expect(budget?.textContent).toContain('1/5 pastes');
+
+    textarea.value = 'Check this trace';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush(fixture);
+
+    expect(sentPrompts).toEqual([[{ _tag: 'text', text: `Check this trace\n\n${longText}` }]]);
+    expect(fixture.nativeElement.querySelector('[data-testid="composer-paste-chip"]')).toBeNull();
+  });
+
+  it('supports Mod+F in-thread find navigation and one-click message copy', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const fixture = mount({
+      events: [
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: now,
+            item: {
+              _tag: 'Message',
+              id: msg1,
+              turnId: turn1,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'Inspect alpha first' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: Timestamp.make(now + 10),
+            item: {
+              _tag: 'Message',
+              id: msg2,
+              turnId: turn1,
+              role: 'agent',
+              parts: [{ _tag: 'text', text: 'Found alpha in helper' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 3,
+            at: Timestamp.make(now + 20),
+            item: {
+              _tag: 'Message',
+              id: msg3,
+              turnId: turn2,
+              role: 'agent',
+              parts: [{ _tag: 'text', text: 'Beta only' }],
+            },
+          },
+        },
+      ],
+    });
+    await flush(fixture);
+
+    // One-click Copy on an agent message
+    const copyBtns = fixture.nativeElement.querySelectorAll('[data-testid="copy-message"]');
+    const agentCopyBtn = copyBtns[1];
+    if (!(agentCopyBtn instanceof HTMLButtonElement)) throw new Error('Expected copy button');
+    agentCopyBtn.click();
+    fixture.detectChanges();
+    expect(writeText).toHaveBeenCalledWith('Found alpha in helper');
+
+    // Mod+F opens in-thread find bar
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'f',
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    fixture.detectChanges();
+
+    const findInput = fixture.nativeElement.querySelector('[data-testid="thread-find-input"]');
+    if (!(findInput instanceof HTMLInputElement)) throw new Error('Expected find input');
+    findInput.value = 'alpha';
+    findInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="thread-find-count"]')?.textContent?.trim(),
+    ).toBe('1/2');
+    expect(
+      fixture.nativeElement
+        .querySelector(`[data-message-id="${msg1}"]`)
+        ?.getAttribute('data-find-active'),
+    ).toBe('true');
+
+    findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="thread-find-count"]')?.textContent?.trim(),
+    ).toBe('2/2');
+    expect(
+      fixture.nativeElement
+        .querySelector(`[data-message-id="${msg2}"]`)
+        ?.getAttribute('data-find-active'),
+    ).toBe('true');
+
+    findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="thread-find-bar"]')).toBeNull();
+  });
+});

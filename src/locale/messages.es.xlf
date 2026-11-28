@@ -2418,6 +2418,18 @@
         <source>Good evening</source>
         <target>Buenas noches</target>
       </trans-unit>
+      <trans-unit id="4966005711669156751" datatype="html">
+        <source>Find in thread…</source>
+        <target state="translated">Buscar en el hilo…</target>
+      </trans-unit>
+      <trans-unit id="5484034495650184826" datatype="html">
+        <source>Find in thread</source>
+        <target state="translated">Buscar en el hilo</target>
+      </trans-unit>
+      <trans-unit id="3136522298318603451" datatype="html">
+        <source>Close find</source>
+        <target state="translated">Cerrar búsqueda</target>
+      </trans-unit>
       <trans-unit id="6129596264983473321" datatype="html">
         <source> Opening the Session… </source>
         <target> Abriendo la Sesión… </target>
@@ -2473,6 +2485,14 @@
       <trans-unit id="3345679778750879654" datatype="html">
         <source> steered </source>
         <target> dirigido </target>
+      </trans-unit>
+      <trans-unit id="3517550046701184661" datatype="html">
+        <source>Show less</source>
+        <target state="translated">Mostrar menos</target>
+      </trans-unit>
+      <trans-unit id="5596946380903984374" datatype="html">
+        <source>Show full message</source>
+        <target state="translated">Mostrar mensaje completo</target>
       </trans-unit>
       <trans-unit id="4651715527117483842" datatype="html">
         <source>Stopped.</source>
@@ -2594,6 +2614,22 @@
         <source> Drop images to attach </source>
         <target> Suelta im�genes para adjuntarlas </target>
       </trans-unit>
+      <trans-unit id="7270319413929384317" datatype="html">
+        <source> Context is <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>% full. </source>
+        <target state="translated"> El contexto está al <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>%. </target>
+      </trans-unit>
+      <trans-unit id="1392123545933943276" datatype="html">
+        <source> Compact </source>
+        <target state="translated"> Compactar </target>
+      </trans-unit>
+      <trans-unit id="2237409103370245672" datatype="html">
+        <source> Summary handoff </source>
+        <target state="translated"> Traspaso con resumen </target>
+      </trans-unit>
+      <trans-unit id="9142944116202311057" datatype="html">
+        <source>Dismiss context nudge</source>
+        <target state="translated">Descartar aviso de contexto</target>
+      </trans-unit>
       <trans-unit id="7741958893026235514" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> can&apos;t take images. Remove them to send. </source>
         <target> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> no acepta imágenes. Quítalas para enviar. </target>
@@ -2605,6 +2641,14 @@
       <trans-unit id="1021088464967841309" datatype="html">
         <source>Remove quote</source>
         <target state="translated">Quitar cita</target>
+      </trans-unit>
+      <trans-unit id="7723838518635781083" datatype="html">
+        <source> Pasted text · <x id="INTERPOLATION" equiv-text="{{ paste.lines }}"/> lines · <x id="INTERPOLATION_1" equiv-text="{{ paste.chars }}"/> chars </source>
+        <target state="translated"> Texto pegado · <x id="INTERPOLATION" equiv-text="{{ paste.lines }}"/> líneas · <x id="INTERPOLATION_1" equiv-text="{{ paste.chars }}"/> caracteres </target>
+      </trans-unit>
+      <trans-unit id="4836361216122695708" datatype="html">
+        <source>Remove pasted text</source>
+        <target state="translated">Quitar texto pegado</target>
       </trans-unit>
       <trans-unit id="8703062781631307974" datatype="html">
         <source>Coordinator for next Turn. Remove</source>
@@ -2701,6 +2745,10 @@
       <trans-unit id="3204696500036450923" datatype="html">
         <source> Stop <x id="INTERPOLATION" equiv-text="{{ prompt.agentName }}"/>? </source>
         <target> ¿Detener <x id="INTERPOLATION"/>? </target>
+      </trans-unit>
+      <trans-unit id="5192115562853445828" datatype="html">
+        <source>Copy message</source>
+        <target state="translated">Copiar mensaje</target>
       </trans-unit>
       <trans-unit id="8785665442726330212" datatype="html">
         <source>Only this Worker sees your message. The parent Turn keeps running.</source>
@@ -4031,6 +4079,18 @@
       <trans-unit id="8169585037630867561" datatype="html">
         <source>Steer</source>
         <target>Dirigir</target>
+      </trans-unit>
+      <trans-unit id="9170486113142724394" datatype="html">
+        <source>Context usage nudge</source>
+        <target state="translated">Aviso de uso de contexto</target>
+      </trans-unit>
+      <trans-unit id="5894499860819209181" datatype="html">
+        <source>Show a quiet Compact or Summary handoff chip near the Composer when Context usage crosses this threshold.</source>
+        <target state="translated">Muestra un aviso discreto para Compactar o hacer un Traspaso con resumen cerca del Composer cuando el uso de contexto supera este umbral.</target>
+      </trans-unit>
+      <trans-unit id="3500458863157551898" datatype="html">
+        <source>Off</source>
+        <target state="translated">Desactivado</target>
       </trans-unit>
       <trans-unit id="1973752153206542220" datatype="html">
         <source>Each new Session gets a different image from the gallery. You can swap one in Session actions.</source>

@@ -28,6 +28,7 @@ import type {
   StepId,
   TurnId,
   TurnOutcome,
+  TurnUsage,
   WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
 
@@ -50,6 +51,8 @@ export interface TurnWork {
   readonly activity: TurnActivity;
   /** The Turn's Plan, replaced whole; shown in the Dock, never in the thread. */
   readonly plan: Plan | null;
+  /** Agent-reported usage and cost for the finished Turn, when available. */
+  readonly usage?: TurnUsage;
 }
 
 /** A Notice or Compaction, in the thread after the Message that came before it. */
@@ -208,7 +211,11 @@ const foldWork = (work: TurnWork, item: TranscriptItem, at: number): TurnWork =>
     case 'Plan':
       return { ...work, plan: item };
     case 'TurnEnded':
-      return { ...stopThinking(work, at), endedAt: at };
+      return {
+        ...stopThinking(work, at),
+        endedAt: at,
+        ...(item.usage === undefined ? {} : { usage: item.usage }),
+      };
     case 'TurnStarted':
     case 'PermissionRequest':
     case 'Compaction':

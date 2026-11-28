@@ -193,11 +193,29 @@ export const TurnOutcome = Schema.Union([
 ]).annotate({ identifier: 'TurnOutcome' });
 export type TurnOutcome = typeof TurnOutcome.Type;
 
+export const TurnCost = Schema.Struct({
+  amount: Schema.Number,
+  currency: Schema.String,
+}).annotate({ identifier: 'TurnCost' });
+export type TurnCost = typeof TurnCost.Type;
+
+export const TurnUsage = Schema.Struct({
+  inputTokens: Schema.optionalKey(Schema.Number),
+  outputTokens: Schema.optionalKey(Schema.Number),
+  cachedTokens: Schema.optionalKey(Schema.Number),
+  thoughtTokens: Schema.optionalKey(Schema.Number),
+  totalTokens: Schema.optionalKey(Schema.Number),
+  cost: Schema.optionalKey(TurnCost),
+}).annotate({ identifier: 'TurnUsage' });
+export type TurnUsage = typeof TurnUsage.Type;
+
 export const TurnEnded = Schema.TaggedStruct('TurnEnded', {
   turnId: TurnId,
   outcome: TurnOutcome,
   /** Agent-reported actual Model for this Turn, when available. */
   actualModel: Schema.optionalKey(Schema.String),
+  /** Agent-reported token and cost usage for this Turn, when available. */
+  usage: Schema.optionalKey(TurnUsage),
 }).annotate({ identifier: 'TurnEnded' });
 export type TurnEnded = typeof TurnEnded.Type;
 
