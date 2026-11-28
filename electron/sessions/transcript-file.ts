@@ -11,6 +11,7 @@ import {
   PermissionRequest,
   Plan,
   PullRequestPart,
+  QuotePart,
   Step,
   StepDelta,
   TextContents,
@@ -43,6 +44,7 @@ const StoredPart = Schema.Union([
   StoredAudioPart,
   StoredResourcePart,
   PullRequestPart,
+  QuotePart,
 ]);
 type StoredPart = typeof StoredPart.Type;
 
@@ -88,6 +90,7 @@ const storePart =
       case 'text':
       case 'link':
       case 'pullRequest':
+      case 'quote':
         return Effect.succeed(part);
       case 'image':
       case 'audio':
@@ -111,6 +114,7 @@ const inlinePart =
       case 'text':
       case 'link':
       case 'pullRequest':
+      case 'quote':
         return Effect.succeed(part);
       case 'image':
       case 'audio':

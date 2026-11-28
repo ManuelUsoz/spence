@@ -812,6 +812,11 @@ const toBlock = (part: MessagePart): ContentBlock => {
         type: 'text',
         text: `<pull_request_context>\n${part.snapshot}\n</pull_request_context>`,
       };
+    case 'quote':
+      return {
+        type: 'text',
+        text: `<quoted_response>\n${part.text}\n</quoted_response>`,
+      };
   }
 };
 

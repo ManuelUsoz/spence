@@ -36,10 +36,12 @@ import type { SendMode, WorkflowKind } from '../../../shared/settings/settings.r
 import {
   STOP_AGENT_INTERRUPTED_DETAIL,
   composerPullRequestAttachmentKey,
+  composerQuoteKey,
   type ActionOwner,
   type Command,
   type ComposerDraft,
   type ComposerPullRequestAttachment,
+  type ComposerQuote,
   type ForkLineage,
   type ForkTarget,
   type HandoffAttempt,
@@ -50,6 +52,7 @@ import {
   type MessageId,
   type PermissionRequestId,
   type PullRequestPart,
+  type QuotePart,
   WORKFLOW_INTERRUPTED_DETAIL,
   type QueuedMessage,
   type SessionId,
@@ -118,6 +121,14 @@ import {
   removePrAttachment,
   stripAtMentionToken,
 } from './composer-pr-picker';
+import {
+  addComposerQuote,
+  computeSelectionPopoverPosition,
+  extractAgentSelection,
+  quoteParts,
+  removeComposerQuote,
+  type AgentSelection,
+} from './composer-quotes';
 import { ComposerStatus } from './composer-status';
 import { ContextRing } from './context-ring';
 import { ModelPalette } from './model-palette';
@@ -421,7 +432,7 @@ function greetingFor(hour: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
-      'flex h-full min-h-0 w-full flex-col overflow-hidden transition-[min-height] duration-500 ease-out motion-reduce:transition-none',
+      'relative flex h-full min-h-0 w-full flex-col overflow-hidden transition-[min-height] duration-500 ease-out motion-reduce:transition-none',
     '[style.min-height]': "fresh() ? 'min(60vh, 560px)' : '0px'",
     '[class.justify-center]': 'fresh()',
   },
@@ -579,12 +590,25 @@ function greetingFor(hour: number): string {
                       }
                     </div>
                   }
+                  @if (row.message.quotes.length > 0) {
+                    <div class="mb-2 flex flex-col gap-1.5" data-testid="message-quotes">
+                      @for (quote of row.message.quotes; track $index) {
+                        <blockquote
+                          class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2.5 py-1 text-xs break-words whitespace-pre-wrap"
+                          data-testid="message-quote"
+                        >
+                          {{ quote.text }}
+                        </blockquote>
+                      }
+                    </div>
+                  }
                   {{ row.message.text }}
                 </div>
               } @else {
                 <div
                   class="text-sm leading-relaxed"
                   data-testid="message-agent"
+                  [attr.data-message-id]="row.message.id"
                   [attr.data-turn-id]="row.message.turnId"
                 >
                   @if (row.message.images.length > 0) {
@@ -904,6 +928,18 @@ function greetingFor(hour: number): string {
                     }
                   </div>
                 }
+                @if (queuedQuotes(item).length > 0) {
+                  <div class="mt-1.5 flex w-full flex-col gap-1" data-testid="queue-quotes">
+                    @for (quote of queuedQuotes(item); track $index) {
+                      <blockquote
+                        class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2 py-1 text-left text-xs break-words whitespace-pre-wrap"
+                        data-testid="queue-quote"
+                      >
+                        {{ quote.text }}
+                      </blockquote>
+                    }
+                  </div>
+                }
               </div>
             }
             <div class="flex justify-end">
@@ -1114,6 +1150,42 @@ function greetingFor(hour: number): string {
                       ×
                     </button>
                   </span>
+                }
+              </div>
+            }
+            @if (attachedQuotes().length > 0) {
+              <div class="flex flex-col gap-1.5" data-testid="composer-quotes">
+                @for (quote of attachedQuotes(); track quoteKey(quote)) {
+                  <div
+                    class="bg-muted/70 border-border/70 border-s-primary/60 flex items-start gap-2 rounded-lg border border-s-2 py-1.5 ps-2.5 pe-1.5 text-xs"
+                    data-testid="composer-quote-chip"
+                  >
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none focus-visible:ring-2"
+                      data-testid="composer-quote-toggle"
+                      [attr.aria-expanded]="isQuoteExpanded(quote)"
+                      (click)="toggleQuoteExpanded(quote)"
+                    >
+                      <span
+                        class="block break-words whitespace-pre-wrap"
+                        [class.line-clamp-2]="!isQuoteExpanded(quote)"
+                        [class.max-h-40]="isQuoteExpanded(quote)"
+                        [class.overflow-y-auto]="isQuoteExpanded(quote)"
+                        >{{ quote.text }}</span
+                      >
+                    </button>
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                      data-testid="composer-quote-remove"
+                      (click)="removeQuote(quote)"
+                      aria-label="Remove quote"
+                      i18n-aria-label
+                    >
+                      ×
+                    </button>
+                  </div>
                 }
               </div>
             }
@@ -1600,6 +1672,41 @@ function greetingFor(hour: number): string {
       </span>
     </ng-template>
 
+    @if (selectionQuote(); as sel) {
+      <button
+        hlmBtn
+        type="button"
+        variant="secondary"
+        size="xs"
+        class="bg-popover text-popover-foreground border-border hover:bg-accent absolute z-20 h-7 gap-1.5 rounded-full border px-2.5 shadow-md"
+        data-testid="selection-quote-button"
+        [style.top.px]="sel.top"
+        [style.left.px]="sel.left"
+        (mousedown)="$event.preventDefault()"
+        (click)="quoteSelection(sel)"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-3.5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"
+          />
+          <path
+            d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"
+          />
+        </svg>
+        <span i18n>Quote</span>
+        <kbd hlmKbd class="font-mono text-[11px] font-normal">{{ quoteShortcutLabel }}</kbd>
+      </button>
+    }
+
     @if (handoffDialog(); as dialog) {
       <app-handoff-dialog
         [sessionId]="sessionId()"
@@ -1753,6 +1860,17 @@ export class SessionView implements OnInit {
   protected readonly prAttachmentLabel = prAttachmentLabel;
   protected readonly prAttachmentTooltip = prAttachmentTooltip;
   protected readonly prAttachmentKey = composerPullRequestAttachmentKey;
+  protected readonly attachedQuotes = signal<ReadonlyArray<ComposerQuote>>([]);
+  protected readonly expandedQuotes = signal<ReadonlySet<string>>(new Set());
+  protected readonly quoteKey = composerQuoteKey;
+  private readonly quoteShortcutBinding = { key: 'q', mod: true, shift: true } as const;
+  protected readonly quoteShortcutLabel = this.keymap.format(this.quoteShortcutBinding);
+  protected readonly selectionQuote = signal<{
+    readonly text: string;
+    readonly messageId: MessageId;
+    readonly top: number;
+    readonly left: number;
+  } | null>(null);
 
   protected readonly activeAtMention = computed(() => {
     const caret = this.composerCaret();
@@ -2319,6 +2437,14 @@ export class SessionView implements OnInit {
       this.stopTicker();
     });
     this.registerShortcuts();
+    const onSelectionChange = () => this.updateSelectionQuote();
+    this.document.addEventListener('selectionchange', onSelectionChange);
+    this.destroyRef.onDestroy(() => {
+      this.document.removeEventListener('selectionchange', onSelectionChange);
+    });
+    effect(() => {
+      if (!this.focused()) this.selectionQuote.set(null);
+    });
     this.destroyRef.onDestroy(
       this.toolbar.publish({
         sessionId: this.sessionId,
@@ -2548,6 +2674,7 @@ export class SessionView implements OnInit {
       const kind = this.freshBoundaryType();
       if (kind !== null) this.syncFreshBoundarySpace(target, kind);
       this.awayFromBottom.set(target.scrollHeight - target.scrollTop - target.clientHeight > 400);
+      this.updateSelectionQuote();
     };
     target.addEventListener('scroll', update, { passive: true });
     const observer = new ResizeObserver(update);
@@ -2609,10 +2736,12 @@ export class SessionView implements OnInit {
   private persistDraft(): void {
     if (!this.composerLoaded()) return;
     const prs = this.attachedPullRequests();
+    const quotes = this.attachedQuotes();
     const draft: ComposerDraft = {
       text: this.draft(),
       images: this.images(),
       ...(prs.length > 0 ? { pullRequests: prs } : {}),
+      ...(quotes.length > 0 ? { quotes } : {}),
     };
     if (
       this.lastSaved !== null &&
@@ -2623,6 +2752,10 @@ export class SessionView implements OnInit {
         (p, i) =>
           composerPullRequestAttachmentKey(p) ===
           composerPullRequestAttachmentKey(this.lastSaved?.pullRequests?.[i] ?? p),
+      ) &&
+      (draft.quotes ?? []).length === (this.lastSaved.quotes ?? []).length &&
+      (draft.quotes ?? []).every(
+        (q, i) => composerQuoteKey(q) === composerQuoteKey(this.lastSaved?.quotes?.[i] ?? q),
       )
     ) {
       return;
@@ -2661,12 +2794,16 @@ export class SessionView implements OnInit {
       if (
         this.draft() === '' &&
         this.images().length === 0 &&
-        this.attachedPullRequests().length === 0
+        this.attachedPullRequests().length === 0 &&
+        this.attachedQuotes().length === 0
       ) {
         if (exit.value.text !== '') this.draft.set(exit.value.text);
         if (exit.value.images.length > 0) this.images.set(exit.value.images);
         if (exit.value.pullRequests !== undefined && exit.value.pullRequests.length > 0) {
           this.attachedPullRequests.set(exit.value.pullRequests);
+        }
+        if (exit.value.quotes !== undefined && exit.value.quotes.length > 0) {
+          this.attachedQuotes.set(exit.value.quotes);
         }
       }
     }
@@ -2897,6 +3034,96 @@ export class SessionView implements OnInit {
 
   protected queuedPullRequests(item: QueuedMessage): ReadonlyArray<PullRequestPart> {
     return item.parts.filter((part): part is PullRequestPart => part._tag === 'pullRequest');
+  }
+
+  protected queuedQuotes(item: QueuedMessage): ReadonlyArray<QuotePart> {
+    return item.parts.filter((part): part is QuotePart => part._tag === 'quote');
+  }
+
+  protected isQuoteExpanded(quote: ComposerQuote): boolean {
+    return this.expandedQuotes().has(composerQuoteKey(quote));
+  }
+
+  protected toggleQuoteExpanded(quote: ComposerQuote): void {
+    const key = composerQuoteKey(quote);
+    this.expandedQuotes.update((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  protected removeQuote(quote: ComposerQuote): void {
+    const key = composerQuoteKey(quote);
+    this.attachedQuotes.update((list) => removeComposerQuote(list, key));
+    this.expandedQuotes.update((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  protected quoteSelection(sel: { readonly text: string; readonly messageId: MessageId }): void {
+    const res = addComposerQuote(this.attachedQuotes(), sel);
+    if (res.status === 'added') {
+      this.attachedQuotes.set(res.quotes);
+    } else if (res.status === 'limit') {
+      toast.info($localize`You can attach up to 10 quotes per Message.`);
+    }
+    this.document.defaultView?.getSelection()?.removeAllRanges();
+    this.selectionQuote.set(null);
+    const composer = this.composerInput()?.nativeElement;
+    if (composer !== undefined && !composer.disabled) {
+      composer.focus({ preventScroll: true });
+    }
+  }
+
+  private activeAgentSelection(): AgentSelection | null {
+    const scroller = this.threadScroller()?.nativeElement ?? this.host.nativeElement;
+    return extractAgentSelection(this.document.defaultView?.getSelection() ?? null, scroller);
+  }
+
+  private quoteActiveSelection(): boolean {
+    const selection = this.activeAgentSelection();
+    if (selection === null) return false;
+    this.quoteSelection({ text: selection.text, messageId: selection.messageId });
+    return true;
+  }
+
+  private updateSelectionQuote(): void {
+    if (!this.focused()) {
+      this.selectionQuote.set(null);
+      return;
+    }
+    const selection = this.activeAgentSelection();
+    if (selection === null) {
+      this.selectionQuote.set(null);
+      return;
+    }
+    const scroller = this.threadScroller()?.nativeElement;
+    if (scroller !== undefined) {
+      const scrollerRect = scroller.getBoundingClientRect();
+      if (
+        scrollerRect.height > 0 &&
+        (selection.rect.bottom < scrollerRect.top || selection.rect.top > scrollerRect.bottom)
+      ) {
+        this.selectionQuote.set(null);
+        return;
+      }
+    }
+    const hostRect = this.host.nativeElement.getBoundingClientRect();
+    const pos = computeSelectionPopoverPosition(selection.rect, hostRect, {
+      width: 120,
+      height: 28,
+    });
+    this.selectionQuote.set({
+      text: selection.text,
+      messageId: selection.messageId,
+      top: pos.top,
+      left: pos.left,
+    });
   }
 
   protected onKeydown(event: KeyboardEvent): void {
@@ -3382,6 +3609,12 @@ export class SessionView implements OnInit {
       destroyRef: this.destroyRef,
     });
     this.keymap.register({
+      binding: this.quoteShortcutBinding,
+      when: () => this.focused() && this.activeAgentSelection() !== null,
+      run: () => this.quoteActiveSelection(),
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.register({
       binding: { key: 'm', mod: true, shift: true },
       when: () => this.focused() && this.controlsTarget() !== null,
       run: () => {
@@ -3590,8 +3823,8 @@ export class SessionView implements OnInit {
   protected async send(): Promise<void> {
     if (this.running()) return this.submitWhileRunning();
     if (!this.canSend()) return;
-    const { text, images, trimmed, parts } = this.composeParts();
-    if (images.length === 0) {
+    const { text, images, quotes, trimmed, parts } = this.composeParts();
+    if (images.length === 0 && quotes.length === 0) {
       if (trimmed === '/coordinate' || trimmed === '/divide-and-conquer') {
         this.armWorkflow(trimmed === '/coordinate' ? 'coordinate' : 'divide-and-conquer');
         return;
@@ -3623,7 +3856,7 @@ export class SessionView implements OnInit {
     if (Exit.isSuccess(exit)) {
       if (this.workflowArmed() === workflow) this.workflowArmed.set(undefined);
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests);
+      this.consumeDraft(text, images, pullRequests, quotes);
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
         this.restoreFailedTurn(exit.value);
@@ -3643,19 +3876,21 @@ export class SessionView implements OnInit {
     }
   }
 
-  /** The Composer as Message parts: Images first, then its text. */
+  /** The Composer as Message parts: Images first, then Quotes, then its text. */
   private composeParts(): {
     readonly text: string;
     readonly images: ReadonlyArray<Attached>;
+    readonly quotes: ReadonlyArray<ComposerQuote>;
     readonly trimmed: string;
     readonly parts: ReadonlyArray<MessagePart>;
   } {
     const text = this.draft();
     const images = this.images();
+    const quotes = this.attachedQuotes();
     const trimmed = text.trim();
-    const parts: Array<MessagePart> = [...imageParts(images)];
+    const parts: Array<MessagePart> = [...imageParts(images), ...quoteParts(quotes)];
     if (trimmed !== '') parts.push({ _tag: 'text', text });
-    return { text, images, trimmed, parts };
+    return { text, images, quotes, trimmed, parts };
   }
 
   /** Clears the Composer only if the user did not change it meanwhile. */
@@ -3663,15 +3898,19 @@ export class SessionView implements OnInit {
     text: string,
     images: ReadonlyArray<Attached>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    quotes?: ReadonlyArray<ComposerQuote>,
   ): void {
     if (
       this.draft() === text &&
       this.images() === images &&
-      (pullRequests === undefined || this.attachedPullRequests() === pullRequests)
+      (pullRequests === undefined || this.attachedPullRequests() === pullRequests) &&
+      (quotes === undefined || this.attachedQuotes() === quotes)
     ) {
       this.draft.set('');
       this.images.set([]);
       this.attachedPullRequests.set([]);
+      this.attachedQuotes.set([]);
+      this.expandedQuotes.set(new Set());
       this.carets.clear(this.sessionId());
     }
   }
@@ -3686,7 +3925,7 @@ export class SessionView implements OnInit {
     if (!this.running() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
-    const { text, images, parts } = this.composeParts();
+    const { text, images, quotes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     this.sending.set(true);
     const exit = await this.runtime.run(enqueueMessage(this.sessionId(), parts, pullRequests), {
@@ -3694,7 +3933,7 @@ export class SessionView implements OnInit {
     });
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      this.consumeDraft(text, images, pullRequests);
+      this.consumeDraft(text, images, pullRequests, quotes);
       return;
     }
     if (!this.aborts.signal.aborted) {
@@ -3712,7 +3951,7 @@ export class SessionView implements OnInit {
     if (!this.running() || !this.steeringSupported() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
-    const { text, images, parts } = this.composeParts();
+    const { text, images, quotes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     this.sending.set(true);
     const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests), {
@@ -3720,7 +3959,7 @@ export class SessionView implements OnInit {
     });
     if (Exit.isSuccess(exit)) {
       this.sending.set(false);
-      this.consumeDraft(text, images, pullRequests);
+      this.consumeDraft(text, images, pullRequests, quotes);
       return;
     }
     const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
@@ -3747,7 +3986,7 @@ export class SessionView implements OnInit {
       this.sending.set(false);
       if (Exit.isSuccess(fallback)) {
         this.sentTurn = fallback.value;
-        this.consumeDraft(text, images);
+        this.consumeDraft(text, images, pullRequests, quotes);
         this.messageSent.emit(this.sessionId());
         return;
       }
@@ -4019,7 +4258,7 @@ export class SessionView implements OnInit {
   }
 
   private restoreFailedTurn(turnId: Thread['messages'][number]['turnId']): void {
-    if (this.draft() !== '' || this.images().length > 0) return;
+    if (this.draft() !== '' || this.images().length > 0 || this.attachedQuotes().length > 0) return;
     const failedMessage = [...this.thread().messages]
       .reverse()
       .find((message) => message.turnId === turnId && message.role === 'user');
@@ -4032,6 +4271,14 @@ export class SessionView implements OnInit {
         data: image.data,
       })),
     );
+    if (failedMessage.quotes.length > 0) {
+      this.attachedQuotes.set(
+        failedMessage.quotes.map((quote) => ({
+          text: quote.text,
+          ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+        })),
+      );
+    }
   }
 
   protected async onRetryDevice(): Promise<void> {

@@ -24,6 +24,7 @@ import type {
   PermissionRequestId,
   PermissionState,
   PullRequestPart,
+  QuotePart,
   StepId,
   TurnId,
   TurnOutcome,
@@ -68,6 +69,8 @@ export interface ThreadMessage {
   readonly images: ReadonlyArray<ImagePart>;
   /** Its Pull request snapshots, shown as clickable pills. */
   readonly pullRequests: ReadonlyArray<PullRequestPart>;
+  /** Quoted excerpts from earlier Agent responses. */
+  readonly quotes: ReadonlyArray<QuotePart>;
   /** The Message was injected into its Turn with Steer. */
   readonly steer: boolean;
   /** Another Session sent it: shown as from that Session, not as the user's own Message. */
@@ -349,6 +352,7 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
             pullRequests: item.parts.filter(
               (part): part is PullRequestPart => part._tag === 'pullRequest',
             ),
+            quotes: item.parts.filter((part): part is QuotePart => part._tag === 'quote'),
             steer: item.steer === true,
             ...(item.from === undefined ? {} : { from: item.from }),
           },

@@ -797,4 +797,19 @@ describe('toAcpPrompt', () => {
       },
     ]);
   });
+
+  it('serializes QuotePart into an ACP text ContentBlock wrapped in <quoted_response>', () => {
+    const blocks = toAcpPrompt([
+      { _tag: 'quote', text: 'Use Effect.fn for tracing.' },
+      { _tag: 'text', text: 'Why is that preferred?' },
+    ]);
+
+    expect(blocks).toEqual([
+      {
+        type: 'text',
+        text: '<quoted_response>\nUse Effect.fn for tracing.\n</quoted_response>',
+      },
+      { type: 'text', text: 'Why is that preferred?' },
+    ]);
+  });
 });
