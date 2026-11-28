@@ -1,10 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
-import type { DeviceProject } from './projects-state';
 import { Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
-import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
 import { ProjectsState } from './projects-state';
 import { SettingsState } from './settings-state';
@@ -19,15 +17,14 @@ export interface RailNavItem {
 
 /**
  * Permanent 50px far-left workspace icon rail beside the collapsible Sessions sidebar.
- * Hosts the quiet brand mark, extensible top-level navigation (Sessions today), and Settings
- * pinned to the bottom.
+ * Hosts top-level navigation (Sessions, Pull requests today) and Settings pinned to the bottom.
  */
 @Component({
   selector: 'app-workspace-rail',
   imports: [HlmKbdImports, HlmTooltipImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'relative z-20 flex h-svh w-(--workspace-rail-width) shrink-0',
+    class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0',
   },
   template: `
     <nav
@@ -36,23 +33,6 @@ export interface RailNavItem {
       data-testid="workspace-rail"
       class="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full w-full flex-col items-center gap-1.5 border-r py-2.5"
     >
-      <button
-        type="button"
-        data-testid="rail-brand"
-        [attr.aria-label]="projectMarkLabel()"
-        [hlmTooltip]="projectMarkLabel()"
-        position="right"
-        class="focus-visible:ring-ring mb-1 flex size-[30px] shrink-0 items-center justify-center rounded-[7px] bg-transparent transition-opacity outline-none select-none focus-visible:ring-2"
-        [class]="
-          activeProject() !== null || settings.open()
-            ? 'cursor-pointer hover:opacity-90'
-            : 'cursor-default'
-        "
-        (click)="openSessions()"
-      >
-        <img src="icon.png" alt="" aria-hidden="true" class="size-[30px] object-contain" />
-      </button>
-
       @for (item of navItems(); track item.id) {
         <button
           type="button"
@@ -158,24 +138,13 @@ export class WorkspaceRail {
   protected readonly settings = inject(SettingsState);
   private readonly projects = inject(ProjectsState);
   private readonly tabs = inject(Tabs);
-  private readonly devices = inject(RemoteDevices);
   private readonly prState = inject(PullRequestsState);
 
-  protected readonly activeProject = computed((): DeviceProject | null => {
+  protected readonly activeProject = computed(() => {
     const ordered = this.projects.ordered();
     const activeId = this.tabs.activeProjectId();
     const matched = activeId === null ? undefined : ordered.find((p) => p.id === activeId);
     return matched ?? this.projects.lastUsed() ?? ordered[0] ?? null;
-  });
-
-  protected readonly projectMarkLabel = computed((): string => {
-    const project = this.activeProject();
-    if (project === null) return $localize`Spence — No Project yet`;
-    const device =
-      project.device === undefined ? null : (this.devices.nameOf(project.device) ?? null);
-    return device === null
-      ? $localize`${project.name}:project: — Sessions`
-      : $localize`${project.name}:project: (${device}:device:) — Sessions`;
   });
 
   protected readonly openPrCount = computed(() =>

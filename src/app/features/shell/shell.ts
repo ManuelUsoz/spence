@@ -11,7 +11,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { HlmBreadcrumbImports } from '@ui/breadcrumb';
 import { HlmButtonImports } from '@ui/button';
 import { HlmSidebarImports } from '@ui/sidebar';
 import { HlmToasterImports } from '@ui/sonner';
@@ -38,9 +37,9 @@ import { PULL_REQUESTS_PAGE_VIEW, PullRequestsState } from '../../core/pull-requ
 import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
+import { AppTopbar } from './app-topbar';
 import { EmptyWorkspace } from './empty-workspace';
 import { FolderBrowserDialog } from './folder-browser-dialog';
-import { HostChip } from './host-chip';
 import { PaneTree } from './pane-tree';
 import { PanelSessionPicker } from './panel-session-picker';
 import { type DeviceProject, ProjectsState } from './projects-state';
@@ -51,7 +50,6 @@ import { SessionNotifications } from './session-notifications';
 import { SessionsState } from './sessions-state';
 import { SettingsPage } from './settings/settings-page';
 import { SettingsState } from './settings-state';
-import { TabStrip } from './tab-strip';
 import { TabSwitcher } from './tab-switcher';
 import { WorkspaceRail } from './workspace-rail';
 
@@ -64,28 +62,26 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
 };
 
 /**
- * The window's frame: the sidebar on one side; beside it the per-Project Tab strip and active Tab's
- * Pane/Panel views (or a full-Tab `Changes`/`Workers` overlay), empty workspace state, or Settings /
- * no-Project router views, plus the `Ctrl+Tab` Tab switcher.
+ * The window's frame: a unified topbar on top, with the icon rail, collapsible sidebar, and
+ * active Tab's Pane/Panel views (or a full-Tab `Changes`/`Workers` overlay), empty workspace state,
+ * or Settings / Pull requests / no-Project router views below, plus the `Ctrl+Tab` switcher.
  */
 @Component({
   selector: 'app-shell',
   imports: [
     DeviceScopeDirective,
-    HlmBreadcrumbImports,
     HlmButtonImports,
     HlmSidebarImports,
     HlmToasterImports,
     NgComponentOutlet,
     AppSidebar,
+    AppTopbar,
     EmptyWorkspace,
     PaneTree,
     PanelSessionPicker,
     SettingsPage,
     FolderBrowserDialog,
-    HostChip,
     RouterOutlet,
-    TabStrip,
     TabSwitcher,
     WorkspaceRail,
     SessionConfirmDialog,
@@ -94,179 +90,146 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
   providers: [SessionNotifications, AgentInstallNotifications],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div hlmSidebarWrapper>
-      <app-workspace-rail />
-      <app-sidebar />
-      <main hlmSidebarInset class="h-svh min-w-0 overflow-hidden">
-        @if (settings.open()) {
-          <header
-            class="border-border/60 flex h-11 min-w-0 shrink-0 items-center gap-2 border-b px-3"
-            data-testid="settings-header"
-          >
-            <button hlmSidebarTrigger srOnlyText="Toggle sidebar" i18n-srOnlyText></button>
-            <nav hlmBreadcrumb aria-label="Breadcrumb" i18n-aria-label class="min-w-0 flex-1">
-              <ol hlmBreadcrumbList class="flex-nowrap text-sm">
-                <li hlmBreadcrumbItem class="min-w-0">
-                  <button
-                    type="button"
-                    class="hover:bg-accent text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-2 h-7 max-w-64 truncate rounded-lg px-2 outline-none focus-visible:ring-2"
-                    data-testid="settings-back"
-                    (click)="settings.set(false)"
-                  >
-                    {{ settingsBackLabel() }}
-                  </button>
-                </li>
-                <li hlmBreadcrumbSeparator></li>
-                <li hlmBreadcrumbItem>
-                  <h1 hlmBreadcrumbPage class="font-medium" i18n>Settings</h1>
-                </li>
-              </ol>
-            </nav>
-            <span class="text-muted-foreground hidden shrink-0 text-xs sm:inline" i18n
-              >Changes apply at once</span
-            >
-            <app-host-chip />
-          </header>
-          <div class="min-h-0 flex-1 overflow-y-auto p-6">
-            <app-settings-page />
-          </div>
-        } @else if (prState.prPageOpen()) {
-          @let project = activeProject();
-          @if (prPageView !== null) {
-            <ng-container
-              *ngComponentOutlet="
-                prPageView;
-                inputs: {
-                  projectId: project?.id ?? null,
-                  projectName: project?.name ?? '',
-                }
-              "
-            />
-          }
-        } @else if (activeProject(); as project) {
-          <app-tab-strip />
-          @if (tabs.activeTab(); as activeTab) {
-            <div
-              #splitContainer
-              class="flex min-h-0 flex-1 overflow-hidden"
-              data-testid="shell-split"
-            >
-              @if (tabs.activeTabOverlay(); as overlay) {
-                <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                  <header
-                    class="border-border/60 flex h-9 min-w-0 shrink-0 items-center gap-1.5 border-b px-3"
-                    data-testid="tab-overlay-header"
-                  >
-                    <button
-                      hlmBtn
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      class="text-muted-foreground -ms-1.5 max-w-64 px-1.5 font-normal"
-                      data-testid="tab-overlay-back"
-                      (click)="tabs.closeTabOverlay(activeTab.id)"
+    <div hlmSidebarWrapper class="h-svh min-h-0 flex-col overflow-hidden">
+      <app-topbar />
+      <div class="flex min-h-0 flex-1 overflow-hidden">
+        <app-workspace-rail />
+        <app-sidebar />
+        <main hlmSidebarInset class="h-full min-h-0 min-w-0 overflow-hidden">
+          @if (settings.open()) {
+            <div class="min-h-0 flex-1 overflow-y-auto p-6">
+              <app-settings-page />
+            </div>
+          } @else if (prState.prPageOpen()) {
+            @let project = activeProject();
+            @if (prPageView !== null) {
+              <ng-container
+                *ngComponentOutlet="
+                  prPageView;
+                  inputs: {
+                    projectId: project?.id ?? null,
+                    projectName: project?.name ?? '',
+                  }
+                "
+              />
+            }
+          } @else if (activeProject(); as project) {
+            @if (tabs.activeTab(); as activeTab) {
+              <div
+                #splitContainer
+                class="flex min-h-0 flex-1 overflow-hidden"
+                data-testid="shell-split"
+              >
+                @if (tabs.activeTabOverlay(); as overlay) {
+                  <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                    <header
+                      class="border-border/60 flex h-9 min-w-0 shrink-0 items-center gap-1.5 border-b px-3"
+                      data-testid="tab-overlay-header"
                     >
-                      <svg
-                        aria-hidden="true"
-                        class="size-[13px] shrink-0"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        class="text-muted-foreground -ms-1.5 max-w-64 px-1.5 font-normal"
+                        data-testid="tab-overlay-back"
+                        (click)="tabs.closeTabOverlay(activeTab.id)"
                       >
-                        <path d="m15 18-6-6 6-6" />
-                      </svg>
-                      <span class="truncate">{{ overlaySessionTitle(overlay.sessionId) }}</span>
-                    </button>
-                    <span aria-hidden="true" class="text-muted-foreground/60 text-xs select-none"
-                      >/</span
-                    >
-                    <span class="text-sm font-medium" data-testid="tab-overlay-title">
-                      @if (overlay.kind === 'Changes') {
-                        <ng-container i18n>Changes</ng-container>
-                      } @else {
-                        <ng-container i18n>Workers</ng-container>
-                      }
-                    </span>
-                    <app-panel-session-picker
-                      [tabId]="activeTab.id"
-                      [projectId]="project.id"
-                      [boundSessionId]="overlay.sessionId"
-                    />
-                  </header>
-                  @if (overlayDefinition(); as def) {
-                    <div
-                      class="min-h-0 flex-1"
-                      [class.flex]="overlay.kind === 'Changes'"
-                      [class.flex-col]="overlay.kind === 'Changes'"
-                      [class.overflow-y-auto]="overlay.kind !== 'Changes'"
-                      [class.p-6]="overlay.kind !== 'Changes'"
-                      [appDeviceScope]="project.device"
-                      data-testid="tab-overlay-body"
-                    >
-                      <ng-container *ngComponentOutlet="def.component; inputs: overlayInputs()" />
-                    </div>
-                  }
-                </div>
-              } @else {
-                <app-pane-tree
-                  [tabId]="activeTab.id"
-                  [layout]="activeTab.layout"
-                  [projectId]="project.id"
-                  [projectName]="project.name"
-                  [focusedPanelId]="activeTab.focusedPanelId"
-                  [canSplit]="canSplitActiveTab()"
-                />
-              }
-              @if (browserPaneReady() && activeBrowserSession(); as browserSessionId) {
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize Browser pane"
-                  i18n-aria-label
-                  [attr.aria-valuenow]="browserWidth()"
-                  [attr.aria-valuemin]="minBrowserWidth"
-                  [attr.aria-valuemax]="maxBrowserWidth"
-                  tabindex="0"
-                  data-testid="browser-resize-handle"
-                  class="bg-border hover:bg-ring/60 w-1 shrink-0 cursor-col-resize touch-none transition-colors select-none"
-                  (pointerdown)="startResize($event, splitContainer, browserSessionId)"
-                  (keydown.arrowLeft)="nudgeWidth(splitContainer, browserSessionId, 16)"
-                  (keydown.arrowRight)="nudgeWidth(splitContainer, browserSessionId, -16)"
-                ></div>
-                <aside
-                  data-testid="browser-pane-container"
-                  class="bg-background border-border/60 flex h-full shrink-0 flex-col border-l"
-                  [style.width.px]="browserWidth()"
-                >
-                  @if (browserView; as view) {
-                    <ng-container
-                      *ngComponentOutlet="view; inputs: { sessionId: browserSessionId }"
-                    />
-                  }
-                </aside>
-              }
-            </div>
+                        <svg
+                          aria-hidden="true"
+                          class="size-[13px] shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                        <span class="truncate">{{ overlaySessionTitle(overlay.sessionId) }}</span>
+                      </button>
+                      <span aria-hidden="true" class="text-muted-foreground/60 text-xs select-none"
+                        >/</span
+                      >
+                      <span class="text-sm font-medium" data-testid="tab-overlay-title">
+                        @if (overlay.kind === 'Changes') {
+                          <ng-container i18n>Changes</ng-container>
+                        } @else {
+                          <ng-container i18n>Workers</ng-container>
+                        }
+                      </span>
+                      <app-panel-session-picker
+                        [tabId]="activeTab.id"
+                        [projectId]="project.id"
+                        [boundSessionId]="overlay.sessionId"
+                      />
+                    </header>
+                    @if (overlayDefinition(); as def) {
+                      <div
+                        class="min-h-0 flex-1"
+                        [class.flex]="overlay.kind === 'Changes'"
+                        [class.flex-col]="overlay.kind === 'Changes'"
+                        [class.overflow-y-auto]="overlay.kind !== 'Changes'"
+                        [class.p-6]="overlay.kind !== 'Changes'"
+                        [appDeviceScope]="project.device"
+                        data-testid="tab-overlay-body"
+                      >
+                        <ng-container *ngComponentOutlet="def.component; inputs: overlayInputs()" />
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <app-pane-tree
+                    [tabId]="activeTab.id"
+                    [layout]="activeTab.layout"
+                    [projectId]="project.id"
+                    [projectName]="project.name"
+                    [focusedPanelId]="activeTab.focusedPanelId"
+                    [canSplit]="canSplitActiveTab()"
+                  />
+                }
+                @if (browserPaneReady() && activeBrowserSession(); as browserSessionId) {
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize Browser pane"
+                    i18n-aria-label
+                    [attr.aria-valuenow]="browserWidth()"
+                    [attr.aria-valuemin]="minBrowserWidth"
+                    [attr.aria-valuemax]="maxBrowserWidth"
+                    tabindex="0"
+                    data-testid="browser-resize-handle"
+                    class="bg-border hover:bg-ring/60 w-1 shrink-0 cursor-col-resize touch-none transition-colors select-none"
+                    (pointerdown)="startResize($event, splitContainer, browserSessionId)"
+                    (keydown.arrowLeft)="nudgeWidth(splitContainer, browserSessionId, 16)"
+                    (keydown.arrowRight)="nudgeWidth(splitContainer, browserSessionId, -16)"
+                  ></div>
+                  <aside
+                    data-testid="browser-pane-container"
+                    class="bg-background border-border/60 flex h-full shrink-0 flex-col border-l"
+                    [style.width.px]="browserWidth()"
+                  >
+                    @if (browserView; as view) {
+                      <ng-container
+                        *ngComponentOutlet="view; inputs: { sessionId: browserSessionId }"
+                      />
+                    }
+                  </aside>
+                }
+              </div>
+            } @else {
+              <div class="min-h-0 flex-1 overflow-y-auto">
+                <app-empty-workspace [project]="project" />
+              </div>
+            }
           } @else {
-            <div class="min-h-0 flex-1 overflow-y-auto">
-              <app-empty-workspace [project]="project" />
+            <div class="min-h-0 flex-1 overflow-y-auto p-6">
+              <router-outlet />
             </div>
           }
-        } @else {
-          <header
-            class="border-border/60 flex h-11 min-w-0 shrink-0 items-center gap-2 border-b px-3"
-          >
-            <button hlmSidebarTrigger srOnlyText="Toggle sidebar" i18n-srOnlyText></button>
-            <div class="flex-1"></div>
-            <app-host-chip />
-          </header>
-          <div class="min-h-0 flex-1 overflow-y-auto p-6">
-            <router-outlet />
-          </div>
-        }
-      </main>
+        </main>
+      </div>
     </div>
     <app-tab-switcher />
     <app-folder-browser-dialog />
@@ -354,12 +317,6 @@ export class Shell {
   protected readonly canSplitActiveTab = computed((): boolean => {
     const tab = this.tabs.activeTab();
     return tab !== null && this.tabs.paneCount(tab) < MAX_PANES_PER_TAB;
-  });
-
-  protected readonly settingsBackLabel = computed((): string => {
-    const activeTab = this.tabs.activeTab();
-    if (activeTab !== null) return this.tabs.tabTitle(activeTab).label;
-    return this.activeProject()?.name ?? 'Spence';
   });
 
   protected readonly overlayDefinition = computed(() => {
@@ -598,14 +555,18 @@ export class Shell {
 
     this.keymap.register({
       binding: { ctrl: true, code: 'Tab' },
-      when: () => !this.settings.open() && this.tabs.tabs().length > 1,
+      when: () =>
+        !this.settings.open() &&
+        (this.tabs.tabs().length > 1 || this.projects.ordered().length > 1),
       run: () => this.tabSwitcher()?.step(1),
       destroyRef,
     });
 
     this.keymap.register({
       binding: { ctrl: true, shift: true, code: 'Tab' },
-      when: () => !this.settings.open() && this.tabs.tabs().length > 1,
+      when: () =>
+        !this.settings.open() &&
+        (this.tabs.tabs().length > 1 || this.projects.ordered().length > 1),
       run: () => this.tabSwitcher()?.step(-1),
       destroyRef,
     });
@@ -613,7 +574,7 @@ export class Shell {
     for (let index = 0; index < 8; index += 1) {
       this.keymap.register({
         binding: { mod: true, code: `Digit${index + 1}` },
-        when: () => this.tabs.tabs().length > index,
+        when: () => !(this.tabSwitcher()?.open() ?? false) && this.tabs.tabs().length > index,
         run: () => this.tabs.activateIndex(index),
         destroyRef,
       });
@@ -621,7 +582,7 @@ export class Shell {
 
     this.keymap.register({
       binding: { mod: true, code: 'Digit9' },
-      when: () => this.tabs.tabs().length > 0,
+      when: () => !(this.tabSwitcher()?.open() ?? false) && this.tabs.tabs().length > 0,
       run: () => this.tabs.activateLast(),
       destroyRef,
     });

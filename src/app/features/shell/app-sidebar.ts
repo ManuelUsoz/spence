@@ -11,27 +11,20 @@ import {
   inject,
   linkedSignal,
   resource,
-  signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivityMark } from '@ui/activity-mark';
-import { HlmContextMenuImports } from '@ui/context-menu';
-import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
-import { HlmInputImports } from '@ui/input';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmSidebarImports } from '@ui/sidebar';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Effect, Schedule, Stream } from 'effect';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
-import type { Project, ProjectId } from '../../../shared/projects/projects.rpc';
+import type { ProjectId } from '../../../shared/projects/projects.rpc';
 import {
   isAttentionStatus,
-  maxSessionStatus,
   type LiveState,
   type SessionChange,
   type SessionId,
-  type SessionStatus,
   type SessionSummary,
   type SessionWorkerSummary,
 } from '../../../shared/sessions/sessions.rpc';
@@ -61,8 +54,6 @@ import {
   type SidebarWorkerRow,
 } from './session-list';
 import { SessionsState, type SessionTarget } from './sessions-state';
-import { SettingsState } from './settings-state';
-import { wireEditorFocus } from './sidebar-keys';
 
 const listSessions = (projectId: ProjectId, device: DeviceId | undefined) =>
   Effect.gen(function* () {
@@ -150,171 +141,50 @@ const displayTitle = (
 };
 
 /**
- * The sidebar: the Project selector, search and New Session on top, the Project's Sessions below as Needs you, Today
- * and Earlier groups (capped, with Show more) and an Archived fold, and Settings at the foot.
+ * The sidebar: search on top and the active Project's Sessions below as Needs you, Today
+ * and Earlier groups (capped, with Show more) and an Archived fold.
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [
-    ActivityMark,
-    HlmSidebarImports,
-    HlmDropdownMenuImports,
-    HlmContextMenuImports,
-    HlmInputImports,
-    HlmKbdImports,
-    HlmTooltipImports,
-    SessionList,
-  ],
+  imports: [HlmSidebarImports, HlmKbdImports, HlmTooltipImports, SessionList],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <hlm-sidebar
       collapsible="offcanvas"
-      sidebarContainerClass="data-[side=left]:left-(--workspace-rail-width)! data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]!"
+      sidebarContainerClass="top-(--topbar-height)! h-[calc(100svh-var(--topbar-height))]! data-[side=left]:left-(--workspace-rail-width)! data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]!"
       srOnlySheetTitle="Sidebar"
       i18n-srOnlySheetTitle
       srOnlySheetDescription="Displays the mobile sidebar."
       i18n-srOnlySheetDescription
     >
       <div hlmSidebarHeader class="gap-1 p-2">
-        @switch (projects.state().status) {
-          @case ('loading') {
-            <p class="text-muted-foreground px-2 py-1 text-sm" i18n>Loading…</p>
-          }
-          @case ('failed') {
-            <p class="text-destructive px-2 py-1 text-sm" data-testid="projects-failed" i18n>
-              Could not load Projects.
-            </p>
-          }
-        }
-        @if (current(); as project) {
-          @if (renamingProject() === project.id) {
+        @if (current() !== null) {
+          <div class="relative min-w-0 flex-1">
+            <svg
+              class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5" />
+            </svg>
             <input
-              #renameInput
-              hlmInput
-              data-testid="project-rename-input"
-              class="h-11 w-full px-2 text-sm font-semibold"
-              aria-label="Project name"
+              #sessionSearchInput
+              hlmSidebarInput
+              data-testid="session-search"
+              class="w-full rounded-lg pl-8"
+              placeholder="Search"
+              i18n-placeholder
+              aria-label="Search this Project"
               i18n-aria-label
-              [value]="renameDraft()"
-              (input)="renameDraft.set($any($event.target).value)"
-              (keydown.enter)="$event.preventDefault(); commitRename(project, true)"
-              (blur)="commitRename(project, false)"
+              [hlmTooltip]="searchTip"
+              position="right"
+              [value]="query()"
+              (input)="query.set($any($event.target).value)"
             />
-          } @else {
-            <button
-              #switcherTrigger
-              type="button"
-              data-testid="current-project"
-              class="hover:bg-sidebar-accent focus-visible:ring-ring flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left outline-none focus-visible:ring-2"
-              [hlmTooltip]="switcherTip"
-              position="right"
-              [hlmDropdownMenuTrigger]="switcher"
-              [hlmContextMenuTrigger]="projectMenu"
-            >
-              <span
-                class="bg-sidebar-primary text-sidebar-primary-foreground flex size-[26px] shrink-0 items-center justify-center rounded-md text-xs font-semibold uppercase"
-                aria-hidden="true"
-                >{{ project.name.slice(0, 1) }}</span
-              >
-              <span class="flex min-w-0 flex-1 flex-col leading-tight">
-                <span class="truncate text-sm font-semibold">{{ project.name }}</span>
-                @if (deviceName(project); as device) {
-                  <span
-                    class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs"
-                    data-testid="project-device"
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="bg-online size-1.5 shrink-0 rounded-full"
-                    ></span>
-                    <span class="truncate">{{ device }}</span>
-                  </span>
-                } @else if (project.folderMissing) {
-                  <span class="text-destructive truncate text-xs" i18n>Folder missing</span>
-                } @else {
-                  <span
-                    class="text-muted-foreground truncate font-mono text-xs"
-                    data-testid="project-path"
-                    >{{ project.path }}</span
-                  >
-                }
-              </span>
-              @if (otherProjectAttention()) {
-                <span
-                  data-testid="other-project-attention"
-                  class="bg-foreground size-1.5 shrink-0 rounded-full"
-                  role="img"
-                  aria-label="Another Project needs attention"
-                  i18n-aria-label
-                ></span>
-              }
-              <svg
-                class="text-muted-foreground size-3.5 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m7 15 5 5 5-5M7 9l5-5 5 5" />
-              </svg>
-            </button>
-          }
-
-          <div class="flex items-center gap-1 pt-1.5">
-            <div class="relative min-w-0 flex-1">
-              <svg
-                class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5" />
-              </svg>
-              <input
-                #sessionSearchInput
-                hlmSidebarInput
-                data-testid="session-search"
-                class="w-full rounded-lg pl-8"
-                placeholder="Search"
-                i18n-placeholder
-                aria-label="Search this Project"
-                i18n-aria-label
-                [hlmTooltip]="searchTip"
-                position="right"
-                [value]="query()"
-                (input)="query.set($any($event.target).value)"
-              />
-            </div>
-            <button
-              type="button"
-              data-testid="new-session"
-              class="hover:bg-sidebar-accent text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2"
-              [hlmTooltip]="newSessionTip"
-              position="right"
-              aria-label="New Session"
-              i18n-aria-label
-              (click)="newSession(project.id)"
-            >
-              <svg
-                class="size-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                <path d="M18.4 2.6a2.1 2.1 0 1 1 3 3L12 15l-4 1 1-4Z" />
-              </svg>
-            </button>
           </div>
         } @else if (projects.state().status === 'loaded') {
           <p class="text-muted-foreground px-2 py-1 text-sm" data-testid="no-projects" i18n>
@@ -426,265 +296,10 @@ const displayTitle = (
       </div>
     </hlm-sidebar>
 
-    <ng-template #switcher>
-      <hlm-dropdown-menu class="w-72" data-testid="project-menu">
-        @for (group of projectGroups(); track group.device ?? 'local') {
-          @if (projects.hasRemote()) {
-            <div
-              class="text-muted-foreground flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-medium"
-              data-testid="project-group"
-            >
-              @if (group.device !== undefined) {
-                <span
-                  aria-hidden="true"
-                  class="bg-online size-1.5 shrink-0 rounded-full"
-                  data-testid="project-group-online"
-                ></span>
-              }
-              @if (group.name; as name) {
-                <span class="truncate" data-testid="project-group-name">{{ name }}</span>
-              } @else {
-                <span class="truncate" data-testid="project-group-name" i18n>This Device</span>
-              }
-              @if (groupNeedsYou(group.projects)) {
-                <span
-                  data-testid="project-group-attention"
-                  class="bg-foreground ml-auto size-1.5 shrink-0 rounded-full"
-                  role="img"
-                  aria-label="Needs you"
-                  i18n-aria-label
-                ></span>
-              }
-            </div>
-            @if (group.status === 'loading') {
-              <p class="text-muted-foreground px-2 py-1 text-xs" i18n>Loading…</p>
-            } @else if (group.status === 'failed') {
-              <p class="text-destructive px-2 py-1 text-xs" data-testid="project-group-failed" i18n>
-                Could not load its Projects.
-              </p>
-            }
-          }
-          @for (project of group.projects; track project.id) {
-            <button
-              type="button"
-              hlmDropdownMenuItem
-              data-testid="project-option"
-              class="h-auto gap-2.5 py-1.5"
-              (triggered)="pick(project.id)"
-            >
-              <span
-                class="flex size-[26px] shrink-0 items-center justify-center rounded-md text-xs font-semibold uppercase"
-                [class]="
-                  project.id === current()?.id
-                    ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-                    : 'bg-muted text-muted-foreground'
-                "
-                aria-hidden="true"
-                >{{ project.name.slice(0, 1) }}</span
-              >
-              <span class="flex min-w-0 flex-1 flex-col leading-tight">
-                <span class="truncate font-medium" data-testid="project-option-name">{{
-                  project.name
-                }}</span>
-                <span
-                  class="text-muted-foreground truncate font-mono text-xs"
-                  data-testid="project-option-path"
-                  >{{ project.path }}</span
-                >
-              </span>
-              @let status = projectStatus(project.id);
-              @if (status !== 'idle') {
-                <span class="shrink-0">
-                  <app-activity-mark [kind]="status" />
-                </span>
-              }
-              @if (project.folderMissing) {
-                <svg
-                  class="text-destructive size-3.5 shrink-0"
-                  data-testid="folder-missing"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  role="img"
-                  aria-label="Folder missing"
-                  i18n-aria-label
-                >
-                  <path
-                    d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2zM9.5 10.5l5 5M14.5 10.5l-5 5"
-                  />
-                </svg>
-              }
-              <svg
-                class="size-3.5 shrink-0"
-                [style.visibility]="project.id === current()?.id ? 'visible' : 'hidden'"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-            </button>
-          }
-        }
-        <hlm-dropdown-menu-separator />
-        <button
-          type="button"
-          hlmDropdownMenuItem
-          data-testid="add-project"
-          (triggered)="addProject()"
-        >
-          <svg
-            class="size-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          <span i18n>Add Project…</span>
-        </button>
-        @for (device of devices.online(); track device.id) {
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            data-testid="add-project-remote"
-            (triggered)="addProject(device.id)"
-          >
-            <svg
-              class="size-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span class="truncate" i18n>Add Project on {{ device.name }}…</span>
-          </button>
-        }
-        @if (current(); as project) {
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            data-testid="switcher-project-settings"
-            (triggered)="settings.showProject(project.id)"
-            i18n
-          >
-            Project settings
-          </button>
-        }
-      </hlm-dropdown-menu>
-    </ng-template>
-
-    <ng-template #projectMenu>
-      @if (current(); as project) {
-        <hlm-dropdown-menu class="w-52" data-testid="project-context-menu">
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            data-testid="project-menu-new-session"
-            (triggered)="newSession(project.id)"
-            i18n
-          >
-            New Session
-          </button>
-          @if (project.folderMissing) {
-            <button
-              type="button"
-              hlmDropdownMenuItem
-              data-testid="project-menu-locate"
-              (triggered)="locateProject(project.id)"
-              i18n
-            >
-              Locate folder…
-            </button>
-          }
-          <hlm-dropdown-menu-separator />
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            data-testid="project-menu-rename"
-            (triggered)="startRename(project)"
-            i18n
-          >
-            Rename
-          </button>
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            data-testid="project-menu-settings"
-            (triggered)="settings.showProject(project.id)"
-            i18n
-          >
-            Project settings
-          </button>
-          <hlm-dropdown-menu-separator />
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            data-testid="project-menu-archive-all"
-            [disabled]="unarchivedTargets().length === 0"
-            (triggered)="archiveAllProject()"
-            i18n
-          >
-            Archive all (<span class="tabular-nums">{{ unarchivedTargets().length }}</span
-            >)
-          </button>
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            variant="destructive"
-            data-testid="project-menu-delete-all"
-            [disabled]="allTargets().length === 0"
-            (triggered)="deleteAllProject()"
-            i18n
-          >
-            Delete all (<span class="tabular-nums">{{ allTargets().length }}</span
-            >)…
-          </button>
-          <button
-            type="button"
-            hlmDropdownMenuItem
-            variant="destructive"
-            data-testid="project-menu-remove"
-            (triggered)="removeProject(project)"
-            i18n
-          >
-            Remove Project
-          </button>
-        </hlm-dropdown-menu>
-      }
-    </ng-template>
-
-    <ng-template #newSessionTip>
-      <span class="inline-flex items-center gap-1.5">
-        <span i18n>New Session</span>
-        <kbd hlmKbd class="font-mono font-normal">{{ keymap.format({ mod: true, key: 'n' }) }}</kbd>
-      </span>
-    </ng-template>
-
     <ng-template #searchTip>
       <span class="inline-flex items-center gap-1.5">
         <span i18n>Search this Project</span>
         <kbd hlmKbd class="font-mono font-normal">{{ keymap.format({ mod: true, key: 'k' }) }}</kbd>
-      </span>
-    </ng-template>
-
-    <ng-template #switcherTip>
-      <span class="inline-flex items-center gap-1.5">
-        <span i18n>Switch Project</span>
-        <kbd hlmKbd class="font-mono font-normal">{{ keymap.format({ mod: true, key: 'p' }) }}</kbd>
       </span>
     </ng-template>
   `,
@@ -696,27 +311,15 @@ export class AppSidebar {
   private readonly locale = inject(LOCALE_ID);
   protected readonly keymap = inject(Keymap);
   protected readonly tabs = inject(Tabs);
-  protected readonly settings = inject(SettingsState);
   protected readonly projects = inject(ProjectsState);
   private readonly sessionsState = inject(SessionsState);
   protected readonly devices = inject(RemoteDevices);
   private readonly injector = inject(Injector);
 
-  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
-  private readonly switcherTrigger = viewChild<ElementRef<HTMLButtonElement>>('switcherTrigger');
   private readonly sessionSearchInput =
     viewChild<ElementRef<HTMLInputElement>>('sessionSearchInput');
 
   private readonly aborts = new AbortController();
-  private readonly pendingSwitcherFocus = signal(false);
-
-  /** The selector's groups; with no Remote device, only the Local one, unnamed. */
-  protected readonly projectGroups = computed(() => this.projects.groups());
-
-  /** The Remote device a Project belongs to, by name; `null` for a Local Project. */
-  protected deviceName(project: DeviceProject): string | null {
-    return project.device === undefined ? null : (this.devices.nameOf(project.device) ?? null);
-  }
 
   protected readonly current = computed((): DeviceProject | null => {
     const activeId = this.tabs.activeProjectId();
@@ -727,11 +330,11 @@ export class AppSidebar {
     return matched ?? this.projects.lastUsed() ?? ordered[0] ?? null;
   });
 
-  protected readonly query = signal('');
+  protected readonly query = linkedSignal<ProjectId | undefined, string>({
+    source: () => this.current()?.id,
+    computation: () => '',
+  });
   private previousTabPanels = new Map<PanelId, boolean>();
-  protected readonly renamingProject = signal<ProjectId | null>(null);
-  protected readonly renameDraft = signal('');
-  private renamingDone = false;
 
   protected readonly archivedOpen = linkedSignal<ProjectId | undefined, boolean>({
     source: () => this.current()?.id,
@@ -854,15 +457,6 @@ export class AppSidebar {
   constructor() {
     this.destroyRef.onDestroy(() => this.aborts.abort());
     this.registerShortcuts();
-    wireEditorFocus(this.renameInput);
-    effect(() => {
-      if (!this.pendingSwitcherFocus() || this.renamingProject() !== null) return;
-      const trigger = this.switcherTrigger()?.nativeElement;
-      if (trigger !== undefined) {
-        untracked(() => this.pendingSwitcherFocus.set(false));
-        trigger.focus({ preventScroll: true });
-      }
-    });
     let seen = false;
     effect(() => {
       this.sessionRevision();
@@ -960,30 +554,6 @@ export class AppSidebar {
     return true;
   });
 
-  protected readonly otherProjectAttention = computed(() => {
-    const currentId = this.current()?.id;
-    const byProject = this.rawByProject();
-    return this.projects.ordered().some((project) => {
-      if (project.id === currentId) return false;
-      const load = byProject.get(project.id);
-      return (
-        load?.status === 'loaded' &&
-        listed(load.raw).some((session) => isAttentionStatus(session.status))
-      );
-    });
-  });
-
-  /** A Device's "Needs you": one of its Projects has a listed Session calling for Attention. */
-  protected groupNeedsYou(projects: ReadonlyArray<DeviceProject>): boolean {
-    return projects.some((project) => isAttentionStatus(this.projectStatus(project.id)));
-  }
-
-  protected projectStatus(projectId: ProjectId): SessionStatus {
-    const load = this.rawByProject().get(projectId);
-    if (load?.status !== 'loaded') return 'idle';
-    return maxSessionStatus(listed(load.raw).map((session) => session.status));
-  }
-
   /** Needs you first, then the capped rest (the open Session and working ones stay past the cap) by day. */
   private readonly layout = computed(() => {
     if (this.current() === null) return { groups: [], hiddenCount: 0 };
@@ -1028,16 +598,6 @@ export class AppSidebar {
     const first = selected.values().next().value;
     return first === undefined ? null : (this.loadedSessionsMap().get(first)?.projectId ?? null);
   }
-
-  protected readonly unarchivedTargets = computed((): ReadonlyArray<SessionTarget> =>
-    this.activeSummaries().map((s) => ({ id: s.id, title: sessionTitle(s.title) })),
-  );
-
-  protected readonly allTargets = computed((): ReadonlyArray<SessionTarget> => {
-    const state = this.sessions();
-    if (state.status !== 'loaded') return [];
-    return state.sessions.map((s) => ({ id: s.id, title: sessionTitle(s.title) }));
-  });
 
   private toRows(
     summaries: ReadonlyArray<SessionSummary>,
@@ -1162,24 +722,9 @@ export class AppSidebar {
   private registerShortcuts(): void {
     const destroyRef = this.destroyRef;
     this.keymap.register({
-      binding: { mod: true, key: 'n' },
-      run: () => {
-        const project = this.current();
-        if (project !== null) this.newSession(project.id);
-        else void this.addProject();
-      },
-      destroyRef,
-    });
-    this.keymap.register({
       binding: { mod: true, key: 'k' },
       when: () => this.current() !== null,
       run: () => this.focusSearch(),
-      destroyRef,
-    });
-    this.keymap.register({
-      binding: { mod: true, key: 'p' },
-      when: () => this.current() !== null,
-      run: () => this.switcherTrigger()?.nativeElement.click(),
       destroyRef,
     });
 
@@ -1187,13 +732,6 @@ export class AppSidebar {
       binding: { mod: true, key: 'a' },
       when: () => this.isSidebarListFocused(),
       run: () => this.selectAllFocusedProject(),
-      destroyRef,
-    });
-
-    this.keymap.registerEscape({
-      layer: 'rename',
-      when: () => this.renamingProject() !== null,
-      run: () => this.cancelRename(true),
       destroyRef,
     });
 
@@ -1349,10 +887,6 @@ export class AppSidebar {
 
   protected toggleArchived(): void {
     this.archivedOpen.update((open) => !open);
-  }
-
-  protected newSession(projectId: ProjectId): void {
-    this.tabs.startDraft(projectId, this.projects.deviceOf(projectId));
   }
 
   private toOpenSession(id: SessionId): OpenSession | null {
@@ -1550,67 +1084,8 @@ export class AppSidebar {
     void this.sessionsState.delete(targets);
   }
 
-  protected archiveAllProject(projectId?: ProjectId): void {
-    const targets =
-      projectId === undefined
-        ? this.unarchivedTargets()
-        : listed(this.rawForProject(projectId)).map((s) => ({
-            id: s.id,
-            title: sessionTitle(s.title),
-          }));
-    this.clearSelection();
-    void this.sessionsState.archive(targets);
-  }
-
-  protected deleteAllProject(projectId?: ProjectId): void {
-    const targets =
-      projectId === undefined
-        ? this.allTargets()
-        : this.rawForProject(projectId).map((s) => ({
-            id: s.id,
-            title: sessionTitle(s.title),
-          }));
-    this.clearSelection();
-    void this.sessionsState.delete(targets);
-  }
-
-  protected locateProject(id: ProjectId): void {
-    void this.projects.locate(id);
-  }
-
-  protected startRename(project: Project): void {
-    this.renamingDone = false;
-    this.renameDraft.set(project.name);
-    this.renamingProject.set(project.id);
-  }
-
-  protected cancelRename(restoreFocus = false): void {
-    this.renamingDone = true;
-    this.renamingProject.set(null);
-    if (restoreFocus) this.pendingSwitcherFocus.set(true);
-  }
-
-  protected async commitRename(project: Project, restoreFocus = false): Promise<void> {
-    if (this.renamingDone || this.renamingProject() !== project.id) return;
-    this.renamingDone = true;
-    const next = this.renameDraft();
-    this.renamingProject.set(null);
-    if (restoreFocus) this.pendingSwitcherFocus.set(true);
-    await this.projects.rename(project.id, next);
-  }
-
-  protected removeProject(project: Project): void {
-    const ids = this.rawForProject(project.id).map((s) => s.id);
-    void this.sessionsState.removeProject(project, ids);
-  }
-
-  protected pick(id: ProjectId): void {
-    this.tabs.switchProject(id);
-    this.query.set('');
-  }
-
   protected async addProject(device?: DeviceId): Promise<void> {
     const project = await this.projects.add(device);
-    if (project !== null) this.pick(project.id);
+    if (project !== null) this.tabs.switchProject(project.id);
   }
 }

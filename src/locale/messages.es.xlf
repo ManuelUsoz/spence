@@ -3145,22 +3145,6 @@
         <source>Displays the mobile sidebar.</source>
         <target>Muestra la barra lateral móvil.</target>
       </trans-unit>
-      <trans-unit id="3147480033787435962" datatype="html">
-        <source> Could not load Projects. </source>
-        <target> No se pudieron cargar los Proyectos. </target>
-      </trans-unit>
-      <trans-unit id="2651912264744301649" datatype="html">
-        <source>Project name</source>
-        <target>Nombre del Proyecto</target>
-      </trans-unit>
-      <trans-unit id="852064452216467990" datatype="html">
-        <source>Folder missing</source>
-        <target>Falta la carpeta</target>
-      </trans-unit>
-      <trans-unit id="5152105174050319361" datatype="html">
-        <source>Another Project needs attention</source>
-        <target>Otro Proyecto necesita atención</target>
-      </trans-unit>
       <trans-unit id="4580988005648117665" datatype="html">
         <source>Search</source>
         <target>Buscar</target>
@@ -3193,59 +3177,33 @@
         <source> No Sessions match. </source>
         <target> Ninguna Sesión coincide. </target>
       </trans-unit>
-      <trans-unit id="7061270127169880382" datatype="html">
-        <source>This Device</source>
-        <target state="translated">Este Dispositivo</target>
-      </trans-unit>
       <trans-unit id="4739192041642658545" datatype="html">
         <source>Needs you</source>
         <target>Te necesita</target>
       </trans-unit>
-      <trans-unit id="441526790817434323" datatype="html">
-        <source> Could not load its Projects. </source>
-        <target state="translated"> No se pudieron cargar sus Proyectos. </target>
+      <trans-unit id="2346024984047785710" datatype="html">
+        <source>Toggle sidebar</source>
+        <target>Mostrar u ocultar la barra lateral</target>
       </trans-unit>
-      <trans-unit id="8889378719387858921" datatype="html">
-        <source>Add Project…</source>
-        <target>Añadir Proyecto…</target>
+      <trans-unit id="4930506384627295710" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
       </trans-unit>
-      <trans-unit id="5309120136412680004" datatype="html">
-        <source>Add Project on <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</source>
-        <target state="translated">Añadir Proyecto en <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</target>
+      <trans-unit id="3334074470958853341" datatype="html">
+        <source>Changes apply at once</source>
+        <target state="translated">Los cambios se aplican al instante</target>
       </trans-unit>
-      <trans-unit id="3737046735199959170" datatype="html">
-        <source> Project settings </source>
-        <target> Ajustes del Proyecto </target>
+      <trans-unit id="1277585795823801502" datatype="html">
+        <source>Spence — No Project yet</source>
+        <target state="translated">Spence — Aún no hay Proyecto</target>
       </trans-unit>
-      <trans-unit id="1597860891767668088" datatype="html">
-        <source> New Session </source>
-        <target> Nueva Sesión </target>
+      <trans-unit id="6424748129848866551" datatype="html">
+        <source><x id="project" equiv-text="project.name"/> — Sessions</source>
+        <target state="translated"><x id="project" equiv-text="project.name"/> — Sesiones</target>
       </trans-unit>
-      <trans-unit id="7063032187375639813" datatype="html">
-        <source> Locate folder… </source>
-        <target> Localizar carpeta… </target>
-      </trans-unit>
-      <trans-unit id="93162959517833998" datatype="html">
-        <source> Rename </source>
-        <target> Renombrar </target>
-      </trans-unit>
-      <trans-unit id="4846393723997248549" datatype="html">
-        <source> Archive all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ unarchivedTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-            &gt;"/>) </source>
-        <target> Archivar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.unarchivedCount }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
-      </trans-unit>
-      <trans-unit id="1460713441000652280" datatype="html">
-        <source> Delete all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ allTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-            &gt;"/>)… </source>
-        <target> Eliminar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.archivedRows.length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>)… </target>
-      </trans-unit>
-      <trans-unit id="2744820114016361327" datatype="html">
-        <source> Remove Project </source>
-        <target> Quitar Proyecto </target>
-      </trans-unit>
-      <trans-unit id="3240757639481026459" datatype="html">
-        <source>Switch Project</source>
-        <target>Cambiar de Proyecto</target>
+      <trans-unit id="8747066693682957841" datatype="html">
+        <source><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sessions</source>
+        <target state="translated"><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sesiones</target>
       </trans-unit>
       <trans-unit id="3812774558992533882" datatype="html">
         <source> No open Tabs in <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>. </source>
@@ -3391,6 +3349,10 @@
         <source>Change background</source>
         <target state="translated">Cambiar fondo</target>
       </trans-unit>
+      <trans-unit id="93162959517833998" datatype="html">
+        <source> Rename </source>
+        <target> Renombrar </target>
+      </trans-unit>
       <trans-unit id="6855580912004082948" datatype="html">
         <source> Send to another Session… </source>
         <target state="translated"> Enviar a otra Sesión… </target>
@@ -3410,6 +3372,68 @@
       <trans-unit id="2848825719037691001" datatype="html">
         <source>Bound Session</source>
         <target>Sesión vinculada</target>
+      </trans-unit>
+      <trans-unit id="3147480033787435962" datatype="html">
+        <source> Could not load Projects. </source>
+        <target> No se pudieron cargar los Proyectos. </target>
+      </trans-unit>
+      <trans-unit id="2651912264744301649" datatype="html">
+        <source>Project name</source>
+        <target>Nombre del Proyecto</target>
+      </trans-unit>
+      <trans-unit id="852064452216467990" datatype="html">
+        <source>Folder missing</source>
+        <target>Falta la carpeta</target>
+      </trans-unit>
+      <trans-unit id="5152105174050319361" datatype="html">
+        <source>Another Project needs attention</source>
+        <target>Otro Proyecto necesita atención</target>
+      </trans-unit>
+      <trans-unit id="7061270127169880382" datatype="html">
+        <source>This Device</source>
+        <target state="translated">Este Dispositivo</target>
+      </trans-unit>
+      <trans-unit id="441526790817434323" datatype="html">
+        <source> Could not load its Projects. </source>
+        <target state="translated"> No se pudieron cargar sus Proyectos. </target>
+      </trans-unit>
+      <trans-unit id="8889378719387858921" datatype="html">
+        <source>Add Project…</source>
+        <target>Añadir Proyecto…</target>
+      </trans-unit>
+      <trans-unit id="5309120136412680004" datatype="html">
+        <source>Add Project on <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</source>
+        <target state="translated">Añadir Proyecto en <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</target>
+      </trans-unit>
+      <trans-unit id="3737046735199959170" datatype="html">
+        <source> Project settings </source>
+        <target> Ajustes del Proyecto </target>
+      </trans-unit>
+      <trans-unit id="1597860891767668088" datatype="html">
+        <source> New Session </source>
+        <target> Nueva Sesión </target>
+      </trans-unit>
+      <trans-unit id="7063032187375639813" datatype="html">
+        <source> Locate folder… </source>
+        <target> Localizar carpeta… </target>
+      </trans-unit>
+      <trans-unit id="4846393723997248549" datatype="html">
+        <source> Archive all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ unarchivedTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
+            &gt;"/>) </source>
+        <target> Archivar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.unarchivedCount }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
+      </trans-unit>
+      <trans-unit id="1460713441000652280" datatype="html">
+        <source> Delete all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ allTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
+            &gt;"/>)… </source>
+        <target> Eliminar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.archivedRows.length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>)… </target>
+      </trans-unit>
+      <trans-unit id="2744820114016361327" datatype="html">
+        <source> Remove Project </source>
+        <target> Quitar Proyecto </target>
+      </trans-unit>
+      <trans-unit id="3240757639481026459" datatype="html">
+        <source>Switch Project</source>
+        <target>Cambiar de Proyecto</target>
       </trans-unit>
       <trans-unit id="1289571141544025905" datatype="html">
         <source>Add a Project on <x id="device" equiv-text="this.devices.nameOf(device) ?? &apos;&apos;"/></source>
@@ -4620,18 +4644,6 @@
         <source>Choose Model</source>
         <target state="translated">Elegir Modelo</target>
       </trans-unit>
-      <trans-unit id="2346024984047785710" datatype="html">
-        <source>Toggle sidebar</source>
-        <target>Mostrar u ocultar la barra lateral</target>
-      </trans-unit>
-      <trans-unit id="4930506384627295710" datatype="html">
-        <source>Settings</source>
-        <target>Ajustes</target>
-      </trans-unit>
-      <trans-unit id="3334074470958853341" datatype="html">
-        <source>Changes apply at once</source>
-        <target state="translated">Los cambios se aplican al instante</target>
-      </trans-unit>
       <trans-unit id="3570771475105662960" datatype="html">
         <source>Resize Browser pane</source>
         <target state="translated">Cambiar tamaño del panel del Navegador</target>
@@ -4660,21 +4672,21 @@
         <source>Switch Tab</source>
         <target state="translated">Cambiar de Pestaña</target>
       </trans-unit>
+      <trans-unit id="4469090524380707055" datatype="html">
+        <source> No open Tabs — release Ctrl to switch </source>
+        <target state="translated"> No hay Pestañas abiertas — suelta Ctrl para cambiar </target>
+      </trans-unit>
+      <trans-unit id="190629174387398656" datatype="html">
+        <source>Tabs</source>
+        <target state="translated">Pestañas</target>
+      </trans-unit>
+      <trans-unit id="4649711232397678200" datatype="html">
+        <source>Jump</source>
+        <target state="translated">Saltar</target>
+      </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
-      </trans-unit>
-      <trans-unit id="1277585795823801502" datatype="html">
-        <source>Spence — No Project yet</source>
-        <target state="translated">Spence — Aún no hay Proyecto</target>
-      </trans-unit>
-      <trans-unit id="6424748129848866551" datatype="html">
-        <source><x id="project" equiv-text="project.name"/> — Sessions</source>
-        <target state="translated"><x id="project" equiv-text="project.name"/> — Sesiones</target>
-      </trans-unit>
-      <trans-unit id="8747066693682957841" datatype="html">
-        <source><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sessions</source>
-        <target state="translated"><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sesiones</target>
       </trans-unit>
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>

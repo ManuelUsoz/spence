@@ -748,6 +748,108 @@ describe('Shell keyboard shortcuts', () => {
     expect(tabs.tabs()).toHaveLength(3);
     releaseModal();
   });
+
+  it('switches Projects quickly inside TabSwitcher with ArrowDown/ArrowUp, Digit1-9, and Esc', async () => {
+    const s1 = SessionId.make('s1');
+    const s2 = SessionId.make('s2');
+    const s3 = SessionId.make('s3');
+    const p3 = ProjectId.make('project-3');
+    const project3: Project = {
+      id: p3,
+      name: 'docs',
+      path: '/work/docs',
+      addedAt: 3,
+      lastUsedAt: 0,
+      settings: {},
+      folderMissing: false,
+    };
+    const { fixture, tabs } = await mountShell('other', {
+      projects: [project1, project2, project3],
+      remoteProjects: [],
+      restored: makeRestored(
+        [
+          {
+            projectId: p1,
+            tabs: [
+              { tabId: 't1', paneId: 'pane1', panelId: 'panel1', sessionId: s1, title: 'One' },
+            ],
+          },
+          {
+            projectId: p2,
+            tabs: [
+              { tabId: 't2', paneId: 'pane2', panelId: 'panel2', sessionId: s2, title: 'Two' },
+              { tabId: 't3', paneId: 'pane3', panelId: 'panel3', sessionId: s3, title: 'Three' },
+            ],
+          },
+        ],
+        p1,
+      ),
+    });
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(tabs.activeProjectId()).toBe(p1);
+
+    // Opens even when active Project has only 1 Tab because multiple Projects exist.
+    dispatchKey({ key: 'Tab', code: 'Tab', ctrlKey: true });
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="tab-switcher"]')).not.toBeNull();
+    const projectPills = [
+      ...host.querySelectorAll<HTMLElement>('[data-testid="tab-switcher-project"]'),
+    ];
+    expect(projectPills.map((p) => p.getAttribute('data-project-id'))).toEqual([p1, p2, p3]);
+    expect(projectPills[0]?.getAttribute('aria-selected')).toBe('true');
+
+    // ArrowDown cycles to project 2 (api) and shows its Tabs.
+    dispatchKey({ key: 'ArrowDown', code: 'ArrowDown', ctrlKey: true });
+    fixture.detectChanges();
+    expect(projectPills[1]?.getAttribute('aria-selected')).toBe('true');
+    expect(
+      [...host.querySelectorAll<HTMLElement>('[data-testid="tab-switcher-card"]')].map((c) =>
+        c.getAttribute('data-tab-id'),
+      ),
+    ).toEqual(['t2', 't3']);
+
+    // ArrowDown again previews project 3 (docs) which has 0 open Tabs -> empty card.
+    dispatchKey({ key: 'ArrowDown', code: 'ArrowDown', ctrlKey: true });
+    fixture.detectChanges();
+    expect(projectPills[2]?.getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('[data-testid="tab-switcher-empty"]')).not.toBeNull();
+
+    // ArrowUp returns to project 2, and Esc cancels without switching away from p1.
+    dispatchKey({ key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true });
+    fixture.detectChanges();
+    expect(projectPills[1]?.getAttribute('aria-selected')).toBe('true');
+    dispatchKey({ key: 'Escape', code: 'Escape' });
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="tab-switcher"]')).toBeNull();
+    expect(tabs.activeProjectId()).toBe(p1);
+
+    // Re-open with Ctrl+Tab, jump directly to Project 2 with Digit2, and commit on Ctrl release.
+    dispatchKey({ key: 'Tab', code: 'Tab', ctrlKey: true });
+    fixture.detectChanges();
+    dispatchKey({ key: '2', code: 'Digit2', ctrlKey: true });
+    fixture.detectChanges();
+    expect(
+      host
+        .querySelectorAll<HTMLElement>('[data-testid="tab-switcher-project"]')[1]
+        ?.getAttribute('aria-selected'),
+    ).toBe('true');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="tab-switcher"]')).toBeNull();
+    expect(tabs.activeProjectId()).toBe(p2);
+    expect(tabs.activeTab()?.id).toBe('t2');
+
+    // Jumping to a Project with 0 open Tabs and releasing Ctrl still switches to that Project.
+    dispatchKey({ key: 'Tab', code: 'Tab', ctrlKey: true });
+    fixture.detectChanges();
+    dispatchKey({ key: '3', code: 'Digit3', ctrlKey: true });
+    fixture.detectChanges();
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs.activeProjectId()).toBe(p3);
+    expect(tabs.activeTab()).toBeNull();
+  });
 });
 
 describe('Shell workspace layout, Panel registry, and Settings isolation', () => {
@@ -1283,7 +1385,7 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     document.cookie = 'sidebar_state=; max-age=0; path=/';
   });
 
-  it('renders the permanent WorkspaceRail beside AppSidebar, keeps it visible when collapsed, and offsets the sidebar container', async () => {
+  it('renders the unified AppTopbar above WorkspaceRail and AppSidebar, keeps rail visible when collapsed, and offsets the sidebar container', async () => {
     document.cookie = 'sidebar_state=; max-age=0; path=/';
     TestBed.configureTestingModule({
       providers: [provideHlmSidebarConfig({ defaultOpen: false })],
@@ -1291,28 +1393,55 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     const { fixture } = await mountShell('other');
     const host = fixture.nativeElement as HTMLElement;
     const wrapper = host.querySelector('[data-slot="sidebar-wrapper"]');
+    const topbar = host.querySelector('[data-testid="app-topbar"]');
     const rail = host.querySelector('[data-testid="workspace-rail"]');
     const sidebar = host.querySelector('app-sidebar');
     const container = host.querySelector('[data-slot="sidebar-container"]');
 
     expect(wrapper).not.toBeNull();
+    expect(topbar).not.toBeNull();
     expect(rail).not.toBeNull();
     expect(sidebar).not.toBeNull();
+    // Topbar left cluster uses fixed rail+sidebar width and anchors brand mark, switcher, New Session, and sidebar trigger.
+    const topbarLeft = topbar!.querySelector<HTMLElement>('[data-testid="topbar-left"]');
+    expect(topbarLeft).not.toBeNull();
+    expect(topbarLeft!.className).toContain(
+      'w-[calc(var(--workspace-rail-width)+var(--sidebar-width))]',
+    );
+    expect(topbarLeft!.querySelector('[data-testid="rail-brand"]')).not.toBeNull();
+    expect(topbarLeft!.querySelector('[data-testid="current-project"]')).not.toBeNull();
+    expect(topbarLeft!.querySelector('[data-testid="new-session"]')).not.toBeNull();
+    const trigger = topbarLeft!.querySelector<HTMLButtonElement>('[data-slot="sidebar-trigger"]');
+    expect(trigger).not.toBeNull();
+    expect(topbar!.querySelector('[data-testid="tab-strip"]')).not.toBeNull();
     // Rail sits before AppSidebar inside the sidebar wrapper.
     expect(rail!.compareDocumentPosition(sidebar!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Settings button lives on the rail, not in AppSidebar.
+    // Settings button lives on the rail, not in AppSidebar or AppTopbar.
     expect(rail!.querySelector('[data-testid="open-settings"]')).not.toBeNull();
     expect(sidebar!.querySelector('[data-testid="open-settings"]')).toBeNull();
-    // Sidebar container is offset by the --workspace-rail-width variable both collapsed and expanded.
+    expect(topbar!.querySelector('[data-testid="open-settings"]')).toBeNull();
+    // Sidebar container is offset below the topbar and beside the rail both collapsed and expanded.
+    expect(container?.className).toContain('top-(--topbar-height)!');
     expect(container?.className).toContain('left-(--workspace-rail-width)!');
     expect(container?.className).toContain(
       'left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]!',
     );
 
-    host.querySelector<HTMLButtonElement>('[data-slot="sidebar-trigger"]')?.click();
+    trigger!.click();
     fixture.detectChanges();
     expect(host.querySelector('hlm-sidebar')?.getAttribute('data-state')).toBe('expanded');
     expect(host.querySelector('[data-testid="workspace-rail"]')).not.toBeNull();
+    expect(topbarLeft!.querySelector('[data-slot="sidebar-trigger"]')).toBe(trigger);
+
+    // Trigger stays anchored in topbar-left across Settings and Pull requests views.
+    rail!.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click();
+    fixture.detectChanges();
+    expect(topbarLeft!.querySelector('[data-slot="sidebar-trigger"]')).toBe(trigger);
+
+    rail!.querySelector<HTMLButtonElement>('[data-testid="rail-nav-pull-requests"]')!.click();
+    fixture.detectChanges();
+    expect(topbarLeft!.querySelector('[data-slot="sidebar-trigger"]')).toBe(trigger);
+
     document.cookie = 'sidebar_state=; max-age=0; path=/';
   });
 
