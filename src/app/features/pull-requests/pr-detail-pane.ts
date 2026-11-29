@@ -584,7 +584,7 @@ type ConfirmPrompt =
               <div class="flex items-center gap-1.5">
                 <dt class="font-medium" i18n>Mergeability:</dt>
                 <dd class="text-foreground" data-testid="pr-detail-merge-state">
-                  {{ mergeStateLabel(detail().mergeState) }}
+                  {{ mergeStatusLabel() }}
                   @if (detail().autoMergeEnabled) {
                     <span class="text-muted-foreground ml-1" i18n>(Auto-merge on)</span>
                   }
@@ -637,25 +637,25 @@ type ConfirmPrompt =
           </dl>
         }
 
-        @if (isActive && detail().mergeStateReason) {
-          <p class="text-muted-foreground text-xs" data-testid="pr-merge-state-reason">
-            {{ detail().mergeStateReason }}
-          </p>
-        }
-
         <!-- Merge & Auto-merge / Merged Actions -->
         @if (isActive) {
           <div
             class="border-border/60 bg-muted/20 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
             data-testid="pr-merge-bar"
           >
-            <div class="min-w-0 space-y-0.5">
+            <div class="min-w-0 space-y-0.5" role="status">
               <p class="text-sm font-medium">{{ mergeHeadline() }}</p>
-              <p class="text-muted-foreground text-xs">{{ mergeSubline() }}</p>
+              @if (mergeSubline(); as subline) {
+                <p class="text-muted-foreground text-xs">{{ subline }}</p>
+              }
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              @if (detail().actions.allowedMergeMethods.length > 0) {
+              @if (
+                !detail().autoMergeEnabled &&
+                (canMergeNow() || canScheduleMerge()) &&
+                detail().actions.allowedMergeMethods.length > 1
+              ) {
                 <hlm-select [value]="selectedMethod()" (valueChange)="onMethodChange($event)">
                   <hlm-select-trigger
                     class="h-8 text-xs"
@@ -663,57 +663,54 @@ type ConfirmPrompt =
                     aria-label="Merge method"
                     i18n-aria-label
                   >
-                    {{ mergeMethodLabel(selectedMethod()) }}
+                    {{ mergeStrategyLabel(selectedMethod()) }}
                   </hlm-select-trigger>
                   <hlm-select-content *hlmSelectPortal>
                     @for (m of detail().actions.allowedMergeMethods; track m) {
                       <hlm-select-item [value]="m" [attr.data-value]="m">
-                        {{ mergeMethodLabel(m) }}
+                        {{ mergeStrategyLabel(m) }}
                       </hlm-select-item>
                     }
                   </hlm-select-content>
                 </hlm-select>
               }
 
-              <button
-                hlmBtn
-                type="button"
-                size="sm"
-                data-testid="pr-merge-btn"
-                [disabled]="!canMergeNow()"
-                (click)="openMergeConfirm()"
-              >
-                {{ merging() ? mergingLabel : mergeMethodLabel(selectedMethod()) }}
-              </button>
-
-              @if (capabilities()?.supportsAutoMerge && detail().state === 'open') {
-                @if (detail().autoMergeEnabled) {
-                  <button
-                    hlmBtn
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="pr-cancel-auto-merge-btn"
-                    [disabled]="readOnly() || autoMergeBusy()"
-                    (click)="emitAutoMerge(false)"
-                    i18n
-                  >
-                    Cancel auto-merge
-                  </button>
-                } @else if (detail().mergeState !== 'clean') {
-                  <button
-                    hlmBtn
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="pr-auto-merge-btn"
-                    [disabled]="readOnly() || autoMergeBusy() || !detail().actions.canMerge"
-                    (click)="emitAutoMerge(true)"
-                    i18n
-                  >
-                    Merge when ready
-                  </button>
-                }
+              @if (detail().autoMergeEnabled && capabilities()?.supportsAutoMerge) {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="pr-cancel-auto-merge-btn"
+                  [disabled]="readOnly() || autoMergeBusy()"
+                  (click)="emitAutoMerge(false)"
+                  i18n
+                >
+                  Cancel auto-merge
+                </button>
+              } @else if (canScheduleMerge()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  size="sm"
+                  data-testid="pr-auto-merge-btn"
+                  [disabled]="autoMergeBusy()"
+                  (click)="emitAutoMerge(true)"
+                  i18n
+                >
+                  Merge when ready
+                </button>
+              } @else if (canMergeNow() || merging()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  size="sm"
+                  data-testid="pr-merge-btn"
+                  [disabled]="merging()"
+                  (click)="openMergeConfirm()"
+                >
+                  {{ merging() ? mergingLabel : mergeMethodLabel(selectedMethod()) }}
+                </button>
               }
             </div>
           </div>
@@ -845,9 +842,11 @@ type ConfirmPrompt =
               <span data-testid="pr-checks-rollup">{{
                 checkRollupLabel(detail().checkRollup)
               }}</span>
-              <span class="text-muted-foreground font-normal tabular-nums">
-                ({{ detail().checks.length }})
-              </span>
+              @if (detail().checks.length > 0) {
+                <span class="tabular-nums" i18n>
+                  {{ completedCheckCount() }} of {{ detail().checks.length }} complete
+                </span>
+              }
             </div>
           </button>
 
@@ -1471,6 +1470,22 @@ export class PrDetailPane {
     );
   });
 
+  protected readonly canScheduleMerge = computed(() => {
+    const d = this.detail();
+    return (
+      !this.readOnly() &&
+      this.capabilities()?.supportsAutoMerge &&
+      d.state === 'open' &&
+      d.actions.canMerge &&
+      !d.autoMergeEnabled &&
+      d.mergeState !== 'clean'
+    );
+  });
+
+  protected readonly completedCheckCount = computed(
+    () => this.detail().checks.filter((check) => check.status === 'completed').length,
+  );
+
   protected readonly diffFileCount = computed(() => {
     const s = this.diffState();
     return s.status === 'loaded' ? s.diff.files.length : null;
@@ -1549,7 +1564,6 @@ export class PrDetailPane {
 
   protected readonly prStateLabel = prStateLabel;
   protected readonly checkRollupLabel = checkRollupLabel;
-  protected readonly mergeStateLabel = mergeStateLabel;
   protected readonly reviewDecisionLabel = reviewDecisionLabel;
   protected readonly reviewStateLabel = reviewStateLabel;
   protected readonly isNonBlockingCheck = isNonBlockingCheck;
@@ -1672,19 +1686,45 @@ export class PrDetailPane {
     }
   }
 
+  protected mergeStrategyLabel(method: MergeMethod): string {
+    switch (method) {
+      case 'merge':
+        return $localize`Merge commit`;
+      case 'squash':
+        return $localize`Squash commits`;
+      case 'rebase':
+        return $localize`Rebase commits`;
+    }
+  }
+
+  protected mergeStatusLabel(): string {
+    const { mergeState, checkRollup } = this.detail();
+    if (mergeState === 'unstable' || mergeState === 'blocked') {
+      if (checkRollup === 'pending' || checkRollup === 'failing') {
+        return checkRollupLabel(checkRollup);
+      }
+    }
+    return mergeStateLabel(mergeState);
+  }
+
   protected mergeHeadline(): string {
-    const d = this.detail();
-    if (d.autoMergeEnabled) return $localize`Auto-merge enabled`;
-    if (d.mergeState === 'clean' && d.actions.canMerge) return $localize`Ready to merge`;
-    return mergeStateLabel(d.mergeState);
+    if (this.detail().autoMergeEnabled) return $localize`Auto-merge enabled`;
+    return this.mergeStatusLabel();
   }
 
   protected mergeSubline(): string {
     const d = this.detail();
-    if (d.mergeStateReason) return d.mergeStateReason;
+    if (d.autoMergeEnabled)
+      return $localize`This pull request will merge when its requirements are met.`;
+    if ((d.mergeState === 'unstable' || d.mergeState === 'blocked') && d.checkRollup === 'pending')
+      return $localize`Waiting for checks to finish.`;
     if (!d.actions.canMerge)
       return $localize`You do not have permission to merge this Pull request.`;
-    return $localize`All checks and merge requirements are satisfied.`;
+    if (d.mergeState === 'unstable') return '';
+    if (d.mergeStateReason) return d.mergeStateReason;
+    return d.mergeState === 'clean'
+      ? $localize`All checks and merge requirements are satisfied.`
+      : '';
   }
 
   protected onMethodChange(value: string | string[] | null | undefined): void {

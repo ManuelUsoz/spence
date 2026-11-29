@@ -1205,6 +1205,10 @@
         <source>Commit message (optional)</source>
         <target state="translated">Mensaje del commit (opcional)</target>
       </trans-unit>
+      <trans-unit id="7816510518238887913" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ completedCheckCount() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ detail().checks.length }}"/> complete </source>
+        <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ completedCheckCount() }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ detail().checks.length }}"/> completadas </target>
+      </trans-unit>
       <trans-unit id="6470676630806138346" datatype="html">
         <source> No check runs reported for this commit. </source>
         <target state="translated"> No se informaron comprobaciones para este commit. </target>
@@ -1345,13 +1349,25 @@
         <source>Rebase and merge</source>
         <target state="translated">Rebase y fusionar</target>
       </trans-unit>
+      <trans-unit id="5729131795575970290" datatype="html">
+        <source>Squash commits</source>
+        <target state="translated">Combinar commits</target>
+      </trans-unit>
+      <trans-unit id="5188039104701453096" datatype="html">
+        <source>Rebase commits</source>
+        <target state="translated">Rebasar commits</target>
+      </trans-unit>
       <trans-unit id="851463805767142629" datatype="html">
         <source>Auto-merge enabled</source>
         <target state="translated">Fusión automática habilitada</target>
       </trans-unit>
-      <trans-unit id="258499032258631392" datatype="html">
-        <source>Ready to merge</source>
-        <target state="translated">Listo para fusionar</target>
+      <trans-unit id="3539209587088061610" datatype="html">
+        <source>This pull request will merge when its requirements are met.</source>
+        <target state="translated">Esta solicitud de extracción se fusionará cuando se cumplan sus requisitos.</target>
+      </trans-unit>
+      <trans-unit id="1819688532293771800" datatype="html">
+        <source>Waiting for checks to finish.</source>
+        <target state="translated">Esperando a que terminen las comprobaciones.</target>
       </trans-unit>
       <trans-unit id="869316869752218926" datatype="html">
         <source>You do not have permission to merge this Pull request.</source>
@@ -1513,13 +1529,17 @@
         <source>Checks failing</source>
         <target state="translated">Comprobaciones fallidas</target>
       </trans-unit>
-      <trans-unit id="6585734831596343996" datatype="html">
-        <source>Checks pending</source>
-        <target state="translated">Comprobaciones pendientes</target>
+      <trans-unit id="8115938633960901182" datatype="html">
+        <source>Checks in progress</source>
+        <target state="translated">Comprobaciones en curso</target>
       </trans-unit>
       <trans-unit id="4369251043924996853" datatype="html">
         <source>No checks</source>
         <target state="translated">Sin comprobaciones</target>
+      </trans-unit>
+      <trans-unit id="258499032258631392" datatype="html">
+        <source>Ready to merge</source>
+        <target state="translated">Listo para fusionar</target>
       </trans-unit>
       <trans-unit id="4847064546132149947" datatype="html">
         <source>Merge blocked</source>
@@ -1533,13 +1553,13 @@
         <source>Merge conflicts</source>
         <target state="translated">Conflictos de fusión</target>
       </trans-unit>
-      <trans-unit id="1199945928184408985" datatype="html">
-        <source>Draft PR</source>
-        <target state="translated">PR en borrador</target>
-      </trans-unit>
       <trans-unit id="848300644470047045" datatype="html">
         <source>Merge status unknown</source>
         <target state="translated">Estado de fusión desconocido</target>
+      </trans-unit>
+      <trans-unit id="1199945928184408985" datatype="html">
+        <source>Draft PR</source>
+        <target state="translated">PR en borrador</target>
       </trans-unit>
       <trans-unit id="5906272961955453157" datatype="html">
         <source>Approved</source>
