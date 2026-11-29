@@ -22,6 +22,9 @@ export type IssueSummary = typeof IssueSummary.Type;
 export const IssueDetail = Schema.Struct({
   ...IssueSummary.fields,
   body: Schema.String,
+  createdAt: Schema.optionalKey(Schema.String),
+  milestone: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  milestoneNumber: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   comments: Schema.Array(
     Schema.Struct({ body: Schema.String, author: Schema.String, createdAt: Schema.String }),
   ),
@@ -79,6 +82,7 @@ export const IssueTrackersRpcs = RpcGroup.make(
       projectId: ProjectId,
       key: IssueKey,
       cacheOnly: Schema.optionalKey(Schema.Boolean),
+      requireInScope: Schema.optionalKey(Schema.Boolean),
     },
     success: IssueDetail,
     error: IssueTrackerError,

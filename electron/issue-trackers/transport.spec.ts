@@ -7,6 +7,53 @@ import { attachTransport, requestTransport } from './transport';
 import { GitHubHttp, layerGitHubHttp } from '../git-hosts/github-http';
 
 describe('issue tracker transport', () => {
+  it('routes tracker requests to a loopback mock only in E2E mode', async () => {
+    const oldMode = process.env['SPENCE_E2E'];
+    const oldUrl = process.env['SPENCE_E2E_TRACKER_GITHUB_URL'];
+    process.env['SPENCE_E2E'] = '1';
+    process.env['SPENCE_E2E_TRACKER_GITHUB_URL'] = 'http://127.0.0.1:4567';
+    const { port1, port2 } = new MessageChannel();
+    let fetched = '';
+    const dispose = attachTransport(
+      port1,
+      { withToken: (_kind, use) => use('secret') },
+      async (url) => {
+        fetched = url;
+        return new Response('{}');
+      },
+    );
+    try {
+      await requestTransport(port2, {
+        kind: 'github',
+        url: 'https://api.github.com/repos/o/r/issues?state=open',
+        method: 'GET',
+      });
+      expect(fetched).toBe('http://127.0.0.1:4567/repos/o/r/issues?state=open');
+      process.env['SPENCE_E2E'] = '0';
+      await requestTransport(port2, {
+        kind: 'github',
+        url: 'https://api.github.com/user',
+        method: 'GET',
+      });
+      expect(fetched).toBe('https://api.github.com/user');
+      process.env['SPENCE_E2E'] = '1';
+      process.env['SPENCE_E2E_TRACKER_GITHUB_URL'] = 'http://example.com';
+      await requestTransport(port2, {
+        kind: 'github',
+        url: 'https://api.github.com/user',
+        method: 'GET',
+      });
+      expect(fetched).toBe('https://api.github.com/user');
+    } finally {
+      if (oldMode === undefined) delete process.env['SPENCE_E2E'];
+      else process.env['SPENCE_E2E'] = oldMode;
+      if (oldUrl === undefined) delete process.env['SPENCE_E2E_TRACKER_GITHUB_URL'];
+      else process.env['SPENCE_E2E_TRACKER_GITHUB_URL'] = oldUrl;
+      dispose();
+      port1.close();
+      port2.close();
+    }
+  });
   it.effect('shares the GitHub budget with pull request reads', () =>
     Effect.gen(function* () {
       const client = Layer.succeed(

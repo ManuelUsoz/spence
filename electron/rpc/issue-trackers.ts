@@ -1,8 +1,8 @@
 import { Clock, Effect, Layer, Stream } from 'effect';
 import { IssueTrackersRpcs } from '../../src/shared/issue-trackers/issue-trackers.rpc';
 import type { IssueSummary } from '../../src/shared/issue-trackers/issue-trackers.rpc';
-import { layerSecretStorageLive } from '../devices/secret-storage-electron';
-import { layerTrackerAuth, TrackerAuth } from '../issue-trackers/tracker-auth';
+import { TrackerAuth } from '../issue-trackers/tracker-auth';
+import { layerTrackerAuthMain } from '../issue-trackers/tracker-auth-main';
 import { invalidateIssueWorkers, runIssueWorker } from '../issue-trackers/worker-client';
 import { layerStoreUserData, Store } from '../store/store';
 import {
@@ -14,7 +14,6 @@ import {
   saveCachedDetail,
   saveCachedSummaries,
 } from '../issue-trackers/binding-cache';
-import { layerHostAuthMain } from './pull-requests';
 import { Projects, layerProjectsLive } from '../projects/projects';
 import { Sessions } from '../sessions/sessions';
 import { layerSessionsLive } from './sessions';
@@ -25,9 +24,7 @@ import { runGit } from '../git-hosts/git-exec';
 import { BindingStates, layerBindingStates } from '../issue-trackers/binding-states';
 import { layerBindingEvents } from '../issue-trackers/binding-events';
 
-export const layerTrackerAuthMain = layerTrackerAuth.pipe(
-  Layer.provide(Layer.mergeAll(layerStoreUserData, layerSecretStorageLive, layerHostAuthMain)),
-);
+export { layerTrackerAuthMain } from '../issue-trackers/tracker-auth-main';
 const layerBindingStatesMain = layerBindingStates.pipe(
   Layer.provide(
     Layer.mergeAll(layerProjectsLive, layerTrackerAuthMain, layerBindingEvents, layerStoreUserData),
@@ -38,11 +35,13 @@ const getIssue = Effect.fnUntraced(function* ({
   key,
   cacheOnly,
   sessionOnly,
+  requireInScope,
 }: {
   projectId: ProjectId;
   key: IssueKey;
   cacheOnly?: boolean;
   sessionOnly?: boolean;
+  requireInScope?: boolean;
 }) {
   const project = yield* Projects.use((projects) => projects.check(projectId)).pipe(
     Effect.mapError((error) => new IssueTrackerError({ reason: 'NotFound', detail: error.detail })),
@@ -71,11 +70,56 @@ const getIssue = Effect.fnUntraced(function* ({
       key,
     }),
   );
-  if (result === null || result === undefined || Array.isArray(result) || !('body' in result))
+  if (
+    result === null ||
+    result === undefined ||
+    Array.isArray(result) ||
+    typeof result !== 'object' ||
+    !('linked' in result)
+  )
     return yield* new IssueTrackerError({
       reason: 'TrackerError',
       detail: 'Invalid issue detail.',
     });
+  if (requireInScope === true && binding.scope.opaque !== 'all') {
+    const scopes = yield* TrackerAuth.use((auth) =>
+      runIssueWorker(auth, {
+        kind: 'discoverScopes',
+        tracker: binding.kind,
+        path: binding.canonicalPath,
+      }),
+    );
+    const scopeExists =
+      Array.isArray(scopes) &&
+      scopes.some(
+        (scope) =>
+          typeof scope === 'object' &&
+          scope !== null &&
+          'opaque' in scope &&
+          scope.opaque === binding.scope.opaque,
+      );
+    let contained = scopeExists;
+    if (contained && binding.kind === 'github-issues') {
+      if (binding.scope.opaque.startsWith('label:'))
+        contained = result.labels.includes(binding.scope.opaque.slice(6));
+      else if (binding.scope.opaque.startsWith('milestone:'))
+        contained = String(result.milestoneNumber ?? '') === binding.scope.opaque.slice(10);
+    } else if (contained && binding.kind === 'azure-boards') {
+      const keys = yield* TrackerAuth.use((auth) =>
+        runIssueWorker(auth, {
+          kind: 'listAzureKeys',
+          path: binding.canonicalPath,
+          scope: binding.scope.opaque,
+        }),
+      );
+      contained = Array.isArray(keys) && keys.some((item) => item === key);
+    }
+    if (!contained)
+      return yield* new IssueTrackerError({
+        reason: 'NotFound',
+        detail: 'Issue is no longer in the tracker scope.',
+      });
+  }
   if (sessionOnly === true) return result;
   const projects = yield* Projects.use((projects) => projects.list);
   const refs = yield* Sessions.use((sessions) => sessions.issueDraftRefs);
@@ -232,7 +276,11 @@ export const layerIssueTrackersHandlers = IssueTrackersRpcs.toLayer({
     const result = yield* TrackerAuth.use((auth) =>
       runIssueWorker(auth, { kind: 'parseRemotes', remotes }),
     );
-    return result !== null && result !== undefined && !Array.isArray(result) && 'kind' in result
+    return result !== null &&
+      result !== undefined &&
+      !Array.isArray(result) &&
+      typeof result === 'object' &&
+      'kind' in result
       ? result
       : null;
   }),

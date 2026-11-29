@@ -694,6 +694,8 @@ export const makeIssueTrackerRegistry = (transport: Execute): IssueTrackerRegist
               new IssueTrackerError({ reason: 'NotFound', detail: 'Issue not found.' }),
             );
           const comments = await githubPages(`${base}/comments?per_page=100`, true);
+          const issue = typeof entry === 'object' && entry !== null ? entry : {};
+          const milestone: unknown = Reflect.get(issue, 'milestone');
           return {
             ...summary,
             body:
@@ -702,6 +704,17 @@ export const makeIssueTrackerRegistry = (transport: Execute): IssueTrackerRegist
               typeof Reflect.get(entry, 'body') === 'string'
                 ? String(Reflect.get(entry, 'body'))
                 : '',
+            createdAt: String(Reflect.get(issue, 'created_at') ?? ''),
+            milestone:
+              typeof milestone === 'object' && milestone !== null
+                ? String(Reflect.get(milestone, 'title') ?? '')
+                : null,
+            milestoneNumber:
+              typeof milestone === 'object' &&
+              milestone !== null &&
+              typeof Reflect.get(milestone, 'number') === 'number'
+                ? Number(Reflect.get(milestone, 'number'))
+                : null,
             linked: [],
             comments: comments.flatMap((item: unknown) => {
               if (typeof item !== 'object' || item === null) return [];
@@ -959,6 +972,8 @@ export const makeIssueTrackerRegistry = (transport: Execute): IssueTrackerRegist
             commentCount: Number(field('CommentCount') ?? 0),
             url: `https://dev.azure.com/${parts.map(encodeURIComponent).join('/')}/_workitems/edit/${key}`,
             body: markdown.turndown(String(field('Description') ?? '')),
+            createdAt: String(field('CreatedDate') ?? ''),
+            milestone: null,
             comments,
             linked: [],
           };

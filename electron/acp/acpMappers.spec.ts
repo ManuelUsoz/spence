@@ -1,3 +1,5 @@
+import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
+import { ProjectId } from '../../src/shared/projects/projects.rpc';
 import { describe, expect, it } from 'vitest';
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
 import path from 'node:path';
@@ -794,6 +796,43 @@ describe('toAcpPrompt', () => {
       {
         type: 'text',
         text: '<pull_request_context>\nPR #198: Add PR context\nState: open\n</pull_request_context>',
+      },
+    ]);
+  });
+});
+
+describe('Issue prompt context', () => {
+  it('serializes structured cached Issue metadata, body, and comments', () => {
+    const blocks = toAcpPrompt([
+      {
+        _tag: 'issue',
+        ref: { projectId: ProjectId.make('p'), key: IssueKey.make('42') },
+        binding: {
+          kind: 'azure-boards',
+          canonicalPath: 'org/project',
+          scope: { opaque: 'all', label: 'All' },
+        },
+        title: 'Fix',
+        type: 'Bug',
+        state: 'Active',
+        url: 'https://example.com/42',
+        isClosed: false,
+        author: 'Ada',
+        assignees: ['Bob'],
+        labels: ['urgent'],
+        milestone: null,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-02',
+        body: 'Issue body',
+        comments: [{ author: 'Bob', createdAt: '2026-01-03', body: 'Recent comment' }],
+        omittedComments: 2,
+        cachedFetchedAt: '2026-01-04T00:00:00.000Z',
+      },
+    ]);
+    expect(blocks).toEqual([
+      {
+        type: 'text',
+        text: '<issue_context>\n[cached snapshot · fetched at 2026-01-04T00:00:00.000Z; offline/unreachable]\nBug #42: Fix\nURL: https://example.com/42\nState: Active\nClosed: false\nAuthor: Ada\nAssignees: Bob\nLabels: urgent\nMilestone: \nCreated: 2026-01-01\nUpdated: 2026-01-02\n\nIssue body\n[2 older comments omitted]\nBob · 2026-01-03\nRecent comment\n</issue_context>',
       },
     ]);
   });

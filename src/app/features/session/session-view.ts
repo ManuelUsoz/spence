@@ -51,6 +51,8 @@ import {
   type HandoffKind,
   type HandoffSourceEndpoint,
   type ImagePart,
+  type IssueRef,
+  type IssuePart,
   type MessagePart,
   type MessageId,
   type PermissionRequestId,
@@ -182,12 +184,14 @@ const sendPrompt = Effect.fnUntraced(function* (
   workflow?: WorkflowKind,
   verificationOf?: TurnId,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+  issues?: ReadonlyArray<IssueRef>,
 ) {
   const api = yield* DesktopApi;
   return yield* api['Session.prompt']({
     sessionId,
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
+    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
     ...(workflow === undefined ? {} : { workflow }),
     ...(verificationOf === undefined ? {} : { verificationOf }),
   });
@@ -197,12 +201,14 @@ const steerTurn = Effect.fnUntraced(function* (
   sessionId: SessionId,
   parts: ReadonlyArray<MessagePart>,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+  issues?: ReadonlyArray<IssueRef>,
 ) {
   const api = yield* DesktopApi;
   yield* api['Session.steer']({
     sessionId,
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
+    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
   });
 });
 
@@ -210,12 +216,14 @@ const enqueueMessage = Effect.fnUntraced(function* (
   sessionId: SessionId,
   parts: ReadonlyArray<MessagePart>,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+  issues?: ReadonlyArray<IssueRef>,
 ) {
   const api = yield* DesktopApi;
   yield* api['Session.enqueue']({
     sessionId,
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
+    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
   });
 });
 
@@ -585,6 +593,21 @@ function greetingFor(hour: number): string {
                       }
                     </div>
                   }
+                  @if (row.message.issues.length > 0) {
+                    <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-issue-pills">
+                      @for (part of row.message.issues; track $index) {
+                        <button
+                          type="button"
+                          class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
+                          data-testid="message-issue-pill"
+                          [title]="part.state"
+                          (click)="openIssuePart(part)"
+                        >
+                          <span class="truncate">{{ issuePartLabel(part) }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
                   {{ row.message.text }}
                 </div>
               } @else {
@@ -895,6 +918,21 @@ function greetingFor(hour: number): string {
                 @if (queuedImages(item).length > 0) {
                   <app-image-strip [images]="queuedImages(item)" />
                 }
+                @if (queuedIssues(item).length > 0) {
+                  <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="queue-issue-pills">
+                    @for (part of queuedIssues(item); track $index) {
+                      <button
+                        type="button"
+                        class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
+                        data-testid="queue-issue-pill"
+                        [title]="part.state"
+                        (click)="openIssuePart(part)"
+                      >
+                        <span class="truncate">{{ issuePartLabel(part) }}</span>
+                      </button>
+                    }
+                  </div>
+                }
                 @if (queuedPullRequests(item).length > 0) {
                   <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="queue-pr-pills">
                     @for (part of queuedPullRequests(item); track $index) {
@@ -1141,11 +1179,6 @@ function greetingFor(hour: number): string {
                   </span>
                 }
               </div>
-            }
-            @if (attachedIssues().length > 0) {
-              <p class="text-muted-foreground text-xs">
-                Issue attachments cannot be sent yet. Remove them to send this Message.
-              </p>
             }
             <div class="relative">
               @if (workflowArmed(); as workflow) {
@@ -2357,7 +2390,6 @@ export class SessionView implements OnInit {
   protected readonly composerReady = computed(() => {
     if (
       this.deviceAway() !== null ||
-      this.attachedIssues().length > 0 ||
       this.compacting() ||
       this.sending() ||
       this.stoppingAgent() ||
@@ -2371,7 +2403,12 @@ export class SessionView implements OnInit {
     const status = this.agentStatus();
     if (this.workflowArmed() === undefined && status !== 'ready' && status !== 'stopped')
       return false;
-    return this.draft().trim() !== '' || this.images().length > 0;
+    return (
+      this.draft().trim() !== '' ||
+      this.images().length > 0 ||
+      this.attachedIssues().length > 0 ||
+      this.attachedPullRequests().length > 0
+    );
   });
   protected readonly canSend = computed(
     () =>
@@ -3223,6 +3260,43 @@ export class SessionView implements OnInit {
     });
   }
 
+  protected issuePartLabel(part: IssuePart): string {
+    const key =
+      part.binding.kind === 'azure-boards'
+        ? `${part.type} ${part.ref.key}`
+        : `Issue #${part.ref.key}`;
+    return `${key} · ${part.title}`;
+  }
+
+  protected queuedIssues(item: QueuedMessage): ReadonlyArray<IssuePart> {
+    return item.parts.filter((part): part is IssuePart => part._tag === 'issue');
+  }
+
+  protected openIssuePart(part: IssuePart): void {
+    void this.runtime.run(
+      DesktopApi.use((api) => api['Projects.check']({ id: part.ref.projectId })).pipe(
+        Effect.tap((project) =>
+          Effect.sync(() => {
+            const current = project.settings.issueTracker;
+            const saved = part.binding;
+            if (
+              part.ref.projectId === this.projectId() &&
+              current !== undefined &&
+              current.kind === saved.kind &&
+              current.canonicalPath === saved.canonicalPath &&
+              current.scope.opaque === saved.scope.opaque
+            ) {
+              this.issueNavigation.target.set(part);
+              this.issueNavigation.open.set(true);
+            } else this.onOpenLink(part.url);
+          }),
+        ),
+        Effect.catch(() => Effect.sync(() => this.onOpenLink(part.url))),
+      ),
+      { signal: this.aborts.signal },
+    );
+  }
+
   protected openPrPart(part: PullRequestPart): void {
     const pid = this.projectId();
     if (pid === null) return;
@@ -3973,6 +4047,7 @@ export class SessionView implements OnInit {
     }
     const workflow = this.workflowArmed();
     const pullRequests = this.attachedPullRequests();
+    const issues = this.attachedIssues();
     this.sending.set(true);
     // A draft that chose "New worktree" gets its worktree now; if that fails the message stays in the Composer.
     if (!((await this.composerStatus()?.prepare(trimmed)) ?? true)) {
@@ -3980,14 +4055,14 @@ export class SessionView implements OnInit {
       return;
     }
     const exit = await this.runtime.run(
-      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests),
+      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests, issues),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
       if (this.workflowArmed() === workflow) this.workflowArmed.set(undefined);
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests);
+      this.consumeDraft(text, images, pullRequests, issues);
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
         this.restoreFailedTurn(exit.value);
@@ -3996,9 +4071,15 @@ export class SessionView implements OnInit {
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (
+      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+        toast.error(failure.detail, {
+          action: { label: $localize`Retry`, onClick: () => void this.send() },
+        });
+      } else if (
         failure?._tag === 'SessionError' &&
-        (this.workflowArmed() !== undefined || failure.reason === 'PullRequestUnavailable')
+        (this.workflowArmed() !== undefined ||
+          failure.reason === 'PullRequestUnavailable' ||
+          failure.reason === 'IssueUnavailable')
       ) {
         toast.error(failure.detail);
       } else {
@@ -4027,15 +4108,18 @@ export class SessionView implements OnInit {
     text: string,
     images: ReadonlyArray<Attached>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    issues?: ReadonlyArray<IssueRef>,
   ): void {
     if (
       this.draft() === text &&
       this.images() === images &&
-      (pullRequests === undefined || this.attachedPullRequests() === pullRequests)
+      (pullRequests === undefined || this.attachedPullRequests() === pullRequests) &&
+      (issues === undefined || this.attachedIssues() === issues)
     ) {
       this.draft.set('');
       this.images.set([]);
       this.attachedPullRequests.set([]);
+      this.attachedIssues.set([]);
       this.carets.clear(this.sessionId());
     }
   }
@@ -4052,18 +4136,26 @@ export class SessionView implements OnInit {
     this.prMentionOpen.set(false);
     const { text, images, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
+    const issues = this.attachedIssues();
     this.sending.set(true);
-    const exit = await this.runtime.run(enqueueMessage(this.sessionId(), parts, pullRequests), {
-      signal: this.aborts.signal,
-    });
+    const exit = await this.runtime.run(
+      enqueueMessage(this.sessionId(), parts, pullRequests, issues),
+      {
+        signal: this.aborts.signal,
+      },
+    );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      this.consumeDraft(text, images, pullRequests);
+      this.consumeDraft(text, images, pullRequests, issues);
       return;
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+        toast.error(failure.detail, {
+          action: { label: $localize`Retry`, onClick: () => void this.queueDraft() },
+        });
+      } else if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
         toast.error(failure.detail);
       } else {
         toast.error($localize`Could not queue the Message.`);
@@ -4078,13 +4170,14 @@ export class SessionView implements OnInit {
     this.prMentionOpen.set(false);
     const { text, images, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
+    const issues = this.attachedIssues();
     this.sending.set(true);
-    const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests), {
+    const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests, issues), {
       signal: this.aborts.signal,
     });
     if (Exit.isSuccess(exit)) {
       this.sending.set(false);
-      this.consumeDraft(text, images, pullRequests);
+      this.consumeDraft(text, images, pullRequests, issues);
       return;
     }
     const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
@@ -4092,10 +4185,14 @@ export class SessionView implements OnInit {
       !this.aborts.signal.aborted &&
       failure !== undefined &&
       failure._tag === 'SessionError' &&
-      failure.reason === 'PullRequestUnavailable'
+      (failure.reason === 'PullRequestUnavailable' || failure.reason === 'IssueUnavailable')
     ) {
       this.sending.set(false);
-      toast.error(failure.detail);
+      if (failure.reason === 'IssueUnavailable')
+        toast.error(failure.detail, {
+          action: { label: $localize`Retry`, onClick: () => void this.steerDraft() },
+        });
+      else toast.error(failure.detail);
       return;
     }
     if (
@@ -4105,13 +4202,13 @@ export class SessionView implements OnInit {
       failure.reason === 'NotRunning'
     ) {
       const fallback = await this.runtime.run(
-        sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests),
+        sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
         { signal: this.aborts.signal },
       );
       this.sending.set(false);
       if (Exit.isSuccess(fallback)) {
         this.sentTurn = fallback.value;
-        this.consumeDraft(text, images);
+        this.consumeDraft(text, images, pullRequests, issues);
         this.messageSent.emit(this.sessionId());
         return;
       }

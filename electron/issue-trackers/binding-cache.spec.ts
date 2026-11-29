@@ -10,6 +10,7 @@ import { withSessionsCustom } from '../sessions/sessions-spec-fakes';
 import { Store } from '../store/store';
 import {
   readCachedDetail,
+  readCachedDetailFetchedAt,
   readCachedSummaries,
   saveCachedDetail,
   saveCachedSummaries,
@@ -88,6 +89,12 @@ describe('shared issue cache', () => {
                   'Body 1',
                 );
                 expect(yield* readCachedDetail(store, binding, IssueKey.make('2'))).toBeNull();
+                expect(
+                  yield* readCachedDetailFetchedAt(store, binding, IssueKey.make('1')),
+                ).toBeGreaterThan(0);
+                expect(
+                  yield* readCachedDetailFetchedAt(store, binding, IssueKey.make('2')),
+                ).toBeUndefined();
                 const project = (yield* projects.list).find((entry) => entry.id === secondId);
                 if (project === undefined) return expect.unreachable();
                 yield* projects.remove(project.id);

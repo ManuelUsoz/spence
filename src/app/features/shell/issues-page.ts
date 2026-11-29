@@ -291,6 +291,41 @@ export class IssuesPage {
     ];
   });
   constructor() {
+    effect(() => {
+      const target = this.issuesState.target();
+      if (target === null || target.ref.projectId !== this.projectId()) return;
+      this.issuesState.target.set(null);
+      void this.runtime.run(
+        DesktopApi.use((api) =>
+          api['IssueTrackers.getIssue']({
+            projectId: target.ref.projectId,
+            key: target.ref.key,
+            requireInScope: true,
+          }),
+        ).pipe(
+          Effect.catch((error) =>
+            typeof error.reason === 'string' &&
+            ['NetworkUnavailable', 'RateLimited', 'TokenExpired', 'NotAuthenticated'].includes(
+              error.reason,
+            )
+              ? DesktopApi.use((api) =>
+                  api['IssueTrackers.getIssue']({
+                    projectId: target.ref.projectId,
+                    key: target.ref.key,
+                    cacheOnly: true,
+                  }),
+                )
+              : Effect.fail(error),
+          ),
+          Effect.tap((detail) => Effect.sync(() => this.open(detail))),
+          Effect.catch(() =>
+            DesktopApi.use((api) => api['Links.openExternal']({ url: target.url })).pipe(
+              Effect.ignore,
+            ),
+          ),
+        ),
+      );
+    });
     effect((onCleanup) => {
       const projectId = this.projectId();
       this.retryStatus();

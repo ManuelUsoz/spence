@@ -1,3 +1,5 @@
+import { IssueKey } from '../issue-trackers/issue-key';
+import { ProjectId } from '../projects/projects.rpc';
 import { describe, expect, it } from '@effect/vitest';
 import { AgentId } from '../agents/agents.rpc';
 import {
@@ -337,5 +339,41 @@ describe('handoff helpers', () => {
 
     const extract = buildStructuredTranscriptExtract(events);
     expect(extract).toContain('Pull requests referenced: PR #198 (Add PR context, abc1234)');
+  });
+  it('lists distinct Issues without exposing their bodies in handoffs', () => {
+    const issue = {
+      _tag: 'issue' as const,
+      ref: { projectId: ProjectId.make('p'), key: IssueKey.make('123') },
+      binding: {
+        kind: 'github-issues' as const,
+        canonicalPath: 'owner/repo',
+        scope: { opaque: 'all', label: 'All' },
+      },
+      title: 'Fix bug',
+      type: 'Issue',
+      state: 'open',
+      url: 'https://example.com/123',
+      isClosed: false,
+      author: '',
+      assignees: [],
+      labels: [],
+      milestone: null,
+      createdAt: '',
+      updatedAt: '',
+      comments: [],
+      omittedComments: 0,
+      body: 'private body',
+    };
+    const events: ReadonlyArray<TranscriptEvent> = [
+      {
+        seq: 1,
+        at,
+        item: { _tag: 'Message', id: msg1, turnId: turn1, role: 'user', parts: [issue, issue] },
+      },
+    ];
+    const extract = buildStructuredTranscriptExtract(events);
+    expect(extract).toContain('Issues referenced: #123 (Fix bug, open)');
+    expect(extract).not.toContain('private body');
+    expect(extract.match(/#123/g)).toHaveLength(1);
   });
 });

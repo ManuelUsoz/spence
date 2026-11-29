@@ -6,6 +6,74 @@ import path from 'node:path';
 import { MessageChannel, Worker } from 'node:worker_threads';
 
 describe('issue-worker', () => {
+  it('bounds issue context in the worker', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'spence-issue-snapshot-'));
+    const bundle = path.join(dir, 'worker.cjs');
+    await build({
+      entryPoints: ['electron/issue-trackers/issue-worker.ts'],
+      outfile: bundle,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+    });
+    const { port1, port2 } = new MessageChannel();
+    const worker = new Worker(bundle, { workerData: port2, transferList: [port2] });
+    try {
+      const response = new Promise<{
+        ok: boolean;
+        value: {
+          body: string;
+          title: string;
+          comments: ReadonlyArray<{ body: string }>;
+          omittedComments: number;
+        };
+      }>((resolve) => worker.once('message', resolve));
+      worker.postMessage({
+        kind: 'formatIssueSnapshot',
+        detail: {
+          key: '123',
+          title: 'T'.repeat(5000),
+          type: 'Issue',
+          state: 'open',
+          isClosed: false,
+          assignedToMe: false,
+          labels: Array.from({ length: 30 }, () => '\u0000'.repeat(200)),
+          assignees: Array.from({ length: 30 }, () => '\u0000'.repeat(200)),
+          author: 'alice',
+          updatedAt: '2026-01-01',
+          commentCount: 16,
+          url: 'https://example.com/123',
+          body: '![secret](https://example.com/image.png)' + 'x'.repeat(9000),
+          linked: [],
+          comments: Array.from({ length: 16 }, (_, i) => ({
+            author: 'bob',
+            createdAt: String(i),
+            body: `comment-${i} ${'y'.repeat(3000)}`,
+          })),
+        },
+      });
+      const result = await response;
+      expect(result.ok).toBe(true);
+      expect(result.value.omittedComments).toBe(1);
+      expect(result.value.comments).toHaveLength(15);
+      expect(JSON.stringify(result.value)).not.toContain('linked');
+      expect(Buffer.byteLength(result.value.body, 'utf8')).toBe(8192);
+      for (const comment of result.value.comments)
+        expect(Buffer.byteLength(comment.body, 'utf8')).toBeLessThanOrEqual(2048);
+      expect(result.value.body).toContain('[truncated]');
+      expect(result.value.body).not.toContain('https://example.com/image.png');
+      expect(result.value.comments.at(-1)?.body).toContain('comment-15');
+      expect(result.value.title.length).toBeLessThanOrEqual(1024);
+      expect(Buffer.byteLength(JSON.stringify(result.value), 'utf8')).toBeLessThanOrEqual(
+        24 * 1024,
+      );
+    } finally {
+      await worker.terminate();
+      port1.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('constructs verification in a worker and uses a MessagePort for transport', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'spence-issue-worker-'));
     const bundle = path.join(dir, 'worker.cjs');

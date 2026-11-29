@@ -3,11 +3,10 @@ import { PullRequestsRpcs } from '../../src/shared/pull-requests/pull-requests.r
 import { layerAcpClientMain } from '../acp/acpMain';
 import { layerMergedPathMain } from '../agents/e2e-agent';
 import { layerPathSources } from '../agents/merged-path';
-import { layerSecretStorageLive } from '../devices/secret-storage-electron';
 import { GitHostRegistry, makeGitHostRegistry } from '../git-hosts/git-host';
 import { makeGitHubAdapter } from '../git-hosts/github-adapter';
 import { layerGitHubHttpLive } from '../git-hosts/github-http';
-import { HostAuth, layerGhCliLive, layerHostAuth } from '../git-hosts/host-auth';
+import { HostAuth } from '../git-hosts/host-auth';
 import { layerPrStore } from '../git-hosts/pr-store';
 import {
   layerLocalBranchCoordinatorLive,
@@ -27,15 +26,8 @@ import { layerBindingEvents, notifyBindingEvents } from '../issue-trackers/bindi
 import { invalidateIssueWorkers } from '../issue-trackers/worker-client';
 import { resetGitHubBudget } from '../git-hosts/github-budget';
 
-/** Production `HostAuth` layer for the Local device. */
-export const layerHostAuthMain = layerHostAuth.pipe(
-  Layer.provide(layerStoreUserData),
-  Layer.provide(layerSecretStorageLive),
-  Layer.provide(layerGitHubHttpLive),
-  Layer.provide(
-    layerGhCliLive.pipe(Layer.provide(layerMergedPathMain), Layer.provide(layerPathSources)),
-  ),
-);
+export { layerHostAuthMain } from '../issue-trackers/tracker-auth-main';
+import { layerHostAuthMain } from '../issue-trackers/tracker-auth-main';
 
 /** Production `GitHostRegistry` layer for the Local device. */
 export const layerGitHostRegistryMain = Layer.effect(

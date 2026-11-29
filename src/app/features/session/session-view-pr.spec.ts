@@ -1,3 +1,5 @@
+import { LinksRpcs } from '../../../shared/links/links.rpc';
+import { IssuesState } from '../../core/issues-state';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { Deferred, Effect, Layer, Stream } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +9,7 @@ import {
   type IssueSummary,
   type ProjectIssuesState,
 } from '../../../shared/issue-trackers/issue-trackers.rpc';
-import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
+import { ProjectId, ProjectsRpcs, Timestamp } from '../../../shared/projects/projects.rpc';
 import {
   PullRequestNumber,
   PullRequestsRpcs,
@@ -113,6 +115,9 @@ describe('SessionView PR attachments & @ picker', () => {
     readonly events?: ReadonlyArray<SessionStreamItem>;
     readonly onPrompt?: (pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>) => void;
     readonly onSavedDraft?: (draft: ComposerDraft) => void;
+    readonly changedBinding?: boolean;
+    readonly onExternal?: (url: string) => void;
+    readonly onIssues?: (issues: ComposerDraft['issues']) => void;
     readonly onIssueLookup?: (key: string) => void;
   }) => {
     const summaries = options.summaries ?? [
@@ -121,6 +126,35 @@ describe('SessionView PR attachments & @ picker', () => {
     ];
     const layer = makeDesktopTestLayer(
       Layer.mergeAll(
+        ProjectsRpcs.toLayer({
+          'Projects.list': () => Effect.succeed([]),
+          'Projects.add': () => Effect.die('unused'),
+          'Projects.addFolder': () => Effect.die('unused'),
+          'Projects.rename': () => Effect.die('unused'),
+          'Projects.remove': () => Effect.void,
+          'Projects.locate': () => Effect.die('unused'),
+          'Projects.locateFolder': () => Effect.die('unused'),
+          'Projects.check': () =>
+            Effect.succeed({
+              id: projectId,
+              name: 'Demo',
+              path: '/demo',
+              addedAt: now,
+              lastUsedAt: now,
+              folderMissing: false,
+              settings: {
+                issueTracker: {
+                  kind: 'github-issues',
+                  canonicalPath: options.changedBinding ? 'other/repo' : 'acme/spence',
+                  scope: { opaque: 'all', label: 'Entire project' },
+                },
+              },
+            }),
+          'Projects.setSettings': () => Effect.die('unused'),
+        }),
+        LinksRpcs.toLayer({
+          'Links.openExternal': ({ url }) => Effect.sync(() => options.onExternal?.(url)),
+        }),
         SessionsRpcs.toLayer({
           'Session.events': () => Stream.fromIterable([liveState(), ...(options.events ?? [])]),
           'Session.getComposer': () =>
@@ -129,8 +163,9 @@ describe('SessionView PR attachments & @ picker', () => {
             options.onSavedDraft?.(draft);
             return Effect.void;
           },
-          'Session.prompt': ({ pullRequests }) => {
+          'Session.prompt': ({ pullRequests, issues }) => {
             options.onPrompt?.(pullRequests);
+            options.onIssues?.(issues?.map((issue) => ({ ...issue, title: '' })));
             return Effect.succeed(turnId);
           },
           'Session.changes': () => Stream.empty,
@@ -440,6 +475,29 @@ describe('SessionView PR attachments & @ picker', () => {
     );
   });
 
+  it('sends attached Issues and clears the Composer after success', async () => {
+    let sent: ComposerDraft['issues'];
+    const { fixture } = mount({
+      draft: {
+        text: 'Fix this',
+        images: [],
+        issues: [{ projectId, key: IssueKey.make('42'), title: 'Fix composer' }],
+      },
+      onIssues: (issues) => {
+        sent = issues;
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => {
+      expect(sent?.[0]?.key).toBe('42');
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')).toBeNull();
+  });
+
   it('attaches a cached Issue from the ! picker and saves it in the draft', async () => {
     const savedDrafts: ComposerDraft[] = [];
     const { fixture } = mount({ onSavedDraft: (draft) => savedDrafts.push(draft) });
@@ -559,5 +617,127 @@ describe('SessionView PR attachments & @ picker', () => {
     pill?.click();
     expect(prState.prPageOpen()).toBe(true);
     expect(prState.selectedPrNumber()).toBe(42);
+  });
+  it('opens a referenced Issue in the Issues page and uses its URL after rebinding', async () => {
+    let external = '';
+    const issue = {
+      _tag: 'issue' as const,
+      ref: { projectId, key: IssueKey.make('42') },
+      binding: {
+        kind: 'github-issues' as const,
+        canonicalPath: 'acme/spence',
+        scope: { opaque: 'all', label: 'Entire project' },
+      },
+      title: 'Fix composer',
+      type: 'Issue',
+      state: 'open',
+      url: 'https://github.com/acme/spence/issues/42',
+      isClosed: false,
+      author: '',
+      assignees: [],
+      labels: [],
+      milestone: null,
+      createdAt: '',
+      updatedAt: '',
+      comments: [],
+      omittedComments: 0,
+      body: 'Issue context',
+    };
+    const event: SessionStreamItem = {
+      _tag: 'Transcript',
+      event: {
+        seq: 1,
+        at: now,
+        item: { _tag: 'Message', id: msgId, turnId, role: 'user', parts: [issue] },
+      },
+    };
+    const first = mount({ events: [event] });
+    await vi.waitFor(() => {
+      first.fixture.detectChanges();
+      expect(
+        first.fixture.nativeElement.querySelector('[data-testid="message-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    const pill = first.fixture.nativeElement.querySelector(
+      '[data-testid="message-issue-pill"]',
+    ) as HTMLButtonElement;
+    expect(pill.textContent).toContain('Issue #42 · Fix composer');
+    pill.click();
+    const navigation = TestBed.inject(IssuesState);
+    await vi.waitFor(() => expect(navigation.target()?.ref.key).toBe('42'));
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const second = mount({
+      events: [event],
+      changedBinding: true,
+      onExternal: (url) => {
+        external = url;
+      },
+    });
+    await vi.waitFor(() => {
+      second.fixture.detectChanges();
+      expect(
+        second.fixture.nativeElement.querySelector('[data-testid="message-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    (
+      second.fixture.nativeElement.querySelector(
+        '[data-testid="message-issue-pill"]',
+      ) as HTMLButtonElement
+    ).click();
+    await vi.waitFor(() => expect(external).toBe(issue.url));
+  });
+
+  it('renders an Issue snapshot in the Queue', async () => {
+    const live = liveState();
+    if (live._tag !== 'Live') throw new Error('expected Live state');
+    const queued: SessionStreamItem = {
+      ...live,
+      state: {
+        ...live.state,
+        queue: [
+          {
+            id: msgId,
+            parts: [
+              {
+                _tag: 'issue',
+                ref: { projectId, key: IssueKey.make('42') },
+                title: 'Fix composer',
+                type: 'Bug',
+                state: 'Active',
+                url: 'https://example.com/42',
+                binding: {
+                  kind: 'azure-boards',
+                  canonicalPath: 'org/project',
+                  scope: { opaque: 'all', label: 'All' },
+                },
+                isClosed: false,
+                author: '',
+                assignees: [],
+                labels: [],
+                milestone: null,
+                createdAt: '',
+                updatedAt: '',
+                comments: [],
+                omittedComments: 0,
+                body: 'snapshot',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { fixture } = mount({ events: [queued] });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="queue-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    const pill = fixture.nativeElement.querySelector(
+      '[data-testid="queue-issue-pill"]',
+    ) as HTMLButtonElement;
+    expect(pill.textContent).toContain('Bug 42 · Fix composer');
+    expect(pill.title).toBe('Active');
   });
 });

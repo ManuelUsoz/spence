@@ -25,6 +25,28 @@ type Inbound = {
 };
 let nextId = 0;
 
+const testDestination = (request: TransportRequest, original: URL): string => {
+  if (process.env['SPENCE_E2E'] !== '1') return request.url;
+  const configured =
+    process.env[
+      request.kind === 'github' ? 'SPENCE_E2E_TRACKER_GITHUB_URL' : 'SPENCE_E2E_TRACKER_AZURE_URL'
+    ];
+  if (configured === undefined) return request.url;
+  try {
+    const mock = new URL(configured);
+    if (
+      mock.protocol !== 'http:' ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(mock.hostname) ||
+      mock.username ||
+      mock.password
+    )
+      return request.url;
+    return new URL(original.pathname + original.search, mock).toString();
+  } catch {
+    return request.url;
+  }
+};
+
 /** Execute only known HTTPS tracker endpoints; redirects must never receive credentials. */
 export const attachTransport = (
   port: MessagePort,
@@ -65,7 +87,7 @@ export const attachTransport = (
             });
             const etag = request.headers?.['if-none-match'];
             if (etag !== undefined) headers.set('if-none-match', etag);
-            const response = await fetcher(request.url, {
+            const response = await fetcher(testDestination(request, url), {
               method: request.method,
               redirect: 'manual',
               headers,

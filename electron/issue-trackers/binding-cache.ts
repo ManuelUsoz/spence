@@ -32,11 +32,17 @@ const summariesFile = (
 });
 const detailsFile = (
   binding: TrackerBinding,
-): VersionedFile<{ readonly entries: ReadonlyArray<IssueDetail> }> => ({
+): VersionedFile<{
+  readonly entries: ReadonlyArray<IssueDetail>;
+  readonly fetchedAt?: Readonly<Record<string, number>>;
+}> => ({
   file: `${bindingCacheDirectory(binding)}/details-lru.json`,
   version: 1,
   migrations: [],
-  schema: Schema.Struct({ entries: Schema.Array(IssueDetail) }),
+  schema: Schema.Struct({
+    entries: Schema.Array(IssueDetail),
+    fetchedAt: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
+  }),
   initial: () => ({ entries: [] }),
 });
 export const readCachedSummaries = (
@@ -124,10 +130,11 @@ export const readCachedDetail = (store: StoreShape, binding: TrackerBinding, key
       const file = detailsFile(binding);
       const data = yield* store
         .readVersioned(file)
-        .pipe(Effect.catchTag('StoreError', () => Effect.succeed({ entries: [] })));
+        .pipe(Effect.catchTag('StoreError', () => Effect.succeed(file.initial())));
       const detail = data.entries.find((entry) => entry.key === key);
       if (detail === undefined) return null;
       yield* store.writeVersioned(file, {
+        ...data,
         entries: [...data.entries.filter((entry) => entry.key !== key), detail],
       });
       return detail;
@@ -144,7 +151,7 @@ export const saveCachedDetail = (
       const file = detailsFile(binding);
       const data = yield* store
         .readVersioned(file)
-        .pipe(Effect.catchTag('StoreError', () => Effect.succeed({ entries: [] })));
+        .pipe(Effect.catchTag('StoreError', () => Effect.succeed(file.initial())));
       const ordered = [...data.entries.filter((entry) => entry.key !== detail.key), detail];
       const pinned = ordered.filter((entry) => pinnedKeys.has(entry.key));
       const unpinned = ordered.filter((entry) => !pinnedKeys.has(entry.key));
@@ -156,6 +163,24 @@ export const saveCachedDetail = (
       );
       yield* store.writeVersioned(file, {
         entries: ordered.filter((entry) => keep.has(entry.key)),
+        fetchedAt: {
+          ...Object.fromEntries(
+            Object.entries(data.fetchedAt ?? {}).filter(([key]) =>
+              ordered.some((entry) => entry.key === key && keep.has(entry.key)),
+            ),
+          ),
+          [detail.key]: yield* Clock.currentTimeMillis,
+        },
       });
     }),
+  );
+
+export const readCachedDetailFetchedAt = (
+  store: StoreShape,
+  binding: TrackerBinding,
+  key: IssueKey,
+) =>
+  store.readVersioned(detailsFile(binding)).pipe(
+    Effect.map((data) => data.fetchedAt?.[key]),
+    Effect.catchTag('StoreError', () => Effect.succeed(undefined)),
   );
