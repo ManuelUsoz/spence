@@ -83,6 +83,7 @@
     "shiki": "^4.6.0",
     "tailwind-merge": "^3.5.0",
     "tslib": "^2.9.1",
+    "turndown": "^7.2.5",
     "unified": "^11.0.5",
     "ws": "^8.23.0",
     "zod": "4.6.7"
@@ -104,6 +105,7 @@
     "@testing-library/angular": "^19.6.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
+    "@types/turndown": "^5.0.6",
     "@types/ws": "^8.18.2",
     "@vitest/browser-playwright": "^5.1.1",
     "concurrently": "^10.0.7",

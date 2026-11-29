@@ -21,6 +21,10 @@ const entryPoints = [
     outfile: 'dist-electron/notification-worker.js',
   },
   {
+    entryPoints: ['electron/issue-trackers/issue-worker.ts'],
+    outfile: 'dist-electron/issue-worker.js',
+  },
+  {
     entryPoints: ['electron/git-hosts/pr-worker.ts'],
     outfile: 'dist-electron/pr-worker.js',
   },

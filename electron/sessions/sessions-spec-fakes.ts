@@ -1,3 +1,4 @@
+import type { IssueSnapshots } from '../issue-trackers/issue-snapshots';
 import { Effect, Fiber, Layer, Option, Result, Stream } from 'effect';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -81,6 +82,7 @@ export const withSessionsCustom = <A, E>(
     readonly fallbackAgentId?: AgentId;
     readonly picker?: Effect.Effect<Option.Option<string>>;
     readonly pullRequests?: Layer.Layer<PullRequestsService>;
+    readonly issueSnapshots?: Layer.Layer<IssueSnapshots>;
   },
   body: (
     project: ProjectId,
@@ -183,10 +185,14 @@ export const withSessionsCustom = <A, E>(
       ),
       Layer.provide(Layer.succeed(AgentCatalog, makeAgentCatalog(entries, fallbackId))),
     );
-    const layer =
+    const withPr =
       options.pullRequests === undefined
         ? baseLayer
         : baseLayer.pipe(Layer.provide(options.pullRequests));
+    const layer =
+      options.issueSnapshots === undefined
+        ? withPr
+        : withPr.pipe(Layer.provide(options.issueSnapshots));
     return yield* Effect.gen(function* () {
       const existing =
         options.storeRoot === undefined ? undefined : (yield* Projects.use((p) => p.list))[0];

@@ -1,3 +1,4 @@
+import { IssueSnapshots, type IssueRef } from '../issue-trackers/issue-snapshots';
 import type {
   AgentCapabilities as AcpAgentCapabilities,
   AuthMethod,
@@ -246,6 +247,7 @@ export interface SessionsShape {
     parts: ReadonlyArray<MessagePart>,
     from?: MessageSender,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    issues?: ReadonlyArray<IssueRef>,
   ) => Effect.Effect<TurnId, SessionError>;
   readonly runWorkflow: (
     id: SessionId,
@@ -253,18 +255,21 @@ export interface SessionsShape {
     verificationOf?: TurnId,
     workflow?: WorkflowKind,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    issues?: ReadonlyArray<IssueRef>,
   ) => Effect.Effect<TurnId, SessionError>;
   /** Injects a Message into the running Turn without cancelling it; `NotRunning` when none runs. */
   readonly steer: (
     id: SessionId,
     parts: ReadonlyArray<MessagePart>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    issues?: ReadonlyArray<IssueRef>,
   ) => Effect.Effect<void, SessionError>;
   /** Lines a Message up in the Queue; with no Turn running it starts one at once. */
   readonly enqueue: (
     id: SessionId,
     parts: ReadonlyArray<MessagePart>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    issues?: ReadonlyArray<IssueRef>,
   ) => Effect.Effect<void, SessionError>;
   /**
    * Lines up a Message another Session sent (`from`), as the Composer would: says whether it started a Turn at once
@@ -336,6 +341,13 @@ export interface SessionsShape {
   readonly getComposer: (id: SessionId) => Effect.Effect<ComposerDraft>;
   /** Stores unsent Composer text and images in main across window reloads. */
   readonly setComposer: (id: SessionId, draft: ComposerDraft) => Effect.Effect<void>;
+  readonly getBindingImpact: (
+    id: ProjectId,
+  ) => Effect.Effect<{ readonly drafts: number; readonly attachments: number }>;
+  readonly clearIssueAttachments: (id: ProjectId) => Effect.Effect<void>;
+  readonly issueDraftRefs: Effect.Effect<
+    ReadonlyArray<NonNullable<ComposerDraft['issues']>[number]>
+  >;
   /** Prepares a reviewed Summary handoff for Switch Agent, Model change, or `memoryLost` recovery. */
   readonly prepareHandoff: (input: {
     readonly sessionId: SessionId;
@@ -649,6 +661,45 @@ export const layerSessions = Layer.effect(
     const deleteQueue = yield* DeleteQueue;
     const browserService = yield* BrowserService;
     const prService = Option.getOrUndefined(yield* Effect.serviceOption(PullRequestsService));
+    const issueSnapshots = Option.getOrUndefined(yield* Effect.serviceOption(IssueSnapshots));
+    const composers = new Map<SessionId, ComposerDraft>();
+    const resolveIssues = Effect.fnUntraced(function* (
+      session: LiveSession,
+      refs: ReadonlyArray<IssueRef> | undefined,
+      available: number,
+    ) {
+      if (refs === undefined || refs.length === 0) return [];
+      const unique = [
+        ...new Map(refs.map((ref) => [JSON.stringify([ref.projectId, ref.key]), ref])).values(),
+      ];
+      if (
+        unique.some((ref) => ref.projectId !== session.meta.projectId) ||
+        unique.length > available
+      ) {
+        return yield* new SessionError({
+          reason: 'IssueUnavailable',
+          detail:
+            'Issue attachments must belong to this Project and fit the five-attachment limit.',
+        });
+      }
+      if (issueSnapshots === undefined)
+        return yield* new SessionError({
+          reason: 'IssueUnavailable',
+          detail: 'Issue tracker service is unavailable.',
+        });
+      return yield* Effect.forEach(unique, (ref) =>
+        issueSnapshots
+          .snapshot(
+            ref,
+            [...composers.values()].flatMap((draft) => draft.issues ?? []),
+          )
+          .pipe(
+            Effect.mapError(
+              (error) => new SessionError({ reason: 'IssueUnavailable', detail: error.detail }),
+            ),
+          ),
+      );
+    });
     const execFileAsync = promisify(execFile);
     const inspectWorktreeHead = (
       cwd: string,
@@ -2985,6 +3036,7 @@ export const layerSessions = Layer.effect(
       workflowRun?: WorkflowRun,
       coordinated?: MessageId,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+      issues?: ReadonlyArray<IssueRef>,
     ): Effect.fn.Return<TurnId, SessionError> {
       const session = yield* lookup(id);
       if (isNativeWorker(session.meta)) {
@@ -3002,7 +3054,12 @@ export const layerSessions = Layer.effect(
         });
       }
       const prParts = yield* resolvePullRequestParts(session, pullRequests);
-      const parts = prParts.length === 0 ? rawParts : [...rawParts, ...prParts];
+      const issueParts = yield* resolveIssues(
+        session,
+        issues,
+        MAX_COMPOSER_PULL_REQUESTS - prParts.length,
+      );
+      const parts = [...rawParts, ...prParts, ...issueParts];
       const workflow = workflowRoles.get(id);
       const busy = yield* Effect.sync(() => {
         if (
@@ -3389,10 +3446,16 @@ export const layerSessions = Layer.effect(
       verificationOf?: TurnId,
       workflow: WorkflowKind = 'coordinate',
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+      issues?: ReadonlyArray<IssueRef>,
     ) {
       const parent = yield* lookup(id);
       const prParts = yield* resolvePullRequestParts(parent, pullRequests);
-      const submitted = prParts.length === 0 ? rawSubmitted : [...rawSubmitted, ...prParts];
+      const issueParts = yield* resolveIssues(
+        parent,
+        issues,
+        MAX_COMPOSER_PULL_REQUESTS - prParts.length,
+      );
+      const submitted = [...rawSubmitted, ...prParts, ...issueParts];
       const turnId = TurnId.make(randomUUID());
       const originalTurnId = verificationOf ?? turnId;
       const { coordinator, divideAndConquer } = yield* settings.get;
@@ -4202,6 +4265,7 @@ export const layerSessions = Layer.effect(
       id: SessionId,
       rawParts: ReadonlyArray<MessagePart>,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+      issues?: ReadonlyArray<IssueRef>,
     ): Effect.fn.Return<void, SessionError> {
       const session = yield* lookup(id);
       return yield* session.steeringLock(
@@ -4221,7 +4285,12 @@ export const layerSessions = Layer.effect(
             });
           }
           const prParts = yield* resolvePullRequestParts(session, pullRequests);
-          const parts = prParts.length === 0 ? rawParts : [...rawParts, ...prParts];
+          const issueParts = yield* resolveIssues(
+            session,
+            issues,
+            MAX_COMPOSER_PULL_REQUESTS - prParts.length,
+          );
+          const parts = [...rawParts, ...prParts, ...issueParts];
           // Steer supersedes a pending Permission request: it is answered cancelled, then the Message redirects.
           yield* cancelPermissions(session);
           const toSessionError = (error: AcpError): SessionError =>
@@ -4344,10 +4413,16 @@ export const layerSessions = Layer.effect(
       rawParts: ReadonlyArray<MessagePart>,
       from?: MessageSender,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+      issues?: ReadonlyArray<IssueRef>,
     ): Effect.fn.Return<'started' | 'queued', SessionError> {
       const session = yield* lookup(id);
       const prParts = yield* resolvePullRequestParts(session, pullRequests);
-      const parts = prParts.length === 0 ? rawParts : [...rawParts, ...prParts];
+      const issueParts = yield* resolveIssues(
+        session,
+        issues,
+        MAX_COMPOSER_PULL_REQUESTS - prParts.length,
+      );
+      const parts = [...rawParts, ...prParts, ...issueParts];
       const item: QueuedMessage = {
         id: MessageId.make(randomUUID()),
         parts,
@@ -4364,7 +4439,8 @@ export const layerSessions = Layer.effect(
       id: SessionId,
       parts: ReadonlyArray<MessagePart>,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
-    ) => enqueueMessage(id, parts, undefined, pullRequests).pipe(Effect.asVoid);
+      issues?: ReadonlyArray<IssueRef>,
+    ) => enqueueMessage(id, parts, undefined, pullRequests, issues).pipe(Effect.asVoid);
 
     const sessionTitle = (session: LiveSession): string => displayTitle(session.state.title);
 
@@ -6295,8 +6371,6 @@ export const layerSessions = Layer.effect(
       );
     });
 
-    const composers = new Map<SessionId, ComposerDraft>();
-
     const markDraftPanels = (
       workspace: WorkspaceState,
       draftIds: ReadonlySet<SessionId>,
@@ -6790,17 +6864,63 @@ export const layerSessions = Layer.effect(
 
     const setComposer = (id: SessionId, draft: ComposerDraft): Effect.Effect<void> =>
       Effect.sync(() => {
+        const seenPrs = new Set<string>();
+        const pullRequests = (draft.pullRequests ?? [])
+          .filter((attachment) => {
+            const key = composerPullRequestAttachmentKey(attachment);
+            if (seenPrs.has(key)) return false;
+            seenPrs.add(key);
+            return true;
+          })
+          .slice(0, MAX_COMPOSER_PULL_REQUESTS);
+        const seenIssues = new Set<string>();
+        const issues = (draft.issues ?? [])
+          .filter((issue) => {
+            const key = JSON.stringify([issue.projectId, issue.key]);
+            if (seenIssues.has(key)) return false;
+            seenIssues.add(key);
+            return true;
+          })
+          .slice(0, MAX_COMPOSER_PULL_REQUESTS - pullRequests.length);
+        const bounded = {
+          ...draft,
+          ...(draft.pullRequests === undefined ? {} : { pullRequests }),
+          ...(draft.issues === undefined ? {} : { issues }),
+        };
         if (
           draft.text === '' &&
           draft.images.length === 0 &&
-          (draft.pullRequests ?? []).length === 0 &&
+          pullRequests.length === 0 &&
+          issues.length === 0 &&
           (draft.quotes ?? []).length === 0
-        ) {
+        )
           composers.delete(id);
-        } else {
-          composers.set(id, draft);
+        else composers.set(id, bounded);
+      });
+    const getBindingImpact = (id: ProjectId) =>
+      Effect.sync(() => {
+        let drafts = 0;
+        let attachments = 0;
+        for (const draft of composers.values()) {
+          const count = draft.issues?.filter((issue) => issue.projectId === id).length ?? 0;
+          if (count > 0) drafts++;
+          attachments += count;
+        }
+        return { drafts, attachments };
+      });
+    const clearIssueAttachments = (id: ProjectId) =>
+      Effect.sync(() => {
+        for (const [sessionId, draft] of composers) {
+          if (draft.issues?.some((issue) => issue.projectId === id))
+            composers.set(sessionId, {
+              ...draft,
+              issues: draft.issues.filter((issue) => issue.projectId !== id),
+            });
         }
       });
+    const issueDraftRefs = Effect.sync(() =>
+      [...composers.values()].flatMap((draft) => draft.issues ?? []),
+    );
 
     yield* browserService.setOriginPermissionHandler({
       getPermissionMode: (id) => open.get(id)?.state.options.permissionMode,
@@ -6841,8 +6961,8 @@ export const layerSessions = Layer.effect(
       folderOf,
       isDraft,
       setDraftFolder,
-      prompt: (id, parts, from, pullRequests) =>
-        prompt(id, parts, from, undefined, undefined, pullRequests),
+      prompt: (id, parts, from, pullRequests, issues) =>
+        prompt(id, parts, from, undefined, undefined, pullRequests, issues),
       runWorkflow,
       steer,
       enqueue,
@@ -6871,6 +6991,9 @@ export const layerSessions = Layer.effect(
       restoreTabs,
       getComposer,
       setComposer,
+      getBindingImpact,
+      clearIssueAttachments,
+      issueDraftRefs,
       prepareHandoff,
       revalidateHandoff,
       executeHandoff,

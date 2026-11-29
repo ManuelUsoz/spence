@@ -1,7 +1,15 @@
+import { LinksRpcs } from '../../../shared/links/links.rpc';
+import { IssuesState } from '../../core/issues-state';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Effect, Layer, Stream } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
-import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
+import { Deferred, Effect, Layer, Stream } from 'effect';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { IssueKey } from '../../../shared/issue-trackers/issue-key';
+import {
+  IssueTrackersRpcs,
+  type IssueSummary,
+  type ProjectIssuesState,
+} from '../../../shared/issue-trackers/issue-trackers.rpc';
+import { ProjectId, ProjectsRpcs, Timestamp } from '../../../shared/projects/projects.rpc';
 import {
   PullRequestNumber,
   PullRequestsRpcs,
@@ -97,11 +105,20 @@ describe('SessionView PR attachments & @ picker', () => {
   });
 
   const mount = (options: {
+    readonly draft?: ComposerDraft;
+    readonly getDraft?: () => ComposerDraft;
+    readonly issueChanges?: Stream.Stream<ProjectIssuesState>;
+    readonly issueSummaries?: ReadonlyArray<IssueSummary>;
+    readonly issueStatus?: 'available' | 'unbound' | 'disconnected';
     readonly summaries?: ReadonlyArray<PullRequestSummary>;
     readonly lookupPr?: PullRequestSummary;
     readonly events?: ReadonlyArray<SessionStreamItem>;
     readonly onPrompt?: (pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>) => void;
     readonly onSavedDraft?: (draft: ComposerDraft) => void;
+    readonly changedBinding?: boolean;
+    readonly onExternal?: (url: string) => void;
+    readonly onIssues?: (issues: ComposerDraft['issues']) => void;
+    readonly onIssueLookup?: (key: string) => void;
   }) => {
     const summaries = options.summaries ?? [
       makePr(10, 'Initial setup'),
@@ -109,15 +126,46 @@ describe('SessionView PR attachments & @ picker', () => {
     ];
     const layer = makeDesktopTestLayer(
       Layer.mergeAll(
+        ProjectsRpcs.toLayer({
+          'Projects.list': () => Effect.succeed([]),
+          'Projects.add': () => Effect.die('unused'),
+          'Projects.addFolder': () => Effect.die('unused'),
+          'Projects.rename': () => Effect.die('unused'),
+          'Projects.remove': () => Effect.void,
+          'Projects.locate': () => Effect.die('unused'),
+          'Projects.locateFolder': () => Effect.die('unused'),
+          'Projects.check': () =>
+            Effect.succeed({
+              id: projectId,
+              name: 'Demo',
+              path: '/demo',
+              addedAt: now,
+              lastUsedAt: now,
+              folderMissing: false,
+              settings: {
+                issueTracker: {
+                  kind: 'github-issues',
+                  canonicalPath: options.changedBinding ? 'other/repo' : 'acme/spence',
+                  scope: { opaque: 'all', label: 'Entire project' },
+                },
+              },
+            }),
+          'Projects.setSettings': () => Effect.die('unused'),
+        }),
+        LinksRpcs.toLayer({
+          'Links.openExternal': ({ url }) => Effect.sync(() => options.onExternal?.(url)),
+        }),
         SessionsRpcs.toLayer({
           'Session.events': () => Stream.fromIterable([liveState(), ...(options.events ?? [])]),
-          'Session.getComposer': () => Effect.succeed({ text: '', images: [] }),
+          'Session.getComposer': () =>
+            Effect.succeed(options.getDraft?.() ?? options.draft ?? { text: '', images: [] }),
           'Session.setComposer': ({ draft }) => {
             options.onSavedDraft?.(draft);
             return Effect.void;
           },
-          'Session.prompt': ({ pullRequests }) => {
+          'Session.prompt': ({ pullRequests, issues }) => {
             options.onPrompt?.(pullRequests);
+            options.onIssues?.(issues?.map((issue) => ({ ...issue, title: '' })));
             return Effect.succeed(turnId);
           },
           'Session.changes': () => Stream.empty,
@@ -149,6 +197,65 @@ describe('SessionView PR attachments & @ picker', () => {
           'Session.listHandoffAttempts': () => Effect.succeed([]),
           'Session.setTabs': () => Effect.void,
           'Session.restoreTabs': () => Effect.succeed(null),
+        }),
+        IssueTrackersRpcs.toLayer({
+          'IssueTrackers.changes': () =>
+            options.issueChanges ??
+            Stream.succeed({
+              projectId,
+              status: options.issueStatus ?? 'available',
+              cachedAt: Date.now(),
+            }),
+          'IssueTrackers.listIssues': () =>
+            Effect.succeed(
+              options.issueSummaries ?? [
+                {
+                  key: IssueKey.make('42'),
+                  title: 'Fix composer',
+                  type: 'Issue',
+                  state: 'Open',
+                  isClosed: false,
+                  assignedToMe: true,
+                  labels: [],
+                  assignees: [],
+                  author: 'alice',
+                  updatedAt: '2026-01-01',
+                  commentCount: 0,
+                  url: 'https://example.com/42',
+                },
+              ],
+            ),
+          'IssueTrackers.lookupByKey': ({ key }) => {
+            options.onIssueLookup?.(key);
+            return Effect.succeed({
+              key,
+              title: 'Found by key',
+              type: 'Issue',
+              state: 'Open',
+              isClosed: false,
+              assignedToMe: false,
+              labels: [],
+              assignees: [],
+              author: 'alice',
+              updatedAt: '2026-01-01',
+              commentCount: 0,
+              url: 'https://example.com/99',
+              body: '',
+              comments: [],
+              linked: [],
+            });
+          },
+          'IssueTrackers.getIssue': () => Effect.die('unused'),
+          'IssueTrackers.getAccount': () => Effect.die('unused'),
+          'IssueTrackers.connectAzure': () => Effect.die('unused'),
+          'IssueTrackers.verifyAzure': () => Effect.die('unused'),
+          'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
+          'IssueTrackers.discoverScopes': () => Effect.die('unused'),
+          'IssueTrackers.suggestBinding': () => Effect.die('unused'),
+          'IssueTrackers.discoverProjects': () => Effect.die('unused'),
+          'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
+          'IssueTrackers.setBinding': () => Effect.die('unused'),
+          'IssueTrackers.clearBinding': () => Effect.die('unused'),
         }),
         PullRequestsRpcs.toLayer({
           'HostAuth.getAccounts': () =>
@@ -208,6 +315,212 @@ describe('SessionView PR attachments & @ picker', () => {
       prState: TestBed.inject(PullRequestsState),
     };
   };
+
+  it('prioritizes assigned Issues on an empty query and filters by title', async () => {
+    const issue = (
+      key: string,
+      title: string,
+      assignedToMe: boolean,
+      updatedAt: string,
+    ): IssueSummary => ({
+      key: IssueKey.make(key),
+      title,
+      type: 'Issue',
+      state: 'Open',
+      isClosed: false,
+      assignedToMe,
+      labels: [],
+      assignees: [],
+      author: 'alice',
+      updatedAt,
+      commentCount: 0,
+      url: 'https://example.com/' + key,
+    });
+    const { fixture } = mount({
+      issueSummaries: [
+        issue('1', 'Other issue', false, '2026-02-01'),
+        issue('2', 'Fix login', true, '2026-01-01'),
+      ],
+    });
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = '!';
+    textarea.setSelectionRange(1, 1);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const buttons = fixture.nativeElement.querySelectorAll(
+        '[data-testid="composer-issue-popover"] button',
+      );
+      expect(buttons[0]?.textContent).toContain('Fix login');
+    });
+    textarea.value = '!login';
+    textarea.setSelectionRange(6, 6);
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-issue-popover"]')?.textContent,
+    ).toContain('Fix login');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-issue-popover"]')?.textContent,
+    ).not.toContain('Other issue');
+  });
+
+  it('shows cache-only wrong-kind hints in each picker', async () => {
+    const lookedUp: string[] = [];
+    const { fixture } = mount({ onIssueLookup: (key) => lookedUp.push(key) });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+    });
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = '@42';
+    textarea.setSelectionRange(3, 3);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Issue 42 exists: use !');
+    });
+    textarea.value = '!42';
+    textarea.setSelectionRange(3, 3);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('PR #42 exists: use @');
+    });
+    expect(lookedUp).toEqual([]);
+  });
+
+  it.each([
+    ['unbound', 'Configure tracker'],
+    ['disconnected', 'Open Settings'],
+  ] as const)('offers setup guidance when the tracker is %s', async (issueStatus, label) => {
+    const { fixture } = mount({ issueStatus });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = '!';
+    textarea.setSelectionRange(1, 1);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="composer-issue-popover"]')?.textContent,
+      ).toContain(label);
+    });
+  });
+
+  it('looks up an uncached Issue number and displays the result', async () => {
+    const lookedUp: string[] = [];
+    const { fixture } = mount({ onIssueLookup: (key) => lookedUp.push(key) });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = '!99';
+    textarea.setSelectionRange(3, 3);
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    fixture.detectChanges();
+    expect(lookedUp).toEqual(['99']);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-issue-popover"]')?.textContent,
+    ).toContain('Found by key');
+  });
+
+  it('refreshes the open Composer after its tracker binding is removed', async () => {
+    const changed = Effect.runSync(Deferred.make<ProjectIssuesState>());
+    let draft: ComposerDraft = {
+      text: 'Keep text',
+      images: [],
+      issues: [{ projectId, key: IssueKey.make('42'), title: 'Fix composer' }],
+    };
+    const { fixture } = mount({
+      getDraft: () => draft,
+      issueChanges: Stream.concat(
+        Stream.succeed({ projectId, status: 'available' as const }),
+        Stream.fromEffect(Deferred.await(changed)),
+      ),
+    });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    draft = { text: 'Keep text', images: [] };
+    Effect.runSync(Deferred.succeed(changed, { projectId, status: 'unbound' }));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')).toBeNull();
+    });
+    expect((fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
+      'Keep text',
+    );
+  });
+
+  it('restores attached Issues after the Composer reloads', async () => {
+    const { fixture } = mount({
+      draft: {
+        text: 'Keep this',
+        images: [],
+        issues: [{ projectId, key: IssueKey.make('42'), title: 'Fix composer' }],
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')?.textContent,
+    ).toContain('Fix composer');
+    expect((fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
+      'Keep this',
+    );
+  });
+
+  it('sends attached Issues and clears the Composer after success', async () => {
+    let sent: ComposerDraft['issues'];
+    const { fixture } = mount({
+      draft: {
+        text: 'Fix this',
+        images: [],
+        issues: [{ projectId, key: IssueKey.make('42'), title: 'Fix composer' }],
+      },
+      onIssues: (issues) => {
+        sent = issues;
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => {
+      expect(sent?.[0]?.key).toBe('42');
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')).toBeNull();
+  });
+
+  it('attaches a cached Issue from the ! picker and saves it in the draft', async () => {
+    const savedDrafts: ComposerDraft[] = [];
+    const { fixture } = mount({ onSavedDraft: (draft) => savedDrafts.push(draft) });
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = 'Fix !42';
+    textarea.setSelectionRange(7, 7);
+    textarea.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-issue-popover"]')?.textContent,
+    ).toContain('Fix composer');
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')?.textContent,
+    ).toContain('Fix composer');
+    expect(savedDrafts.at(-1)?.issues?.[0]?.key).toBe('42');
+  });
 
   it('opens @ popover, attaches PR pill on Enter stripping @query, persists draft, and sends pullRequests', async () => {
     let sentPullRequests: ReadonlyArray<ComposerPullRequestAttachment> | undefined;
@@ -304,5 +617,127 @@ describe('SessionView PR attachments & @ picker', () => {
     pill?.click();
     expect(prState.prPageOpen()).toBe(true);
     expect(prState.selectedPrNumber()).toBe(42);
+  });
+  it('opens a referenced Issue in the Issues page and uses its URL after rebinding', async () => {
+    let external = '';
+    const issue = {
+      _tag: 'issue' as const,
+      ref: { projectId, key: IssueKey.make('42') },
+      binding: {
+        kind: 'github-issues' as const,
+        canonicalPath: 'acme/spence',
+        scope: { opaque: 'all', label: 'Entire project' },
+      },
+      title: 'Fix composer',
+      type: 'Issue',
+      state: 'open',
+      url: 'https://github.com/acme/spence/issues/42',
+      isClosed: false,
+      author: '',
+      assignees: [],
+      labels: [],
+      milestone: null,
+      createdAt: '',
+      updatedAt: '',
+      comments: [],
+      omittedComments: 0,
+      body: 'Issue context',
+    };
+    const event: SessionStreamItem = {
+      _tag: 'Transcript',
+      event: {
+        seq: 1,
+        at: now,
+        item: { _tag: 'Message', id: msgId, turnId, role: 'user', parts: [issue] },
+      },
+    };
+    const first = mount({ events: [event] });
+    await vi.waitFor(() => {
+      first.fixture.detectChanges();
+      expect(
+        first.fixture.nativeElement.querySelector('[data-testid="message-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    const pill = first.fixture.nativeElement.querySelector(
+      '[data-testid="message-issue-pill"]',
+    ) as HTMLButtonElement;
+    expect(pill.textContent).toContain('Issue #42 · Fix composer');
+    pill.click();
+    const navigation = TestBed.inject(IssuesState);
+    await vi.waitFor(() => expect(navigation.target()?.ref.key).toBe('42'));
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const second = mount({
+      events: [event],
+      changedBinding: true,
+      onExternal: (url) => {
+        external = url;
+      },
+    });
+    await vi.waitFor(() => {
+      second.fixture.detectChanges();
+      expect(
+        second.fixture.nativeElement.querySelector('[data-testid="message-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    (
+      second.fixture.nativeElement.querySelector(
+        '[data-testid="message-issue-pill"]',
+      ) as HTMLButtonElement
+    ).click();
+    await vi.waitFor(() => expect(external).toBe(issue.url));
+  });
+
+  it('renders an Issue snapshot in the Queue', async () => {
+    const live = liveState();
+    if (live._tag !== 'Live') throw new Error('expected Live state');
+    const queued: SessionStreamItem = {
+      ...live,
+      state: {
+        ...live.state,
+        queue: [
+          {
+            id: msgId,
+            parts: [
+              {
+                _tag: 'issue',
+                ref: { projectId, key: IssueKey.make('42') },
+                title: 'Fix composer',
+                type: 'Bug',
+                state: 'Active',
+                url: 'https://example.com/42',
+                binding: {
+                  kind: 'azure-boards',
+                  canonicalPath: 'org/project',
+                  scope: { opaque: 'all', label: 'All' },
+                },
+                isClosed: false,
+                author: '',
+                assignees: [],
+                labels: [],
+                milestone: null,
+                createdAt: '',
+                updatedAt: '',
+                comments: [],
+                omittedComments: 0,
+                body: 'snapshot',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { fixture } = mount({ events: [queued] });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="queue-issue-pill"]'),
+      ).not.toBeNull();
+    });
+    const pill = fixture.nativeElement.querySelector(
+      '[data-testid="queue-issue-pill"]',
+    ) as HTMLButtonElement;
+    expect(pill.textContent).toContain('Bug 42 · Fix composer');
+    expect(pill.title).toBe('Active');
   });
 });

@@ -5,7 +5,9 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
+import { PullRequestNumber } from '../../src/shared/pull-requests/pull-requests.rpc';
 import { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
 import {
   SessionId,
   TurnId,
@@ -654,6 +656,106 @@ describe('Permission requests and the Permission mode', () => {
               status: 'idle',
             },
           ]);
+        }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'deduplicates Issue attachments and limits a draft to five',
+    () =>
+      withSessions((project) =>
+        Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const id = yield* sessions.create(project);
+          const issue = (key: string) => ({
+            projectId: project,
+            key: IssueKey.make(key),
+            title: key,
+          });
+          yield* sessions.setComposer(id, {
+            text: '',
+            images: [],
+            issues: [
+              issue('1'),
+              issue('1'),
+              issue('2'),
+              issue('3'),
+              issue('4'),
+              issue('5'),
+              issue('6'),
+            ],
+          });
+          expect((yield* sessions.getComposer(id)).issues?.map((entry) => entry.key)).toEqual([
+            '1',
+            '2',
+            '3',
+            '4',
+            '5',
+          ]);
+        }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'shares the five attachment limit between Pull requests and Issues',
+    () =>
+      withSessions((project) =>
+        Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const id = yield* sessions.create(project);
+          const pullRequest = {
+            kind: 'pullRequest' as const,
+            projectId: project,
+            ref: {
+              repo: { host: 'github' as const, canonicalPath: 'org/repo' },
+              number: PullRequestNumber.make(1),
+            },
+            title: 'PR',
+            state: 'open' as const,
+            headSha: 'abc',
+            url: 'https://example.com/pr',
+          };
+          const issue = (key: string) => ({
+            projectId: project,
+            key: IssueKey.make(key),
+            title: key,
+          });
+          yield* sessions.setComposer(id, {
+            text: '',
+            images: [],
+            pullRequests: [pullRequest],
+            issues: [issue('1'), issue('2'), issue('3'), issue('4'), issue('5')],
+          });
+          const draft = yield* sessions.getComposer(id);
+          expect(draft.pullRequests).toHaveLength(1);
+          expect(draft.issues?.map((entry) => entry.key)).toEqual(['1', '2', '3', '4']);
+        }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'counts and clears Issue attachments in drafts for one Project',
+    () =>
+      withSessions((project) =>
+        Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const id = yield* sessions.create(project);
+          yield* sessions.setComposer(id, {
+            text: '',
+            images: [],
+            issues: [{ projectId: project, key: IssueKey.make('123'), title: 'Bug' }],
+          });
+          expect(yield* sessions.getBindingImpact(project)).toEqual({ drafts: 1, attachments: 1 });
+          expect(yield* sessions.issueDraftRefs).toEqual([
+            { projectId: project, key: IssueKey.make('123'), title: 'Bug' },
+          ]);
+          yield* sessions.clearIssueAttachments(project);
+          expect(yield* sessions.getBindingImpact(project)).toEqual({ drafts: 0, attachments: 0 });
+          expect(yield* sessions.issueDraftRefs).toEqual([]);
+          expect((yield* sessions.getComposer(id)).issues).toEqual([]);
         }),
       ),
     TIMEOUT,

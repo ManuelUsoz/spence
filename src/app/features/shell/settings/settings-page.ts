@@ -14,6 +14,7 @@ import { SettingsAgents } from './settings-agents';
 import { SettingsBrowser } from './settings-browser';
 import { SettingsDevices } from './settings-devices';
 import { SettingsGeneral } from './settings-general';
+import { SettingsIssueTrackers } from './settings-issue-trackers';
 import { SettingsGitHosts } from './settings-git-hosts';
 import { SettingsKeyboard } from './settings-keyboard';
 import { SettingsPermissions } from './settings-permissions';
@@ -31,6 +32,7 @@ type SectionId =
   | 'agents'
   | 'permissions'
   | 'browser'
+  | 'issue-trackers'
   | 'git-hosts'
   | 'pull-requests'
   | 'devices'
@@ -51,6 +53,7 @@ const sections = (): ReadonlyArray<Section> => [
   { id: 'permissions', label: $localize`Permissions` },
   { id: 'browser', label: $localize`Browser` },
   { id: 'git-hosts', label: $localize`Git hosts` },
+  { id: 'issue-trackers', label: $localize`Issue trackers` },
   { id: 'pull-requests', label: $localize`Pull requests` },
   { id: 'devices', label: $localize`Devices` },
   { id: 'keyboard', label: $localize`Keyboard` },
@@ -72,6 +75,7 @@ const sections = (): ReadonlyArray<Section> => [
     SettingsPermissions,
     SettingsBrowser,
     SettingsGitHosts,
+    SettingsIssueTrackers,
     SettingsPullRequests,
     SettingsDevices,
     SettingsKeyboard,
@@ -143,6 +147,11 @@ const sections = (): ReadonlyArray<Section> => [
           data-testid="settings-browser"
         />
         <app-settings-git-hosts class="block scroll-mt-6" data-section="git-hosts" />
+        <app-settings-issue-trackers
+          class="block scroll-mt-6"
+          data-section="issue-trackers"
+          (openGitHosts)="jump('git-hosts')"
+        />
         <app-settings-pull-requests class="block scroll-mt-6" data-section="pull-requests" />
         <app-settings-devices class="block scroll-mt-6" data-section="devices" />
         <app-settings-keyboard

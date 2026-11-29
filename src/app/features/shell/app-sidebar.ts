@@ -16,6 +16,8 @@ import {
 } from '@angular/core';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmSidebarImports } from '@ui/sidebar';
+import { IssuesState } from '../../core/issues-state';
+import { PullRequestsState } from '../../core/pull-requests-state';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Effect, Schedule, Stream } from 'effect';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
@@ -54,6 +56,7 @@ import {
   type SidebarWorkerRow,
 } from './session-list';
 import { SessionsState, type SessionTarget } from './sessions-state';
+import { SettingsState } from './settings-state';
 
 const listSessions = (projectId: ProjectId, device: DeviceId | undefined) =>
   Effect.gen(function* () {
@@ -235,6 +238,14 @@ const displayTitle = (
 
       <div hlmSidebarContent class="px-2">
         @if (current(); as project) {
+          <button
+            type="button"
+            data-testid="sidebar-issues"
+            class="hover:bg-sidebar-accent text-muted-foreground hover:text-foreground flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm"
+            (click)="openIssues(project.id)"
+          >
+            Issues
+          </button>
           @switch (sessions().status) {
             @case ('loading') {
               <p class="text-muted-foreground px-2 py-1 text-sm" i18n>Loading…</p>
@@ -311,6 +322,9 @@ export class AppSidebar {
   private readonly locale = inject(LOCALE_ID);
   protected readonly keymap = inject(Keymap);
   protected readonly tabs = inject(Tabs);
+  private readonly settings = inject(SettingsState);
+  private readonly issuesState = inject(IssuesState);
+  private readonly prState = inject(PullRequestsState);
   protected readonly projects = inject(ProjectsState);
   private readonly sessionsState = inject(SessionsState);
   protected readonly devices = inject(RemoteDevices);
@@ -887,6 +901,12 @@ export class AppSidebar {
 
   protected toggleArchived(): void {
     this.archivedOpen.update((open) => !open);
+  }
+
+  protected openIssues(projectId: ProjectId): void {
+    this.settings.set(false);
+    this.prState.closePrPage(projectId);
+    this.issuesState.open.set(true);
   }
 
   private toOpenSession(id: SessionId): OpenSession | null {

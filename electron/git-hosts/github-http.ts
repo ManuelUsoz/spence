@@ -8,6 +8,7 @@ import {
 } from 'effect/http';
 import { createHash } from 'node:crypto';
 import { GitHostError } from '../../src/shared/pull-requests/pull-requests.rpc';
+import { observeGitHubBudget } from './github-budget';
 
 const DEFAULT_HOST = 'github.com';
 const PER_HOST_CONCURRENCY = 4;
@@ -214,6 +215,7 @@ export const layerGitHubHttp = Layer.effect(
             ),
           );
           const headers = normalizeHeaders(response.headers);
+          observeGitHubBudget(headers, yield* Clock.currentTimeMillis);
           if (options?.allowNotModified === true && response.status === 304) {
             return {
               status: 304,

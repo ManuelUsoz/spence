@@ -132,6 +132,7 @@ export const buildStructuredTranscriptExtract = (
   const verifications: string[] = [];
   const imageNotes: string[] = [];
   const pullRequests = new Map<string, string>();
+  const issues = new Map<string, string>();
   const outcomes = new Map<TurnId, TurnEnded['outcome']>();
   const latestTurnMessages = new Map<TurnId, string[]>();
 
@@ -160,6 +161,11 @@ export const buildStructuredTranscriptExtract = (
         );
       }
       for (const part of item.parts) {
+        if (part._tag === 'issue') {
+          const key = JSON.stringify([part.binding.kind, part.binding.canonicalPath, part.ref.key]);
+          if (!issues.has(key)) issues.set(key, `#${part.ref.key} (${part.title}, ${part.state})`);
+          continue;
+        }
         if (part._tag !== 'pullRequest') continue;
         const key = `${part.ref.repo.host}:${part.ref.repo.canonicalPath}#${part.ref.number}`;
         if (!pullRequests.has(key)) {
@@ -223,6 +229,7 @@ export const buildStructuredTranscriptExtract = (
     `Outstanding / interrupted work: ${outstandingWork.length > 0 ? outstandingWork.slice(-4).join('; ') : 'None.'}`,
     `Verification results: ${verifications.length > 0 ? verifications.slice(-4).join('; ') : 'No verification runs recorded.'}`,
     `Images referenced: ${imageNotes.length > 0 ? imageNotes.join('; ') : 'None.'}`,
+    `Issues referenced: ${issues.size > 0 ? [...issues.values()].join('; ') : 'None.'}`,
     `Pull requests referenced: ${pullRequests.size > 0 ? [...pullRequests.values()].join('; ') : 'None.'}`,
     'Missing information: Review and add any local context or uncommitted notes before confirming.',
   ];

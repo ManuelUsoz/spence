@@ -3,6 +3,7 @@ import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
+import { IssuesState } from '../../core/issues-state';
 import { Tabs } from '../../core/tabs';
 import { ProjectsState } from './projects-state';
 import { SettingsState } from './settings-state';
@@ -139,6 +140,7 @@ export class WorkspaceRail {
   private readonly projects = inject(ProjectsState);
   private readonly tabs = inject(Tabs);
   private readonly prState = inject(PullRequestsState);
+  private readonly issuesState = inject(IssuesState);
 
   protected readonly activeProject = computed(() => {
     const ordered = this.projects.ordered();
@@ -152,6 +154,7 @@ export class WorkspaceRail {
   );
 
   protected openSessions(): void {
+    this.issuesState.open.set(false);
     this.settings.set(false);
     this.prState.closePrPage(this.activeProject()?.id ?? null);
     if (this.tabs.activeTabOverlay() !== null) {
@@ -160,6 +163,7 @@ export class WorkspaceRail {
   }
 
   protected openPullRequests(): void {
+    this.issuesState.open.set(false);
     this.settings.set(false);
     if (this.tabs.activeTabOverlay() !== null) {
       this.tabs.closeTabOverlay();
@@ -171,7 +175,7 @@ export class WorkspaceRail {
     {
       id: 'sessions',
       label: $localize`Sessions`,
-      active: !this.settings.open() && !this.prState.prPageOpen(),
+      active: !this.settings.open() && !this.prState.prPageOpen() && !this.issuesState.open(),
       select: () => this.openSessions(),
     },
     {

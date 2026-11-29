@@ -1,3 +1,4 @@
+import { IssueTrackersRpcs } from '../../shared/issue-trackers/issue-trackers.rpc';
 import { UpdateRpcs } from '../../shared/app-info/update.rpc';
 import { Effect, Layer, Stream } from 'effect';
 import { RpcClient, RpcTest, type Rpc, type RpcGroup } from 'effect/rpc';
@@ -346,6 +347,22 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerMessagingUnused,
   layerNotificationsUnused,
   layerPullRequestsUnused,
+  IssueTrackersRpcs.toLayer({
+    'IssueTrackers.listIssues': () => Effect.die('unused'),
+    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
+    'IssueTrackers.getIssue': () => Effect.die('unused'),
+    'IssueTrackers.changes': () => Stream.empty,
+    'IssueTrackers.getAccount': () => Effect.die('unused'),
+    'IssueTrackers.connectAzure': () => Effect.die('unused'),
+    'IssueTrackers.verifyAzure': () => Effect.die('unused'),
+    'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
+    'IssueTrackers.discoverScopes': () => Effect.die('unused'),
+    'IssueTrackers.suggestBinding': () => Effect.die('unused'),
+    'IssueTrackers.discoverProjects': () => Effect.die('unused'),
+    'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
+    'IssueTrackers.setBinding': () => Effect.die('unused'),
+    'IssueTrackers.clearBinding': () => Effect.die('unused'),
+  }),
 );
 
 type DesktopHandler = Rpc.ToHandler<RpcGroup.Rpcs<typeof DesktopRpcs>>;

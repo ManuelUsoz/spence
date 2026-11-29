@@ -109,6 +109,7 @@ export class DraftSessions {
       <app-session-view
         [sessionId]="id"
         [paneId]="paneId()"
+        [panelId]="panel().id"
         [projectId]="projectId()"
         [projectName]="projectName()"
         [focused]="focused()"

@@ -30,6 +30,11 @@ import { HlmTooltipImports } from '@ui/tooltip';
 import { toast } from '@ui/toast';
 import { Cause, Effect, Exit, Option, Schedule, Schema, Stream } from 'effect';
 import { PermissionMode, type ProjectId } from '../../../shared/projects/projects.rpc';
+import { IssueKey } from '../../../shared/issue-trackers/issue-key';
+import type {
+  IssueSummary,
+  ProjectIssuesState,
+} from '../../../shared/issue-trackers/issue-trackers.rpc';
 import type { PullRequestSummary } from '../../../shared/pull-requests/pull-requests.rpc';
 import { AgentId, type Agent } from '../../../shared/agents/agents.rpc';
 import {
@@ -54,6 +59,8 @@ import {
   type HandoffKind,
   type HandoffSourceEndpoint,
   type ImagePart,
+  type IssueRef,
+  type IssuePart,
   type MessagePart,
   type MessageId,
   type PermissionRequestId,
@@ -66,7 +73,7 @@ import {
   type TurnId,
   type WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
-import type { PaneId } from '../../../shared/tabs/tabs.rpc';
+import type { PaneId, PanelId } from '../../../shared/tabs/tabs.rpc';
 import {
   ComposerBridge,
   type ComposerBridgeItem,
@@ -75,6 +82,7 @@ import {
 import { DesktopApi } from '../../core/desktop-api';
 import { DeviceScope } from '../../core/device-scope';
 import { EffectRuntime } from '../../core/effect-runtime';
+import { IssuesState } from '../../core/issues-state';
 import { isTextInputTarget, Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import {
@@ -208,12 +216,14 @@ const sendPrompt = Effect.fnUntraced(function* (
   workflow?: WorkflowKind,
   verificationOf?: TurnId,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+  issues?: ReadonlyArray<IssueRef>,
 ) {
   const api = yield* DesktopApi;
   return yield* api['Session.prompt']({
     sessionId,
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
+    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
     ...(workflow === undefined ? {} : { workflow }),
     ...(verificationOf === undefined ? {} : { verificationOf }),
   });
@@ -223,12 +233,14 @@ const steerTurn = Effect.fnUntraced(function* (
   sessionId: SessionId,
   parts: ReadonlyArray<MessagePart>,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+  issues?: ReadonlyArray<IssueRef>,
 ) {
   const api = yield* DesktopApi;
   yield* api['Session.steer']({
     sessionId,
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
+    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
   });
 });
 
@@ -236,12 +248,14 @@ const enqueueMessage = Effect.fnUntraced(function* (
   sessionId: SessionId,
   parts: ReadonlyArray<MessagePart>,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+  issues?: ReadonlyArray<IssueRef>,
 ) {
   const api = yield* DesktopApi;
   yield* api['Session.enqueue']({
     sessionId,
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
+    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
   });
 });
 
@@ -689,6 +703,21 @@ function greetingFor(hour: number): string {
                           (click)="openPrPart(part)"
                         >
                           <span class="truncate">{{ prAttachmentLabel(part) }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                  @if (row.message.issues.length > 0) {
+                    <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-issue-pills">
+                      @for (part of row.message.issues; track $index) {
+                        <button
+                          type="button"
+                          class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
+                          data-testid="message-issue-pill"
+                          [title]="part.state"
+                          (click)="openIssuePart(part)"
+                        >
+                          <span class="truncate">{{ issuePartLabel(part) }}</span>
                         </button>
                       }
                     </div>
@@ -1166,6 +1195,21 @@ function greetingFor(hour: number): string {
                 @if (queuedImages(item).length > 0) {
                   <app-image-strip [images]="queuedImages(item)" />
                 }
+                @if (queuedIssues(item).length > 0) {
+                  <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="queue-issue-pills">
+                    @for (part of queuedIssues(item); track $index) {
+                      <button
+                        type="button"
+                        class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
+                        data-testid="queue-issue-pill"
+                        [title]="part.state"
+                        (click)="openIssuePart(part)"
+                      >
+                        <span class="truncate">{{ issuePartLabel(part) }}</span>
+                      </button>
+                    }
+                  </div>
+                }
                 @if (queuedPullRequests(item).length > 0) {
                   <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="queue-pr-pills">
                     @for (part of queuedPullRequests(item); track $index) {
@@ -1454,6 +1498,25 @@ function greetingFor(hour: number): string {
                 }
               </div>
             }
+            @if (attachedIssues().length > 0) {
+              <div class="flex flex-wrap gap-1.5">
+                @for (issue of attachedIssues(); track issue.key) {
+                  <span
+                    class="bg-muted border-border/70 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+                    data-testid="composer-issue-pill"
+                  >
+                    Issue #{{ issue.key }} · {{ issue.title }}
+                    <button
+                      type="button"
+                      aria-label="Remove Issue attachment"
+                      (click)="removeIssue(issue.key)"
+                    >
+                      ×
+                    </button>
+                  </span>
+                }
+              </div>
+            }
             @if (attachedQuotes().length > 0) {
               <div class="flex flex-col gap-1.5" data-testid="composer-quotes">
                 @for (quote of attachedQuotes(); track quoteKey(quote)) {
@@ -1667,6 +1730,59 @@ function greetingFor(hour: number): string {
                   </div>
                 </div>
               }
+              @if (issueMentionOpen()) {
+                <div
+                  [class]="commandsListClass()"
+                  role="listbox"
+                  aria-label="Issues"
+                  data-testid="composer-issue-popover"
+                >
+                  <div class="max-h-60 overflow-y-auto p-1">
+                    @if (wrongKindPr(); as number) {
+                      <p class="text-muted-foreground px-2 text-xs">
+                        PR #{{ number }} exists: use @
+                      </p>
+                    }
+                    @if (
+                      issueState()?.status === 'unbound' || issueState()?.status === 'scope-missing'
+                    ) {
+                      <button
+                        type="button"
+                        class="underline p-2 text-xs"
+                        (mousedown)="$event.preventDefault(); configureIssues()"
+                      >
+                        Configure tracker
+                      </button>
+                    } @else if (issueState()?.status === 'disconnected') {
+                      <button
+                        type="button"
+                        class="underline p-2 text-xs"
+                        (mousedown)="
+                          $event.preventDefault(); issueNavigation.openSettings.update(increment)
+                        "
+                      >
+                        Open Settings
+                      </button>
+                    } @else {
+                      @for (issue of issueMentionResults(); track issue.key; let i = $index) {
+                        <button
+                          type="button"
+                          role="option"
+                          [attr.aria-selected]="selectedIssueMention() === i"
+                          class="hover:bg-accent flex w-full gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs"
+                          [class.bg-accent]="selectedIssueMention() === i"
+                          (mousedown)="$event.preventDefault(); pickIssue(issue)"
+                        >
+                          <span class="font-mono">#{{ issue.key }}</span
+                          ><span>{{ issue.title }}</span>
+                        </button>
+                      } @empty {
+                        <p class="text-muted-foreground px-2.5 py-2 text-xs">No matching Issues.</p>
+                      }
+                    }
+                  </div>
+                </div>
+              }
               @if (prMentionOpen()) {
                 <div
                   [class]="commandsListClass()"
@@ -1676,6 +1792,11 @@ function greetingFor(hour: number): string {
                   data-testid="composer-pr-popover"
                 >
                   <div class="max-h-60 overflow-y-auto p-1">
+                    @if (wrongKindIssue(); as number) {
+                      <p class="text-muted-foreground px-2 text-xs">
+                        Issue {{ number }} exists: use !
+                      </p>
+                    }
                     @for (pr of prMentionResults(); track pr.ref.number; let i = $index) {
                       <button
                         type="button"
@@ -2183,6 +2304,7 @@ export class SessionView implements OnInit {
 
   readonly sessionId = input.required<SessionId>();
   readonly paneId = input<PaneId | null>(null);
+  readonly panelId = input<PanelId | null>(null);
   readonly projectId = input<ProjectId | null>(null);
   /** The Project's name, for the fresh-Session greeting. */
   readonly projectName = input('');
@@ -2248,7 +2370,40 @@ export class SessionView implements OnInit {
   /** Selected index in the filtered Commands list. */
   protected readonly selectedCommand = signal(0);
 
+  protected readonly issueNavigation = inject(IssuesState);
   private readonly prState = inject(PullRequestsState);
+  protected readonly attachedIssues = signal<NonNullable<ComposerDraft['issues']>>([]);
+  protected readonly issueMentionOpen = signal(false);
+  protected readonly selectedIssueMention = signal(0);
+  private readonly issueSummaries = signal<ReadonlyArray<IssueSummary>>([]);
+  private readonly issueState = signal<ProjectIssuesState | null>(null);
+  private dismissedIssueMention = false;
+  private lastIssueLookup = '';
+  protected readonly activeIssueMention = computed(() => {
+    const caret = this.composerCaret();
+    if (caret.start !== caret.end) return null;
+    const before = this.draft().slice(0, caret.start);
+    const start = before.lastIndexOf('!');
+    if (start < 0 || (start > 0 && !/\s/.test(before[start - 1] ?? ''))) return null;
+    const query = before.slice(start + 1);
+    return /\s/.test(query) ? null : { start, end: caret.start, query };
+  });
+  protected readonly issueMentionResults = computed(() => {
+    if (this.issueState()?.status === 'unbound' || this.issueState()?.status === 'disconnected')
+      return [];
+    const query = (this.activeIssueMention()?.query ?? '').toLowerCase();
+    return this.issueSummaries()
+      .filter((issue) => (issue.key + ' ' + issue.title).toLowerCase().includes(query))
+      .slice()
+      .sort((a, b) => {
+        if (query === '' && a.assignedToMe !== b.assignedToMe) return a.assignedToMe ? -1 : 1;
+        const aMatch = a.title.toLowerCase().indexOf(query);
+        const bMatch = b.title.toLowerCase().indexOf(query);
+        if (query !== '' && aMatch !== bMatch)
+          return (aMatch < 0 ? 999 : aMatch) - (bMatch < 0 ? 999 : bMatch);
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+  });
   protected readonly attachedPullRequests = signal<ReadonlyArray<ComposerPullRequestAttachment>>(
     [],
   );
@@ -2310,6 +2465,22 @@ export class SessionView implements OnInit {
       linkedPrNumber: linked?.primary.ref.number ?? null,
       query: mention?.query ?? '',
     });
+  });
+
+  protected readonly wrongKindIssue = computed(() => {
+    const query = this.activeAtMention()?.query ?? '';
+    return /^\d+$/.test(query) && this.issueSummaries().some((item) => item.key === query)
+      ? query
+      : null;
+  });
+  protected readonly wrongKindPr = computed(() => {
+    const query = this.activeIssueMention()?.query ?? '';
+    const state = this.prState.stateForProject(this.projectId());
+    return /^\d+$/.test(query) &&
+      state?._tag === 'Available' &&
+      state.summaries.some((item) => String(item.ref.number) === query)
+      ? query
+      : null;
   });
 
   protected readonly running = computed(
@@ -2766,7 +2937,11 @@ export class SessionView implements OnInit {
     if (this.workflowArmed() === undefined && status !== 'ready' && status !== 'stopped')
       return false;
     return (
-      this.draft().trim() !== '' || this.images().length > 0 || this.attachedPastes().length > 0
+      this.draft().trim() !== '' ||
+      this.images().length > 0 ||
+      this.attachedPastes().length > 0 ||
+      this.attachedIssues().length > 0 ||
+      this.attachedPullRequests().length > 0
     );
   });
   protected readonly attachmentBudget = computed(() => {
@@ -3000,6 +3175,29 @@ export class SessionView implements OnInit {
       }
     });
 
+    effect(() => {
+      const pending = this.issueNavigation.pendingDraft();
+      if (
+        pending === null ||
+        pending.panelId !== this.panelId() ||
+        pending.issue.projectId !== this.projectId() ||
+        !this.isDraft() ||
+        !this.composerLoaded()
+      )
+        return;
+      const issue = pending.issue;
+      this.issueNavigation.pendingDraft.set(null);
+      this.attachedIssues.update((items) => [...items, issue]);
+      this.pinAttachedIssue(issue.projectId, issue.key);
+      void this.runtime.run(
+        DesktopApi.use((api) =>
+          api['Session.rename']({
+            sessionId: this.sessionId(),
+            title: '#' + issue.key + ' · ' + issue.title,
+          }),
+        ),
+      );
+    });
     // Consume PR attachments and lazy PR Worktree config queued by Reference in Session / Start Session.
     effect(() => {
       const sid = this.sessionId();
@@ -3033,6 +3231,84 @@ export class SessionView implements OnInit {
       }
     });
 
+    effect((onCleanup) => {
+      const projectId = this.projectId();
+      if (projectId === null) return;
+      const controller = new AbortController();
+      void this.runtime.run(
+        Stream.unwrap(
+          DesktopApi.use((api) => Effect.succeed(api['IssueTrackers.changes']({ projectId }))),
+        ).pipe(
+          Stream.runForEach((state) =>
+            Effect.sync(() =>
+              untracked(() => {
+                const previous = this.issueState();
+                this.issueState.set(state);
+                if (
+                  previous === null &&
+                  state.status !== 'unbound' &&
+                  state.status !== 'disconnected'
+                ) {
+                  void this.runtime
+                    .run(
+                      DesktopApi.use((api) =>
+                        api['IssueTrackers.listIssues']({
+                          projectId,
+                          cacheOnly: true,
+                          state: 'all',
+                        }),
+                      ),
+                    )
+                    .then((exit) => {
+                      if (Exit.isSuccess(exit) && this.projectId() === projectId)
+                        this.issueSummaries.set(exit.value);
+                    });
+                } else if (
+                  previous !== null &&
+                  this.composerLoaded() &&
+                  this.attachedIssues().length > 0 &&
+                  state.status !== 'disconnected'
+                ) {
+                  void this.runtime.run(getComposer(this.sessionId())).then((exit) => {
+                    if (Exit.isSuccess(exit)) this.attachedIssues.set(exit.value.issues ?? []);
+                  });
+                }
+              }),
+            ),
+          ),
+        ),
+        { signal: controller.signal },
+      );
+      onCleanup(() => controller.abort());
+    });
+    effect(() => {
+      const token = this.activeIssueMention();
+      const projectId = this.projectId();
+      if (
+        !this.issueMentionOpen() ||
+        token === null ||
+        projectId === null ||
+        !/^\d+$/.test(token.query)
+      )
+        return;
+      if (this.issueSummaries().some((item) => item.key === token.query)) return;
+      const key = projectId + ':' + token.query;
+      if (this.lastIssueLookup === key || this.issueState()?.status !== 'available') return;
+      this.lastIssueLookup = key;
+      void this.runtime
+        .run(
+          DesktopApi.use((api) =>
+            api['IssueTrackers.lookupByKey']({ projectId, key: IssueKey.make(token.query) }),
+          ),
+        )
+        .then((exit) => {
+          if (Exit.isSuccess(exit) && this.projectId() === projectId)
+            this.issueSummaries.update((items) => [
+              exit.value,
+              ...items.filter((item) => item.key !== exit.value.key),
+            ]);
+        });
+    });
     // On-demand PullRequests.lookupByNumber when typing @#<number>.
     effect(() => {
       const mention = this.activeAtMention();
@@ -3233,12 +3509,14 @@ export class SessionView implements OnInit {
       text: this.draft(),
       images: this.images(),
       ...(prs.length > 0 ? { pullRequests: prs } : {}),
+      ...(this.attachedIssues().length > 0 ? { issues: this.attachedIssues() } : {}),
       ...(quotes.length > 0 ? { quotes } : {}),
     };
     if (
       this.lastSaved !== null &&
       draft.text === this.lastSaved.text &&
       draft.images === this.lastSaved.images &&
+      JSON.stringify(draft.issues ?? []) === JSON.stringify(this.lastSaved.issues ?? []) &&
       (draft.pullRequests ?? []).length === (this.lastSaved.pullRequests ?? []).length &&
       (draft.pullRequests ?? []).every(
         (p, i) =>
@@ -3287,8 +3565,10 @@ export class SessionView implements OnInit {
         this.draft() === '' &&
         this.images().length === 0 &&
         this.attachedPullRequests().length === 0 &&
+        this.attachedIssues().length === 0 &&
         this.attachedQuotes().length === 0
       ) {
+        this.attachedIssues.set(exit.value.issues ?? []);
         if (exit.value.text !== '') this.draft.set(exit.value.text);
         if (exit.value.images.length > 0) this.images.set(exit.value.images);
         if (exit.value.pullRequests !== undefined && exit.value.pullRequests.length > 0) {
@@ -3369,6 +3649,16 @@ export class SessionView implements OnInit {
     const previousFileQuery = this.activeFileMention()?.query ?? null;
     this.draft.set(value);
     this.composerCaret.set(caret);
+    const issueToken = this.activeIssueMention();
+    if (issueToken === null) {
+      this.issueMentionOpen.set(false);
+      this.dismissedIssueMention = false;
+    } else if (!this.dismissedIssueMention) {
+      if (!this.issueMentionOpen()) this.loadIssues();
+      this.issueMentionOpen.set(true);
+      this.selectedIssueMention.set(0);
+      this.updateCommandsPlacement();
+    }
     const atToken = this.activeAtMention();
     if (atToken === null) {
       this.prMentionOpen.set(false);
@@ -3504,6 +3794,87 @@ export class SessionView implements OnInit {
     this.dismissedPrMention = token === null ? null : { start: token.start, query: token.query };
   }
 
+  protected readonly increment = (value: number): number => value + 1;
+  protected configureIssues(): void {
+    const projectId = this.projectId();
+    if (projectId !== null) this.issueNavigation.configureProject.set(projectId);
+  }
+  private loadIssues(): void {
+    const projectId = this.projectId();
+    if (projectId === null) return;
+    void this.runtime
+      .run(
+        DesktopApi.use((api) =>
+          api['IssueTrackers.listIssues']({ projectId, cacheOnly: true, state: 'all' }),
+        ),
+      )
+      .then((exit) => {
+        if (Exit.isSuccess(exit) && this.projectId() === projectId)
+          this.issueSummaries.set(exit.value);
+        const state = this.issueState();
+        if (
+          state?.status === 'available' &&
+          (state.cachedAt === undefined || Date.now() - state.cachedAt > 30_000)
+        ) {
+          void this.runtime
+            .run(
+              DesktopApi.use((api) =>
+                api['IssueTrackers.listIssues']({ projectId, background: true, state: 'all' }),
+              ),
+            )
+            .then((fresh) => {
+              if (Exit.isSuccess(fresh) && this.projectId() === projectId)
+                this.issueSummaries.update((cached) => [
+                  ...fresh.value,
+                  ...cached.filter(
+                    (item) => !fresh.value.some((freshItem) => freshItem.key === item.key),
+                  ),
+                ]);
+            });
+        }
+      });
+  }
+  protected removeIssue(key: string): void {
+    this.attachedIssues.update((issues) => issues.filter((issue) => issue.key !== key));
+  }
+  protected pickIssue(issue: IssueSummary): void {
+    const projectId = this.projectId();
+    const token = this.activeIssueMention();
+    if (projectId === null || token === null) return;
+    if (
+      !this.attachedIssues().some((item) => item.projectId === projectId && item.key === issue.key)
+    ) {
+      if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
+        toast.info('You can attach up to 5 references per Message.');
+        return;
+      }
+      this.attachedIssues.update((items) => [
+        ...items,
+        { projectId, key: issue.key, title: issue.title },
+      ]);
+    }
+    const stripped = stripAtMentionToken(this.draft(), token);
+    this.draft.set(stripped.text);
+    this.composerCaret.set({ start: stripped.caret, end: stripped.caret });
+    this.composerInput()?.nativeElement.setSelectionRange(stripped.caret, stripped.caret);
+    this.issueMentionOpen.set(false);
+    this.pinAttachedIssue(projectId, issue.key);
+  }
+  private pinAttachedIssue(projectId: ProjectId, key: IssueSummary['key']): void {
+    const draft: ComposerDraft = {
+      text: this.draft(),
+      images: this.images(),
+      pullRequests: this.attachedPullRequests(),
+      issues: this.attachedIssues(),
+      quotes: this.attachedQuotes(),
+    };
+    void this.runtime.run(
+      setComposer(this.sessionId(), draft).pipe(
+        Effect.andThen(DesktopApi.use((api) => api['IssueTrackers.getIssue']({ projectId, key }))),
+        Effect.ignore,
+      ),
+    );
+  }
   private dismissFileMentions(): void {
     this.fileMentionOpen.set(false);
     const token = this.activeFileMention();
@@ -3549,6 +3920,10 @@ export class SessionView implements OnInit {
   }
 
   protected attachPrItem(attachment: ComposerPullRequestAttachment): void {
+    if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
+      toast.info('You can attach up to 5 references per Message.');
+      return;
+    }
     const res = addPrAttachment(this.attachedPullRequests(), attachment);
     if (res.added) {
       this.attachedPullRequests.set(res.list);
@@ -3587,6 +3962,43 @@ export class SessionView implements OnInit {
       headSha: pr.headSha,
       url: pr.url,
     });
+  }
+
+  protected issuePartLabel(part: IssuePart): string {
+    const key =
+      part.binding.kind === 'azure-boards'
+        ? `${part.type} ${part.ref.key}`
+        : `Issue #${part.ref.key}`;
+    return `${key} · ${part.title}`;
+  }
+
+  protected queuedIssues(item: QueuedMessage): ReadonlyArray<IssuePart> {
+    return item.parts.filter((part): part is IssuePart => part._tag === 'issue');
+  }
+
+  protected openIssuePart(part: IssuePart): void {
+    void this.runtime.run(
+      DesktopApi.use((api) => api['Projects.check']({ id: part.ref.projectId })).pipe(
+        Effect.tap((project) =>
+          Effect.sync(() => {
+            const current = project.settings.issueTracker;
+            const saved = part.binding;
+            if (
+              part.ref.projectId === this.projectId() &&
+              current !== undefined &&
+              current.kind === saved.kind &&
+              current.canonicalPath === saved.canonicalPath &&
+              current.scope.opaque === saved.scope.opaque
+            ) {
+              this.issueNavigation.target.set(part);
+              this.issueNavigation.open.set(true);
+            } else this.onOpenLink(part.url);
+          }),
+        ),
+        Effect.catch(() => Effect.sync(() => this.onOpenLink(part.url))),
+      ),
+      { signal: this.aborts.signal },
+    );
   }
 
   protected openPrPart(part: PullRequestPart): void {
@@ -3693,6 +4105,33 @@ export class SessionView implements OnInit {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    if (event.key === '!') this.dismissedIssueMention = false;
+    if (this.issueMentionOpen()) {
+      const results = this.issueMentionResults();
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        this.selectedIssueMention.update((i) =>
+          event.key === 'ArrowDown'
+            ? Math.min(i + 1, Math.max(0, results.length - 1))
+            : Math.max(i - 1, 0),
+        );
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.issueMentionOpen.set(false);
+        this.dismissedIssueMention = true;
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.isComposing) {
+        const selected = results[this.selectedIssueMention()];
+        if (selected !== undefined) {
+          event.preventDefault();
+          this.pickIssue(selected);
+          return;
+        }
+      }
+    }
     if (event.key === '@' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       this.dismissedPrMention = null;
     }
@@ -4663,6 +5102,7 @@ export class SessionView implements OnInit {
     }
     const workflow = this.workflowArmed();
     const pullRequests = this.attachedPullRequests();
+    const issues = this.attachedIssues();
     this.sending.set(true);
     // A draft that chose "New worktree" gets its worktree now; if that fails the message stays in the Composer.
     if (!((await this.composerStatus()?.prepare(trimmed)) ?? true)) {
@@ -4670,14 +5110,14 @@ export class SessionView implements OnInit {
       return;
     }
     const exit = await this.runtime.run(
-      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests),
+      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests, issues),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
       if (this.workflowArmed() === workflow) this.workflowArmed.set(undefined);
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests, quotes, pastes);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
         this.restoreFailedTurn(exit.value);
@@ -4686,9 +5126,15 @@ export class SessionView implements OnInit {
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (
+      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+        toast.error(failure.detail, {
+          action: { label: $localize`Retry`, onClick: () => void this.send() },
+        });
+      } else if (
         failure?._tag === 'SessionError' &&
-        (this.workflowArmed() !== undefined || failure.reason === 'PullRequestUnavailable')
+        (this.workflowArmed() !== undefined ||
+          failure.reason === 'PullRequestUnavailable' ||
+          failure.reason === 'IssueUnavailable')
       ) {
         toast.error(failure.detail);
       } else {
@@ -4722,6 +5168,7 @@ export class SessionView implements OnInit {
     text: string,
     images: ReadonlyArray<Attached>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
+    issues?: ReadonlyArray<IssueRef>,
     quotes?: ReadonlyArray<ComposerQuote>,
     pastes?: ReadonlyArray<ComposerPaste>,
   ): void {
@@ -4729,12 +5176,14 @@ export class SessionView implements OnInit {
       this.draft() === text &&
       this.images() === images &&
       (pullRequests === undefined || this.attachedPullRequests() === pullRequests) &&
+      (issues === undefined || this.attachedIssues() === issues) &&
       (quotes === undefined || this.attachedQuotes() === quotes) &&
       (pastes === undefined || this.attachedPastes() === pastes)
     ) {
       this.draft.set('');
       this.images.set([]);
       this.attachedPullRequests.set([]);
+      this.attachedIssues.set([]);
       this.attachedQuotes.set([]);
       this.expandedQuotes.set(new Set());
       this.attachedPastes.set([]);
@@ -4847,18 +5296,26 @@ export class SessionView implements OnInit {
     this.fileMentionOpen.set(false);
     const { text, images, quotes, pastes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
+    const issues = this.attachedIssues();
     this.sending.set(true);
-    const exit = await this.runtime.run(enqueueMessage(this.sessionId(), parts, pullRequests), {
-      signal: this.aborts.signal,
-    });
+    const exit = await this.runtime.run(
+      enqueueMessage(this.sessionId(), parts, pullRequests, issues),
+      {
+        signal: this.aborts.signal,
+      },
+    );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      this.consumeDraft(text, images, pullRequests, quotes, pastes);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       return;
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+        toast.error(failure.detail, {
+          action: { label: $localize`Retry`, onClick: () => void this.queueDraft() },
+        });
+      } else if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
         toast.error(failure.detail);
       } else {
         toast.error($localize`Could not queue the Message.`);
@@ -4874,13 +5331,14 @@ export class SessionView implements OnInit {
     this.fileMentionOpen.set(false);
     const { text, images, quotes, pastes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
+    const issues = this.attachedIssues();
     this.sending.set(true);
-    const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests), {
+    const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests, issues), {
       signal: this.aborts.signal,
     });
     if (Exit.isSuccess(exit)) {
       this.sending.set(false);
-      this.consumeDraft(text, images, pullRequests, quotes, pastes);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       return;
     }
     const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
@@ -4888,10 +5346,14 @@ export class SessionView implements OnInit {
       !this.aborts.signal.aborted &&
       failure !== undefined &&
       failure._tag === 'SessionError' &&
-      failure.reason === 'PullRequestUnavailable'
+      (failure.reason === 'PullRequestUnavailable' || failure.reason === 'IssueUnavailable')
     ) {
       this.sending.set(false);
-      toast.error(failure.detail);
+      if (failure.reason === 'IssueUnavailable')
+        toast.error(failure.detail, {
+          action: { label: $localize`Retry`, onClick: () => void this.steerDraft() },
+        });
+      else toast.error(failure.detail);
       return;
     }
     if (
@@ -4901,13 +5363,13 @@ export class SessionView implements OnInit {
       failure.reason === 'NotRunning'
     ) {
       const fallback = await this.runtime.run(
-        sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests),
+        sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
         { signal: this.aborts.signal },
       );
       this.sending.set(false);
       if (Exit.isSuccess(fallback)) {
         this.sentTurn = fallback.value;
-        this.consumeDraft(text, images, pullRequests, quotes, pastes);
+        this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
         this.messageSent.emit(this.sessionId());
         return;
       }

@@ -809,6 +809,31 @@ const toBlock = (part: MessagePart): ContentBlock => {
             : { uri: part.uri, ...mimeType, blob: part.contents.blob },
       };
     }
+    case 'issue': {
+      const cached =
+        part.cachedFetchedAt === undefined
+          ? ''
+          : `[cached snapshot · fetched at ${part.cachedFetchedAt}; offline/unreachable]\n`;
+      const context = [
+        `${part.type} #${part.ref.key}: ${part.title}`,
+        `URL: ${part.url}`,
+        `State: ${part.state}`,
+        `Closed: ${part.isClosed}`,
+        `Author: ${part.author}`,
+        `Assignees: ${part.assignees.join(', ')}`,
+        `Labels: ${part.labels.join(', ')}`,
+        `Milestone: ${part.milestone ?? ''}`,
+        `Created: ${part.createdAt}`,
+        `Updated: ${part.updatedAt}`,
+        '',
+        part.body,
+        ...(part.omittedComments > 0 ? [`[${part.omittedComments} older comments omitted]`] : []),
+        ...part.comments.map(
+          (comment) => `${comment.author} · ${comment.createdAt}\n${comment.body}`,
+        ),
+      ].join('\n');
+      return { type: 'text', text: `<issue_context>\n${cached}${context}\n</issue_context>` };
+    }
     case 'pullRequest':
       return {
         type: 'text',

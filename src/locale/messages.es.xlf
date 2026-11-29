@@ -3337,6 +3337,130 @@
         <source>{VAR_PLURAL, plural, =1 {Serving 1 Remote device} other {Serving <x id="INTERPOLATION"/> Remote devices}}</source>
         <target state="translated">{VAR_PLURAL, plural, =1 {Sirviendo a 1 Dispositivo remoto} other {Sirviendo a <x id="INTERPOLATION"/> Dispositivos remotos}}</target>
       </trans-unit>
+      <trans-unit id="1176990449799757498" datatype="html">
+        <source>Issues</source>
+        <target>Incidencias</target>
+      </trans-unit>
+      <trans-unit id="2172902003676402663" datatype="html">
+        <source> Refresh </source>
+        <target> Actualizar </target>
+      </trans-unit>
+      <trans-unit id="804902831594908492" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ degradedMessage() }}"/> · cached<x id="INTERPOLATION_1" equiv-text="{{ cacheAge() }}"/></source>
+        <target><x id="INTERPOLATION" equiv-text="{{ degradedMessage() }}"/> · en caché<x id="INTERPOLATION_1" equiv-text="{{ cacheAge() }}"/></target>
+      </trans-unit>
+      <trans-unit id="7228080640525385992" datatype="html">
+        <source>Configure an issue tracker for this Project.</source>
+        <target>Configura un gestor de incidencias para este proyecto.</target>
+      </trans-unit>
+      <trans-unit id="5161225038105179720" datatype="html">
+        <source>The issue tracker account is disconnected.</source>
+        <target>La cuenta del gestor de incidencias está desconectada.</target>
+      </trans-unit>
+      <trans-unit id="8841293633241105845" datatype="html">
+        <source>The issue tracker is unavailable.</source>
+        <target>El gestor de incidencias no está disponible.</target>
+      </trans-unit>
+      <trans-unit id="6463856575075392187" datatype="html">
+        <source> Configure tracker </source>
+        <target> Configurar gestor </target>
+      </trans-unit>
+      <trans-unit id="2512673725740608725" datatype="html">
+        <source> Open Settings </source>
+        <target> Abrir configuración </target>
+      </trans-unit>
+      <trans-unit id="7140677495418965586" datatype="html">
+        <source>The selected tracker scope is no longer available.</source>
+        <target>El alcance seleccionado ya no está disponible.</target>
+      </trans-unit>
+      <trans-unit id="2944994372237995777" datatype="html">
+        <source> Choose scope </source>
+        <target> Elegir alcance </target>
+      </trans-unit>
+      <trans-unit id="264409204990344056" datatype="html">
+        <source>Reconnect the issue tracker · cached<x id="INTERPOLATION" equiv-text="{{ cacheAge() }}"/></source>
+        <target>Vuelve a conectar el gestor de incidencias · en caché<x id="INTERPOLATION" equiv-text="{{ cacheAge() }}"/></target>
+      </trans-unit>
+      <trans-unit id="4386066512707472988" datatype="html">
+        <source>Search Issues</source>
+        <target>Buscar incidencias</target>
+      </trans-unit>
+      <trans-unit id="7928977294374267222" datatype="html">
+        <source>Issue state</source>
+        <target>Estado de la incidencia</target>
+      </trans-unit>
+      <trans-unit id="1616102757855967475" datatype="html">
+        <source>All</source>
+        <target>Todas</target>
+      </trans-unit>
+      <trans-unit id="8224724288725812333" datatype="html">
+        <source>Assignee</source>
+        <target>Asignación</target>
+      </trans-unit>
+      <trans-unit id="8735898909983023348" datatype="html">
+        <source>Assigned to me</source>
+        <target>Asignadas a mí</target>
+      </trans-unit>
+      <trans-unit id="5688689512360192323" datatype="html">
+        <source>Loading Issues…</source>
+        <target>Cargando incidencias…</target>
+      </trans-unit>
+      <trans-unit id="117954017715534854" datatype="html">
+        <source>comments</source>
+        <target>comentarios</target>
+      </trans-unit>
+      <trans-unit id="7701657782894921598" datatype="html">
+        <source>No Issues found.</source>
+        <target>No se encontraron incidencias.</target>
+      </trans-unit>
+      <trans-unit id="5688462374174490321" datatype="html">
+        <source> Load more </source>
+        <target> Cargar más </target>
+      </trans-unit>
+      <trans-unit id="850074550601673798" datatype="html">
+        <source> Back to Issues </source>
+        <target> Volver a incidencias </target>
+      </trans-unit>
+      <trans-unit id="148620010862619300" datatype="html">
+        <source>Loading Issue…</source>
+        <target>Cargando incidencia…</target>
+      </trans-unit>
+      <trans-unit id="5275640792644102487" datatype="html">
+        <source> Select an Issue to see its details. </source>
+        <target> Selecciona una incidencia para ver sus detalles. </target>
+      </trans-unit>
+      <trans-unit id="6374631628438894394" datatype="html">
+        <source>Rate limit reached</source>
+        <target>Se alcanzó el límite de solicitudes</target>
+      </trans-unit>
+      <trans-unit id="8128332942062237541" datatype="html">
+        <source>Azure DevOps throttled · retry in <x id="seconds" equiv-text="Math.max(0, Math.ceil((reset - this.now()) / 1_000))"/>s</source>
+        <target>Azure DevOps limitó las solicitudes · reintentar en <x id="seconds" equiv-text="Math.max(0, Math.ceil((reset - this.now()) / 1_000))"/>s</target>
+      </trans-unit>
+      <trans-unit id="2164866946136432996" datatype="html">
+        <source>Rate limit reached · resets <x id="time" equiv-text="new Date(reset).toLocaleTimeString(undefined, { hour: &apos;2-digit&apos;, minute: &apos;2-digit&apos; })"/></source>
+        <target>Límite de solicitudes alcanzado · se restablece a las <x id="time" equiv-text="new Date(reset).toLocaleTimeString(undefined, { hour: &apos;2-digit&apos;, minute: &apos;2-digit&apos; })"/></target>
+      </trans-unit>
+      <trans-unit id="2363672841740259819" datatype="html">
+        <source>Could not load cached Issues.</source>
+        <target>No se pudieron cargar las incidencias en caché.</target>
+      </trans-unit>
+      <trans-unit id="6070267653671276482" datatype="html">
+        <source>Not available offline.</source>
+        <target>No está disponible sin conexión.</target>
+      </trans-unit>
+      <trans-unit id="313850810538580916" datatype="html">
+        <source>Offline</source>
+        <target state="translated">Sin conexión</target>
+      </trans-unit>
+      <trans-unit id="2872026558791535166" datatype="html">
+        <source>Reconnect the issue tracker</source>
+        <target>Vuelve a conectar el gestor de incidencias</target>
+      </trans-unit>
+      <trans-unit id="8756186494746993163" datatype="html">
+        <source>Could not reach the issue tracker.</source>
+        <target>No se pudo conectar con el gestor de incidencias.</target>
+      </trans-unit>
       <trans-unit id="2021347152084730854" datatype="html">
         <source>Resize Panes</source>
         <target>Cambiar tamaño de paneles</target>
@@ -3558,10 +3682,6 @@
       <trans-unit id="4854396465510517671" datatype="html">
         <source>Target</source>
         <target state="translated">Destino</target>
-      </trans-unit>
-      <trans-unit id="313850810538580916" datatype="html">
-        <source>Offline</source>
-        <target state="translated">Sin conexión</target>
       </trans-unit>
       <trans-unit id="7916152071449778955" datatype="html">
         <source> Not connected </source>
@@ -3835,6 +3955,70 @@
       <trans-unit id="3008573030448240863" datatype="html">
         <source>Edited</source>
         <target>Editado</target>
+      </trans-unit>
+      <trans-unit id="5061336117765133957" datatype="html">
+        <source>Issue tracker</source>
+        <target>Gestor de incidencias</target>
+      </trans-unit>
+      <trans-unit id="5789755019593038075" datatype="html">
+        <source>Unbind</source>
+        <target>Desvincular</target>
+      </trans-unit>
+      <trans-unit id="3233880908022484394" datatype="html">
+        <source>owner/repository or organization/project</source>
+        <target>propietario/repositorio u organización/proyecto</target>
+      </trans-unit>
+      <trans-unit id="735047346492870977" datatype="html">
+        <source> Discover projects </source>
+        <target> Descubrir proyectos </target>
+      </trans-unit>
+      <trans-unit id="7047572971445448461" datatype="html">
+        <source>Choose a project</source>
+        <target>Elige un proyecto</target>
+      </trans-unit>
+      <trans-unit id="8964288831791883529" datatype="html">
+        <source>Select a scope</source>
+        <target>Selecciona un alcance</target>
+      </trans-unit>
+      <trans-unit id="1153546119552504405" datatype="html">
+        <source> Bind </source>
+        <target> Vincular </target>
+      </trans-unit>
+      <trans-unit id="2498177503072649827" datatype="html">
+        <source>Change issue tracker binding?</source>
+        <target>¿Cambiar la vinculación del gestor de incidencias?</target>
+      </trans-unit>
+      <trans-unit id="2276972813455342033" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>: <x id="INTERPOLATION_1" equiv-text="{{ oldLabel() }}"/> → <x id="INTERPOLATION_2" equiv-text="{{ newLabel() }}"/>. <x id="INTERPOLATION_3" equiv-text="{{ impact().drafts }}"/> drafts, <x id="INTERPOLATION_4" equiv-text="{{ impact().attachments }}"/> attachments will be removed. </source>
+        <target> <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>: <x id="INTERPOLATION_1" equiv-text="{{ oldLabel() }}"/> → <x id="INTERPOLATION_2" equiv-text="{{ newLabel() }}"/>. Se eliminarán <x id="INTERPOLATION_4" equiv-text="{{ impact().attachments }}"/> adjuntos de <x id="INTERPOLATION_3" equiv-text="{{ impact().drafts }}"/> borradores. </target>
+      </trans-unit>
+      <trans-unit id="2059379852720358428" datatype="html">
+        <source>Rebind</source>
+        <target>Volver a vincular</target>
+      </trans-unit>
+      <trans-unit id="3348838157629906715" datatype="html">
+        <source>Could not discover projects. Enter a path manually.</source>
+        <target>No se pudieron descubrir proyectos. Introduce una ruta manualmente.</target>
+      </trans-unit>
+      <trans-unit id="6990121826957916876" datatype="html">
+        <source>Entire project</source>
+        <target>Proyecto completo</target>
+      </trans-unit>
+      <trans-unit id="4016227414143939397" datatype="html">
+        <source>Could not discover scopes. You can still choose the entire project.</source>
+        <target>No se pudieron descubrir los alcances. Aún puedes elegir el proyecto completo.</target>
+      </trans-unit>
+      <trans-unit id="2378796716767382346" datatype="html">
+        <source>Could not check affected drafts.</source>
+        <target>No se pudieron comprobar los borradores afectados.</target>
+      </trans-unit>
+      <trans-unit id="6956684777878635922" datatype="html">
+        <source>Unbound</source>
+        <target>Sin vincular</target>
+      </trans-unit>
+      <trans-unit id="8707859175601614490" datatype="html">
+        <source>Could not change the issue tracker binding.</source>
+        <target>No se pudo cambiar la vinculación del gestor de incidencias.</target>
       </trans-unit>
       <trans-unit id="2036385784445048444" datatype="html">
         <source>Restart and update Spence?</source>
@@ -4216,9 +4400,9 @@
         <source>Disconnect GitHub account?</source>
         <target state="translated">¿Desconectar cuenta de GitHub?</target>
       </trans-unit>
-      <trans-unit id="4492621289333105725" datatype="html">
-        <source> This removes <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> and clears cached Pull requests from this Device. </source>
-        <target state="translated"> Esto elimina <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> y borra los Pull requests en caché de este Dispositivo. </target>
+      <trans-unit id="3432554945261430970" datatype="html">
+        <source> This removes <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> and clears cached Pull requests and Issues from this Device. </source>
+        <target> Esto elimina <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/>@<x id="INTERPOLATION" equiv-text="{{ account.handle }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/> y borra las solicitudes de cambios e incidencias almacenadas en este dispositivo. </target>
       </trans-unit>
       <trans-unit id="1619503028303150156" datatype="html">
         <source>gh CLI not found on Merged PATH.</source>
@@ -4267,6 +4451,62 @@
       <trans-unit id="2791145711254308885" datatype="html">
         <source>GitHub authentication failed.</source>
         <target state="translated">Falló la autenticación con GitHub.</target>
+      </trans-unit>
+      <trans-unit id="598633276648025055" datatype="html">
+        <source>Issue trackers</source>
+        <target>Seguimiento de incidencias</target>
+      </trans-unit>
+      <trans-unit id="1866424142360338253" datatype="html">
+        <source>Uses your GitHub account from Git hosts</source>
+        <target>Usa tu cuenta de GitHub de los servicios Git</target>
+      </trans-unit>
+      <trans-unit id="3926546522536300277" datatype="html">
+        <source> Go to Git hosts </source>
+        <target> Ir a servicios Git </target>
+      </trans-unit>
+      <trans-unit id="255263873297846945" datatype="html">
+        <source>Could not load Issue tracker accounts.</source>
+        <target>No se pudieron cargar las cuentas de seguimiento de incidencias.</target>
+      </trans-unit>
+      <trans-unit id="1166482527017074136" datatype="html">
+        <source> Secure storage is unavailable. Use session-only authentication; the token stays in memory until you quit. </source>
+        <target> El almacenamiento seguro no está disponible. Usa la autenticación solo para esta sesión; el token permanecerá en memoria hasta que salgas. </target>
+      </trans-unit>
+      <trans-unit id="3208980041287937682" datatype="html">
+        <source>Connected</source>
+        <target>Conectado</target>
+      </trans-unit>
+      <trans-unit id="1877101314983899996" datatype="html">
+        <source> Enter a Personal Access Token with Work Items: Read and Project and Team: read. </source>
+        <target> Introduce un token de acceso personal con Work Items: Read y Project and Team: read. </target>
+      </trans-unit>
+      <trans-unit id="2641489518336550839" datatype="html">
+        <source>Azure DevOps personal access token</source>
+        <target>Token de acceso personal de Azure DevOps</target>
+      </trans-unit>
+      <trans-unit id="4942088247788583869" datatype="html">
+        <source>Disconnect Azure DevOps?</source>
+        <target>¿Desconectar Azure DevOps?</target>
+      </trans-unit>
+      <trans-unit id="3055336458174966479" datatype="html">
+        <source> This removes the token and clears cached Issues on this Device. Project bindings remain disconnected. </source>
+        <target> Esto elimina el token y borra las incidencias almacenadas en este dispositivo. Las vinculaciones de proyectos permanecen desconectadas. </target>
+      </trans-unit>
+      <trans-unit id="2224801811598572023" datatype="html">
+        <source>Could not connect Azure DevOps. Check your token and try again.</source>
+        <target>No se pudo conectar Azure DevOps. Comprueba el token e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="1821757992520987076" datatype="html">
+        <source>Azure DevOps account verified.</source>
+        <target>Cuenta de Azure DevOps verificada.</target>
+      </trans-unit>
+      <trans-unit id="9152079677741259393" datatype="html">
+        <source>Could not verify Azure DevOps. Check your token and permissions, then try again.</source>
+        <target>No se pudo verificar Azure DevOps. Comprueba el token y los permisos e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="8454604970622602970" datatype="html">
+        <source>Could not disconnect Azure DevOps. Try again.</source>
+        <target>No se pudo desconectar Azure DevOps. Inténtalo de nuevo.</target>
       </trans-unit>
       <trans-unit id="1762579199463627317" datatype="html">
         <source>Open Settings</source>
@@ -4715,6 +4955,22 @@
       <trans-unit id="3354573584130359592" datatype="html">
         <source>Choose Model</source>
         <target state="translated">Elegir Modelo</target>
+      </trans-unit>
+      <trans-unit id="2346024984047785710" datatype="html">
+        <source>Toggle sidebar</source>
+        <target>Mostrar u ocultar la barra lateral</target>
+      </trans-unit>
+      <trans-unit id="4930506384627295710" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
+      </trans-unit>
+      <trans-unit id="3334074470958853341" datatype="html">
+        <source>Changes apply at once</source>
+        <target state="translated">Los cambios se aplican al instante</target>
+      </trans-unit>
+      <trans-unit id="2883972582214501605" datatype="html">
+        <source> Issues are available for Local Projects only. </source>
+        <target state="translated"> Las incidencias solo están disponibles para proyectos locales. </target>
       </trans-unit>
       <trans-unit id="3570771475105662960" datatype="html">
         <source>Resize Browser pane</source>

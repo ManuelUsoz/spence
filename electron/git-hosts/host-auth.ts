@@ -226,10 +226,7 @@ export const layerHostAuth = Layer.effect(
     const writeStored = (next: StoredHostAccounts): Effect.Effect<void> =>
       store.writeVersioned(HostAccountsFile, next);
 
-    const fetchGitHubUser = Effect.fnUntraced(function* (
-      token: string,
-      requireScopesHeader: boolean,
-    ) {
+    const fetchGitHubUser = Effect.fnUntraced(function* (token: string) {
       const res = yield* http.getJson<GitHubUserResponse>(`${GITHUB_API_BASE}/user`, {
         headers: { authorization: `Bearer ${token}` },
         coalesce: false,
@@ -243,7 +240,7 @@ export const layerHostAuth = Layer.effect(
       }
       const scopesHeader = res.headers['x-oauth-scopes'];
       const scopes = parseScopes(scopesHeader);
-      if (requireScopesHeader || scopesHeader !== undefined) {
+      if (scopesHeader !== undefined) {
         const missing = missingRequiredScopes(scopes);
         if (missing.length > 0) {
           return yield* new GitHostError({
@@ -260,7 +257,7 @@ export const layerHostAuth = Layer.effect(
           typeof res.data.avatar_url === 'string' && res.data.avatar_url.length > 0
             ? res.data.avatar_url
             : null,
-        scopes: scopes.length > 0 ? scopes : [...GITHUB_REQUIRED_SCOPES],
+        scopes,
       };
     });
 
@@ -454,7 +451,7 @@ export const layerHostAuth = Layer.effect(
 
         if (typeof res.data.access_token === 'string' && res.data.access_token.length > 0) {
           const token = res.data.access_token;
-          const profile = yield* fetchGitHubUser(token, false);
+          const profile = yield* fetchGitHubUser(token);
           const account = yield* saveConnectedAccount(
             host,
             token,
@@ -523,7 +520,7 @@ export const layerHostAuth = Layer.effect(
             detail: 'Enter a GitHub personal access token.',
           });
         }
-        const profile = yield* fetchGitHubUser(token, true);
+        const profile = yield* fetchGitHubUser(token);
         return yield* saveConnectedAccount(host, token, 'pat', persistMode, profile);
       },
     );
@@ -533,7 +530,7 @@ export const layerHostAuth = Layer.effect(
     const importGhCli: HostAuthShape['importGhCli'] = Effect.fnUntraced(
       function* (host, persistMode) {
         const token = yield* ghCli.readToken(host);
-        const profile = yield* fetchGitHubUser(token, true);
+        const profile = yield* fetchGitHubUser(token);
         return yield* saveConnectedAccount(host, token, 'gh-cli', persistMode, profile);
       },
     );
@@ -611,10 +608,7 @@ export const layerHostAuth = Layer.effect(
         return yield* tokenResult.failure;
       }
 
-      const requireScopes = entry.account.authMethod !== 'device-flow';
-      const profileResult = yield* fetchGitHubUser(tokenResult.success, requireScopes).pipe(
-        Effect.result,
-      );
+      const profileResult = yield* fetchGitHubUser(tokenResult.success).pipe(Effect.result);
       if (profileResult._tag === 'Failure') {
         const err = profileResult.failure;
         if (err.reason === 'TokenExpired' || err.reason === 'Forbidden') {
@@ -654,6 +648,7 @@ export const layerHostAuth = Layer.effect(
           delete nextAccounts[host];
           yield* writeStored({ accounts: nextAccounts });
           yield* store.removeDir('pull-requests');
+          yield* store.removeDir('issue-trackers/cache/github-issues');
         }),
       );
 

@@ -26,6 +26,7 @@ const userMessage = (
   text,
   images: [],
   pullRequests: [],
+  issues: [],
   quotes: [],
   steer: false,
   ...extra,

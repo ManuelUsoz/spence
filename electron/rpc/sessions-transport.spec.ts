@@ -1,3 +1,4 @@
+import { IssueKey } from '../../src/shared/issue-trackers/issue-key';
 /**
  * `Session.events` over the real MessagePort transport with the production serialization: the stream's items survive
  * `layerSchemaBinary`, which `makeDesktopTestLayer` does not exercise.
@@ -88,7 +89,33 @@ const served: ReadonlyArray<SessionStreamItem> = [
         id: messageId,
         turnId,
         role: 'agent',
-        parts: [{ _tag: 'text', text: 'Hel' }],
+        parts: [
+          { _tag: 'text', text: 'Hel' },
+          {
+            _tag: 'issue',
+            ref: { projectId: ProjectId.make('p'), key: IssueKey.make('123') },
+            binding: {
+              kind: 'github-issues',
+              canonicalPath: 'owner/repo',
+              scope: { opaque: 'all', label: 'Entire project' },
+            },
+            title: 'Fix',
+            type: 'Issue',
+            state: 'open',
+            url: 'https://github.com/owner/repo/issues/123',
+            isClosed: false,
+            author: 'Ada',
+            assignees: ['Bob'],
+            labels: ['urgent'],
+            milestone: null,
+            createdAt: '2026-01-01',
+            updatedAt: '2026-01-02',
+            body: 'Issue body',
+            comments: [{ author: 'Bob', createdAt: '2026-01-03', body: 'Comment' }],
+            omittedComments: 2,
+            cachedFetchedAt: '2026-01-04T00:00:00.000Z',
+          },
+        ],
       },
     },
   },

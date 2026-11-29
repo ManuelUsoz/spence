@@ -11,7 +11,8 @@ import {
 } from '../agents/agents.rpc';
 import { AssetRef } from '../assets/assets.rpc';
 import { DeviceId } from '../devices/devices.rpc';
-import { PermissionMode, ProjectId, Timestamp } from '../projects/projects.rpc';
+import { IssueKey } from '../issue-trackers/issue-key';
+import { PermissionMode, ProjectId, Timestamp, TrackerBinding } from '../projects/projects.rpc';
 import {
   CheckRunId,
   PullRequestRef,
@@ -139,6 +140,31 @@ export const PullRequestPart = Schema.TaggedStruct('pullRequest', {
 }).annotate({ identifier: 'PullRequestPart' });
 export type PullRequestPart = typeof PullRequestPart.Type;
 
+export const IssueRef = Schema.Struct({ projectId: ProjectId, key: IssueKey });
+export type IssueRef = typeof IssueRef.Type;
+
+export const IssuePart = Schema.TaggedStruct('issue', {
+  ref: IssueRef,
+  binding: TrackerBinding,
+  title: Schema.String,
+  type: Schema.String,
+  state: Schema.String,
+  url: Schema.String,
+  isClosed: Schema.Boolean,
+  author: Schema.String,
+  assignees: Schema.Array(Schema.String),
+  labels: Schema.Array(Schema.String),
+  milestone: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+  body: Schema.String,
+  comments: Schema.Array(
+    Schema.Struct({ author: Schema.String, createdAt: Schema.String, body: Schema.String }),
+  ),
+  omittedComments: Schema.Number,
+  cachedFetchedAt: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: 'IssuePart' });
+export type IssuePart = typeof IssuePart.Type;
 /** A highlighted excerpt from an Agent response quoted in a user Message. */
 export const QuotePart = Schema.TaggedStruct('quote', {
   text: Schema.String,
@@ -153,6 +179,7 @@ export const MessagePart = Schema.Union([
   AudioPart,
   ResourcePart,
   PullRequestPart,
+  IssuePart,
   QuotePart,
 ]).annotate({ identifier: 'MessagePart' });
 export type MessagePart = typeof MessagePart.Type;
@@ -887,6 +914,7 @@ export class SessionError extends Schema.TaggedError<SessionError>()('SessionErr
     'AgentCantStart',
     'ExitUnconfirmed',
     'PullRequestUnavailable',
+    'IssueUnavailable',
   ]),
   detail: Schema.String,
 }) {}
@@ -964,6 +992,9 @@ export const ComposerDraft = Schema.Struct({
   text: Schema.String,
   images: Schema.Array(ComposerImage),
   pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
+  issues: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ projectId: ProjectId, key: IssueKey, title: Schema.String })),
+  ),
   quotes: Schema.optionalKey(Schema.Array(ComposerQuote)),
 }).annotate({ identifier: 'ComposerDraft' });
 export type ComposerDraft = typeof ComposerDraft.Type;
@@ -1117,6 +1148,7 @@ export const SessionsRpcs = RpcGroup.make(
       sessionId: SessionId,
       parts: Schema.Array(MessagePart),
       pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
+      issues: Schema.optionalKey(Schema.Array(IssueRef)),
       workflow: Schema.optional(WorkflowKind),
       verificationOf: Schema.optional(TurnId),
     },
@@ -1129,6 +1161,7 @@ export const SessionsRpcs = RpcGroup.make(
       sessionId: SessionId,
       parts: Schema.Array(MessagePart),
       pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
+      issues: Schema.optionalKey(Schema.Array(IssueRef)),
     },
     error: SessionError,
   }),
@@ -1138,6 +1171,7 @@ export const SessionsRpcs = RpcGroup.make(
       sessionId: SessionId,
       parts: Schema.Array(MessagePart),
       pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
+      issues: Schema.optionalKey(Schema.Array(IssueRef)),
     },
     error: SessionError,
   }),

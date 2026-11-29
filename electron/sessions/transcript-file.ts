@@ -4,6 +4,7 @@ import {
   Compaction,
   ContextCleared,
   HandoffBoundary,
+  IssuePart,
   LinkPart,
   Message,
   MessageDelta,
@@ -44,6 +45,7 @@ const StoredPart = Schema.Union([
   StoredAudioPart,
   StoredResourcePart,
   PullRequestPart,
+  IssuePart,
   QuotePart,
 ]);
 type StoredPart = typeof StoredPart.Type;
@@ -89,6 +91,7 @@ const storePart =
     switch (part._tag) {
       case 'text':
       case 'link':
+      case 'issue':
       case 'pullRequest':
       case 'quote':
         return Effect.succeed(part);
@@ -113,6 +116,7 @@ const inlinePart =
     switch (part._tag) {
       case 'text':
       case 'link':
+      case 'issue':
       case 'pullRequest':
       case 'quote':
         return Effect.succeed(part);
