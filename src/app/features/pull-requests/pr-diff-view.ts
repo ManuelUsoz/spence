@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
-import { MarkdownView, type MarkdownBlock } from '@ui/markdown';
+import { MarkdownView } from '@ui/markdown';
 import { HlmTextareaImports } from '@ui/textarea';
 import type {
   CommentId,
@@ -147,9 +147,6 @@ export interface DiffCommentSelection {
                                   </div>
                                   <app-markdown-view
                                     [text]="comment.body"
-                                    [precomputedBlocks]="
-                                      markdownBlocks().get('thread-' + comment.id) ?? null
-                                    "
                                     [isAllowedLink]="isAllowedLink()"
                                     (openLink)="openLink.emit($event)"
                                   />
@@ -451,9 +448,6 @@ export interface DiffCommentSelection {
                                           } @else {
                                             <app-markdown-view
                                               [text]="comment.body"
-                                              [precomputedBlocks]="
-                                                markdownBlocks().get('thread-' + comment.id) ?? null
-                                              "
                                               [isAllowedLink]="isAllowedLink()"
                                               (openLink)="openLink.emit($event)"
                                             />
@@ -549,7 +543,6 @@ export class PrDiffView {
   readonly diff = input.required<PullRequestDiff>();
   readonly threads = input<ReadonlyArray<ReviewThread>>([]);
   readonly renderClient = input.required<PrRenderClient>();
-  readonly markdownBlocks = input<ReadonlyMap<string, ReadonlyArray<MarkdownBlock>>>(new Map());
   readonly isAllowedLink = input<(url: string) => boolean>(() => false);
   readonly canComment = input<boolean>(false);
   readonly supportsPendingReviews = input<boolean>(true);

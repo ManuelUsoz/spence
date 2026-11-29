@@ -14,7 +14,7 @@ import { HlmButtonImports } from '@ui/button';
 import { HlmDialogImports } from '@ui/dialog';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmInputImports } from '@ui/input';
-import { MarkdownView, type MarkdownBlock } from '@ui/markdown';
+import { MarkdownView } from '@ui/markdown';
 import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
@@ -558,7 +558,6 @@ type ConfirmPrompt =
             <div class="text-sm leading-relaxed">
               <app-markdown-view
                 [text]="detail().body"
-                [precomputedBlocks]="markdownMap().get('body') ?? null"
                 [isAllowedLink]="isAllowedLink"
                 (openLink)="openLink.emit($event)"
               />
@@ -932,7 +931,6 @@ type ConfirmPrompt =
                       <div class="bg-muted/30 border-border/60 mt-2 rounded-md border p-3 text-sm">
                         <app-markdown-view
                           [text]="check.summary"
-                          [precomputedBlocks]="markdownMap().get('check-' + check.id) ?? null"
                           [isAllowedLink]="isAllowedLink"
                           (openLink)="openLink.emit($event)"
                         />
@@ -972,7 +970,6 @@ type ConfirmPrompt =
                     @if (review.body.trim().length > 0) {
                       <app-markdown-view
                         [text]="review.body"
-                        [precomputedBlocks]="markdownMap().get('review-' + review.id) ?? null"
                         [isAllowedLink]="isAllowedLink"
                         (openLink)="openLink.emit($event)"
                       />
@@ -1051,7 +1048,6 @@ type ConfirmPrompt =
                           </p>
                           <app-markdown-view
                             [text]="comment.body"
-                            [precomputedBlocks]="markdownMap().get('thread-' + comment.id) ?? null"
                             [isAllowedLink]="isAllowedLink"
                             (openLink)="openLink.emit($event)"
                           />
@@ -1143,7 +1139,6 @@ type ConfirmPrompt =
                     } @else {
                       <app-markdown-view
                         [text]="comment.body"
-                        [precomputedBlocks]="markdownMap().get('comment-' + comment.id) ?? null"
                         [isAllowedLink]="isAllowedLink"
                         (openLink)="openLink.emit($event)"
                       />
@@ -1211,7 +1206,6 @@ type ConfirmPrompt =
                     [diff]="loadedDiff.diff"
                     [threads]="detail().reviewThreads"
                     [renderClient]="renderClient()"
-                    [markdownBlocks]="markdownMap()"
                     [isAllowedLink]="isAllowedLink"
                     [canComment]="detail().actions.canReview"
                     [supportsPendingReviews]="capabilities()?.supportsPendingReviews ?? true"
@@ -1493,10 +1487,6 @@ export class PrDetailPane {
 
   protected readonly checksExpanded = signal(false);
   private readonly expandedCheckIds = signal<ReadonlySet<string>>(new Set());
-  protected readonly markdownMap = signal<ReadonlyMap<string, ReadonlyArray<MarkdownBlock>>>(
-    new Map(),
-  );
-  private markdownGen = 0;
 
   protected readonly editMode = signal(false);
   protected readonly draftTitle = signal('');
@@ -1604,41 +1594,6 @@ export class PrDetailPane {
         this.checksExpanded.set(true);
         this.expandedCheckIds.update((prev) => new Set([...prev, checkId]));
       }
-    });
-
-    effect(() => {
-      const d = this.detail();
-      const client = this.renderClient();
-      const gen = ++this.markdownGen;
-
-      const items: Array<{ readonly id: string; readonly text: string }> = [];
-      if (d.body.trim().length > 0) {
-        items.push({ id: 'body', text: d.body });
-      }
-      for (const review of d.reviews) {
-        if (review.body.trim().length > 0) {
-          items.push({ id: `review-${review.id}`, text: review.body });
-        }
-      }
-      for (const comment of d.comments) {
-        items.push({ id: `comment-${comment.id}`, text: comment.body });
-      }
-      for (const thread of d.reviewThreads) {
-        for (const comment of thread.comments) {
-          items.push({ id: `thread-${comment.id}`, text: comment.body });
-        }
-      }
-      for (const check of d.checks) {
-        if (check.summary !== null && check.summary.trim().length > 0) {
-          items.push({ id: `check-${check.id}`, text: check.summary });
-        }
-      }
-
-      void client.renderMarkdownBatch(items).then((map) => {
-        if (gen === this.markdownGen) {
-          this.markdownMap.set(map);
-        }
-      });
     });
 
     effect((onCleanup) => {

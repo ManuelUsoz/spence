@@ -1,17 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   CommentId,
   ReviewThreadId,
   type PullRequestDiffFile,
   type ReviewThread,
 } from '../../../shared/pull-requests/pull-requests.rpc';
-import {
-  anchorReviewThreads,
-  computeWordDiff,
-  processRenderRequest,
-  renderMarkdownBlocks,
-} from './pr-render';
-import { PrRenderClient } from './pr-render-client';
+import { anchorReviewThreads, computeWordDiff, processRenderRequest } from './pr-render';
 
 const makeThread = (
   overrides: Omit<Partial<ReviewThread>, 'id'> & { id: string; path: string },
@@ -36,13 +30,6 @@ const makeThread = (
 });
 
 describe('pr-render', () => {
-  it('parses GFM Markdown including tables and task lists', () => {
-    const blocks = renderMarkdownBlocks(
-      '# Summary\n\n- [x] Done\n- [ ] Pending\n\n| A | B |\n| - | - |\n| 1 | 2 |',
-    );
-    expect(blocks.map((b) => b.type)).toEqual(['heading', 'list', 'table']);
-  });
-
   it('computes word-level diff segments for changed tokens', () => {
     const { removed, added } = computeWordDiff(
       'const value = oldName + 1;',
@@ -141,20 +128,5 @@ describe('pr-render', () => {
     }
     expect(removedLine?.wordDiff?.some((s) => s.changed && s.text === '1')).toBe(true);
     expect(addedLine?.wordDiff?.some((s) => s.changed && s.text === '2')).toBe(true);
-  });
-
-  it('PrRenderClient falls back in-process when Worker is unavailable and uses Worker when available', async () => {
-    const originalWorker = globalThis.Worker;
-    try {
-      // Simulate jsdom/test environment without Worker
-      vi.stubGlobal('Worker', undefined);
-      const client = new PrRenderClient();
-      const blocks = await client.renderMarkdown('Hello **world**');
-      expect(blocks).toHaveLength(1);
-      expect(blocks[0]?.type).toBe('paragraph');
-      client.dispose();
-    } finally {
-      vi.stubGlobal('Worker', originalWorker);
-    }
   });
 });
