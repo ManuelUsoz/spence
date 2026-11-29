@@ -183,11 +183,25 @@ describe('IssuesPage', () => {
 it('polls only while the Issues page window has focus', async () => {
   const projectId = ProjectId.make('p');
   let polls = 0;
+  const issue = {
+    key: IssueKey.make('1'),
+    title: 'Previously open',
+    type: 'Issue',
+    state: 'open',
+    isClosed: false,
+    assignedToMe: true,
+    labels: [],
+    assignees: [],
+    author: '',
+    updatedAt: '',
+    commentCount: 0,
+    url: '',
+  };
   const handlers = IssueTrackersRpcs.toLayer({
     'IssueTrackers.changes': () => Stream.make({ projectId, status: 'available' as const }),
     'IssueTrackers.listIssues': ({ background }) => {
       if (background) polls++;
-      return Effect.succeed([]);
+      return Effect.succeed(background ? [] : [issue]);
     },
     'IssueTrackers.lookupByKey': () => Effect.die('unused'),
     'IssueTrackers.getIssue': () => Effect.die('unused'),
@@ -213,8 +227,12 @@ it('polls only while the Issues page window has focus', async () => {
   fixture.detectChanges();
   await fixture.whenStable();
   try {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Previously open');
     await vi.advanceTimersByTimeAsync(60_000);
+    fixture.detectChanges();
     expect(polls).toBe(1);
+    expect(fixture.nativeElement.textContent).not.toContain('Previously open');
     focus.mockReturnValue(false);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(polls).toBe(1);
@@ -225,66 +243,69 @@ it('polls only while the Issues page window has focus', async () => {
   }
 });
 
-it('keeps cached Issues readable when the tracker is offline', async () => {
-  const projectId = ProjectId.make('p');
-  const issue = {
-    key: IssueKey.make('1'),
-    title: 'Cached issue',
-    type: 'Bug',
-    state: 'Active',
-    isClosed: false,
-    assignedToMe: false,
-    labels: [],
-    assignees: [],
-    author: 'Alice',
-    updatedAt: '',
-    commentCount: 0,
-    url: '',
-  };
-  const handlers = IssueTrackersRpcs.toLayer({
-    'IssueTrackers.changes': () => Stream.make({ projectId, status: 'available' as const }),
-    'IssueTrackers.listIssues': ({ cacheOnly }) =>
-      cacheOnly
-        ? Effect.succeed([issue])
-        : Effect.fail(new IssueTrackerError({ reason: 'NetworkUnavailable', detail: 'Offline' })),
-    'IssueTrackers.lookupByKey': () => Effect.die('unused'),
-    'IssueTrackers.getIssue': ({ cacheOnly }) =>
-      cacheOnly
-        ? Effect.succeed({ ...issue, body: 'Cached description', comments: [], linked: [] })
-        : Effect.fail(new IssueTrackerError({ reason: 'NetworkUnavailable', detail: 'Offline' })),
-    'IssueTrackers.getAccount': () => Effect.die('unused'),
-    'IssueTrackers.connectAzure': () => Effect.die('unused'),
-    'IssueTrackers.verifyAzure': () => Effect.die('unused'),
-    'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
-    'IssueTrackers.discoverScopes': () => Effect.die('unused'),
-    'IssueTrackers.suggestBinding': () => Effect.die('unused'),
-    'IssueTrackers.discoverProjects': () => Effect.die('unused'),
-    'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
-    'IssueTrackers.setBinding': () => Effect.die('unused'),
-    'IssueTrackers.clearBinding': () => Effect.die('unused'),
-  });
-  await TestBed.configureTestingModule({
-    imports: [IssuesPage],
-    providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
-  }).compileComponents();
-  const fixture = TestBed.createComponent(IssuesPage);
-  fixture.componentRef.setInput('projectId', projectId);
-  fixture.detectChanges();
-  const root: HTMLElement = fixture.nativeElement;
-  await vi.waitFor(() => {
+it.each(['available', 'scope-missing'] as const)(
+  'keeps cached Issues readable with tracker status %s',
+  async (status) => {
+    const projectId = ProjectId.make('p');
+    const issue = {
+      key: IssueKey.make('1'),
+      title: 'Cached issue',
+      type: 'Bug',
+      state: 'Active',
+      isClosed: false,
+      assignedToMe: false,
+      labels: [],
+      assignees: [],
+      author: 'Alice',
+      updatedAt: '',
+      commentCount: 0,
+      url: '',
+    };
+    const handlers = IssueTrackersRpcs.toLayer({
+      'IssueTrackers.changes': () => Stream.make({ projectId, status }),
+      'IssueTrackers.listIssues': ({ cacheOnly }) =>
+        cacheOnly
+          ? Effect.succeed([issue])
+          : Effect.fail(new IssueTrackerError({ reason: 'NetworkUnavailable', detail: 'Offline' })),
+      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
+      'IssueTrackers.getIssue': ({ cacheOnly }) =>
+        cacheOnly
+          ? Effect.succeed({ ...issue, body: 'Cached description', comments: [], linked: [] })
+          : Effect.fail(new IssueTrackerError({ reason: 'NetworkUnavailable', detail: 'Offline' })),
+      'IssueTrackers.getAccount': () => Effect.die('unused'),
+      'IssueTrackers.connectAzure': () => Effect.die('unused'),
+      'IssueTrackers.verifyAzure': () => Effect.die('unused'),
+      'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
+      'IssueTrackers.discoverScopes': () => Effect.die('unused'),
+      'IssueTrackers.suggestBinding': () => Effect.die('unused'),
+      'IssueTrackers.discoverProjects': () => Effect.die('unused'),
+      'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
+      'IssueTrackers.setBinding': () => Effect.die('unused'),
+      'IssueTrackers.clearBinding': () => Effect.die('unused'),
+    });
+    await TestBed.configureTestingModule({
+      imports: [IssuesPage],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(IssuesPage);
+    fixture.componentRef.setInput('projectId', projectId);
     fixture.detectChanges();
-    expect(root.textContent).toContain('Cached issue');
-    expect(root.textContent).toContain('Offline');
-  });
-  const button = [...root.querySelectorAll('button')].find((element) =>
-    element.textContent?.includes('Cached issue'),
-  );
-  button?.click();
-  await vi.waitFor(() => {
-    fixture.detectChanges();
-    expect(root.textContent).toContain('Cached description');
-  });
-});
+    const root: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Cached issue');
+      expect(root.textContent).toContain(status === 'available' ? 'Offline' : 'Choose scope');
+    });
+    const button = [...root.querySelectorAll('button')].find((element) =>
+      element.textContent?.includes('Cached issue'),
+    );
+    button?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Cached description');
+    });
+  },
+);
 
 it('loads the next page on request', async () => {
   const projectId = ProjectId.make('p');

@@ -28,8 +28,14 @@ import { SettingsState } from './settings-state';
   template: `
     <div class="flex h-full min-h-0 flex-col">
       <header class="border-border/60 flex h-11 shrink-0 items-center gap-3 border-b px-4">
-        <span>Issues</span
-        ><button type="button" class="text-muted-foreground ms-auto text-sm" (click)="refresh()">
+        <span i18n>Issues</span
+        ><button
+          type="button"
+          class="text-muted-foreground ms-auto text-sm"
+          (click)="refresh()"
+          [disabled]="status()?.status !== 'available'"
+          i18n
+        >
           Refresh
         </button>
       </header>
@@ -38,8 +44,8 @@ import { SettingsState } from './settings-state';
           class="text-muted-foreground border-border/60 border-b px-4 py-2 text-sm"
           role="status"
         >
-          {{ degradedMessage() }} · cached{{ cacheAge() }}
-          <button type="button" class="underline" (click)="retry()">Retry</button>
+          <span i18n>{{ degradedMessage() }} · cached{{ cacheAge() }}</span>
+          <button type="button" class="underline" (click)="retry()" i18n>Retry</button>
         </div>
       }
       @if (status(); as current) {
@@ -47,43 +53,53 @@ import { SettingsState } from './settings-state';
           current.status !== 'available' &&
           current.status !== 'needs-reconnect' &&
           current.status !== 'offline' &&
-          current.status !== 'rate-limited'
+          current.status !== 'rate-limited' &&
+          current.status !== 'scope-missing'
         ) {
           <div class="p-6 text-sm" data-testid="issues-guidance">
             @switch (current.status) {
               @case ('unbound') {
-                <p>Configure an issue tracker for this Project.</p>
+                <p i18n>Configure an issue tracker for this Project.</p>
               }
               @case ('disconnected') {
-                <p>The issue tracker account is disconnected.</p>
-              }
-              @case ('scope-missing') {
-                <p>The selected tracker scope is no longer available.</p>
+                <p i18n>The issue tracker account is disconnected.</p>
               }
               @case ('tracker-unavailable') {
-                <p>{{ current.detail || 'The issue tracker is unavailable.' }}</p>
+                @if (current.detail) {
+                  <p>{{ current.detail }}</p>
+                } @else {
+                  <p i18n>The issue tracker is unavailable.</p>
+                }
               }
             }
-            @if (current.status === 'unbound' || current.status === 'scope-missing') {
-              <button type="button" class="underline" (click)="configure()">
-                {{ current.status === 'scope-missing' ? 'Choose scope' : 'Configure tracker' }}
+            @if (current.status === 'unbound') {
+              <button type="button" class="underline" (click)="configure()" i18n>
+                Configure tracker
               </button>
             }
             @if (current.status === 'disconnected') {
-              <button type="button" class="underline" (click)="settings.show()">
+              <button type="button" class="underline" (click)="settings.show()" i18n>
                 Open Settings
               </button>
             }
           </div>
         } @else {
+          @if (current.status === 'scope-missing') {
+            <div class="border-border/60 border-b px-4 py-2 text-sm" role="status">
+              <span i18n>The selected tracker scope is no longer available.</span>
+              <button type="button" class="underline" (click)="configure()" i18n>
+                Choose scope
+              </button>
+            </div>
+          }
           @if (current.status === 'needs-reconnect') {
             <div
               class="text-muted-foreground border-border/60 border-b px-4 py-2 text-sm"
               role="status"
             >
-              Reconnect the issue tracker · cached{{ cacheAge() }}
-              <button type="button" class="underline" (click)="retry()">Retry</button>
-              <button type="button" class="underline" (click)="settings.show()">
+              <span i18n>Reconnect the issue tracker · cached{{ cacheAge() }}</span>
+              <button type="button" class="underline" (click)="retry()" i18n>Retry</button>
+              <button type="button" class="underline" (click)="settings.show()" i18n>
                 Open Settings
               </button>
             </div>
@@ -98,62 +114,75 @@ import { SettingsState } from './settings-state';
                 <input
                   data-testid="issue-search"
                   class="border-input min-w-0 flex-1 rounded border px-2 py-1 text-sm"
+                  i18n-placeholder
                   placeholder="Search Issues"
                   [value]="query()"
                   (input)="setQuery($any($event.target).value)"
                 />
                 <select
+                  i18n-aria-label
                   aria-label="Issue state"
                   class="bg-background text-sm"
                   [value]="stateFilter()"
                   (change)="setStateFilter($any($event.target).value)"
                 >
-                  <option>Open</option>
-                  <option>Closed</option>
-                  <option>All</option>
+                  <option value="Open" i18n>Open</option>
+                  <option value="Closed" i18n>Closed</option>
+                  <option value="All" i18n>All</option>
                 </select>
                 <select
+                  i18n-aria-label
                   aria-label="Assignee"
                   class="bg-background text-sm"
                   [value]="assignedOnly() ? 'me' : 'all'"
                   (change)="setAssignedOnly($any($event.target).value === 'me')"
                 >
-                  <option value="all">All</option>
-                  <option value="me">Assigned to me</option>
+                  <option value="all" i18n>All</option>
+                  <option value="me" i18n>Assigned to me</option>
                 </select>
               </div>
               @if (error(); as message) {
                 <p class="text-destructive p-3 text-sm">
                   {{ message }}
-                  <button type="button" class="underline" (click)="refresh()">Retry</button>
+                  <button type="button" class="underline" (click)="refresh()" i18n>Retry</button>
                 </p>
               }
               <div class="min-h-0 overflow-y-auto">
-                @for (issue of filtered(); track issue.key) {
-                  <button
-                    type="button"
-                    class="hover:bg-accent flex w-full flex-col gap-1 border-b p-3 text-left"
-                    (click)="open(issue)"
-                  >
-                    <span class="text-sm">{{ issue.title }}</span
-                    ><span class="text-muted-foreground text-xs"
-                      ><span class="font-mono">#{{ issue.key }}</span> · {{ issue.type }} ·
-                      {{ issue.state }} · {{ issue.author }} ·
-                      <span class="tabular-nums">{{ issue.commentCount }}</span> comments</span
-                    ><span class="text-muted-foreground text-xs"
-                      >{{ issue.labels.join(', ') }} {{ issue.assignees.join(', ') }}
-                      {{ issue.updatedAt }}</span
+                @if (listLoading() && issues().length === 0) {
+                  <p class="text-muted-foreground p-4 text-sm" i18n>Loading Issues…</p>
+                } @else if ((!error() && !degraded()) || issues().length > 0) {
+                  @for (issue of filtered(); track issue.key) {
+                    <button
+                      type="button"
+                      class="hover:bg-accent flex w-full flex-col gap-1 border-b p-3 text-left"
+                      (click)="open(issue)"
                     >
-                  </button>
-                } @empty {
-                  <p class="text-muted-foreground p-4 text-sm">No Issues found.</p>
+                      <span class="text-sm">{{ issue.title }}</span
+                      ><span class="text-muted-foreground text-xs"
+                        ><span class="font-mono">#{{ issue.key }}</span> · {{ issue.type }} ·
+                        {{ issue.state }} · {{ issue.author }} ·
+                        <span class="tabular-nums">{{ issue.commentCount }}</span>
+                        <span i18n>comments</span></span
+                      ><span class="text-muted-foreground text-xs"
+                        >{{ issue.labels.join(', ') }} {{ issue.assignees.join(', ') }}
+                        {{ issue.updatedAt }}</span
+                      >
+                    </button>
+                  } @empty {
+                    <p class="text-muted-foreground p-4 text-sm" i18n>No Issues found.</p>
+                  }
                 }
                 @if (hasMore()) {
                   <button
                     type="button"
                     class="text-muted-foreground p-3 text-sm"
-                    [disabled]="!!degraded() || status()?.status === 'needs-reconnect'"
+                    [disabled]="
+                      !!degraded() ||
+                      status()?.status === 'needs-reconnect' ||
+                      status()?.status === 'scope-missing'
+                    "
                     (click)="loadMore()"
+                    i18n
                   >
                     Load more
                   </button>
@@ -170,6 +199,7 @@ import { SettingsState } from './settings-state';
                   type="button"
                   class="text-muted-foreground mb-3 text-sm md:hidden"
                   (click)="selected.set(null)"
+                  i18n
                 >
                   Back to Issues
                 </button>
@@ -180,6 +210,7 @@ import { SettingsState } from './settings-state';
                   class="underline text-sm"
                   data-testid="reference-issue"
                   (click)="referenceIssue(issue)"
+                  i18n
                 >
                   Reference in Session
                 </button>
@@ -194,14 +225,20 @@ import { SettingsState } from './settings-state';
                       <app-markdown-view [text]="comment.body" />
                     </article>
                   }
-                } @else if (error(); as message) {
+                } @else if (detailLoading()) {
+                  <p class="text-muted-foreground mt-4 text-sm" i18n>Loading Issue…</p>
+                } @else if (detailError(); as message) {
                   <p class="text-destructive mt-4 text-sm">
                     {{ message }}
-                    <button type="button" class="underline" (click)="open(issue)">Retry</button>
+                    <button type="button" class="underline" (click)="open(issue)" i18n>
+                      Retry
+                    </button>
                   </p>
                 }
               } @else {
-                <p class="text-muted-foreground text-sm">Select an Issue to see its details.</p>
+                <p class="text-muted-foreground text-sm" i18n>
+                  Select an Issue to see its details.
+                </p>
               }
             </section>
           </div>
@@ -214,12 +251,13 @@ import { SettingsState } from './settings-state';
             data-testid="retry-issue-status"
             class="underline"
             (click)="retry()"
+            i18n
           >
             Retry
           </button>
         </p>
       } @else {
-        <p class="text-muted-foreground p-6 text-sm">Loading Issues…</p>
+        <p class="text-muted-foreground p-6 text-sm" i18n>Loading Issues…</p>
       }
     </div>
   `,
@@ -242,16 +280,19 @@ export class IssuesPage {
   protected readonly selected = signal<IssueSummary | null>(null);
   protected readonly detail = signal<IssueDetail | null>(null);
   protected readonly error = signal('');
+  protected readonly detailError = signal('');
+  protected readonly listLoading = signal(true);
+  protected readonly detailLoading = signal(false);
   protected readonly degraded = signal('');
   private readonly retryAt = signal<number | undefined>(undefined);
   private readonly now = signal(Date.now());
   protected readonly degradedMessage = computed(() => {
     const message = this.degraded();
     const reset = this.retryAt();
-    if (message !== 'Rate limit reached' || reset === undefined) return message;
+    if (message !== $localize`Rate limit reached` || reset === undefined) return message;
     if (this.status()?.kind === 'azure-boards')
-      return `Azure DevOps throttled · retry in ${Math.max(0, Math.ceil((reset - this.now()) / 1_000))}s`;
-    return `Rate limit reached · resets ${new Date(reset).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+      return $localize`Azure DevOps throttled · retry in ${Math.max(0, Math.ceil((reset - this.now()) / 1_000))}:seconds:s`;
+    return $localize`Rate limit reached · resets ${new Date(reset).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}:time:`;
   });
   private readonly cachedAt = signal<number | undefined>(undefined);
   protected readonly cacheAge = computed(() => {
@@ -329,6 +370,7 @@ export class IssuesPage {
     effect((onCleanup) => {
       const projectId = this.projectId();
       this.retryStatus();
+      this.listLoading.set(true);
       this.status.set(null);
       this.statusError.set(false);
       this.issues.set([]);
@@ -358,9 +400,10 @@ export class IssuesPage {
                 if (state.status === 'available') {
                   this.degraded.set('');
                   untracked(() => this.loadCached());
-                } else if (state.status === 'needs-reconnect')
+                } else if (state.status === 'needs-reconnect' || state.status === 'scope-missing') {
+                  this.degraded.set('');
                   untracked(() => this.loadCached(false));
-                else if (state.status === 'offline' || state.status === 'rate-limited') {
+                } else if (state.status === 'offline' || state.status === 'rate-limited') {
                   this.showReadError({
                     reason: state.status === 'offline' ? 'NetworkUnavailable' : 'RateLimited',
                     resetAt: state.resetAt,
@@ -426,10 +469,20 @@ export class IssuesPage {
     this.page = 1;
     this.hasMore.set(this.issues().length >= 100);
     if (this.searchTimer !== undefined) clearTimeout(this.searchTimer);
-    if (value.trim().length < 2 || this.degraded() || this.status()?.status === 'needs-reconnect')
+    if (
+      value.trim().length < 2 ||
+      this.degraded() ||
+      this.status()?.status === 'needs-reconnect' ||
+      this.status()?.status === 'scope-missing'
+    )
       return;
     this.searchTimer = setTimeout(() => {
-      if (this.degraded() || this.status()?.status === 'needs-reconnect') return;
+      if (
+        this.degraded() ||
+        this.status()?.status === 'needs-reconnect' ||
+        this.status()?.status === 'scope-missing'
+      )
+        return;
       const projectId = this.projectId();
       const filter = this.filter();
       const filterKey = JSON.stringify(filter);
@@ -468,10 +521,22 @@ export class IssuesPage {
             if (this.projectId() === projectId && JSON.stringify(this.filter()) === filterKey) {
               this.filterLists.set(filterKey, issues);
               this.issues.set(issues);
+              if (!refreshAfter) this.listLoading.set(false);
             }
           }),
         ),
-        Effect.catch(() => Effect.void),
+        Effect.catch(() =>
+          Effect.sync(() => {
+            if (
+              !refreshAfter &&
+              this.projectId() === projectId &&
+              JSON.stringify(this.filter()) === filterKey
+            ) {
+              this.listLoading.set(false);
+              this.error.set($localize`Could not load cached Issues.`);
+            }
+          }),
+        ),
         Effect.ensuring(
           Effect.sync(() => {
             if (
@@ -502,14 +567,11 @@ export class IssuesPage {
         Effect.tap((issues) =>
           Effect.sync(() => {
             if (this.projectId() !== projectId) return;
-            const previous = background ? (this.filterLists.get(filterKey) ?? []) : [];
-            const merged = [
-              ...issues,
-              ...previous.filter((item) => !issues.some((issue) => issue.key === item.key)),
-            ];
+            const merged = issues;
             this.filterLists.set(filterKey, merged);
             if (JSON.stringify(this.filter()) !== filterKey) return;
             this.issues.set(merged);
+            this.listLoading.set(false);
             if (!background) {
               this.page = 1;
               this.hasMore.set(issues.length === 100);
@@ -521,7 +583,10 @@ export class IssuesPage {
         ),
         Effect.catch((error) =>
           Effect.sync(() => {
-            if (this.projectId() === projectId) this.showReadError(error);
+            if (this.projectId() === projectId) {
+              this.listLoading.set(false);
+              this.showReadError(error);
+            }
           }),
         ),
       ),
@@ -588,7 +653,8 @@ export class IssuesPage {
     const projectId = this.projectId();
     this.selected.set(issue);
     this.detail.set(null);
-    this.error.set('');
+    this.detailLoading.set(true);
+    this.detailError.set('');
     void this.runtime.run(
       DesktopApi.use((api) =>
         api['IssueTrackers.getIssue']({
@@ -599,8 +665,10 @@ export class IssuesPage {
       ).pipe(
         Effect.tap((detail) =>
           Effect.sync(() => {
-            if (this.projectId() === projectId && this.selected()?.key === issue.key)
+            if (this.projectId() === projectId && this.selected()?.key === issue.key) {
               this.detail.set(detail);
+              this.detailLoading.set(false);
+            }
           }),
         ),
         Effect.catch(() =>
@@ -608,9 +676,13 @@ export class IssuesPage {
             if (
               this.projectId() === projectId &&
               this.selected()?.key === issue.key &&
-              (this.degraded() || this.status()?.status === 'needs-reconnect')
-            )
-              this.error.set('Not available offline.');
+              (this.degraded() ||
+                this.status()?.status === 'needs-reconnect' ||
+                this.status()?.status === 'scope-missing')
+            ) {
+              this.detailError.set($localize`Not available offline.`);
+              this.detailLoading.set(false);
+            }
           }),
         ),
         Effect.ensuring(
@@ -623,25 +695,34 @@ export class IssuesPage {
     );
   }
   private refreshDetail(issue: IssueSummary, projectId: ProjectId): void {
-    if (this.degraded() || this.status()?.status === 'needs-reconnect') return;
+    if (
+      this.degraded() ||
+      this.status()?.status === 'needs-reconnect' ||
+      this.status()?.status === 'scope-missing'
+    )
+      return;
     void this.runtime.run(
       DesktopApi.use((api) => api['IssueTrackers.getIssue']({ projectId, key: issue.key })).pipe(
         Effect.tap((detail) =>
           Effect.sync(() => {
-            if (this.projectId() === projectId && this.selected()?.key === issue.key)
+            if (this.projectId() === projectId && this.selected()?.key === issue.key) {
               this.detail.set(detail);
+              this.detailLoading.set(false);
+            }
           }),
         ),
         Effect.catch((error) =>
           Effect.sync(() => {
-            if (this.projectId() === projectId && this.selected()?.key === issue.key)
-              this.showReadError(error);
+            if (this.projectId() === projectId && this.selected()?.key === issue.key) {
+              this.showReadError(error, true);
+              this.detailLoading.set(false);
+            }
           }),
         ),
       ),
     );
   }
-  private showReadError(error: unknown): void {
+  private showReadError(error: unknown, detailRead = false): void {
     const reason =
       typeof error === 'object' && error !== null && 'reason' in error ? error.reason : undefined;
     const detail =
@@ -651,7 +732,7 @@ export class IssuesPage {
       typeof error.detail === 'string'
         ? error.detail
         : undefined;
-    if (reason === 'NetworkUnavailable') this.degraded.set('Offline');
+    if (reason === 'NetworkUnavailable') this.degraded.set($localize`Offline`);
     else if (reason === 'RateLimited') {
       const resetAt =
         typeof error === 'object' &&
@@ -662,9 +743,13 @@ export class IssuesPage {
           : undefined;
       this.retryAt.set(resetAt);
       this.now.set(Date.now());
-      this.degraded.set('Rate limit reached');
+      this.degraded.set($localize`Rate limit reached`);
     } else if (reason === 'NotAuthenticated' || reason === 'TokenExpired')
-      this.degraded.set('Reconnect the issue tracker');
-    else this.error.set(detail ?? 'Could not reach the issue tracker.');
+      this.degraded.set($localize`Reconnect the issue tracker`);
+    else if (detailRead)
+      this.detailError.set(detail ?? $localize`Could not reach the issue tracker.`);
+    else this.error.set(detail ?? $localize`Could not reach the issue tracker.`);
+    if (detailRead && this.degraded() && this.detail() === null)
+      this.detailError.set($localize`Not available offline.`);
   }
 }

@@ -3307,6 +3307,130 @@
         <source>{VAR_PLURAL, plural, =1 {Serving 1 Remote device} other {Serving <x id="INTERPOLATION"/> Remote devices}}</source>
         <target state="translated">{VAR_PLURAL, plural, =1 {Sirviendo a 1 Dispositivo remoto} other {Sirviendo a <x id="INTERPOLATION"/> Dispositivos remotos}}</target>
       </trans-unit>
+      <trans-unit id="1176990449799757498" datatype="html">
+        <source>Issues</source>
+        <target>Incidencias</target>
+      </trans-unit>
+      <trans-unit id="2172902003676402663" datatype="html">
+        <source> Refresh </source>
+        <target> Actualizar </target>
+      </trans-unit>
+      <trans-unit id="804902831594908492" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ degradedMessage() }}"/> · cached<x id="INTERPOLATION_1" equiv-text="{{ cacheAge() }}"/></source>
+        <target><x id="INTERPOLATION" equiv-text="{{ degradedMessage() }}"/> · en caché<x id="INTERPOLATION_1" equiv-text="{{ cacheAge() }}"/></target>
+      </trans-unit>
+      <trans-unit id="7228080640525385992" datatype="html">
+        <source>Configure an issue tracker for this Project.</source>
+        <target>Configura un gestor de incidencias para este proyecto.</target>
+      </trans-unit>
+      <trans-unit id="5161225038105179720" datatype="html">
+        <source>The issue tracker account is disconnected.</source>
+        <target>La cuenta del gestor de incidencias está desconectada.</target>
+      </trans-unit>
+      <trans-unit id="8841293633241105845" datatype="html">
+        <source>The issue tracker is unavailable.</source>
+        <target>El gestor de incidencias no está disponible.</target>
+      </trans-unit>
+      <trans-unit id="6463856575075392187" datatype="html">
+        <source> Configure tracker </source>
+        <target> Configurar gestor </target>
+      </trans-unit>
+      <trans-unit id="2512673725740608725" datatype="html">
+        <source> Open Settings </source>
+        <target> Abrir configuración </target>
+      </trans-unit>
+      <trans-unit id="7140677495418965586" datatype="html">
+        <source>The selected tracker scope is no longer available.</source>
+        <target>El alcance seleccionado ya no está disponible.</target>
+      </trans-unit>
+      <trans-unit id="2944994372237995777" datatype="html">
+        <source> Choose scope </source>
+        <target> Elegir alcance </target>
+      </trans-unit>
+      <trans-unit id="264409204990344056" datatype="html">
+        <source>Reconnect the issue tracker · cached<x id="INTERPOLATION" equiv-text="{{ cacheAge() }}"/></source>
+        <target>Vuelve a conectar el gestor de incidencias · en caché<x id="INTERPOLATION" equiv-text="{{ cacheAge() }}"/></target>
+      </trans-unit>
+      <trans-unit id="4386066512707472988" datatype="html">
+        <source>Search Issues</source>
+        <target>Buscar incidencias</target>
+      </trans-unit>
+      <trans-unit id="7928977294374267222" datatype="html">
+        <source>Issue state</source>
+        <target>Estado de la incidencia</target>
+      </trans-unit>
+      <trans-unit id="1616102757855967475" datatype="html">
+        <source>All</source>
+        <target>Todas</target>
+      </trans-unit>
+      <trans-unit id="8224724288725812333" datatype="html">
+        <source>Assignee</source>
+        <target>Asignación</target>
+      </trans-unit>
+      <trans-unit id="8735898909983023348" datatype="html">
+        <source>Assigned to me</source>
+        <target>Asignadas a mí</target>
+      </trans-unit>
+      <trans-unit id="5688689512360192323" datatype="html">
+        <source>Loading Issues…</source>
+        <target>Cargando incidencias…</target>
+      </trans-unit>
+      <trans-unit id="117954017715534854" datatype="html">
+        <source>comments</source>
+        <target>comentarios</target>
+      </trans-unit>
+      <trans-unit id="7701657782894921598" datatype="html">
+        <source>No Issues found.</source>
+        <target>No se encontraron incidencias.</target>
+      </trans-unit>
+      <trans-unit id="5688462374174490321" datatype="html">
+        <source> Load more </source>
+        <target> Cargar más </target>
+      </trans-unit>
+      <trans-unit id="850074550601673798" datatype="html">
+        <source> Back to Issues </source>
+        <target> Volver a incidencias </target>
+      </trans-unit>
+      <trans-unit id="148620010862619300" datatype="html">
+        <source>Loading Issue…</source>
+        <target>Cargando incidencia…</target>
+      </trans-unit>
+      <trans-unit id="5275640792644102487" datatype="html">
+        <source> Select an Issue to see its details. </source>
+        <target> Selecciona una incidencia para ver sus detalles. </target>
+      </trans-unit>
+      <trans-unit id="6374631628438894394" datatype="html">
+        <source>Rate limit reached</source>
+        <target>Se alcanzó el límite de solicitudes</target>
+      </trans-unit>
+      <trans-unit id="8128332942062237541" datatype="html">
+        <source>Azure DevOps throttled · retry in <x id="seconds" equiv-text="Math.max(0, Math.ceil((reset - this.now()) / 1_000))"/>s</source>
+        <target>Azure DevOps limitó las solicitudes · reintentar en <x id="seconds" equiv-text="Math.max(0, Math.ceil((reset - this.now()) / 1_000))"/>s</target>
+      </trans-unit>
+      <trans-unit id="2164866946136432996" datatype="html">
+        <source>Rate limit reached · resets <x id="time" equiv-text="new Date(reset).toLocaleTimeString(undefined, { hour: &apos;2-digit&apos;, minute: &apos;2-digit&apos; })"/></source>
+        <target>Límite de solicitudes alcanzado · se restablece a las <x id="time" equiv-text="new Date(reset).toLocaleTimeString(undefined, { hour: &apos;2-digit&apos;, minute: &apos;2-digit&apos; })"/></target>
+      </trans-unit>
+      <trans-unit id="2363672841740259819" datatype="html">
+        <source>Could not load cached Issues.</source>
+        <target>No se pudieron cargar las incidencias en caché.</target>
+      </trans-unit>
+      <trans-unit id="6070267653671276482" datatype="html">
+        <source>Not available offline.</source>
+        <target>No está disponible sin conexión.</target>
+      </trans-unit>
+      <trans-unit id="313850810538580916" datatype="html">
+        <source>Offline</source>
+        <target state="translated">Sin conexión</target>
+      </trans-unit>
+      <trans-unit id="2872026558791535166" datatype="html">
+        <source>Reconnect the issue tracker</source>
+        <target>Vuelve a conectar el gestor de incidencias</target>
+      </trans-unit>
+      <trans-unit id="8756186494746993163" datatype="html">
+        <source>Could not reach the issue tracker.</source>
+        <target>No se pudo conectar con el gestor de incidencias.</target>
+      </trans-unit>
       <trans-unit id="2021347152084730854" datatype="html">
         <source>Resize Panes</source>
         <target>Cambiar tamaño de paneles</target>
@@ -3462,10 +3586,6 @@
       <trans-unit id="4854396465510517671" datatype="html">
         <source>Target</source>
         <target state="translated">Destino</target>
-      </trans-unit>
-      <trans-unit id="313850810538580916" datatype="html">
-        <source>Offline</source>
-        <target state="translated">Sin conexión</target>
       </trans-unit>
       <trans-unit id="7916152071449778955" datatype="html">
         <source> Not connected </source>
@@ -3759,10 +3879,6 @@
       <trans-unit id="7047572971445448461" datatype="html">
         <source>Choose a project</source>
         <target>Elige un proyecto</target>
-      </trans-unit>
-      <trans-unit id="2944994372237995777" datatype="html">
-        <source> Choose scope </source>
-        <target> Elegir alcance </target>
       </trans-unit>
       <trans-unit id="8964288831791883529" datatype="html">
         <source>Select a scope</source>

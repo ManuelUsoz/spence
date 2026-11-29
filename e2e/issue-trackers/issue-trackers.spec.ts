@@ -73,6 +73,7 @@ const startMock = async () => {
       }
       return send(item(42));
     }
+    if (url.pathname.endsWith('/search/issues')) return send({ items: [item(42)] });
     if (url.pathname.endsWith('/issues')) {
       const issues = Array.from({ length: 100 }, (_, index) => item(index + 1));
       const slow = slowList;
@@ -206,6 +207,13 @@ test('connects, binds, browses and sends an Issue reference', async ({ spence, m
   await expect(search).toBeVisible();
   await search.fill('Fix composer');
   await expect(page.getByText('Issue context body')).toBeVisible();
+  await expect(
+    page
+      .locator('app-issues-page section')
+      .first()
+      .getByRole('button', { name: /Fix composer workflow/ }),
+  ).toBeVisible();
+  await spence.shot('issues-detail', { mask: [page.getByTestId('project-path')] });
   await page.getByTestId('reference-issue').click();
   await expect(page.getByTestId('composer-issue-pill')).toContainText('Fix composer workflow');
   await composer.fill('echo:Cached ');
@@ -280,6 +288,8 @@ test('connects Azure Boards, binds a Project and sends a native Bug', async ({ s
   await expect(tracker).toContainText('org/project · Entire project');
   await page.keyboard.press('Escape');
   await page.getByTestId('sidebar-issues').click();
+  await expect(page.getByRole('button', { name: /Azure bug/ })).toBeVisible();
+  await spence.shot('issues-list', { mask: [page.getByTestId('project-path')] });
   await page.getByRole('button', { name: /Azure bug/ }).click();
   await page.getByTestId('reference-issue').click();
   const composer = page.getByTestId('composer-input');
