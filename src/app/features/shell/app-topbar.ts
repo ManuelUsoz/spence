@@ -33,13 +33,10 @@ import { TabStrip } from './tab-strip';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block shrink-0' },
   template: `
-    <header
-      data-testid="app-topbar"
-      class="border-border/60 bg-sidebar flex h-(--topbar-height) min-w-0 items-center border-b"
-    >
+    <header data-testid="app-topbar" class="flex h-(--topbar-height) min-w-0 items-center">
       <div
         data-testid="topbar-left"
-        class="flex h-full w-[calc(var(--workspace-rail-width)+var(--sidebar-width))] shrink-0 items-center gap-1 pr-2"
+        class="flex h-full w-[calc(var(--workspace-rail-width)+var(--sidebar-width))] shrink-0 items-center gap-1.5 pr-2"
       >
         <div class="flex w-(--workspace-rail-width) shrink-0 items-center justify-center">
           <button
@@ -48,15 +45,35 @@ import { TabStrip } from './tab-strip';
             [attr.aria-label]="projectMarkLabel()"
             [hlmTooltip]="projectMarkLabel()"
             position="bottom"
-            class="focus-visible:ring-ring flex size-[30px] shrink-0 items-center justify-center rounded-[7px] bg-transparent transition-opacity outline-none select-none focus-visible:ring-2"
+            class="focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-xl bg-transparent outline-none select-none focus-visible:ring-2"
             [class]="
               activeProject() !== null || settings.open()
-                ? 'cursor-pointer hover:opacity-90'
+                ? 'hover:bg-sidebar-accent cursor-pointer'
                 : 'cursor-default'
             "
             (click)="openSessions()"
           >
-            <img src="icon.png" alt="" aria-hidden="true" class="size-[30px] object-contain" />
+            <svg
+              aria-hidden="true"
+              class="text-muted-foreground size-5 dark:hidden"
+              viewBox="40 78 430 430"
+              fill="currentColor"
+            >
+              <path
+                fill-rule="evenodd"
+                d="M145 92h211l48 34.5-48 34.5H145V92Zm193 24a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21Z"
+              />
+              <rect x="145" y="174" width="74" height="74" rx="6" />
+              <rect x="145" y="261" width="222" height="72" rx="6" />
+              <rect x="293" y="346" width="74" height="74" rx="6" />
+              <path d="M150 433h217v71H184l-79-50 45-21Z" />
+            </svg>
+            <img
+              src="icon.png"
+              alt=""
+              aria-hidden="true"
+              class="hidden size-5 rounded-md object-contain dark:block"
+            />
           </button>
         </div>
 
@@ -91,15 +108,14 @@ import { TabStrip } from './tab-strip';
 
         <button
           hlmSidebarTrigger
+          size="icon-lg"
           srOnlyText="Toggle sidebar"
           i18n-srOnlyText
-          class="shrink-0"
+          class="hover:bg-sidebar-accent text-muted-foreground hover:text-foreground shrink-0 rounded-lg"
         ></button>
       </div>
 
-      <div
-        class="border-sidebar-border/60 flex h-full min-w-0 flex-1 items-center gap-2 border-l px-2"
-      >
+      <div class="flex h-full min-w-0 flex-1 items-center gap-2 px-2">
         @if (settings.open()) {
           <div class="flex min-w-0 flex-1 items-center gap-2 px-1" data-testid="settings-header">
             <nav hlmBreadcrumb aria-label="Breadcrumb" i18n-aria-label class="min-w-0 flex-1">

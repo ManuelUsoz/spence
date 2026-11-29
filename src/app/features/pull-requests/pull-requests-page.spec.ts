@@ -637,8 +637,12 @@ describe('PullRequestsPage', () => {
     const baseDetail = makeDetail(s1);
     let currentDetail: PullRequestDetail = {
       ...baseDetail,
-      mergeState: 'blocked',
-      mergeStateReason: 'Required status checks have not passed.',
+      mergeState: 'unstable',
+      mergeStateReason: 'Status checks are failing or unstable.',
+      checkRollup: 'pending',
+      checks: baseDetail.checks.map((check, index) =>
+        index === 0 ? { ...check, status: 'inProgress', conclusion: null } : check,
+      ),
       actions: { ...baseDetail.actions, canMerge: true },
     };
     const state: ProjectPullRequestsState = {
@@ -700,12 +704,18 @@ describe('PullRequestsPage', () => {
     await flush(fixture);
     fixture.detectChanges();
 
-    // Merge is disabled while blocked, and Merge when ready is available
+    const mergeBar = fixture.nativeElement.querySelector(
+      '[data-testid="pr-merge-bar"]',
+    ) as HTMLElement;
+    expect(mergeBar.textContent).toContain('Checks in progress');
+    expect(mergeBar.textContent).not.toContain('failing');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="pr-checks-section"]').textContent,
+    ).toContain('1 of 2 complete');
     const mergeBtn = fixture.nativeElement.querySelector(
       '[data-testid="pr-merge-btn"]',
     ) as HTMLButtonElement | null;
-    expect(mergeBtn).not.toBeNull();
-    expect(mergeBtn?.disabled).toBe(true);
+    expect(mergeBtn).toBeNull();
 
     const autoMergeBtn = fixture.nativeElement.querySelector(
       '[data-testid="pr-auto-merge-btn"]',
@@ -716,11 +726,26 @@ describe('PullRequestsPage', () => {
     fixture.detectChanges();
     expect(autoMergeCalls).toEqual([{ number: 1, enabled: true }]);
 
+    expect(mergeBar.textContent).toContain('Auto-merge enabled');
+    const cancelAutoMergeBtn = mergeBar.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-cancel-auto-merge-btn"]',
+    );
+    expect(cancelAutoMergeBtn).not.toBeNull();
+    cancelAutoMergeBtn?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+    expect(autoMergeCalls).toEqual([
+      { number: 1, enabled: true },
+      { number: 1, enabled: false },
+    ]);
+
     // Now make PR clean and reload
     currentDetail = {
       ...currentDetail,
       mergeState: 'clean',
       mergeStateReason: undefined,
+      checkRollup: 'passing',
+      checks: baseDetail.checks,
     };
     const refreshBtn = fixture.nativeElement.querySelector(
       '[data-testid="pull-requests-refresh"]',

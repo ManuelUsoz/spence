@@ -1,11 +1,9 @@
-import type { MarkdownBlock } from '@ui/markdown';
 import type {
   PullRequestDiffFile,
   ReviewThread,
 } from '../../../shared/pull-requests/pull-requests.rpc';
 import {
   processRenderRequest,
-  renderMarkdownBlocks,
   type PrRenderRequest,
   type PrRenderResponse,
   type RenderedDiffFile,
@@ -18,7 +16,7 @@ interface WorkerReplyMessage {
 
 /**
  * Renderer-side client for `pr-render.worker.ts`.
- * Offloads Shiki highlighting, word-diff decoration, Review thread anchoring, and Remark GFM parsing
+ * Offloads Shiki highlighting, word-diff decoration, Review thread anchoring
  * to a module Web Worker when `Worker` is available, with a clean in-process fallback for jsdom/tests.
  */
 export class PrRenderClient {
@@ -45,7 +43,8 @@ export class PrRenderClient {
         this.pending.delete(event.data.id);
         entry.resolve(event.data.response);
       });
-      worker.addEventListener('error', () => {
+      worker.addEventListener('error', (event) => {
+        event.preventDefault();
         for (const [id, entry] of this.pending) {
           this.pending.delete(id);
           entry.resolve(null);
@@ -76,35 +75,12 @@ export class PrRenderClient {
     return processRenderRequest(payload);
   }
 
-  async renderMarkdown(text: string): Promise<ReadonlyArray<MarkdownBlock>> {
-    const res = await this.run({ kind: 'markdown', id: 'single', text });
-    return res.kind === 'markdown' ? res.blocks : renderMarkdownBlocks(text);
-  }
-
-  async renderMarkdownBatch(
-    items: ReadonlyArray<{ readonly id: string; readonly text: string }>,
-  ): Promise<ReadonlyMap<string, ReadonlyArray<MarkdownBlock>>> {
-    if (items.length === 0) return new Map();
-    const res = await this.run({ kind: 'markdownBatch', items });
-    const map = new Map<string, ReadonlyArray<MarkdownBlock>>();
-    if (res.kind === 'markdownBatch') {
-      for (const item of res.results) {
-        map.set(item.id, item.blocks);
-      }
-    }
-    return map;
-  }
-
   async renderDiffFile(
     file: PullRequestDiffFile,
     threads: ReadonlyArray<ReviewThread>,
   ): Promise<RenderedDiffFile> {
     const res = await this.run({ kind: 'diffFile', file, threads });
-    if (res.kind === 'diffFile') return res.rendered;
-    const fallback = await processRenderRequest({ kind: 'diffFile', file, threads });
-    return fallback.kind === 'diffFile'
-      ? fallback.rendered
-      : { path: file.path, hunks: [], unanchoredThreads: [] };
+    return res.rendered;
   }
 
   dispose(): void {

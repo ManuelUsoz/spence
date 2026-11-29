@@ -78,14 +78,14 @@ import { wireEditorFocus } from './sidebar-keys';
           #switcherTrigger
           type="button"
           data-testid="current-project"
-          class="hover:bg-sidebar-accent focus-visible:ring-ring flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none focus-visible:ring-2"
+          class="hover:bg-sidebar-accent focus-visible:ring-ring flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-xl px-2 text-left outline-none focus-visible:ring-2"
           [hlmTooltip]="switcherTip"
           position="bottom"
           [hlmDropdownMenuTrigger]="switcher"
           [hlmContextMenuTrigger]="projectMenu"
         >
           <span
-            class="bg-sidebar-primary text-sidebar-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold uppercase"
+            class="bg-sidebar-accent text-sidebar-accent-foreground flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-medium uppercase"
             aria-hidden="true"
             >{{ project.name.slice(0, 1) }}</span
           >

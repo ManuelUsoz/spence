@@ -151,10 +151,11 @@ const displayTitle = (
   selector: 'app-sidebar',
   imports: [HlmSidebarImports, HlmKbdImports, HlmTooltipImports, SessionList],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'peer' },
   template: `
     <hlm-sidebar
       collapsible="offcanvas"
-      sidebarContainerClass="top-(--topbar-height)! h-[calc(100svh-var(--topbar-height))]! data-[side=left]:left-(--workspace-rail-width)! data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]!"
+      sidebarContainerClass="border-sidebar-border top-(--topbar-height)! h-[calc(100svh-var(--topbar-height))]! overflow-hidden rounded-tl-xl border-t border-l data-[side=left]:left-(--workspace-rail-width)! data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]! [&>[data-slot=sidebar-inner]]:bg-background"
       srOnlySheetTitle="Sidebar"
       i18n-srOnlySheetTitle
       srOnlySheetDescription="Displays the mobile sidebar."

@@ -1,5 +1,4 @@
 import { codeToTokensWithThemes } from 'shiki';
-import { markdownBlocks, type MarkdownBlock } from '@ui/markdown';
 import type {
   PrDiffHunk,
   PrDiffLine,
@@ -48,32 +47,16 @@ export interface RenderedDiffFile {
   readonly unanchoredThreads: ReadonlyArray<ReviewThread>;
 }
 
-export type PrRenderRequest =
-  | { readonly kind: 'markdown'; readonly id: string; readonly text: string }
-  | {
-      readonly kind: 'markdownBatch';
-      readonly items: ReadonlyArray<{ readonly id: string; readonly text: string }>;
-    }
-  | {
-      readonly kind: 'diffFile';
-      readonly file: PullRequestDiffFile;
-      readonly threads: ReadonlyArray<ReviewThread>;
-    };
+export interface PrRenderRequest {
+  readonly kind: 'diffFile';
+  readonly file: PullRequestDiffFile;
+  readonly threads: ReadonlyArray<ReviewThread>;
+}
 
-export type PrRenderResponse =
-  | {
-      readonly kind: 'markdown';
-      readonly id: string;
-      readonly blocks: ReadonlyArray<MarkdownBlock>;
-    }
-  | {
-      readonly kind: 'markdownBatch';
-      readonly results: ReadonlyArray<{
-        readonly id: string;
-        readonly blocks: ReadonlyArray<MarkdownBlock>;
-      }>;
-    }
-  | { readonly kind: 'diffFile'; readonly rendered: RenderedDiffFile };
+export interface PrRenderResponse {
+  readonly kind: 'diffFile';
+  readonly rendered: RenderedDiffFile;
+}
 
 type SupportedLanguage =
   | 'typescript'
@@ -123,10 +106,6 @@ const languageForPath = (path: string): SupportedLanguage | undefined => {
   const dot = name.lastIndexOf('.');
   return dot <= 0 ? undefined : FILE_EXTENSIONS[name.slice(dot + 1)];
 };
-
-/** Parses GFM Markdown text into static AST blocks using Remark. */
-export const renderMarkdownBlocks = (text: string): ReadonlyArray<MarkdownBlock> =>
-  markdownBlocks(text, true);
 
 const tokenizeForWordDiff = (text: string): ReadonlyArray<string> => {
   const tokens: Array<string> = [];
@@ -373,25 +352,5 @@ export const renderDiffFile = async (
 
 /** Executes one render request (used both in `pr-render.worker.ts` and in-process test fallback). */
 export const processRenderRequest = async (req: PrRenderRequest): Promise<PrRenderResponse> => {
-  switch (req.kind) {
-    case 'markdown':
-      return {
-        kind: 'markdown',
-        id: req.id,
-        blocks: renderMarkdownBlocks(req.text),
-      };
-    case 'markdownBatch':
-      return {
-        kind: 'markdownBatch',
-        results: req.items.map((item) => ({
-          id: item.id,
-          blocks: renderMarkdownBlocks(item.text),
-        })),
-      };
-    case 'diffFile':
-      return {
-        kind: 'diffFile',
-        rendered: await renderDiffFile(req.file, req.threads),
-      };
-  }
+  return { kind: 'diffFile', rendered: await renderDiffFile(req.file, req.threads) };
 };

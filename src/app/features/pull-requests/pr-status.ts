@@ -48,7 +48,7 @@ export const checkRollupLabel = (rollup: CheckRollupStatus): string => {
     case 'failing':
       return $localize`Checks failing`;
     case 'pending':
-      return $localize`Checks pending`;
+      return $localize`Checks in progress`;
     case 'none':
       return $localize`No checks`;
   }
@@ -66,7 +66,7 @@ export const mergeStateLabel = (status: MergeStateStatus): string => {
     case 'dirty':
       return $localize`Merge conflicts`;
     case 'unstable':
-      return $localize`Checks failing`;
+      return $localize`Merge status unknown`;
     case 'draft':
       return $localize`Draft PR`;
     case 'unknown':

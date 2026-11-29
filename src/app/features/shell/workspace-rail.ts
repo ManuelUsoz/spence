@@ -25,14 +25,14 @@ export interface RailNavItem {
   imports: [HlmKbdImports, HlmTooltipImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0',
+    class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0 bg-(--workspace-frame)',
   },
   template: `
     <nav
       aria-label="Workspace"
       i18n-aria-label
       data-testid="workspace-rail"
-      class="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full w-full flex-col items-center gap-1.5 border-r py-2.5"
+      class="text-sidebar-foreground flex h-full w-full flex-col items-center gap-1.5 py-2.5"
     >
       @for (item of navItems(); track item.id) {
         <button
@@ -43,7 +43,7 @@ export interface RailNavItem {
           [attr.data-active]="item.active ? 'true' : null"
           [hlmTooltip]="item.label"
           position="right"
-          class="focus-visible:ring-ring relative flex size-[34px] shrink-0 items-center justify-center rounded-lg transition-colors outline-none focus-visible:ring-2"
+          class="focus-visible:ring-ring relative flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors outline-none focus-visible:ring-2"
           [class]="item.active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
           (click)="item.select()"
         >
@@ -102,7 +102,7 @@ export interface RailNavItem {
         [attr.data-active]="settings.open() ? 'true' : null"
         [hlmTooltip]="settingsTip"
         position="right"
-        class="focus-visible:ring-ring flex size-[34px] shrink-0 items-center justify-center rounded-lg transition-colors outline-none focus-visible:ring-2"
+        class="focus-visible:ring-ring flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors outline-none focus-visible:ring-2"
         [class]="
           settings.open() ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
         "
