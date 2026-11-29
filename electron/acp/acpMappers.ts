@@ -33,8 +33,10 @@ import {
   type PermissionRequest,
   type PermissionRequestId,
   type TranscriptItem,
+  type TurnCost,
   type TurnId,
   type TurnOutcome,
+  type TurnUsage,
 } from '../../src/shared/sessions/sessions.rpc';
 import type { AcpError } from './acpErrors';
 
@@ -837,6 +839,11 @@ const toBlock = (part: MessagePart): ContentBlock => {
         type: 'text',
         text: `<pull_request_context>\n${part.snapshot}\n</pull_request_context>`,
       };
+    case 'quote':
+      return {
+        type: 'text',
+        text: `<quoted_response>\n${part.text}\n</quoted_response>`,
+      };
   }
 };
 
@@ -860,4 +867,52 @@ export const toContextUsage = (update: {
     return { _tag: 'reported', used: update.used, capacity: update.size };
   }
   return { _tag: 'countOnly', used: update.used };
+};
+
+const nonNegativeInt = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+/** Maps an ACP `Cost` payload into a Spence `TurnCost` when `amount` and `currency` are valid. */
+export const toTurnCost = (raw: unknown): TurnCost | undefined => {
+  if (!isRecord(raw)) return undefined;
+  const amount = nonNegativeInt(raw['amount']);
+  const currency = typeof raw['currency'] === 'string' ? raw['currency'].trim() : '';
+  if (amount === undefined || currency === '') return undefined;
+  return { amount, currency };
+};
+
+/**
+ * Maps an ACP `PromptResponse['usage']` payload (plus an optional per-Turn `TurnCost` delta)
+ * into a Spence `TurnUsage` summary. Returns `undefined` when nothing valid was reported.
+ */
+export const toTurnUsage = (raw: unknown, cost?: TurnCost): TurnUsage | undefined => {
+  const usage = isRecord(raw) ? raw : undefined;
+  const inputTokens = usage === undefined ? undefined : nonNegativeInt(usage['inputTokens']);
+  const outputTokens = usage === undefined ? undefined : nonNegativeInt(usage['outputTokens']);
+  const thoughtTokens = usage === undefined ? undefined : nonNegativeInt(usage['thoughtTokens']);
+  const totalTokens = usage === undefined ? undefined : nonNegativeInt(usage['totalTokens']);
+  const cachedRead = usage === undefined ? undefined : nonNegativeInt(usage['cachedReadTokens']);
+  const cachedWrite = usage === undefined ? undefined : nonNegativeInt(usage['cachedWriteTokens']);
+  const cachedTokens =
+    cachedRead !== undefined || cachedWrite !== undefined
+      ? (cachedRead ?? 0) + (cachedWrite ?? 0)
+      : undefined;
+  if (
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    cachedTokens === undefined &&
+    thoughtTokens === undefined &&
+    totalTokens === undefined &&
+    cost === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+    ...(cachedTokens === undefined ? {} : { cachedTokens }),
+    ...(thoughtTokens === undefined ? {} : { thoughtTokens }),
+    ...(totalTokens === undefined ? {} : { totalTokens }),
+    ...(cost === undefined ? {} : { cost }),
+  };
 };

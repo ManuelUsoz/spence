@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -333,6 +334,7 @@ export class MarkdownView {
   private readonly shownText = signal('');
   private pendingText: string | null = null;
   private scheduled = false;
+  private updatingDom = false;
   private lastSelection: SelectionSnapshot | null = null;
   private readonly observer: MutationObserver;
 
@@ -363,6 +365,10 @@ export class MarkdownView {
 
     // Reparsing can replace text nodes (and the Turn ending can move rows): keep a selection the reader made inside
     // this reply anchored to the same logical text instead of letting the DOM update collapse it.
+    afterRenderEffect(() => {
+      this.shownText();
+      this.updatingDom = false;
+    });
     this.observer = new MutationObserver(() => this.restoreIfLost());
     this.observer.observe(this.host.nativeElement, {
       subtree: true,
@@ -377,14 +383,19 @@ export class MarkdownView {
   }
 
   private updateShown(text: string): void {
+    if (text === this.shownText()) return;
     const selection = this.captureSelection();
     if (selection !== null) this.lastSelection = selection;
+    this.updatingDom = true;
     this.shownText.set(text);
   }
 
   private readonly trackSelection = (): void => {
     const selection = window.getSelection();
-    if (selection === null || selection.rangeCount === 0) return;
+    if (selection === null || selection.rangeCount === 0) {
+      if (!this.updatingDom) this.lastSelection = null;
+      return;
+    }
     const range = selection.getRangeAt(0);
     const host = this.host.nativeElement;
     if (!host.contains(range.startContainer) || !host.contains(range.endContainer)) {
@@ -406,6 +417,17 @@ export class MarkdownView {
   private restoreIfLost(attempt = 0): void {
     const snapshot = this.lastSelection;
     if (snapshot === null) return;
+    const active = document.activeElement;
+    if (
+      active !== null &&
+      !this.host.nativeElement.contains(active) &&
+      (active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLElement && active.isContentEditable))
+    ) {
+      this.lastSelection = null;
+      return;
+    }
     const selection = window.getSelection();
     if (selection !== null && selection.rangeCount > 0 && !selection.isCollapsed) {
       const range = selection.getRangeAt(0);

@@ -23,6 +23,7 @@ import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { KEYMAP_PLATFORM } from '../../core/keymap';
 import { AppSidebar } from './app-sidebar';
+import { AppTopbar } from './app-topbar';
 import { FolderBrowserDialog } from './folder-browser-dialog';
 import { SettingsProjects } from './settings/settings-projects';
 import { SettingsState } from './settings-state';
@@ -212,9 +213,9 @@ if (typeof ResizeObserver === 'undefined') {
 
 @Component({
   selector: 'app-remote-setup-host',
-  imports: [AppSidebar, FolderBrowserDialog, SettingsProjects],
+  imports: [AppTopbar, AppSidebar, FolderBrowserDialog, SettingsProjects],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<app-sidebar /><app-folder-browser-dialog />
+  template: `<app-topbar /><app-sidebar /><app-folder-browser-dialog />
     @if (settings.open()) {
       <app-settings-projects />
     }`,

@@ -1050,4 +1050,43 @@ describe('SessionStore', () => {
         ),
     );
   });
+
+  it.effect('round-trips QuotePart in transcript storage across restarts', () =>
+    withRoot((root) =>
+      Effect.gen(function* () {
+        const id = SessionId.make('s-quote');
+        const quotedMessage: TranscriptItem = {
+          _tag: 'Message',
+          id: MessageId.make('m-quote'),
+          turnId,
+          role: 'user',
+          parts: [
+            {
+              _tag: 'quote',
+              text: 'Highlighted snippet',
+              messageId: MessageId.make('m-agent-1'),
+            },
+            { _tag: 'text', text: 'Explain this part' },
+          ],
+        };
+        yield* run(
+          root,
+          Effect.gen(function* () {
+            const store = yield* SessionStore;
+            yield* store.createDraft(meta('s-quote'));
+            yield* store.append(id, [quotedMessage]);
+            yield* store.flush(id);
+          }),
+        );
+        yield* run(
+          root,
+          Effect.gen(function* () {
+            const store = yield* SessionStore;
+            const replayed = yield* store.replay(id);
+            expect(replayed.map((event) => event.item)).toEqual([quotedMessage]);
+          }),
+        );
+      }),
+    ),
+  );
 });

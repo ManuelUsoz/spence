@@ -28,8 +28,18 @@ export type TextFile =
     }
   | { readonly _tag: 'Invalid'; readonly detail: string };
 
+export type FileSearchResult =
+  | {
+      readonly _tag: 'Matches';
+      readonly paths: ReadonlyArray<string>;
+      readonly truncated: boolean;
+    }
+  | { readonly _tag: 'Missing'; readonly detail: string };
+
 export const MAX_LISTED_ENTRIES = 2_000;
 export const MAX_TEXT_BYTES = 1024 * 1024;
+export const MAX_SEARCH_RESULTS = 40;
+export const MAX_SEARCH_WALK_FILES = 10_000;
 const BINARY_PROBE_BYTES = 8_000;
 
 /** `.git` in any letter case: Windows and macOS folders do not tell them apart. */
@@ -191,4 +201,108 @@ export const readTextFile = async (folder: string, relativePath: string): Promis
   } catch {
     return { _tag: 'NoPreview', reason: 'Unreadable' };
   }
+};
+
+const walkFiles = async (root: string): Promise<ReadonlyArray<string>> => {
+  const out: string[] = [];
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    if (out.length >= MAX_SEARCH_WALK_FILES) return;
+    let dirents;
+    try {
+      dirents = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of dirents) {
+      if (out.length >= MAX_SEARCH_WALK_FILES) return;
+      if (isGitFolder(entry.name) || entry.name === 'node_modules') continue;
+      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        await walk(path.join(dir, entry.name), rel);
+      } else if (entry.isFile()) {
+        out.push(rel);
+      }
+    }
+  };
+  await walk(root, '');
+  return out;
+};
+
+const hasGitSegment = (relPath: string): boolean => relPath.split('/').some(isGitFolder);
+
+const depthOf = (relPath: string): number => {
+  let count = 0;
+  for (let i = 0; i < relPath.length; i++) {
+    if (relPath[i] === '/') count++;
+  }
+  return count;
+};
+
+const matchScore = (relPathLower: string, q: string): number | null => {
+  const slash = relPathLower.lastIndexOf('/');
+  const basename = slash < 0 ? relPathLower : relPathLower.slice(slash + 1);
+  if (basename.startsWith(q)) return 0;
+  if (basename.includes(q)) return 1;
+  if (relPathLower.startsWith(q)) return 2;
+  if (relPathLower.includes(q)) return 3;
+  return null;
+};
+
+/** Searches relative POSIX file paths inside the Session's folder for Composer `#` mentions. */
+export const searchFiles = async (
+  folder: string,
+  query: string,
+  gitExecutable: string | null,
+  pathEnv: string,
+  limit = MAX_SEARCH_RESULTS,
+): Promise<FileSearchResult> => {
+  let root: string;
+  try {
+    root = await realpath(folder);
+  } catch {
+    return { _tag: 'Missing', detail: 'The Session folder does not exist.' };
+  }
+  const effectiveLimit = Math.max(
+    1,
+    Math.min(MAX_SEARCH_RESULTS, Math.floor(Number.isFinite(limit) ? limit : MAX_SEARCH_RESULTS)),
+  );
+  let candidates: ReadonlyArray<string> | null = null;
+  if (gitExecutable !== null) {
+    const result = await runGit(
+      gitExecutable,
+      ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+      root,
+      pathEnv,
+    );
+    if (result.exitCode === 0) {
+      candidates = result.stdout
+        .split('\0')
+        .filter((item) => item.length > 0 && !hasGitSegment(item));
+    }
+  }
+  if (candidates === null) {
+    candidates = await walkFiles(root);
+  }
+  const q = query.trim().toLowerCase();
+  if (q === '') {
+    const sorted = [...candidates].sort((a, b) => depthOf(a) - depthOf(b) || a.localeCompare(b));
+    return {
+      _tag: 'Matches',
+      paths: sorted.slice(0, effectiveLimit),
+      truncated: sorted.length > effectiveLimit,
+    };
+  }
+  const scored: Array<{ readonly path: string; readonly score: number }> = [];
+  for (const relPath of candidates) {
+    const score = matchScore(relPath.toLowerCase(), q);
+    if (score !== null) scored.push({ path: relPath, score });
+  }
+  scored.sort(
+    (a, b) => a.score - b.score || a.path.length - b.path.length || a.path.localeCompare(b.path),
+  );
+  return {
+    _tag: 'Matches',
+    paths: scored.slice(0, effectiveLimit).map((item) => item.path),
+    truncated: scored.length > effectiveLimit,
+  };
 };

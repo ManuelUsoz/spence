@@ -138,14 +138,13 @@ afterEach(() => {
 });
 
 describe('TabStrip', () => {
-  it('renders sidebar trigger, active Project Tabs with role=tablist/tab, + button, and close buttons', async () => {
+  it('renders active Project Tabs with role=tablist/tab, + button, and close buttons', async () => {
     const { fixture, tabs } = await mount();
     tabs.open({ id: s1, projectId: p1, title: 'Fix login' });
     tabs.open({ id: s2, projectId: p2, title: 'API server' });
     tabs.switchProject(p1);
     fixture.detectChanges();
 
-    expect(document.querySelector('[data-slot="sidebar-trigger"]')).not.toBeNull();
     expect(document.querySelector('[role="tablist"]')).not.toBeNull();
     const tabItems = all(fixture, 'tab-item');
     expect(tabItems).toHaveLength(1);

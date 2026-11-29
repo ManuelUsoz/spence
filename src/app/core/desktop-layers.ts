@@ -177,6 +177,7 @@ export const layerWorktreesUnused = WorktreesRpcs.toLayer({
 export const layerFilesUnused = FilesRpcs.toLayer({
   'Files.list': () => Effect.die('Files.list is not served in this test'),
   'Files.read': () => Effect.die('Files.read is not served in this test'),
+  'Files.search': () => Effect.succeed({ _tag: 'Matches', paths: [], truncated: false }),
 });
 
 export const layerBrowserUnused = BrowserRpcs.toLayer({

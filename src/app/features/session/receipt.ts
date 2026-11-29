@@ -1,8 +1,17 @@
 import { DiffPatch, type DiffHunk } from '@ui/diff';
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  LOCALE_ID,
+  signal,
+} from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { HlmButtonImports } from '@ui/button';
 import { HlmTraceImports } from '@ui/trace';
+import { formatTurnUsageDetail, formatTurnUsageSummary } from './context-budget';
 import { StepDetails } from './step-details';
 import {
   changedFiles,
@@ -68,7 +77,12 @@ type StepItem = TurnWork['steps'][number];
           <span hlmTraceTitle i18n>
             {work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}
           </span>
-          <span hlmTraceDescription>{{ totalTime() }}</span>
+          <span hlmTraceDescription class="tabular-nums">{{ totalTime() }}</span>
+          @if (usageSummary(); as summary) {
+            <span hlmTraceDescription class="tabular-nums" data-testid="receipt-usage">
+              · {{ summary }}
+            </span>
+          }
         </button>
         <hlm-trace-collapsible-content
           class="data-[state=closed]:invisible"
@@ -126,6 +140,14 @@ type StepItem = TurnWork['steps'][number];
               }
             </div>
           }
+          @if (usageDetail(); as detail) {
+            <p
+              class="text-muted-foreground pt-1 text-xs tabular-nums"
+              data-testid="receipt-usage-detail"
+            >
+              {{ detail }}
+            </p>
+          }
         </hlm-trace-collapsible-content>
       </div>
     </div>
@@ -147,6 +169,7 @@ type StepItem = TurnWork['steps'][number];
 export class Receipt {
   readonly work = input.required<TurnWork>();
   readonly permissions = input.required<ReadonlyArray<ThreadPermission>>();
+  private readonly locale = inject(LOCALE_ID);
 
   protected readonly permissionMark = permissionMark;
   protected readonly isMachineTarget = isMachineStepTarget;
@@ -167,6 +190,14 @@ export class Receipt {
     const work = this.work();
     return work.endedAt === null ? '' : formatElapsed(work.endedAt - work.startedAt);
   });
+
+  protected readonly usageSummary = computed(() =>
+    formatTurnUsageSummary(this.work().usage, this.locale),
+  );
+
+  protected readonly usageDetail = computed(() =>
+    formatTurnUsageDetail(this.work().usage, this.locale),
+  );
 
   protected readonly displayThought = computed(() =>
     this.work()

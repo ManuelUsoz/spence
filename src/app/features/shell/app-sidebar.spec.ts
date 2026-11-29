@@ -34,6 +34,7 @@ import { KEYMAP_PLATFORM, Keymap, type KeymapPlatform } from '../../core/keymap'
 import { SessionToolbar, type SessionToolbarAction } from '../../core/session-toolbar';
 import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
+import { AppTopbar } from './app-topbar';
 import { SettingsState } from './settings-state';
 import { PanelHeader } from './panel-header';
 import { SessionConfirmDialog } from './session-confirm-dialog';
@@ -296,7 +297,18 @@ const makeLayer = (options: MountOptions = {}) => {
   );
 };
 
-/** Mounts the sidebar; with `projectOrder`, Settings serves that Project order (otherwise Settings.get dies). */
+@Component({
+  selector: 'app-test-sidebar-host',
+  imports: [AppTopbar, AppSidebar],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-topbar />
+    <app-sidebar />
+  `,
+})
+class TestSidebarHost {}
+
+/** Mounts the topbar + sidebar; with `projectOrder`, Settings serves that Project order (otherwise Settings.get dies). */
 const mount = (projectOrder?: ProjectOrder | MountOptions): Fixture => {
   const options: MountOptions =
     projectOrder === undefined ? {} : 'by' in projectOrder ? { projectOrder } : projectOrder;
@@ -306,7 +318,7 @@ const mount = (projectOrder?: ProjectOrder | MountOptions): Fixture => {
       { provide: KEYMAP_PLATFORM, useValue: options.platform ?? 'other' },
     ],
   });
-  return TestBed.createComponent(AppSidebar);
+  return TestBed.createComponent(TestSidebarHost);
 };
 
 /** Searches the whole document: the Project switcher's menu opens in an overlay outside the component. */
@@ -372,7 +384,6 @@ describe('AppSidebar', () => {
     await vi.waitFor(() => expect(titles(fixture)).toHaveLength(5));
 
     expect(one(fixture, 'current-project').textContent).toContain('app');
-    expect(one(fixture, 'current-project').textContent).toContain('/work/app');
     expect(texts(fixture, 'session-group')).toEqual(['Today', 'Earlier']);
     expect(titles(fixture)).toEqual([
       'Fix the login form',
@@ -425,7 +436,7 @@ describe('AppSidebar', () => {
   it('lists Projects in the Project order Setting, still opening on the last used one', async () => {
     const fixture = mount({ by: 'name', direction: 'asc' });
     await vi.waitFor(() => expect(titles(fixture)).toHaveLength(5));
-    expect(one(fixture, 'current-project').textContent).toContain('/work/app');
+    expect(one(fixture, 'current-project').textContent).toContain('app');
 
     click(fixture, 'current-project');
     await vi.waitFor(() =>
@@ -454,10 +465,8 @@ describe('AppSidebar', () => {
     const draft = tabs.draftOf(app.id);
     expect(draft).not.toBeNull();
     if (draft !== null) tabs.activateTab(draft.id);
-    await vi.waitFor(() =>
-      expect(one(fixture, 'current-project').textContent).toContain('/work/app'),
-    );
-    expect(one(fixture, 'current-project').textContent).toContain('/work/app');
+    await vi.waitFor(() => expect(one(fixture, 'current-project').textContent).toContain('app'));
+    expect(one(fixture, 'current-project').textContent).toContain('app');
 
     if (draft !== null) tabs.closeTab(draft.id);
     expect(all(fixture, 'draft-row')).toHaveLength(0);
@@ -509,9 +518,10 @@ describe('AppSidebar', () => {
 
 @Component({
   selector: 'app-test-shell-host',
-  imports: [AppSidebar, PanelHeader, SessionConfirmDialog, HlmToasterImports],
+  imports: [AppTopbar, AppSidebar, PanelHeader, SessionConfirmDialog, HlmToasterImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <app-topbar />
     <app-sidebar />
     @if (tabs.focusedPanel(); as panel) {
       @if (tabs.activeProjectId(); as projectId) {

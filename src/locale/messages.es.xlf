@@ -2418,6 +2418,18 @@
         <source>Good evening</source>
         <target>Buenas noches</target>
       </trans-unit>
+      <trans-unit id="4966005711669156751" datatype="html">
+        <source>Find in thread…</source>
+        <target state="translated">Buscar en el hilo…</target>
+      </trans-unit>
+      <trans-unit id="5484034495650184826" datatype="html">
+        <source>Find in thread</source>
+        <target state="translated">Buscar en el hilo</target>
+      </trans-unit>
+      <trans-unit id="3136522298318603451" datatype="html">
+        <source>Close find</source>
+        <target state="translated">Cerrar búsqueda</target>
+      </trans-unit>
       <trans-unit id="6129596264983473321" datatype="html">
         <source> Opening the Session… </source>
         <target> Abriendo la Sesión… </target>
@@ -2474,6 +2486,14 @@
         <source> steered </source>
         <target> dirigido </target>
       </trans-unit>
+      <trans-unit id="3517550046701184661" datatype="html">
+        <source>Show less</source>
+        <target state="translated">Mostrar menos</target>
+      </trans-unit>
+      <trans-unit id="5596946380903984374" datatype="html">
+        <source>Show full message</source>
+        <target state="translated">Mostrar mensaje completo</target>
+      </trans-unit>
       <trans-unit id="4651715527117483842" datatype="html">
         <source>Stopped.</source>
         <target>Detenido.</target>
@@ -2505,6 +2525,14 @@
       <trans-unit id="5463905132470553228" datatype="html">
         <source>Spence closed while the Turn was running</source>
         <target>Spence se cerró mientras el Turno estaba en ejecución</target>
+      </trans-unit>
+      <trans-unit id="1221378730241687818" datatype="html">
+        <source> Retry last Turn </source>
+        <target state="translated"> Reintentar último Turno </target>
+      </trans-unit>
+      <trans-unit id="122124829042544092" datatype="html">
+        <source> Edit &amp; resend </source>
+        <target state="translated"> Editar y reenviar </target>
       </trans-unit>
       <trans-unit id="1984987890333468401" datatype="html">
         <source> Verify again </source>
@@ -2586,6 +2614,22 @@
         <source> Drop images to attach </source>
         <target> Suelta im�genes para adjuntarlas </target>
       </trans-unit>
+      <trans-unit id="7270319413929384317" datatype="html">
+        <source> Context is <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>% full. </source>
+        <target state="translated"> El contexto está al <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>%. </target>
+      </trans-unit>
+      <trans-unit id="1392123545933943276" datatype="html">
+        <source> Compact </source>
+        <target state="translated"> Compactar </target>
+      </trans-unit>
+      <trans-unit id="2237409103370245672" datatype="html">
+        <source> Summary handoff </source>
+        <target state="translated"> Traspaso con resumen </target>
+      </trans-unit>
+      <trans-unit id="9142944116202311057" datatype="html">
+        <source>Dismiss context nudge</source>
+        <target state="translated">Descartar aviso de contexto</target>
+      </trans-unit>
       <trans-unit id="7741958893026235514" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> can&apos;t take images. Remove them to send. </source>
         <target> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> no acepta imágenes. Quítalas para enviar. </target>
@@ -2593,6 +2637,18 @@
       <trans-unit id="7353779109036348090" datatype="html">
         <source>Remove Pull request attachment</source>
         <target state="translated">Quitar adjunto de Pull request</target>
+      </trans-unit>
+      <trans-unit id="1021088464967841309" datatype="html">
+        <source>Remove quote</source>
+        <target state="translated">Quitar cita</target>
+      </trans-unit>
+      <trans-unit id="7723838518635781083" datatype="html">
+        <source> Pasted text · <x id="INTERPOLATION" equiv-text="{{ paste.lines }}"/> lines · <x id="INTERPOLATION_1" equiv-text="{{ paste.chars }}"/> chars </source>
+        <target state="translated"> Texto pegado · <x id="INTERPOLATION" equiv-text="{{ paste.lines }}"/> líneas · <x id="INTERPOLATION_1" equiv-text="{{ paste.chars }}"/> caracteres </target>
+      </trans-unit>
+      <trans-unit id="4836361216122695708" datatype="html">
+        <source>Remove pasted text</source>
+        <target state="translated">Quitar texto pegado</target>
       </trans-unit>
       <trans-unit id="8703062781631307974" datatype="html">
         <source>Coordinator for next Turn. Remove</source>
@@ -2617,6 +2673,10 @@
       <trans-unit id="6944624327744535984" datatype="html">
         <source><x id="START_BLOCK_IF" equiv-text="@if (prLookupLoading()) {"/> Looking up Pull request… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No matching Pull requests. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
         <target state="translated"><x id="START_BLOCK_IF" equiv-text="@if (prLookupLoading()) {"/> Buscando Pull request… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No hay Pull requests que coincidan. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></target>
+      </trans-unit>
+      <trans-unit id="7275214181290680023" datatype="html">
+        <source><x id="START_BLOCK_IF" equiv-text="@if (fileMentionLoading()) {"/> Searching files… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No matching files. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
+        <target state="translated"><x id="START_BLOCK_IF" equiv-text="@if (fileMentionLoading()) {"/> Buscando archivos… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No hay archivos que coincidan. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></target>
       </trans-unit>
       <trans-unit id="2851884518340083917" datatype="html">
         <source>Attach image</source>
@@ -2678,9 +2738,17 @@
         <source>Stop</source>
         <target>Detener</target>
       </trans-unit>
+      <trans-unit id="1103299628984958400" datatype="html">
+        <source>Quote</source>
+        <target state="translated">Citar</target>
+      </trans-unit>
       <trans-unit id="3204696500036450923" datatype="html">
         <source> Stop <x id="INTERPOLATION" equiv-text="{{ prompt.agentName }}"/>? </source>
         <target> ¿Detener <x id="INTERPOLATION"/>? </target>
+      </trans-unit>
+      <trans-unit id="5192115562853445828" datatype="html">
+        <source>Copy message</source>
+        <target state="translated">Copiar mensaje</target>
       </trans-unit>
       <trans-unit id="8785665442726330212" datatype="html">
         <source>Only this Worker sees your message. The parent Turn keeps running.</source>
@@ -2757,6 +2825,10 @@
       <trans-unit id="6483675625701187931" datatype="html">
         <source>You can attach up to 5 Pull request references per Message.</source>
         <target state="translated">Puedes adjuntar hasta 5 referencias de Pull request por Mensaje.</target>
+      </trans-unit>
+      <trans-unit id="808098772523639101" datatype="html">
+        <source>You can attach up to 10 quotes per Message.</source>
+        <target state="translated">Puedes adjuntar hasta 10 citas por Mensaje.</target>
       </trans-unit>
       <trans-unit id="255244378910474380" datatype="html">
         <source>Finish or cancel the active Turn before changing Model.</source>
@@ -3133,22 +3205,6 @@
         <source>Displays the mobile sidebar.</source>
         <target>Muestra la barra lateral móvil.</target>
       </trans-unit>
-      <trans-unit id="3147480033787435962" datatype="html">
-        <source> Could not load Projects. </source>
-        <target> No se pudieron cargar los Proyectos. </target>
-      </trans-unit>
-      <trans-unit id="2651912264744301649" datatype="html">
-        <source>Project name</source>
-        <target>Nombre del Proyecto</target>
-      </trans-unit>
-      <trans-unit id="852064452216467990" datatype="html">
-        <source>Folder missing</source>
-        <target>Falta la carpeta</target>
-      </trans-unit>
-      <trans-unit id="5152105174050319361" datatype="html">
-        <source>Another Project needs attention</source>
-        <target>Otro Proyecto necesita atención</target>
-      </trans-unit>
       <trans-unit id="4580988005648117665" datatype="html">
         <source>Search</source>
         <target>Buscar</target>
@@ -3181,59 +3237,33 @@
         <source> No Sessions match. </source>
         <target> Ninguna Sesión coincide. </target>
       </trans-unit>
-      <trans-unit id="7061270127169880382" datatype="html">
-        <source>This Device</source>
-        <target state="translated">Este Dispositivo</target>
-      </trans-unit>
       <trans-unit id="4739192041642658545" datatype="html">
         <source>Needs you</source>
         <target>Te necesita</target>
       </trans-unit>
-      <trans-unit id="441526790817434323" datatype="html">
-        <source> Could not load its Projects. </source>
-        <target state="translated"> No se pudieron cargar sus Proyectos. </target>
+      <trans-unit id="2346024984047785710" datatype="html">
+        <source>Toggle sidebar</source>
+        <target>Mostrar u ocultar la barra lateral</target>
       </trans-unit>
-      <trans-unit id="8889378719387858921" datatype="html">
-        <source>Add Project…</source>
-        <target>Añadir Proyecto…</target>
+      <trans-unit id="4930506384627295710" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
       </trans-unit>
-      <trans-unit id="5309120136412680004" datatype="html">
-        <source>Add Project on <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</source>
-        <target state="translated">Añadir Proyecto en <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</target>
+      <trans-unit id="3334074470958853341" datatype="html">
+        <source>Changes apply at once</source>
+        <target state="translated">Los cambios se aplican al instante</target>
       </trans-unit>
-      <trans-unit id="3737046735199959170" datatype="html">
-        <source> Project settings </source>
-        <target> Ajustes del Proyecto </target>
+      <trans-unit id="1277585795823801502" datatype="html">
+        <source>Spence — No Project yet</source>
+        <target state="translated">Spence — Aún no hay Proyecto</target>
       </trans-unit>
-      <trans-unit id="1597860891767668088" datatype="html">
-        <source> New Session </source>
-        <target> Nueva Sesión </target>
+      <trans-unit id="6424748129848866551" datatype="html">
+        <source><x id="project" equiv-text="project.name"/> — Sessions</source>
+        <target state="translated"><x id="project" equiv-text="project.name"/> — Sesiones</target>
       </trans-unit>
-      <trans-unit id="7063032187375639813" datatype="html">
-        <source> Locate folder… </source>
-        <target> Localizar carpeta… </target>
-      </trans-unit>
-      <trans-unit id="93162959517833998" datatype="html">
-        <source> Rename </source>
-        <target> Renombrar </target>
-      </trans-unit>
-      <trans-unit id="4846393723997248549" datatype="html">
-        <source> Archive all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ unarchivedTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-            &gt;"/>) </source>
-        <target> Archivar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.unarchivedCount }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
-      </trans-unit>
-      <trans-unit id="1460713441000652280" datatype="html">
-        <source> Delete all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ allTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-            &gt;"/>)… </source>
-        <target> Eliminar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.archivedRows.length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>)… </target>
-      </trans-unit>
-      <trans-unit id="2744820114016361327" datatype="html">
-        <source> Remove Project </source>
-        <target> Quitar Proyecto </target>
-      </trans-unit>
-      <trans-unit id="3240757639481026459" datatype="html">
-        <source>Switch Project</source>
-        <target>Cambiar de Proyecto</target>
+      <trans-unit id="8747066693682957841" datatype="html">
+        <source><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sessions</source>
+        <target state="translated"><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sesiones</target>
       </trans-unit>
       <trans-unit id="3812774558992533882" datatype="html">
         <source> No open Tabs in <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>. </source>
@@ -3503,6 +3533,10 @@
         <source>Change background</source>
         <target state="translated">Cambiar fondo</target>
       </trans-unit>
+      <trans-unit id="93162959517833998" datatype="html">
+        <source> Rename </source>
+        <target> Renombrar </target>
+      </trans-unit>
       <trans-unit id="6855580912004082948" datatype="html">
         <source> Send to another Session… </source>
         <target state="translated"> Enviar a otra Sesión… </target>
@@ -3522,6 +3556,68 @@
       <trans-unit id="2848825719037691001" datatype="html">
         <source>Bound Session</source>
         <target>Sesión vinculada</target>
+      </trans-unit>
+      <trans-unit id="3147480033787435962" datatype="html">
+        <source> Could not load Projects. </source>
+        <target> No se pudieron cargar los Proyectos. </target>
+      </trans-unit>
+      <trans-unit id="2651912264744301649" datatype="html">
+        <source>Project name</source>
+        <target>Nombre del Proyecto</target>
+      </trans-unit>
+      <trans-unit id="852064452216467990" datatype="html">
+        <source>Folder missing</source>
+        <target>Falta la carpeta</target>
+      </trans-unit>
+      <trans-unit id="5152105174050319361" datatype="html">
+        <source>Another Project needs attention</source>
+        <target>Otro Proyecto necesita atención</target>
+      </trans-unit>
+      <trans-unit id="7061270127169880382" datatype="html">
+        <source>This Device</source>
+        <target state="translated">Este Dispositivo</target>
+      </trans-unit>
+      <trans-unit id="441526790817434323" datatype="html">
+        <source> Could not load its Projects. </source>
+        <target state="translated"> No se pudieron cargar sus Proyectos. </target>
+      </trans-unit>
+      <trans-unit id="8889378719387858921" datatype="html">
+        <source>Add Project…</source>
+        <target>Añadir Proyecto…</target>
+      </trans-unit>
+      <trans-unit id="5309120136412680004" datatype="html">
+        <source>Add Project on <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</source>
+        <target state="translated">Añadir Proyecto en <x id="INTERPOLATION" equiv-text="{{ device.name }}"/>…</target>
+      </trans-unit>
+      <trans-unit id="3737046735199959170" datatype="html">
+        <source> Project settings </source>
+        <target> Ajustes del Proyecto </target>
+      </trans-unit>
+      <trans-unit id="1597860891767668088" datatype="html">
+        <source> New Session </source>
+        <target> Nueva Sesión </target>
+      </trans-unit>
+      <trans-unit id="7063032187375639813" datatype="html">
+        <source> Locate folder… </source>
+        <target> Localizar carpeta… </target>
+      </trans-unit>
+      <trans-unit id="4846393723997248549" datatype="html">
+        <source> Archive all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ unarchivedTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
+            &gt;"/>) </source>
+        <target> Archivar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.unarchivedCount }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
+      </trans-unit>
+      <trans-unit id="1460713441000652280" datatype="html">
+        <source> Delete all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ allTargets().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
+            &gt;"/>)… </source>
+        <target> Eliminar todas (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ section.archivedRows.length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>)… </target>
+      </trans-unit>
+      <trans-unit id="2744820114016361327" datatype="html">
+        <source> Remove Project </source>
+        <target> Quitar Proyecto </target>
+      </trans-unit>
+      <trans-unit id="3240757639481026459" datatype="html">
+        <source>Switch Project</source>
+        <target>Cambiar de Proyecto</target>
       </trans-unit>
       <trans-unit id="1289571141544025905" datatype="html">
         <source>Add a Project on <x id="device" equiv-text="this.devices.nameOf(device) ?? &apos;&apos;"/></source>
@@ -4168,6 +4264,18 @@
         <source>Steer</source>
         <target>Dirigir</target>
       </trans-unit>
+      <trans-unit id="9170486113142724394" datatype="html">
+        <source>Context usage nudge</source>
+        <target state="translated">Aviso de uso de contexto</target>
+      </trans-unit>
+      <trans-unit id="5894499860819209181" datatype="html">
+        <source>Show a quiet Compact or Summary handoff chip near the Composer when Context usage crosses this threshold.</source>
+        <target state="translated">Muestra un aviso discreto para Compactar o hacer un Traspaso con resumen cerca del Composer cuando el uso de contexto supera este umbral.</target>
+      </trans-unit>
+      <trans-unit id="3500458863157551898" datatype="html">
+        <source>Off</source>
+        <target state="translated">Desactivado</target>
+      </trans-unit>
       <trans-unit id="1973752153206542220" datatype="html">
         <source>Each new Session gets a different image from the gallery. You can swap one in Session actions.</source>
         <target state="translated">Cada nueva Sesión obtiene una imagen diferente de la galería. Puedes cambiarla en Acciones de Sesión.</target>
@@ -4407,6 +4515,10 @@
       <trans-unit id="1193227428224808294" datatype="html">
         <source>Focus the Composer</source>
         <target>Enfocar el Compositor</target>
+      </trans-unit>
+      <trans-unit id="2621018668768680555" datatype="html">
+        <source>Quote selected text</source>
+        <target state="translated">Citar texto seleccionado</target>
       </trans-unit>
       <trans-unit id="4453182820561300314" datatype="html">
         <source>Switch between Ask and Auto</source>
@@ -4888,21 +5000,21 @@
         <source>Switch Tab</source>
         <target state="translated">Cambiar de Pestaña</target>
       </trans-unit>
+      <trans-unit id="4469090524380707055" datatype="html">
+        <source> No open Tabs — release Ctrl to switch </source>
+        <target state="translated"> No hay Pestañas abiertas — suelta Ctrl para cambiar </target>
+      </trans-unit>
+      <trans-unit id="190629174387398656" datatype="html">
+        <source>Tabs</source>
+        <target state="translated">Pestañas</target>
+      </trans-unit>
+      <trans-unit id="4649711232397678200" datatype="html">
+        <source>Jump</source>
+        <target state="translated">Saltar</target>
+      </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
-      </trans-unit>
-      <trans-unit id="1277585795823801502" datatype="html">
-        <source>Spence — No Project yet</source>
-        <target state="translated">Spence — Aún no hay Proyecto</target>
-      </trans-unit>
-      <trans-unit id="6424748129848866551" datatype="html">
-        <source><x id="project" equiv-text="project.name"/> — Sessions</source>
-        <target state="translated"><x id="project" equiv-text="project.name"/> — Sesiones</target>
-      </trans-unit>
-      <trans-unit id="8747066693682957841" datatype="html">
-        <source><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sessions</source>
-        <target state="translated"><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sesiones</target>
       </trans-unit>
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>

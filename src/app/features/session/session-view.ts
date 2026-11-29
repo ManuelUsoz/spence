@@ -37,14 +37,22 @@ import type {
 } from '../../../shared/issue-trackers/issue-trackers.rpc';
 import type { PullRequestSummary } from '../../../shared/pull-requests/pull-requests.rpc';
 import { AgentId, type Agent } from '../../../shared/agents/agents.rpc';
-import type { SendMode, WorkflowKind } from '../../../shared/settings/settings.rpc';
 import {
+  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  type SendMode,
+  type WorkflowKind,
+} from '../../../shared/settings/settings.rpc';
+import {
+  MAX_COMPOSER_PULL_REQUESTS,
+  MAX_COMPOSER_QUOTES,
   STOP_AGENT_INTERRUPTED_DETAIL,
   composerPullRequestAttachmentKey,
+  composerQuoteKey,
   type ActionOwner,
   type Command,
   type ComposerDraft,
   type ComposerPullRequestAttachment,
+  type ComposerQuote,
   type ForkLineage,
   type ForkTarget,
   type HandoffAttempt,
@@ -57,6 +65,7 @@ import {
   type MessageId,
   type PermissionRequestId,
   type PullRequestPart,
+  type QuotePart,
   WORKFLOW_INTERRUPTED_DETAIL,
   type QueuedMessage,
   type SessionId,
@@ -126,6 +135,29 @@ import {
   removePrAttachment,
   stripAtMentionToken,
 } from './composer-pr-picker';
+import {
+  lastTurnRecovery,
+  parseActiveFileMention,
+  replaceFileMentionToken,
+  userPromptHistory,
+} from './composer-ergonomics';
+import {
+  buildPromptTextWithPastes,
+  isLargePaste,
+  makeComposerPaste,
+  MAX_COMPOSER_PASTES,
+  type ComposerPaste,
+} from './composer-pastes';
+import { composerAttachmentBudget, contextNudgeState } from './context-budget';
+import { findThreadMatches } from './thread-find';
+import {
+  addComposerQuote,
+  computeSelectionPopoverPosition,
+  extractAgentSelection,
+  quoteParts,
+  removeComposerQuote,
+  type AgentSelection,
+} from './composer-quotes';
 import { ComposerStatus } from './composer-status';
 import { ContextRing } from './context-ring';
 import { ModelPalette } from './model-palette';
@@ -435,11 +467,85 @@ function greetingFor(hour: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
-      'flex h-full min-h-0 w-full flex-col overflow-hidden transition-[min-height] duration-500 ease-out motion-reduce:transition-none',
+      'relative flex h-full min-h-0 w-full flex-col overflow-hidden transition-[min-height] duration-500 ease-out motion-reduce:transition-none',
     '[style.min-height]': "fresh() ? 'min(60vh, 560px)' : '0px'",
     '[class.justify-center]': 'fresh()',
   },
   template: `
+    @if (findOpen()) {
+      <div
+        class="bg-popover/95 border-border text-popover-foreground absolute top-3 right-6 z-30 flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-md backdrop-blur-md"
+        data-testid="thread-find-bar"
+      >
+        <input
+          #threadFindInput
+          hlmInput
+          type="search"
+          class="h-7 w-48 text-xs"
+          placeholder="Find in thread…"
+          i18n-placeholder
+          aria-label="Find in thread"
+          i18n-aria-label
+          data-testid="thread-find-input"
+          [value]="findQuery()"
+          (input)="onFindInput(threadFindInput.value)"
+          (keydown)="onFindKeydown($event)"
+        />
+        <span
+          class="text-muted-foreground min-w-[3.25rem] text-center text-xs tabular-nums"
+          data-testid="thread-find-count"
+        >
+          @if (findQuery().trim() === '') {
+            0/0
+          } @else if (findMatches().length === 0) {
+            0/0
+          } @else {
+            {{ findMatchIndex() + 1 }}/{{ findMatches().length }}
+          }
+        </span>
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-7"
+          data-testid="thread-find-prev"
+          [disabled]="findMatches().length === 0"
+          (click)="stepFind(-1)"
+          aria-label="Previous match"
+          i18n-aria-label
+        >
+          ↑
+        </button>
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-7"
+          data-testid="thread-find-next"
+          [disabled]="findMatches().length === 0"
+          (click)="stepFind(1)"
+          aria-label="Next match"
+          i18n-aria-label
+        >
+          ↓
+        </button>
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-7"
+          data-testid="thread-find-close"
+          (click)="closeFind()"
+          aria-label="Close find"
+          i18n-aria-label
+        >
+          ×
+        </button>
+      </div>
+    }
     <div
       #threadScroller
       class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
@@ -505,8 +611,12 @@ function greetingFor(hour: number): string {
               @if (row.message.from; as sender) {
                 <div
                   class="border-border text-muted-foreground max-w-[82%] self-end rounded-xl border px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                  [class.ring-2]="activeFindMessageId() === row.message.id"
+                  [class.ring-ring]="activeFindMessageId() === row.message.id"
                   data-testid="message-from"
+                  [attr.data-message-id]="row.message.id"
                   [attr.data-turn-id]="row.message.turnId"
+                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
                 >
                   <div class="mb-1 text-[11px]">
                     @if (sender.device; as device) {
@@ -558,9 +668,13 @@ function greetingFor(hour: number): string {
                 </div>
               } @else if (row.message.role === 'user') {
                 <div
-                  class="bg-muted max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                  class="group/msg bg-muted relative max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                  [class.ring-2]="activeFindMessageId() === row.message.id"
+                  [class.ring-ring]="activeFindMessageId() === row.message.id"
                   data-testid="message-user"
+                  [attr.data-message-id]="row.message.id"
                   [attr.data-turn-id]="row.message.turnId"
+                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
                 >
                   @if (row.message.steer) {
                     <span
@@ -608,13 +722,91 @@ function greetingFor(hour: number): string {
                       }
                     </div>
                   }
-                  {{ row.message.text }}
+                  @if (row.message.quotes.length > 0) {
+                    <div class="mb-2 flex flex-col gap-1.5" data-testid="message-quotes">
+                      @for (quote of row.message.quotes; track $index) {
+                        <blockquote
+                          class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2.5 py-1 text-xs break-words whitespace-pre-wrap"
+                          data-testid="message-quote"
+                        >
+                          {{ quote.text }}
+                        </blockquote>
+                      }
+                    </div>
+                  }
+                  @if (isLongMessage(row.message) && !isLongMessageExpanded(row.message.id)) {
+                    <span class="line-clamp-6">{{ row.message.text }}</span>
+                  } @else {
+                    {{ row.message.text }}
+                  }
+                  @if (isLongMessage(row.message)) {
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground mt-1 block text-xs underline"
+                      data-testid="toggle-long-message"
+                      (click)="toggleLongMessage(row.message.id)"
+                    >
+                      @if (isLongMessageExpanded(row.message.id)) {
+                        <ng-container i18n>Show less</ng-container>
+                      } @else {
+                        <ng-container i18n>Show full message</ng-container>
+                      }
+                    </button>
+                  }
+                  @if (row.message.text.trim() !== '') {
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 absolute -bottom-2.5 left-2 inline-flex size-6 items-center justify-center rounded-full border opacity-0 shadow-xs transition-opacity group-hover/msg:opacity-100 focus-visible:opacity-100"
+                      data-testid="copy-message"
+                      [attr.aria-label]="
+                        copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                      "
+                      [title]="
+                        copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                      "
+                      (click)="copyMessage(row.message)"
+                    >
+                      @if (copiedMessageId() === row.message.id) {
+                        <svg
+                          aria-hidden="true"
+                          class="size-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      } @else {
+                        <svg
+                          aria-hidden="true"
+                          class="size-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                        </svg>
+                      }
+                    </button>
+                  }
                 </div>
               } @else {
                 <div
-                  class="text-sm leading-relaxed"
+                  class="group/msg relative text-sm leading-relaxed"
+                  [class.rounded-md]="activeFindMessageId() === row.message.id"
+                  [class.ring-2]="activeFindMessageId() === row.message.id"
+                  [class.ring-ring]="activeFindMessageId() === row.message.id"
                   data-testid="message-agent"
+                  [attr.data-message-id]="row.message.id"
                   [attr.data-turn-id]="row.message.turnId"
+                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
                 >
                   @if (row.message.images.length > 0) {
                     <app-message-images
@@ -629,6 +821,56 @@ function greetingFor(hour: number): string {
                     [isAllowedLink]="isAllowedExternalUrl"
                     (openLink)="onOpenLink($event)"
                   />
+                  @if (row.message.text.trim() !== '') {
+                    <div
+                      class="mt-1 flex justify-end opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                    >
+                      <button
+                        type="button"
+                        hlmBtn
+                        variant="ghost"
+                        size="icon"
+                        class="text-muted-foreground size-6"
+                        data-testid="copy-message"
+                        [attr.aria-label]="
+                          copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                        "
+                        [title]="
+                          copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                        "
+                        (click)="copyMessage(row.message)"
+                      >
+                        @if (copiedMessageId() === row.message.id) {
+                          <svg
+                            aria-hidden="true"
+                            class="size-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                        } @else {
+                          <svg
+                            aria-hidden="true"
+                            class="size-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                          </svg>
+                        }
+                      </button>
+                    </div>
+                  }
                 </div>
               }
             }
@@ -715,6 +957,41 @@ function greetingFor(hour: number): string {
                       }
                     } @else {
                       {{ row.outcome.detail }}
+                    }
+                  </div>
+                }
+              }
+              @if (lastTurnRecovery(); as recovery) {
+                @if (recovery.turnId === row.turnId) {
+                  <div
+                    class="mt-1.5 flex flex-wrap items-center gap-2"
+                    data-testid="last-turn-recovery"
+                  >
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="retry-last-turn"
+                      [disabled]="!canRetryLastTurn()"
+                      (click)="retryLastTurn()"
+                      i18n
+                    >
+                      Retry last Turn
+                    </button>
+                    @if (recovery.canEditAndResend) {
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-testid="edit-resend-last-turn"
+                        [disabled]="sending()"
+                        (click)="editAndResendLastTurn()"
+                        i18n
+                      >
+                        Edit &amp; resend
+                      </button>
                     }
                   </div>
                 }
@@ -948,6 +1225,18 @@ function greetingFor(hour: number): string {
                     }
                   </div>
                 }
+                @if (queuedQuotes(item).length > 0) {
+                  <div class="mt-1.5 flex w-full flex-col gap-1" data-testid="queue-quotes">
+                    @for (quote of queuedQuotes(item); track $index) {
+                      <blockquote
+                        class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2 py-1 text-left text-xs break-words whitespace-pre-wrap"
+                        data-testid="queue-quote"
+                      >
+                        {{ quote.text }}
+                      </blockquote>
+                    }
+                  </div>
+                }
               </div>
             }
             <div class="flex justify-end">
@@ -1101,6 +1390,54 @@ function greetingFor(hour: number): string {
           [sessionCwd]="live()?.cwd ?? null"
           (answer)="answer($event)"
         />
+        @if (showContextNudge(); as nudge) {
+          <div
+            class="border-border bg-card/85 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs shadow-xs backdrop-blur-md"
+            data-testid="context-nudge"
+          >
+            <span class="text-muted-foreground tabular-nums" i18n>
+              Context is {{ nudge.percent }}% full.
+            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              @if (supportsCompaction()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-7 px-2.5 text-xs"
+                  data-testid="context-nudge-compact"
+                  (click)="onCompact()"
+                  i18n
+                >
+                  Compact
+                </button>
+              }
+              <button
+                hlmBtn
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-7 px-2.5 text-xs"
+                data-testid="context-nudge-handoff"
+                (click)="onNudgeHandoff()"
+                i18n
+              >
+                Summary handoff
+              </button>
+              <button
+                type="button"
+                class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-full"
+                data-testid="context-nudge-dismiss"
+                (click)="dismissContextNudge(nudge.used)"
+                aria-label="Dismiss context nudge"
+                i18n-aria-label
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        }
         <form
           class="bg-tray/80 group/composer flex flex-col rounded-[22px] backdrop-blur-md"
           data-testid="composer"
@@ -1177,6 +1514,79 @@ function greetingFor(hour: number): string {
                       ×
                     </button>
                   </span>
+                }
+              </div>
+            }
+            @if (attachedQuotes().length > 0) {
+              <div class="flex flex-col gap-1.5" data-testid="composer-quotes">
+                @for (quote of attachedQuotes(); track quoteKey(quote)) {
+                  <div
+                    class="bg-muted/70 border-border/70 border-s-primary/60 flex items-start gap-2 rounded-lg border border-s-2 py-1.5 ps-2.5 pe-1.5 text-xs"
+                    data-testid="composer-quote-chip"
+                  >
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none focus-visible:ring-2"
+                      data-testid="composer-quote-toggle"
+                      [attr.aria-expanded]="isQuoteExpanded(quote)"
+                      (click)="toggleQuoteExpanded(quote)"
+                    >
+                      <span
+                        class="block break-words whitespace-pre-wrap"
+                        [class.line-clamp-2]="!isQuoteExpanded(quote)"
+                        [class.max-h-40]="isQuoteExpanded(quote)"
+                        [class.overflow-y-auto]="isQuoteExpanded(quote)"
+                        >{{ quote.text }}</span
+                      >
+                    </button>
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                      data-testid="composer-quote-remove"
+                      (click)="removeQuote(quote)"
+                      aria-label="Remove quote"
+                      i18n-aria-label
+                    >
+                      ×
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+            @if (attachedPastes().length > 0) {
+              <div class="flex flex-col gap-1.5" data-testid="composer-pastes">
+                @for (paste of attachedPastes(); track paste.id) {
+                  <div
+                    class="bg-muted/70 border-border/70 flex items-start gap-2 rounded-lg border py-1.5 ps-2.5 pe-1.5 text-xs"
+                    data-testid="composer-paste-chip"
+                  >
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none focus-visible:ring-2"
+                      data-testid="composer-paste-toggle"
+                      [attr.aria-expanded]="isPasteExpanded(paste.id)"
+                      (click)="togglePasteExpanded(paste.id)"
+                    >
+                      <span class="font-medium tabular-nums" i18n>
+                        Pasted text · {{ paste.lines }} lines · {{ paste.chars }} chars
+                      </span>
+                      @if (isPasteExpanded(paste.id)) {
+                        <pre
+                          class="text-foreground/90 mt-1 max-h-40 overflow-y-auto font-mono text-xs whitespace-pre-wrap"
+                          >{{ paste.text }}</pre>
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                      data-testid="composer-paste-remove"
+                      (click)="removePaste(paste.id)"
+                      aria-label="Remove pasted text"
+                      i18n-aria-label
+                    >
+                      ×
+                    </button>
+                  </div>
                 }
               </div>
             }
@@ -1426,6 +1836,46 @@ function greetingFor(hour: number): string {
                   </div>
                 </div>
               }
+              @if (fileMentionOpen()) {
+                <div
+                  [class]="commandsListClass()"
+                  role="listbox"
+                  aria-label="Files"
+                  i18n-aria-label
+                  data-testid="composer-file-popover"
+                >
+                  <div class="max-h-60 overflow-y-auto p-1">
+                    @for (filePath of fileMentionResults(); track filePath; let i = $index) {
+                      <button
+                        type="button"
+                        role="option"
+                        [attr.aria-selected]="selectedFileMention() === i"
+                        [attr.data-file-index]="i"
+                        [attr.data-file-path]="filePath"
+                        data-testid="file-mention-option"
+                        class="flex w-full items-center rounded-sm px-2.5 py-1.5 text-left outline-none"
+                        [class]="
+                          selectedFileMention() === i
+                            ? 'bg-accent text-accent-foreground'
+                            : 'hover:bg-accent/50'
+                        "
+                        (mouseenter)="selectedFileMention.set(i)"
+                        (mousedown)="$event.preventDefault(); pickFileMention(filePath)"
+                      >
+                        <span class="truncate font-mono text-xs">{{ filePath }}</span>
+                      </button>
+                    } @empty {
+                      <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
+                        @if (fileMentionLoading()) {
+                          Searching files…
+                        } @else {
+                          No matching files.
+                        }
+                      </p>
+                    }
+                  </div>
+                </div>
+              }
             </div>
             @if (workerHint(); as hint) {
               <p class="text-muted-foreground ps-1 text-xs" data-testid="worker-hint">{{ hint }}</p>
@@ -1537,6 +1987,15 @@ function greetingFor(hour: number): string {
                     [steeringSupported]="steeringSupported()"
                     (modeChange)="sendMode.set($event)"
                   />
+                }
+                @if (attachmentBudget(); as budget) {
+                  <span
+                    class="px-1.5 text-xs tabular-nums"
+                    [class.text-muted-foreground]="!budget.nearCap"
+                    [class.text-[var(--attention)]]="budget.nearCap"
+                    data-testid="attachment-budget"
+                    >{{ budget.label }}</span
+                  >
                 }
                 <app-context-ring [usage]="contextUsage()" [agentName]="agentName()" />
                 @if (running() || compacting()) {
@@ -1721,6 +2180,41 @@ function greetingFor(hour: number): string {
       </span>
     </ng-template>
 
+    @if (selectionQuote(); as sel) {
+      <button
+        hlmBtn
+        type="button"
+        variant="secondary"
+        size="xs"
+        class="bg-popover text-popover-foreground border-border hover:bg-accent absolute z-20 h-7 gap-1.5 rounded-full border px-2.5 shadow-md"
+        data-testid="selection-quote-button"
+        [style.top.px]="sel.top"
+        [style.left.px]="sel.left"
+        (mousedown)="$event.preventDefault()"
+        (click)="quoteSelection(sel)"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-3.5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"
+          />
+          <path
+            d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"
+          />
+        </svg>
+        <span i18n>Quote</span>
+        <kbd hlmKbd class="font-mono text-[11px] font-normal">{{ quoteShortcutLabel }}</kbd>
+      </button>
+    }
+
     @if (handoffDialog(); as dialog) {
       <app-handoff-dialog
         [sessionId]="sessionId()"
@@ -1797,6 +2291,7 @@ export class SessionView implements OnInit {
   private readonly aborts = new AbortController();
   private readonly composerInput = viewChild<ElementRef<HTMLTextAreaElement>>('composerInput');
   private readonly composerBackdrop = viewChild<ElementRef<HTMLElement>>('composerBackdrop');
+  private readonly threadFindInput = viewChild<ElementRef<HTMLInputElement>>('threadFindInput');
   private readonly composerCaret = signal<{ readonly start: number; readonly end: number }>({
     start: 0,
     end: 0,
@@ -1827,6 +2322,19 @@ export class SessionView implements OnInit {
   private loginAborts: AbortController | null = null;
   protected readonly draft = signal('');
   protected readonly images = signal<ReadonlyArray<Attached>>([]);
+  protected readonly attachedPastes = signal<ReadonlyArray<ComposerPaste>>([]);
+  protected readonly expandedPastes = signal<ReadonlySet<string>>(new Set());
+  protected readonly expandedLongMessages = signal<ReadonlySet<MessageId>>(new Set());
+  protected readonly copiedMessageId = signal<MessageId | null>(null);
+  private copyTimer: ReturnType<typeof setTimeout> | undefined;
+  private pasteSeq = 0;
+  protected readonly copyMessageLabel = $localize`Copy message`;
+  protected readonly copiedLabel = $localize`Copied`;
+  protected readonly findOpen = signal(false);
+  protected readonly findQuery = signal('');
+  protected readonly findMatchIndex = signal(0);
+  private readonly contextNudgeThreshold = signal<number | null>(DEFAULT_CONTEXT_NUDGE_THRESHOLD);
+  private readonly dismissedNudgeAtUsed = signal<number | null>(null);
   private readonly composerLoaded = signal(false);
   private lastSaved: ComposerDraft | null = null;
   protected readonly dragging = signal(false);
@@ -1902,17 +2410,42 @@ export class SessionView implements OnInit {
   protected readonly prMentionOpen = signal(false);
   protected readonly selectedPrMention = signal(0);
   private dismissedPrMention: { readonly start: number; readonly query: string } | null = null;
+  protected readonly fileMentionOpen = signal(false);
+  protected readonly selectedFileMention = signal(0);
+  protected readonly fileMentionResults = signal<ReadonlyArray<string>>([]);
+  protected readonly fileMentionLoading = signal(false);
+  private dismissedFileMention: { readonly start: number; readonly query: string } | null = null;
+  private fileSearchSeq = 0;
+  private historyIndex: number | null = null;
+  private historyStash = '';
   protected readonly prLookupSummary = signal<PullRequestSummary | null>(null);
   protected readonly prLookupLoading = signal(false);
   private lastPrLookupKey: string | null = null;
   protected readonly prAttachmentLabel = prAttachmentLabel;
   protected readonly prAttachmentTooltip = prAttachmentTooltip;
   protected readonly prAttachmentKey = composerPullRequestAttachmentKey;
+  protected readonly attachedQuotes = signal<ReadonlyArray<ComposerQuote>>([]);
+  protected readonly expandedQuotes = signal<ReadonlySet<string>>(new Set());
+  protected readonly quoteKey = composerQuoteKey;
+  private readonly quoteShortcutBinding = { key: 'q', mod: true, shift: true } as const;
+  protected readonly quoteShortcutLabel = this.keymap.format(this.quoteShortcutBinding);
+  protected readonly selectionQuote = signal<{
+    readonly text: string;
+    readonly messageId: MessageId;
+    readonly top: number;
+    readonly left: number;
+  } | null>(null);
 
   protected readonly activeAtMention = computed(() => {
     const caret = this.composerCaret();
     if (caret.start !== caret.end) return null;
     return parseActiveAtMention(this.draft(), caret.start);
+  });
+
+  protected readonly activeFileMention = computed(() => {
+    const caret = this.composerCaret();
+    if (caret.start !== caret.end) return null;
+    return parseActiveFileMention(this.draft(), caret.start);
   });
 
   protected readonly prMentionResults = computed((): ReadonlyArray<PullRequestSummary> => {
@@ -2406,9 +2939,52 @@ export class SessionView implements OnInit {
     return (
       this.draft().trim() !== '' ||
       this.images().length > 0 ||
+      this.attachedPastes().length > 0 ||
       this.attachedIssues().length > 0 ||
       this.attachedPullRequests().length > 0
     );
+  });
+  protected readonly attachmentBudget = computed(() => {
+    const imageBytes = this.images().reduce((sum, img) => sum + img.data.length * 0.75, 0);
+    const quoteChars = this.attachedQuotes().reduce((sum, q) => sum + q.text.length, 0);
+    const pasteChars = this.attachedPastes().reduce((sum, p) => sum + p.chars, 0);
+    return composerAttachmentBudget({
+      imageCount: this.images().length,
+      maxImages: this.live()?.imageLimits?.maxPerMessage ?? null,
+      imageBytes,
+      prCount: this.attachedPullRequests().length,
+      maxPrs: MAX_COMPOSER_PULL_REQUESTS,
+      quoteCount: this.attachedQuotes().length,
+      maxQuotes: MAX_COMPOSER_QUOTES,
+      quoteChars,
+      pasteCount: this.attachedPastes().length,
+      maxPastes: MAX_COMPOSER_PASTES,
+      pasteChars,
+    });
+  });
+  protected readonly findMatches = computed(() =>
+    this.findOpen() ? findThreadMatches(this.thread().messages, this.findQuery()) : [],
+  );
+  protected readonly activeFindMessageId = computed(() => {
+    const matches = this.findMatches();
+    if (matches.length === 0) return null;
+    const index = Math.min(this.findMatchIndex(), matches.length - 1);
+    return matches[index]?.messageId ?? null;
+  });
+  protected readonly showContextNudge = computed(() => {
+    if (
+      this.running() ||
+      this.compacting() ||
+      this.clearing() ||
+      this.memoryLost() ||
+      this.deviceAway() !== null
+    ) {
+      return null;
+    }
+    const nudge = contextNudgeState(this.contextUsage(), this.contextNudgeThreshold());
+    if (nudge === null) return null;
+    if (this.dismissedNudgeAtUsed() === nudge.used) return null;
+    return nudge;
   });
   protected readonly canSend = computed(
     () =>
@@ -2416,6 +2992,26 @@ export class SessionView implements OnInit {
       this.composerReady() &&
       !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned'),
   );
+  protected readonly lastTurnRecovery = computed(() => lastTurnRecovery(this.thread()));
+  protected readonly canRetryLastTurn = computed(() => {
+    if (this.lastTurnRecovery() === null) return false;
+    if (
+      this.running() ||
+      this.sending() ||
+      this.compacting() ||
+      this.clearing() ||
+      this.stoppingAgent() ||
+      this.deviceAway() !== null ||
+      this.folderMissing() ||
+      this.unconfirmedExit() !== undefined ||
+      this.memoryLost()
+    ) {
+      return false;
+    }
+    const status = this.agentStatus();
+    if (status !== 'ready' && status !== 'stopped') return false;
+    return !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned');
+  });
   protected readonly editingQueued = signal<MessageId | null>(null);
   /** The send mode this Session chose; until it does, the Setting’s default. */
   protected readonly sendMode = signal<SendMode | null>(null);
@@ -2461,7 +3057,15 @@ export class SessionView implements OnInit {
 
   constructor() {
     void this.runtime.run(DesktopApi.use((api) => api['Settings.get']())).then((exit) => {
-      if (Exit.isSuccess(exit)) this.defaultSendMode.set(exit.value.sendMode);
+      if (Exit.isSuccess(exit)) {
+        this.defaultSendMode.set(exit.value.sendMode);
+        if (exit.value.contextNudgeThreshold !== undefined) {
+          this.contextNudgeThreshold.set(exit.value.contextNudgeThreshold);
+        }
+      }
+    });
+    this.destroyRef.onDestroy(() => {
+      if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
     });
     afterNextRender(() => this.watchScroll());
     afterRenderEffect(() => {
@@ -2495,6 +3099,14 @@ export class SessionView implements OnInit {
       this.stopTicker();
     });
     this.registerShortcuts();
+    const onSelectionChange = () => this.updateSelectionQuote();
+    this.document.addEventListener('selectionchange', onSelectionChange);
+    this.destroyRef.onDestroy(() => {
+      this.document.removeEventListener('selectionchange', onSelectionChange);
+    });
+    effect(() => {
+      if (!this.focused()) this.selectionQuote.set(null);
+    });
     this.destroyRef.onDestroy(
       this.toolbar.publish({
         sessionId: this.sessionId,
@@ -2504,6 +3116,11 @@ export class SessionView implements OnInit {
         run: (operation) => this.onSessionOperation(operation),
       }),
     );
+    effect(() => {
+      this.sessionId();
+      this.historyIndex = null;
+      this.historyStash = '';
+    });
     effect(() => {
       const live = this.live();
       if (live !== null) this.tabs.seedLive(this.sessionId(), live);
@@ -2825,6 +3442,7 @@ export class SessionView implements OnInit {
       const kind = this.freshBoundaryType();
       if (kind !== null) this.syncFreshBoundarySpace(target, kind);
       this.awayFromBottom.set(target.scrollHeight - target.scrollTop - target.clientHeight > 400);
+      this.updateSelectionQuote();
     };
     target.addEventListener('scroll', update, { passive: true });
     const observer = new ResizeObserver(update);
@@ -2886,11 +3504,13 @@ export class SessionView implements OnInit {
   private persistDraft(): void {
     if (!this.composerLoaded()) return;
     const prs = this.attachedPullRequests();
+    const quotes = this.attachedQuotes();
     const draft: ComposerDraft = {
       text: this.draft(),
       images: this.images(),
       ...(prs.length > 0 ? { pullRequests: prs } : {}),
       ...(this.attachedIssues().length > 0 ? { issues: this.attachedIssues() } : {}),
+      ...(quotes.length > 0 ? { quotes } : {}),
     };
     if (
       this.lastSaved !== null &&
@@ -2902,6 +3522,10 @@ export class SessionView implements OnInit {
         (p, i) =>
           composerPullRequestAttachmentKey(p) ===
           composerPullRequestAttachmentKey(this.lastSaved?.pullRequests?.[i] ?? p),
+      ) &&
+      (draft.quotes ?? []).length === (this.lastSaved.quotes ?? []).length &&
+      (draft.quotes ?? []).every(
+        (q, i) => composerQuoteKey(q) === composerQuoteKey(this.lastSaved?.quotes?.[i] ?? q),
       )
     ) {
       return;
@@ -2940,13 +3564,18 @@ export class SessionView implements OnInit {
       if (
         this.draft() === '' &&
         this.images().length === 0 &&
-        this.attachedPullRequests().length === 0
+        this.attachedPullRequests().length === 0 &&
+        this.attachedIssues().length === 0 &&
+        this.attachedQuotes().length === 0
       ) {
         this.attachedIssues.set(exit.value.issues ?? []);
         if (exit.value.text !== '') this.draft.set(exit.value.text);
         if (exit.value.images.length > 0) this.images.set(exit.value.images);
         if (exit.value.pullRequests !== undefined && exit.value.pullRequests.length > 0) {
           this.attachedPullRequests.set(exit.value.pullRequests);
+        }
+        if (exit.value.quotes !== undefined && exit.value.quotes.length > 0) {
+          this.attachedQuotes.set(exit.value.quotes);
         }
       }
     }
@@ -3005,6 +3634,8 @@ export class SessionView implements OnInit {
 
   protected onInput(value: string): void {
     this.composerTouched = true;
+    this.historyIndex = null;
+    this.historyStash = '';
     const previousQuery = this.activeSlash()?.query ?? null;
     const composer = this.composerInput()?.nativeElement;
     const caret =
@@ -3015,6 +3646,7 @@ export class SessionView implements OnInit {
           }
         : { start: value.length, end: value.length };
     const previousPrQuery = this.activeAtMention()?.query ?? null;
+    const previousFileQuery = this.activeFileMention()?.query ?? null;
     this.draft.set(value);
     this.composerCaret.set(caret);
     const issueToken = this.activeIssueMention();
@@ -3047,6 +3679,29 @@ export class SessionView implements OnInit {
       if (this.dismissedPrMention === null) {
         this.updateCommandsPlacement();
         this.prMentionOpen.set(true);
+      }
+    }
+    const fileToken = this.activeFileMention();
+    if (fileToken === null) {
+      this.fileMentionOpen.set(false);
+      this.dismissedFileMention = null;
+    } else {
+      if (
+        this.dismissedFileMention !== null &&
+        (this.dismissedFileMention.start !== fileToken.start ||
+          fileToken.query === '' ||
+          (!fileToken.query.startsWith(this.dismissedFileMention.query) &&
+            !this.dismissedFileMention.query.startsWith(fileToken.query)))
+      ) {
+        this.dismissedFileMention = null;
+      }
+      if (fileToken.query !== previousFileQuery) {
+        this.selectedFileMention.set(0);
+      }
+      if (this.dismissedFileMention === null) {
+        this.updateCommandsPlacement();
+        this.fileMentionOpen.set(true);
+        void this.searchFileMentions(fileToken.query);
       }
     }
     const token = this.activeSlash();
@@ -3099,6 +3754,10 @@ export class SessionView implements OnInit {
     if (this.prMentionOpen() && this.activeAtMention() === null) {
       this.prMentionOpen.set(false);
       this.dismissedPrMention = null;
+    }
+    if (this.fileMentionOpen() && this.activeFileMention() === null) {
+      this.fileMentionOpen.set(false);
+      this.dismissedFileMention = null;
     }
   }
 
@@ -3207,6 +3866,7 @@ export class SessionView implements OnInit {
       images: this.images(),
       pullRequests: this.attachedPullRequests(),
       issues: this.attachedIssues(),
+      quotes: this.attachedQuotes(),
     };
     void this.runtime.run(
       setComposer(this.sessionId(), draft).pipe(
@@ -3215,6 +3875,50 @@ export class SessionView implements OnInit {
       ),
     );
   }
+  private dismissFileMentions(): void {
+    this.fileMentionOpen.set(false);
+    const token = this.activeFileMention();
+    this.dismissedFileMention = token === null ? null : { start: token.start, query: token.query };
+  }
+
+  private applyComposerText(text: string, caret = text.length): void {
+    this.draft.set(text);
+    const composer = this.composerInput()?.nativeElement;
+    if (composer !== undefined) {
+      composer.value = text;
+      composer.setSelectionRange(caret, caret);
+    }
+    this.composerCaret.set({ start: caret, end: caret });
+  }
+
+  private async searchFileMentions(query: string): Promise<void> {
+    const seq = ++this.fileSearchSeq;
+    this.fileMentionLoading.set(true);
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) => api['Files.search']({ sessionId: this.sessionId(), query })),
+      { signal: this.aborts.signal },
+    );
+    if (seq !== this.fileSearchSeq || this.aborts.signal.aborted) return;
+    this.fileMentionLoading.set(false);
+    if (Exit.isSuccess(exit) && exit.value._tag === 'Matches') {
+      const paths = exit.value.paths;
+      this.fileMentionResults.set(paths);
+      this.selectedFileMention.update((index) => Math.min(index, Math.max(0, paths.length - 1)));
+    } else {
+      this.fileMentionResults.set([]);
+    }
+  }
+
+  protected pickFileMention(filePath: string): void {
+    const mention = this.activeFileMention();
+    if (mention !== null) {
+      const replaced = replaceFileMentionToken(this.draft(), mention, filePath);
+      this.applyComposerText(replaced.text, replaced.caret);
+    }
+    this.fileMentionOpen.set(false);
+    this.dismissedFileMention = null;
+  }
+
   protected attachPrItem(attachment: ComposerPullRequestAttachment): void {
     if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
       toast.info('You can attach up to 5 references per Message.');
@@ -3310,6 +4014,96 @@ export class SessionView implements OnInit {
     return item.parts.filter((part): part is PullRequestPart => part._tag === 'pullRequest');
   }
 
+  protected queuedQuotes(item: QueuedMessage): ReadonlyArray<QuotePart> {
+    return item.parts.filter((part): part is QuotePart => part._tag === 'quote');
+  }
+
+  protected isQuoteExpanded(quote: ComposerQuote): boolean {
+    return this.expandedQuotes().has(composerQuoteKey(quote));
+  }
+
+  protected toggleQuoteExpanded(quote: ComposerQuote): void {
+    const key = composerQuoteKey(quote);
+    this.expandedQuotes.update((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  protected removeQuote(quote: ComposerQuote): void {
+    const key = composerQuoteKey(quote);
+    this.attachedQuotes.update((list) => removeComposerQuote(list, key));
+    this.expandedQuotes.update((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  protected quoteSelection(sel: { readonly text: string; readonly messageId: MessageId }): void {
+    const res = addComposerQuote(this.attachedQuotes(), sel);
+    if (res.status === 'added') {
+      this.attachedQuotes.set(res.quotes);
+    } else if (res.status === 'limit') {
+      toast.info($localize`You can attach up to 10 quotes per Message.`);
+    }
+    this.document.defaultView?.getSelection()?.removeAllRanges();
+    this.selectionQuote.set(null);
+    const composer = this.composerInput()?.nativeElement;
+    if (composer !== undefined && !composer.disabled) {
+      composer.focus({ preventScroll: true });
+    }
+  }
+
+  private activeAgentSelection(): AgentSelection | null {
+    const scroller = this.threadScroller()?.nativeElement ?? this.host.nativeElement;
+    return extractAgentSelection(this.document.defaultView?.getSelection() ?? null, scroller);
+  }
+
+  private quoteActiveSelection(): boolean {
+    const selection = this.activeAgentSelection();
+    if (selection === null) return false;
+    this.quoteSelection({ text: selection.text, messageId: selection.messageId });
+    return true;
+  }
+
+  private updateSelectionQuote(): void {
+    if (!this.focused()) {
+      this.selectionQuote.set(null);
+      return;
+    }
+    const selection = this.activeAgentSelection();
+    if (selection === null) {
+      this.selectionQuote.set(null);
+      return;
+    }
+    const scroller = this.threadScroller()?.nativeElement;
+    if (scroller !== undefined) {
+      const scrollerRect = scroller.getBoundingClientRect();
+      if (
+        scrollerRect.height > 0 &&
+        (selection.rect.bottom < scrollerRect.top || selection.rect.top > scrollerRect.bottom)
+      ) {
+        this.selectionQuote.set(null);
+        return;
+      }
+    }
+    const hostRect = this.host.nativeElement.getBoundingClientRect();
+    const pos = computeSelectionPopoverPosition(selection.rect, hostRect, {
+      width: 120,
+      height: 28,
+    });
+    this.selectionQuote.set({
+      text: selection.text,
+      messageId: selection.messageId,
+      top: pos.top,
+      left: pos.left,
+    });
+  }
+
   protected onKeydown(event: KeyboardEvent): void {
     if (event.key === '!') this.dismissedIssueMention = false;
     if (this.issueMentionOpen()) {
@@ -3387,6 +4181,55 @@ export class SessionView implements OnInit {
         }
       }
     }
+    if (event.key === '#' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      this.dismissedFileMention = null;
+    }
+    if (this.fileMentionOpen()) {
+      const results = this.fileMentionResults();
+      switch (event.key) {
+        case 'ArrowDown': {
+          event.preventDefault();
+          this.selectedFileMention.update((index) =>
+            Math.min(index + 1, Math.max(0, results.length - 1)),
+          );
+          return;
+        }
+        case 'ArrowUp': {
+          event.preventDefault();
+          this.selectedFileMention.update((index) => Math.max(index - 1, 0));
+          return;
+        }
+        case 'Escape': {
+          event.preventDefault();
+          this.dismissFileMentions();
+          return;
+        }
+        case 'Enter': {
+          if (event.shiftKey || event.isComposing) {
+            if (event.shiftKey) this.dismissFileMentions();
+            return;
+          }
+          const selected = results[this.selectedFileMention()];
+          if (selected !== undefined) {
+            event.preventDefault();
+            this.pickFileMention(selected);
+            return;
+          }
+          this.dismissFileMentions();
+          break;
+        }
+        case 'Tab': {
+          event.preventDefault();
+          const selected = results[this.selectedFileMention()];
+          if (selected !== undefined) {
+            this.pickFileMention(selected);
+          } else {
+            this.dismissFileMentions();
+          }
+          return;
+        }
+      }
+    }
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       this.dismissedSlash = null;
     }
@@ -3430,6 +4273,63 @@ export class SessionView implements OnInit {
           }
           return;
         }
+      }
+    }
+
+    if (
+      !this.prMentionOpen() &&
+      !this.fileMentionOpen() &&
+      !this.commandsOpen() &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      const composer = this.composerInput()?.nativeElement;
+      const text = this.draft();
+      const caretStart = composer?.selectionStart ?? text.length;
+      const caretEnd = composer?.selectionEnd ?? caretStart;
+      if (event.key === 'ArrowUp') {
+        const history = userPromptHistory(this.thread());
+        if (history.length > 0) {
+          if (this.historyIndex === null && text === '') {
+            event.preventDefault();
+            this.historyStash = '';
+            this.historyIndex = history.length - 1;
+            const entry = history[this.historyIndex];
+            if (entry !== undefined) this.applyComposerText(entry);
+            return;
+          }
+          if (
+            this.historyIndex !== null &&
+            this.historyIndex > 0 &&
+            !text.slice(0, caretStart).includes('\n')
+          ) {
+            event.preventDefault();
+            this.historyIndex -= 1;
+            const entry = history[this.historyIndex];
+            if (entry !== undefined) this.applyComposerText(entry);
+            return;
+          }
+        }
+      } else if (
+        event.key === 'ArrowDown' &&
+        this.historyIndex !== null &&
+        !text.slice(caretEnd).includes('\n')
+      ) {
+        event.preventDefault();
+        const history = userPromptHistory(this.thread());
+        if (this.historyIndex < history.length - 1) {
+          this.historyIndex += 1;
+          const entry = history[this.historyIndex];
+          if (entry !== undefined) this.applyComposerText(entry);
+        } else {
+          const stash = this.historyStash;
+          this.historyIndex = null;
+          this.historyStash = '';
+          this.applyComposerText(stash);
+        }
+        return;
       }
     }
 
@@ -3769,10 +4669,130 @@ export class SessionView implements OnInit {
         if (file !== null) files.push(file);
       }
     }
-    // A clipboard with only text stays an ordinary paste; one with images attaches them instead.
-    if (!files.some((file) => file.type.startsWith('image/'))) return;
-    event.preventDefault();
-    void this.attachFiles(files);
+    // A clipboard with images attaches them; otherwise large plain-text pastes fold into chips.
+    if (files.some((file) => file.type.startsWith('image/'))) {
+      event.preventDefault();
+      void this.attachFiles(files);
+      return;
+    }
+    const plainText = typeof data.getData === 'function' ? data.getData('text/plain') : '';
+    if (isLargePaste(plainText) && this.attachedPastes().length < MAX_COMPOSER_PASTES) {
+      event.preventDefault();
+      const id = `paste-${++this.pasteSeq}`;
+      this.attachedPastes.update((list) => [...list, makeComposerPaste(plainText, id)]);
+    }
+  }
+
+  protected isPasteExpanded(id: string): boolean {
+    return this.expandedPastes().has(id);
+  }
+
+  protected togglePasteExpanded(id: string): void {
+    this.expandedPastes.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  protected removePaste(id: string): void {
+    this.attachedPastes.update((list) => list.filter((entry) => entry.id !== id));
+    this.expandedPastes.update((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  protected isLongMessage(message: ThreadMessage): boolean {
+    return isLargePaste(message.text);
+  }
+
+  protected isLongMessageExpanded(id: MessageId): boolean {
+    return this.expandedLongMessages().has(id);
+  }
+
+  protected toggleLongMessage(id: MessageId): void {
+    this.expandedLongMessages.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  protected copyMessage(message: ThreadMessage): void {
+    if (message.text.trim() === '') return;
+    void this.document.defaultView?.navigator?.clipboard?.writeText(message.text)?.catch(() => {});
+    this.copiedMessageId.set(message.id);
+    if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
+    this.copyTimer = setTimeout(() => {
+      this.copiedMessageId.set(null);
+      this.copyTimer = undefined;
+    }, 1500);
+  }
+
+  protected dismissContextNudge(used: number): void {
+    this.dismissedNudgeAtUsed.set(used);
+  }
+
+  protected onNudgeHandoff(): void {
+    if (this.canFork()) {
+      void this.forkSession();
+      return;
+    }
+    this.openHandoff('switch');
+  }
+
+  protected openFind(): void {
+    this.findOpen.set(true);
+    queueMicrotask(() => {
+      const input = this.threadFindInput()?.nativeElement;
+      if (input !== undefined) {
+        input.focus({ preventScroll: true });
+        input.select();
+      }
+    });
+  }
+
+  protected closeFind(): void {
+    this.findOpen.set(false);
+    this.findQuery.set('');
+    this.findMatchIndex.set(0);
+  }
+
+  protected onFindInput(value: string): void {
+    this.findQuery.set(value);
+    this.findMatchIndex.set(0);
+    this.scrollActiveFindMatchIntoView();
+  }
+
+  protected onFindKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeFind();
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.stepFind(event.shiftKey ? -1 : 1);
+    }
+  }
+
+  protected stepFind(delta: 1 | -1): void {
+    const matches = this.findMatches();
+    if (matches.length === 0) return;
+    this.findMatchIndex.update((idx) => (idx + delta + matches.length) % matches.length);
+    this.scrollActiveFindMatchIntoView();
+  }
+
+  private scrollActiveFindMatchIntoView(): void {
+    const id = this.activeFindMessageId();
+    if (id === null) return;
+    const el = this.host.nativeElement.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+    el?.scrollIntoView?.({ block: 'nearest' });
   }
 
   protected onAttachChange(event: Event): void {
@@ -3817,6 +4837,12 @@ export class SessionView implements OnInit {
       run: () => {
         this.composerInput()?.nativeElement.focus();
       },
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.register({
+      binding: this.quoteShortcutBinding,
+      when: () => this.focused() && this.activeAgentSelection() !== null,
+      run: () => this.quoteActiveSelection(),
       destroyRef: this.destroyRef,
     });
     this.keymap.register({
@@ -3869,10 +4895,37 @@ export class SessionView implements OnInit {
       },
       destroyRef: this.destroyRef,
     });
+    this.keymap.register({
+      binding: { key: 'f', mod: true },
+      when: () => this.focused() && !this.fresh(),
+      run: () => {
+        this.openFind();
+        return true;
+      },
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.registerEscape({
+      layer: 'commands',
+      when: () => this.focused() && this.findOpen(),
+      run: () => this.closeFind(),
+      destroyRef: this.destroyRef,
+    });
     this.keymap.registerEscape({
       layer: 'commands',
       when: () => this.focused() && this.commandsOpen(),
       run: () => this.dismissCommands(),
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.registerEscape({
+      layer: 'commands',
+      when: () => this.focused() && this.fileMentionOpen(),
+      run: () => this.dismissFileMentions(),
+      destroyRef: this.destroyRef,
+    });
+    this.keymap.registerEscape({
+      layer: 'commands',
+      when: () => this.focused() && this.prMentionOpen(),
+      run: () => this.dismissPrMentions(),
       destroyRef: this.destroyRef,
     });
     this.keymap.registerEscape({
@@ -4028,8 +5081,10 @@ export class SessionView implements OnInit {
   protected async send(): Promise<void> {
     if (this.running()) return this.submitWhileRunning();
     if (!this.canSend()) return;
-    const { text, images, trimmed, parts } = this.composeParts();
-    if (images.length === 0) {
+    this.fileMentionOpen.set(false);
+    this.prMentionOpen.set(false);
+    const { text, images, quotes, pastes, trimmed, parts } = this.composeParts();
+    if (images.length === 0 && quotes.length === 0 && pastes.length === 0) {
       if (trimmed === '/coordinate' || trimmed === '/divide-and-conquer') {
         this.armWorkflow(trimmed === '/coordinate' ? 'coordinate' : 'divide-and-conquer');
         return;
@@ -4062,7 +5117,7 @@ export class SessionView implements OnInit {
     if (Exit.isSuccess(exit)) {
       if (this.workflowArmed() === workflow) this.workflowArmed.set(undefined);
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests, issues);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
         this.restoreFailedTurn(exit.value);
@@ -4088,19 +5143,24 @@ export class SessionView implements OnInit {
     }
   }
 
-  /** The Composer as Message parts: Images first, then its text. */
+  /** The Composer as Message parts: Images first, then Quotes, then its text (including folded pastes). */
   private composeParts(): {
     readonly text: string;
     readonly images: ReadonlyArray<Attached>;
+    readonly quotes: ReadonlyArray<ComposerQuote>;
+    readonly pastes: ReadonlyArray<ComposerPaste>;
     readonly trimmed: string;
     readonly parts: ReadonlyArray<MessagePart>;
   } {
     const text = this.draft();
     const images = this.images();
-    const trimmed = text.trim();
-    const parts: Array<MessagePart> = [...imageParts(images)];
-    if (trimmed !== '') parts.push({ _tag: 'text', text });
-    return { text, images, trimmed, parts };
+    const quotes = this.attachedQuotes();
+    const pastes = this.attachedPastes();
+    const combinedText = buildPromptTextWithPastes(text, pastes);
+    const trimmed = combinedText.trim();
+    const parts: Array<MessagePart> = [...imageParts(images), ...quoteParts(quotes)];
+    if (trimmed !== '') parts.push({ _tag: 'text', text: combinedText });
+    return { text, images, quotes, pastes, trimmed, parts };
   }
 
   /** Clears the Composer only if the user did not change it meanwhile. */
@@ -4109,19 +5169,118 @@ export class SessionView implements OnInit {
     images: ReadonlyArray<Attached>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
     issues?: ReadonlyArray<IssueRef>,
+    quotes?: ReadonlyArray<ComposerQuote>,
+    pastes?: ReadonlyArray<ComposerPaste>,
   ): void {
     if (
       this.draft() === text &&
       this.images() === images &&
       (pullRequests === undefined || this.attachedPullRequests() === pullRequests) &&
-      (issues === undefined || this.attachedIssues() === issues)
+      (issues === undefined || this.attachedIssues() === issues) &&
+      (quotes === undefined || this.attachedQuotes() === quotes) &&
+      (pastes === undefined || this.attachedPastes() === pastes)
     ) {
       this.draft.set('');
       this.images.set([]);
       this.attachedPullRequests.set([]);
       this.attachedIssues.set([]);
+      this.attachedQuotes.set([]);
+      this.expandedQuotes.set(new Set());
+      this.attachedPastes.set([]);
+      this.expandedPastes.set(new Set());
+      this.historyIndex = null;
+      this.historyStash = '';
       this.carets.clear(this.sessionId());
     }
+  }
+
+  protected async retryLastTurn(): Promise<void> {
+    const recovery = this.lastTurnRecovery();
+    if (recovery === null || !this.canRetryLastTurn()) return;
+    const message = recovery.message;
+    const parts: Array<MessagePart> = [
+      ...message.images.map((image) => ({
+        _tag: 'image' as const,
+        mimeType: image.mimeType,
+        data: image.data,
+      })),
+      ...message.quotes.map((quote) => ({
+        _tag: 'quote' as const,
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      })),
+    ];
+    if (message.text.trim() !== '') {
+      parts.push({ _tag: 'text', text: message.text });
+    }
+    const pullRequests = this.pullRequestsFromParts(message.pullRequests);
+    this.sending.set(true);
+    const exit = await this.runtime.run(
+      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests),
+      { signal: this.aborts.signal },
+    );
+    this.sending.set(false);
+    if (Exit.isSuccess(exit)) {
+      this.sentTurn = exit.value;
+      this.messageSent.emit(this.sessionId());
+      if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
+        this.restoreFailedTurn(exit.value);
+      }
+      return;
+    }
+    if (!this.aborts.signal.aborted) {
+      const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+        toast.error(failure.detail);
+      } else {
+        toast.error($localize`Could not send the Message.`);
+      }
+    }
+  }
+
+  protected editAndResendLastTurn(): void {
+    const recovery = this.lastTurnRecovery();
+    if (recovery === null || !recovery.canEditAndResend || this.sending()) return;
+    const message = recovery.message;
+    this.historyIndex = null;
+    this.historyStash = '';
+    this.images.set(
+      message.images.map((image) => ({
+        name: '',
+        mimeType: image.mimeType,
+        data: image.data,
+      })),
+    );
+    this.attachedQuotes.set(
+      message.quotes.map((quote) => ({
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      })),
+    );
+    this.attachedPullRequests.set(this.pullRequestsFromParts(message.pullRequests));
+    this.applyComposerText(message.text);
+    this.composerInput()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  private pullRequestsFromParts(
+    parts: ReadonlyArray<PullRequestPart>,
+  ): ReadonlyArray<ComposerPullRequestAttachment> {
+    const pid = this.projectId();
+    if (pid === null) return [];
+    return parts.map((part) => ({
+      kind: part.kind,
+      projectId: pid,
+      ref: part.ref,
+      title: part.title,
+      state: part.state,
+      headSha: part.headSha,
+      url: part.url,
+      ...(part.threadId === undefined ? {} : { threadId: part.threadId }),
+      ...(part.path === undefined ? {} : { path: part.path }),
+      ...(part.line === undefined ? {} : { line: part.line }),
+      ...(part.checkId === undefined ? {} : { checkId: part.checkId }),
+      ...(part.checkName === undefined ? {} : { checkName: part.checkName }),
+    }));
   }
 
   /** Sends the Composer the way the send mode says, while a Turn runs. */
@@ -4134,7 +5293,8 @@ export class SessionView implements OnInit {
     if (!this.running() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
-    const { text, images, parts } = this.composeParts();
+    this.fileMentionOpen.set(false);
+    const { text, images, quotes, pastes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
     this.sending.set(true);
@@ -4146,7 +5306,7 @@ export class SessionView implements OnInit {
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      this.consumeDraft(text, images, pullRequests, issues);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       return;
     }
     if (!this.aborts.signal.aborted) {
@@ -4168,7 +5328,8 @@ export class SessionView implements OnInit {
     if (!this.running() || !this.steeringSupported() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
-    const { text, images, parts } = this.composeParts();
+    this.fileMentionOpen.set(false);
+    const { text, images, quotes, pastes, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
     this.sending.set(true);
@@ -4177,7 +5338,7 @@ export class SessionView implements OnInit {
     });
     if (Exit.isSuccess(exit)) {
       this.sending.set(false);
-      this.consumeDraft(text, images, pullRequests, issues);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       return;
     }
     const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
@@ -4208,7 +5369,7 @@ export class SessionView implements OnInit {
       this.sending.set(false);
       if (Exit.isSuccess(fallback)) {
         this.sentTurn = fallback.value;
-        this.consumeDraft(text, images, pullRequests, issues);
+        this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
         this.messageSent.emit(this.sessionId());
         return;
       }
@@ -4480,7 +5641,7 @@ export class SessionView implements OnInit {
   }
 
   private restoreFailedTurn(turnId: Thread['messages'][number]['turnId']): void {
-    if (this.draft() !== '' || this.images().length > 0) return;
+    if (this.draft() !== '' || this.images().length > 0 || this.attachedQuotes().length > 0) return;
     const failedMessage = [...this.thread().messages]
       .reverse()
       .find((message) => message.turnId === turnId && message.role === 'user');
@@ -4493,6 +5654,14 @@ export class SessionView implements OnInit {
         data: image.data,
       })),
     );
+    if (failedMessage.quotes.length > 0) {
+      this.attachedQuotes.set(
+        failedMessage.quotes.map((quote) => ({
+          text: quote.text,
+          ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+        })),
+      );
+    }
   }
 
   protected async onRetryDevice(): Promise<void> {

@@ -223,13 +223,19 @@ export class Tabs {
   /** The active Project's Tabs ordered most-recently-used first (active Tab at index 0). */
   readonly mruTabs = computed((): ReadonlyArray<WorkspaceTab> => {
     const projectId = this.activeProjectId();
-    const currentTabs = this.tabs();
-    if (projectId === null || currentTabs.length === 0) return [];
+    return projectId === null ? [] : this.mruTabsFor(projectId);
+  });
+
+  /** Returns `projectId`'s open Tabs ordered most-recently-used first (that Project's active Tab at index 0). */
+  mruTabsFor(projectId: ProjectId): ReadonlyArray<WorkspaceTab> {
+    const project = findProject(this._workspace(), projectId);
+    const currentTabs = project?.tabs ?? [];
+    if (currentTabs.length === 0) return [];
     const byId = new Map(currentTabs.map((tab) => [tab.id, tab]));
     const recorded = this._mruByProject().get(projectId) ?? [];
     const ordered: Array<WorkspaceTab> = [];
     const seen = new Set<TabId>();
-    const activeId = this.activeTab()?.id;
+    const activeId = project?.activeTabId;
     if (activeId !== undefined) {
       const activeTab = byId.get(activeId);
       if (activeTab !== undefined) {
@@ -252,7 +258,7 @@ export class Tabs {
       }
     }
     return ordered;
-  });
+  }
   /** All Tabs across all Projects. */
   readonly allTabs = computed((): ReadonlyArray<WorkspaceTab> =>
     this._workspace().projects.flatMap((project) => project.tabs),

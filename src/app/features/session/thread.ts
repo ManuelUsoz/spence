@@ -25,9 +25,11 @@ import type {
   PermissionRequestId,
   PermissionState,
   PullRequestPart,
+  QuotePart,
   StepId,
   TurnId,
   TurnOutcome,
+  TurnUsage,
   WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
 
@@ -50,6 +52,8 @@ export interface TurnWork {
   readonly activity: TurnActivity;
   /** The Turn's Plan, replaced whole; shown in the Dock, never in the thread. */
   readonly plan: Plan | null;
+  /** Agent-reported usage and cost for the finished Turn, when available. */
+  readonly usage?: TurnUsage;
 }
 
 /** A Notice or Compaction, in the thread after the Message that came before it. */
@@ -70,6 +74,8 @@ export interface ThreadMessage {
   /** Its Pull request snapshots, shown as clickable pills. */
   readonly pullRequests: ReadonlyArray<PullRequestPart>;
   readonly issues: ReadonlyArray<IssuePart>;
+  /** Quoted excerpts from earlier Agent responses. */
+  readonly quotes: ReadonlyArray<QuotePart>;
   /** The Message was injected into its Turn with Steer. */
   readonly steer: boolean;
   /** Another Session sent it: shown as from that Session, not as the user's own Message. */
@@ -207,7 +213,11 @@ const foldWork = (work: TurnWork, item: TranscriptItem, at: number): TurnWork =>
     case 'Plan':
       return { ...work, plan: item };
     case 'TurnEnded':
-      return { ...stopThinking(work, at), endedAt: at };
+      return {
+        ...stopThinking(work, at),
+        endedAt: at,
+        ...(item.usage === undefined ? {} : { usage: item.usage }),
+      };
     case 'TurnStarted':
     case 'PermissionRequest':
     case 'Compaction':
@@ -352,6 +362,7 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
               (part): part is PullRequestPart => part._tag === 'pullRequest',
             ),
             issues: item.parts.filter((part): part is IssuePart => part._tag === 'issue'),
+            quotes: item.parts.filter((part): part is QuotePart => part._tag === 'quote'),
             steer: item.steer === true,
             ...(item.from === undefined ? {} : { from: item.from }),
           },

@@ -165,6 +165,12 @@ export const IssuePart = Schema.TaggedStruct('issue', {
   cachedFetchedAt: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: 'IssuePart' });
 export type IssuePart = typeof IssuePart.Type;
+/** A highlighted excerpt from an Agent response quoted in a user Message. */
+export const QuotePart = Schema.TaggedStruct('quote', {
+  text: Schema.String,
+  messageId: Schema.optionalKey(MessageId),
+}).annotate({ identifier: 'QuotePart' });
+export type QuotePart = typeof QuotePart.Type;
 
 export const MessagePart = Schema.Union([
   TextPart,
@@ -174,6 +180,7 @@ export const MessagePart = Schema.Union([
   ResourcePart,
   PullRequestPart,
   IssuePart,
+  QuotePart,
 ]).annotate({ identifier: 'MessagePart' });
 export type MessagePart = typeof MessagePart.Type;
 
@@ -213,11 +220,29 @@ export const TurnOutcome = Schema.Union([
 ]).annotate({ identifier: 'TurnOutcome' });
 export type TurnOutcome = typeof TurnOutcome.Type;
 
+export const TurnCost = Schema.Struct({
+  amount: Schema.Number,
+  currency: Schema.String,
+}).annotate({ identifier: 'TurnCost' });
+export type TurnCost = typeof TurnCost.Type;
+
+export const TurnUsage = Schema.Struct({
+  inputTokens: Schema.optionalKey(Schema.Number),
+  outputTokens: Schema.optionalKey(Schema.Number),
+  cachedTokens: Schema.optionalKey(Schema.Number),
+  thoughtTokens: Schema.optionalKey(Schema.Number),
+  totalTokens: Schema.optionalKey(Schema.Number),
+  cost: Schema.optionalKey(TurnCost),
+}).annotate({ identifier: 'TurnUsage' });
+export type TurnUsage = typeof TurnUsage.Type;
+
 export const TurnEnded = Schema.TaggedStruct('TurnEnded', {
   turnId: TurnId,
   outcome: TurnOutcome,
   /** Agent-reported actual Model for this Turn, when available. */
   actualModel: Schema.optionalKey(Schema.String),
+  /** Agent-reported token and cost usage for this Turn, when available. */
+  usage: Schema.optionalKey(TurnUsage),
 }).annotate({ identifier: 'TurnEnded' });
 export type TurnEnded = typeof TurnEnded.Type;
 
@@ -949,7 +974,20 @@ export const composerPullRequestAttachmentKey = (
   }
 };
 
-/** Unsent Composer text, attached images, and attached Pull request targets for one open Session. */
+export const MAX_COMPOSER_QUOTES = 10;
+
+/** An excerpt from an Agent response attached to an unsent Composer draft. */
+export const ComposerQuote = Schema.Struct({
+  text: Schema.String,
+  messageId: Schema.optionalKey(MessageId),
+}).annotate({ identifier: 'ComposerQuote' });
+export type ComposerQuote = typeof ComposerQuote.Type;
+
+/** Stable deduplication key for a `ComposerQuote`. */
+export const composerQuoteKey = (quote: ComposerQuote): string =>
+  `${quote.messageId ?? ''}:${quote.text}`;
+
+/** Unsent Composer text, attached images, attached Pull request targets, and quoted excerpts for one open Session. */
 export const ComposerDraft = Schema.Struct({
   text: Schema.String,
   images: Schema.Array(ComposerImage),
@@ -957,6 +995,7 @@ export const ComposerDraft = Schema.Struct({
   issues: Schema.optionalKey(
     Schema.Array(Schema.Struct({ projectId: ProjectId, key: IssueKey, title: Schema.String })),
   ),
+  quotes: Schema.optionalKey(Schema.Array(ComposerQuote)),
 }).annotate({ identifier: 'ComposerDraft' });
 export type ComposerDraft = typeof ComposerDraft.Type;
 
