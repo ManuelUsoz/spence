@@ -24,6 +24,7 @@ const StoredProject = Schema.Struct({
   addedAt: Timestamp,
   lastUsedAt: Timestamp,
   removedAt: Schema.optionalKey(Timestamp),
+  worktreeAnchor: Schema.optionalKey(Schema.String),
   settings: Schema.optionalKey(ProjectSettings),
 });
 type StoredProject = typeof StoredProject.Type;
@@ -55,6 +56,11 @@ export interface ProjectsShape {
   readonly locateFolder: (id: ProjectId, folder: string) => Effect.Effect<Project, ProjectsError>;
   /** The Project with its folder checked now. */
   readonly check: (id: ProjectId) => Effect.Effect<Project, ProjectsError>;
+  readonly worktreeAnchor: (id: ProjectId) => Effect.Effect<string | undefined, ProjectsError>;
+  readonly rememberWorktreeAnchor: (
+    id: ProjectId,
+    folder: string,
+  ) => Effect.Effect<void, ProjectsError>;
   readonly setSettings: (
     id: ProjectId,
     patch: ProjectSettingsPatch,
@@ -266,7 +272,8 @@ export const layerProjects = Layer.effect(
             if (taken !== undefined) {
               return yield* isActive(taken) ? alreadyAdded(taken) : removedProjectFolder(taken);
             }
-            yield* write(replace(projects, { ...project, path: folder }));
+            const { worktreeAnchor: _oldAnchor, ...moved } = project;
+            yield* write(replace(projects, { ...moved, path: folder }));
             const oldKey = key(project.path);
             yield* sessions.relocate((cwd) => key(cwd) === oldKey, folder);
             return { ...project, path: folder };
@@ -292,6 +299,15 @@ export const layerProjects = Layer.effect(
     const check = Effect.fn('Projects.check')(function* (id: ProjectId) {
       return yield* toProject(yield* findActive(yield* read, id));
     });
+
+    const worktreeAnchor: ProjectsShape['worktreeAnchor'] = Effect.fnUntraced(function* (id) {
+      return (yield* findActive(yield* read, id)).worktreeAnchor;
+    });
+
+    const rememberWorktreeAnchor: ProjectsShape['rememberWorktreeAnchor'] = (id, folder) =>
+      update(id, (project) => Effect.succeed({ ...project, worktreeAnchor: folder })).pipe(
+        Effect.asVoid,
+      );
 
     const setSettings = Effect.fn('Projects.setSettings')(function* (
       id: ProjectId,
@@ -338,6 +354,8 @@ export const layerProjects = Layer.effect(
       locate,
       locateFolder,
       check,
+      worktreeAnchor,
+      rememberWorktreeAnchor,
       setSettings,
       touch,
     };

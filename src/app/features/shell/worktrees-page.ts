@@ -16,8 +16,10 @@ import { Cause, Effect, Exit, Option, Stream } from 'effect';
 import type {
   ProjectWorktreesResult,
   WorktreeSession,
+  WorktreeRemovalReview,
 } from '../../../shared/worktrees/worktrees.rpc';
 import { DesktopApi } from '../../core/desktop-api';
+import { onDevice } from '../../core/device-scope';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { Tabs, titleOf } from '../../core/tabs';
 import { SessionsState } from './sessions-state';
@@ -154,6 +156,20 @@ import type { DeviceProject } from './projects-state';
                       Open folder
                     </button>
                   }
+                  @if (!entry.isPrimary && !entry.missing && !entry.locked) {
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="worktree-remove"
+                      [attr.aria-disabled]="removing()"
+                      (click)="reviewRemoval(entry.path, $event)"
+                      i18n
+                    >
+                      Remove
+                    </button>
+                  }
                   @if (entry.sessions.length === 1) {
                     @if (entry.sessions[0]; as session) {
                       <button
@@ -236,6 +252,7 @@ export class WorktreesPage {
   private readonly tabs = inject(Tabs);
   private readonly sessions = inject(SessionsState);
   protected readonly pruning = signal(false);
+  protected readonly removing = signal(false);
   private readonly refreshCount = signal(0);
 
   constructor() {
@@ -295,6 +312,145 @@ export class WorktreesPage {
     }
   }
 
+  protected async reviewRemoval(path: string, event?: Event): Promise<void> {
+    if (this.removing()) return;
+    const opener = event?.currentTarget;
+    const project = this.project();
+    this.removing.set(true);
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) => api['Worktrees.reviewRemoval']({ projectId: project.id, path })).pipe(
+        onDevice(project.device),
+      ),
+    );
+    this.removing.set(false);
+    if (this.project() !== project) return;
+    if (Exit.isFailure(exit)) {
+      const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      this.removalFailed(path, failure?._tag === 'WorktreesError' ? failure.detail : undefined);
+      return;
+    }
+    const review = exit.value;
+    if (review._tag === 'Refused') {
+      this.removalRefused(path, review);
+      return;
+    }
+
+    const kind = {
+      staged: $localize`Staged`,
+      unstaged: $localize`Unstaged`,
+      untracked: $localize`Untracked`,
+      ignored: $localize`Ignored`,
+    };
+    this.sessions.requestConfirm({
+      title: $localize`Remove Worktree?`,
+      ...(opener instanceof HTMLElement ? { opener } : {}),
+      description:
+        review.changes.length === 0
+          ? $localize`Git will remove the checkout folder. Linked Transcripts are kept.`
+          : $localize`Git will remove the checkout folder and discard the listed changes. Linked Transcripts are kept.`,
+      details: [
+        {
+          title: $localize`Checkout`,
+          rows: [
+            { text: review.path, monospace: true },
+            review.branch === null
+              ? { text: $localize`Detached HEAD` }
+              : { text: review.branch, monospace: true },
+          ],
+        },
+        {
+          title: $localize`Uncommitted changes`,
+          rows:
+            review.changes.length === 0
+              ? [{ text: $localize`No changes` }]
+              : review.changes.map((change) => ({
+                  label: kind[change.kind],
+                  text: change.path,
+                  monospace: true,
+                })),
+        },
+        {
+          title: $localize`Linked Sessions`,
+          rows:
+            review.sessions.length === 0
+              ? [{ text: $localize`No linked Sessions` }]
+              : review.sessions.map((session) => ({ text: this.sessionTitle(session) })),
+        },
+      ],
+      ...(review.deleteInto === null
+        ? {}
+        : {
+            optionLabel: $localize`Also delete local branch ${review.branch}:branch: (merged into ${review.deleteInto}:target:)`,
+          }),
+      confirmLabel: $localize`Remove`,
+      destructive: true,
+      onConfirm: (deleteBranch) => this.remove(project, review, deleteBranch),
+    });
+  }
+
+  private async remove(
+    project: DeviceProject,
+    review: Extract<WorktreeRemovalReview, { _tag: 'Review' }>,
+    deleteBranch: boolean,
+  ): Promise<void> {
+    this.removing.set(true);
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) =>
+        api['Worktrees.remove']({
+          projectId: project.id,
+          path: review.path,
+          revision: review.revision,
+          deleteBranch,
+        }),
+      ).pipe(onDevice(project.device)),
+    );
+    this.removing.set(false);
+    this.refresh();
+    if (Exit.isFailure(exit)) {
+      const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      this.removalFailed(
+        review.path,
+        failure?._tag === 'WorktreesError' ? failure.detail : undefined,
+      );
+      return;
+    }
+    if (exit.value._tag === 'Refused') {
+      this.removalRefused(review.path, exit.value);
+    } else if (exit.value.branchWarning !== undefined) {
+      toast.warning($localize`Worktree removed. Local branch kept.`, {
+        description: exit.value.branchWarning,
+      });
+    }
+  }
+
+  private removalRefused(
+    path: string,
+    refusal: Extract<WorktreeRemovalReview, { _tag: 'Refused' }>,
+  ): void {
+    const session = refusal.sessions[0];
+    if (session === undefined) {
+      this.removalFailed(path, refusal.detail);
+      return;
+    }
+    toast.error($localize`Could not remove the Worktree.`, {
+      description: refusal.detail,
+      action: { label: $localize`Open Session`, onClick: () => this.openSession(session) },
+    });
+  }
+
+  private removalFailed(path: string, detail?: string): void {
+    const project = this.project();
+    toast.error($localize`Could not remove the Worktree.`, {
+      ...(detail === undefined ? {} : { description: detail }),
+      action: {
+        label: $localize`Review again`,
+        onClick: () => {
+          if (this.project() === project) void this.reviewRemoval(path);
+        },
+      },
+    });
+  }
+
   protected refresh(): void {
     this.refreshCount.update((count) => count + 1);
   }
@@ -347,7 +503,7 @@ export class WorktreesPage {
     const project = this.project();
     const target = {
       id: session.id,
-      projectId: project.id,
+      projectId: session.projectId ?? project.id,
       title: this.sessionTitle(session),
       status: session.status,
       ...(project.device === undefined ? {} : { device: project.device }),

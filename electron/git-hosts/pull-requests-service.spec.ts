@@ -215,6 +215,8 @@ const makeHarness = (options: {
     locateFolder: () => Effect.die('unused'),
     check: (id) =>
       id === projectId ? Effect.succeed(sampleProject) : Effect.die('unknown project'),
+    worktreeAnchor: () => Effect.die('unused'),
+    rememberWorktreeAnchor: () => Effect.die('unused'),
     setSettings: () => Effect.die('unused'),
     touch: () => Effect.void,
   });
@@ -545,6 +547,8 @@ describe('PullRequestsService polling & lifecycle', () => {
               remove: () => Effect.void,
               locate: () => Effect.die('unused'),
               locateFolder: () => Effect.die('unused'),
+              worktreeAnchor: () => Effect.die('unused'),
+              rememberWorktreeAnchor: () => Effect.die('unused'),
               setSettings: () => Effect.die('unused'),
               touch: () => Effect.void,
             }),

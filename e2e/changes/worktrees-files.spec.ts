@@ -298,3 +298,70 @@ test('a missing Worktree keeps its Transcript readable before and after pruning'
     await restarted.close();
   }
 });
+test('Worktree removal guards linked Turns, reviews dirty edits, and keeps the Transcript', async ({
+  spence,
+}) => {
+  const { page, pickFolder: repo } = spence;
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'e2e@spence.local');
+  git(repo, 'config', 'user.name', 'Spence E2E');
+  git(repo, 'commit', '--allow-empty', '-m', 'Initial commit');
+  const extra = path.join(path.dirname(repo), 'locked');
+  git(repo, 'worktree', 'add', '-b', 'locked', extra);
+  git(repo, 'worktree', 'lock', extra);
+
+  await page.getByTestId('add-project').click();
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('composer-status-branch').click();
+  await page.getByTestId('mode-new').click();
+  await page.getByTestId('composer-status-worktree-name').fill('feature/remove');
+  await page.getByTestId('permission-mode').click();
+  await page.getByTestId('permission-mode-ask').click();
+  await page.getByTestId('composer-input').fill('permit');
+  await expect(page.getByTestId('send')).toBeEnabled();
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('dock')).toBeVisible();
+
+  await page.getByTestId('rail-nav-worktrees').click();
+  const rows = page.getByTestId('project-worktree');
+  const primary = rows.filter({ has: page.getByTestId('worktree-primary') });
+  const linked = rows.filter({ hasText: 'feature/remove' });
+  await expect(primary.getByTestId('worktree-remove')).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'locked' }).getByTestId('worktree-remove')).toHaveCount(0);
+  const checkout = (await linked.getByTestId('worktree-path').innerText()).trim();
+  const review = linked.getByTestId('worktree-remove');
+  await review.click();
+  await page.getByRole('button', { name: 'Open Session', exact: true }).click();
+  await expect(page.getByTestId('dock')).toBeVisible();
+  await page.getByTestId('dock-option').first().click();
+  await expect(page.getByTestId('stop')).toBeHidden();
+  await page.getByTestId('composer-input').fill('echo:Saved before removal');
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('message-agent').last()).toHaveText('Saved before removal');
+  await expect(page.getByTestId('stop')).toBeHidden();
+
+  const untracked = path.join(checkout, 'untracked.txt');
+  writeFileSync(untracked, 'before');
+  await page.getByTestId('rail-nav-worktrees').click();
+  await review.click();
+  const dialog = page.getByTestId('session-confirm-dialog');
+  await expect(dialog).toContainText('feature/remove');
+  await expect(dialog).toContainText('untracked.txt');
+  await expect(dialog).toContainText(/permit/i);
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+  writeFileSync(untracked, 'edited');
+  await dialog.getByTestId('confirm-action').click();
+  const reviewAgain = page.getByRole('button', { name: 'Review again', exact: true });
+  await expect(reviewAgain).toBeVisible();
+  await expect(linked).toBeVisible();
+  await reviewAgain.click();
+  await expect(dialog).toContainText('untracked.txt');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByTestId('confirm-action').click();
+  await expect(linked).toHaveCount(0);
+  expect(() => git(repo, 'show-ref', '--verify', 'refs/heads/feature/remove')).toThrow();
+
+  await page.getByTestId('rail-nav-sessions').click();
+  await expect(page.getByTestId('message-agent').last()).toHaveText('Saved before removal');
+  await expect(page.getByTestId('missing-worktree-recovery')).toBeVisible();
+});

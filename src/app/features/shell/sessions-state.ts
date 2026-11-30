@@ -26,7 +26,17 @@ export interface ConfirmPrompt {
   readonly description: string;
   readonly confirmLabel: string;
   readonly destructive: boolean;
-  readonly onConfirm: () => Promise<void>;
+  readonly details?: ReadonlyArray<{
+    readonly title: string;
+    readonly rows: ReadonlyArray<{
+      readonly label?: string;
+      readonly text: string;
+      readonly monospace?: boolean;
+    }>;
+  }>;
+  readonly optionLabel?: string;
+  readonly opener?: HTMLElement;
+  readonly onConfirm: (option: boolean) => Promise<void>;
 }
 
 const isTurnRunning = Effect.fnUntraced(function* (sessionId: SessionId) {
@@ -221,11 +231,11 @@ export class SessionsState {
     this._confirm.set(null);
   }
 
-  async runConfirm(): Promise<void> {
+  async runConfirm(option = false): Promise<void> {
     const prompt = this._confirm();
     if (prompt === null) return;
     this._confirm.set(null);
-    await prompt.onConfirm();
+    await prompt.onConfirm(option);
   }
 
   async archive(targets: ReadonlyArray<SessionTarget>): Promise<void> {

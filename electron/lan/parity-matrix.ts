@@ -664,9 +664,48 @@ const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
       }).pipe(Stream.runCollect),
     ),
   );
+  const protectedPrimary = yield* settle(
+    side.call((api) => api['Worktrees.reviewRemoval']({ projectId, path: primary.path })),
+  );
+  const removalInventory = yield* side.call((api) => api['Worktrees.listProject']({ projectId }));
+  const removable =
+    removalInventory._tag === 'Available'
+      ? removalInventory.entries.find((entry) => entry.branch === 'parity/draft')
+      : undefined;
+  const reviewed =
+    removable === undefined
+      ? undefined
+      : yield* side.call((api) =>
+          api['Worktrees.reviewRemoval']({ projectId, path: removable.path }),
+        );
+  const removed =
+    reviewed?._tag !== 'Review'
+      ? undefined
+      : yield* settle(
+          side.call((api) =>
+            api['Worktrees.remove']({
+              projectId,
+              path: reviewed.path,
+              revision: reviewed.revision,
+              deleteBranch: false,
+            }),
+          ),
+        );
   const after = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
   return {
-    outcome: { inventory, opened, before, prepared, streamed, after, bindingMissing, pruned },
+    outcome: {
+      inventory,
+      opened,
+      before,
+      prepared,
+      streamed,
+      after,
+      bindingMissing,
+      pruned,
+      protectedPrimary,
+      reviewed: reviewed?._tag,
+      removed,
+    },
   };
 });
 
@@ -1073,6 +1112,8 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     covers: rpc(
       'Worktrees.listProject',
       'Worktrees.prune',
+      'Worktrees.reviewRemoval',
+      'Worktrees.remove',
       'Worktrees.bindingMissing',
       'Worktrees.openFolder',
       'Worktrees.list',

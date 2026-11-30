@@ -67,6 +67,7 @@ interface Served {
   /** True once the draft already ran a Turn: moving it is refused. */
   prompted: boolean;
   linkedFolder?: string;
+  linkedRunning?: boolean;
   openFolder?: (folder: string) => Promise<string>;
 }
 
@@ -84,8 +85,8 @@ const startServer = Effect.fnUntraced(function* (
                 {
                   id: sessionId,
                   title: { autoIsPlaceholder: true },
-                  status: 'idle',
-                  running: false,
+                  status: served.linkedRunning === true ? 'blocked' : 'idle',
+                  running: served.linkedRunning ?? false,
                   cwd: served.linkedFolder,
                 },
               ],
@@ -153,6 +154,132 @@ const startServer = Effect.fnUntraced(function* (
 });
 
 describe('Worktrees over the MessagePort transport', () => {
+  it.live(
+    'protects the primary, a Git lock, and a linked Session waiting for input',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'linked');
+        yield* Effect.promise(() => git(repo, 'worktree', 'add', '-b', 'linked', checkout));
+        const served = {
+          folder: repo,
+          prompted: true,
+          linkedFolder: path.join(checkout, 'src'),
+          linkedRunning: false,
+        };
+        const { client, projectId } = yield* startServer(served);
+        const payload = { projectId, path: checkout };
+        expect(yield* client['Worktrees.reviewRemoval']({ projectId, path: repo })).toMatchObject({
+          _tag: 'Refused',
+          reason: 'Primary',
+        });
+        const review = yield* client['Worktrees.reviewRemoval'](payload);
+        if (review._tag !== 'Review') throw new Error('Expected a removal review');
+        expect(review.sessions).toMatchObject([{ id: sessionId }]);
+        const removal = { ...payload, revision: review.revision, deleteBranch: true };
+        yield* Effect.promise(() => git(repo, 'worktree', 'lock', checkout));
+        expect(yield* client['Worktrees.remove'](removal)).toMatchObject({
+          _tag: 'Refused',
+          reason: 'Locked',
+        });
+        yield* Effect.promise(() => git(repo, 'worktree', 'unlock', checkout));
+        served.linkedRunning = true;
+        expect(yield* client['Worktrees.remove'](removal)).toMatchObject({
+          _tag: 'Refused',
+          reason: 'Active',
+          sessions: [{ id: sessionId, status: 'blocked' }],
+        });
+        served.linkedRunning = false;
+        expect(yield* client['Worktrees.remove'](removal)).toEqual({
+          _tag: 'Removed',
+          branch: 'deleted',
+        });
+        yield* Effect.promise(async () => {
+          await expect(git(repo, 'show-ref', '--verify', 'refs/heads/linked')).rejects.toThrow();
+        });
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
+    'keeps branch deletion unavailable when only a non-target branch contains it',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'linked');
+        yield* Effect.promise(async () => {
+          await git(repo, 'worktree', 'add', '-b', 'linked', checkout);
+          await git(checkout, 'commit', '--allow-empty', '-m', 'Unmerged');
+          await git(repo, 'branch', 'integration', 'linked');
+          await git(repo, 'branch', '--set-upstream-to=integration', 'linked');
+        });
+        const { client, projectId } = yield* startServer({ folder: repo, prompted: false });
+        const payload = { projectId, path: checkout };
+        const review = yield* client['Worktrees.reviewRemoval'](payload);
+        if (review._tag !== 'Review') throw new Error('Expected a removal review');
+        expect(review.deleteInto).toBeNull();
+        expect(
+          yield* client['Worktrees.remove']({
+            ...payload,
+            revision: review.revision,
+            deleteBranch: true,
+          }),
+        ).toMatchObject({ _tag: 'Refused', reason: 'Stale' });
+        expect(
+          yield* client['Worktrees.remove']({
+            ...payload,
+            revision: review.revision,
+            deleteBranch: false,
+          }),
+        ).toEqual({ _tag: 'Removed', branch: 'kept' });
+        yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/linked'));
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
+    'rejects stale removal after a second edit to the same dirty file',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'linked');
+        yield* Effect.promise(() => git(repo, 'worktree', 'add', '-b', 'linked', checkout));
+        const edited = path.join(checkout, 'src', 'main.ts');
+        yield* Effect.promise(() => writeFile(edited, 'first'));
+        const { client, projectId } = yield* startServer({ folder: repo, prompted: false });
+        const payload = { projectId, path: checkout };
+        const before = yield* client['Worktrees.reviewRemoval'](payload);
+        expect(before).toMatchObject({
+          _tag: 'Review',
+          changes: [{ path: 'src/main.ts', kind: 'unstaged' }],
+        });
+        if (before._tag !== 'Review') throw new Error('Expected a removal review');
+        yield* Effect.promise(() => writeFile(edited, 'other'));
+        expect(
+          yield* client['Worktrees.remove']({
+            ...payload,
+            revision: before.revision,
+            deleteBranch: false,
+          }),
+        ).toMatchObject({ _tag: 'Refused', reason: 'Stale' });
+        expect(yield* Effect.promise(() => readFile(edited, 'utf8'))).toBe('other');
+        const after = yield* client['Worktrees.reviewRemoval'](payload);
+        if (after._tag !== 'Review') throw new Error('Expected a fresh removal review');
+        expect(
+          yield* client['Worktrees.remove']({
+            ...payload,
+            revision: after.revision,
+            deleteBranch: false,
+          }),
+        ).toEqual({ _tag: 'Removed', branch: 'kept' });
+        yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/linked'));
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
   it.live('rejects directories and paths outside the Project in Worktree file settings', () =>
     Effect.gen(function* () {
       const parent = yield* makeRepo;

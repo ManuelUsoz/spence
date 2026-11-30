@@ -1,4 +1,5 @@
 import { checkoutDirectoryMissing } from '../worktrees/checkout-directory';
+import { checkoutRemoving, reservePreparation } from '../worktrees/checkout-reservation';
 import { IssueSnapshots, type IssueRef } from '../issue-trackers/issue-snapshots';
 import type {
   AgentCapabilities as AcpAgentCapabilities,
@@ -233,7 +234,7 @@ export interface SessionsShape {
   readonly backgroundTabs: Stream.Stream<TabActivation>;
   readonly list: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<SessionSummary>>;
   readonly checkoutBindings: (
-    projectId: ProjectId,
+    projectId?: ProjectId,
   ) => Effect.Effect<ReadonlyArray<SessionCheckoutBinding>>;
   /** Starts a draft Session in the Project and, at once, its Agent and ACP session. Nothing is kept until a prompt. */
   readonly create: (
@@ -2575,6 +2576,12 @@ export const layerSessions = Layer.effect(
         }
         const agent = session.agent;
         const wasMemoryLost = session.meta.memoryLost === true;
+        const release = reservePreparation(session.meta.cwd);
+        if (release === undefined) {
+          return Effect.fail(
+            new AcpError({ reason: 'Refused', detail: 'The Worktree is being removed.' }),
+          );
+        }
         return setState(session, { agentStatus: 'starting' }).pipe(
           Effect.andThen(
             agentsNeedingLogin.has(agent.id)
@@ -2703,6 +2710,7 @@ export const layerSessions = Layer.effect(
                 : {}),
             });
           }),
+          Effect.ensuring(Effect.sync(release)),
         );
       });
 
@@ -3012,6 +3020,12 @@ export const layerSessions = Layer.effect(
           detail: 'The folder cannot be changed after a Turn starts',
         });
       }
+      if (checkoutRemoving(folder) || checkoutRemoving(session.meta.cwd)) {
+        return yield* new SessionError({
+          reason: 'Busy',
+          detail: 'The Worktree is being removed.',
+        });
+      }
       if (session.meta.cwd === folder) return;
       delegationBindings.get(id)?.revoke();
       delegationBindings.delete(id);
@@ -3048,7 +3062,11 @@ export const layerSessions = Layer.effect(
                   detail: 'The Session’s Worktree is missing.',
                 }),
               )
-            : Effect.void,
+            : checkoutRemoving(session.meta.cwd)
+              ? Effect.fail(
+                  new SessionError({ reason: 'Busy', detail: 'The Worktree is being removed.' }),
+                )
+              : Effect.void,
         ),
       );
 
@@ -3085,7 +3103,9 @@ export const layerSessions = Layer.effect(
       );
       const parts = [...rawParts, ...prParts, ...issueParts];
       const workflow = workflowRoles.get(id);
+      yield* requireCheckout(session);
       const busy = yield* Effect.sync(() => {
+        if (checkoutRemoving(session.meta.cwd)) return true;
         if (
           workflow !== undefined &&
           (workflow.run !== workflowRun || workflow.run.stopped || workflow.run.finishing)
@@ -3228,11 +3248,16 @@ export const layerSessions = Layer.effect(
     )(function* (projectId) {
       const byId = new Map<SessionId, SessionMeta>();
       for (const meta of yield* store.listAll) {
-        if (meta.projectId === projectId && !deleting.has(meta.id)) byId.set(meta.id, meta);
+        if ((projectId === undefined || meta.projectId === projectId) && !deleting.has(meta.id))
+          byId.set(meta.id, meta);
       }
       // Drafts have no durable transcript yet, but an open tab can already bind one to a checkout.
       for (const { meta } of open.values()) {
-        if (meta.projectId === projectId && !deleting.has(meta.id) && !byId.has(meta.id)) {
+        if (
+          (projectId === undefined || meta.projectId === projectId) &&
+          !deleting.has(meta.id) &&
+          !byId.has(meta.id)
+        ) {
           byId.set(meta.id, meta);
         }
       }
@@ -3248,6 +3273,7 @@ export const layerSessions = Layer.effect(
                   ?.state.workers?.find((item) => item.sessionId === meta.id);
           const running =
             live?.running !== undefined ||
+            live?.clearing === true ||
             live?.compacting !== undefined ||
             live?.handoffRunning !== undefined ||
             worker?.state === 'running' ||
@@ -3256,6 +3282,7 @@ export const layerSessions = Layer.effect(
           return {
             id: meta.id,
             cwd: live?.meta.cwd ?? meta.cwd,
+            projectId: meta.projectId,
             title: live?.state.title ?? titleOf(meta),
             status:
               worker?.state === 'requiresAction'
@@ -4262,7 +4289,9 @@ export const layerSessions = Layer.effect(
       );
       return yield* Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
+          yield* requireCheckout(parent);
           if (
+            checkoutRemoving(cwd) ||
             activeWorktrees.has(worktreeKey) ||
             parent.meta.cwd !== cwd ||
             parent.running !== undefined ||
@@ -5647,8 +5676,10 @@ export const layerSessions = Layer.effect(
 
     const clearContext = Effect.fn('Sessions.clearContext')(function* (id: SessionId) {
       const session = yield* lookup(id);
+      yield* requireCheckout(session);
       yield* requireExitConfirmed({ agentId: session.meta.agentId, sessionId: id });
       const busy = yield* Effect.sync(() => {
+        if (checkoutRemoving(session.meta.cwd)) return true;
         if (
           workflowRoles.has(id) ||
           session.running !== undefined ||
@@ -5694,7 +5725,9 @@ export const layerSessions = Layer.effect(
 
     const compact = Effect.fn('Sessions.compact')(function* (id: SessionId) {
       const session = yield* lookup(id);
+      yield* requireCheckout(session);
       const precheck = yield* Effect.sync(() => {
+        if (checkoutRemoving(session.meta.cwd)) return 'busy' as const;
         if (
           workflowRoles.has(id) ||
           session.running !== undefined ||
@@ -5943,6 +5976,7 @@ export const layerSessions = Layer.effect(
       readonly allowEndpointAdvance?: boolean;
     }) {
       const session = yield* lookup(input.sessionId);
+      yield* requireCheckout(session);
       const target = catalog.get(input.targetAgentId);
       if (target === undefined) {
         return yield* new SessionError({
@@ -5953,6 +5987,7 @@ export const layerSessions = Layer.effect(
       yield* requireExitConfirmed({ agentId: target.id, sessionId: input.sessionId });
 
       const precheckBusy = yield* Effect.sync(() => {
+        if (checkoutRemoving(session.meta.cwd)) return true;
         if (isSessionBusy(session)) return true;
         session.handoffRunning = { targetAgentId: target.id, acp: undefined, cancelled: false };
         return false;

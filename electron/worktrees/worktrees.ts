@@ -13,6 +13,8 @@ import {
   type WorktreePrepResult,
   type WorktreeSetupRecovery,
   type WorktreeEntry,
+  type WorktreeRemovalReview,
+  type WorktreeRemovalResult,
   type WorktreeSession,
   type WorktreesResult,
 } from '../../src/shared/worktrees/worktrees.rpc';
@@ -23,6 +25,8 @@ import { Sessions } from '../sessions/sessions';
 import { isDirectory, realPathOrNull } from '../source-control/git-exec';
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 import { BranchOrigins } from './branch-origins';
+import { reserveRemoval, containsCheckoutFolder, reservePreparation } from './checkout-reservation';
+import { removeCheckout, reviewCheckout } from './remove-worktree';
 import { checkoutDirectoryMissing } from './checkout-directory';
 import { detectProjectSetupCommand, runWorktreeSetupCommand } from './worktree-setup';
 import {
@@ -35,6 +39,16 @@ import {
 
 export interface WorktreesShape {
   readonly listProject: (id: ProjectId) => Effect.Effect<ProjectWorktreesResult, WorktreesError>;
+  readonly reviewRemoval: (
+    id: ProjectId,
+    folder: string,
+  ) => Effect.Effect<WorktreeRemovalReview, WorktreesError>;
+  readonly remove: (
+    id: ProjectId,
+    folder: string,
+    revision: string,
+    deleteBranch: boolean,
+  ) => Effect.Effect<WorktreeRemovalResult, WorktreesError>;
   readonly prune: (id: ProjectId) => Effect.Effect<void, WorktreesError>;
   readonly bindingMissing: (id: SessionId) => Effect.Effect<boolean, WorktreesError>;
   readonly resolveCheckoutFolder: (
@@ -77,11 +91,6 @@ const unavailable = (failure: WorkerCapabilityFailure) => ({
 const checkoutKey = async (folder: string): Promise<string> => {
   const resolved = (await realPathOrNull(folder)) ?? path.resolve(folder);
   return folderKey(resolved, process.platform);
-};
-
-const containsFolder = (checkout: string, folder: string): boolean => {
-  const relative = path.relative(checkout, folder);
-  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
 
 export const layerWorktrees = Layer.effect(
@@ -158,9 +167,20 @@ export const layerWorktrees = Layer.effect(
       return project;
     });
 
+    const discoveryFolder = Effect.fnUntraced(function* (project: {
+      id: ProjectId;
+      path: string;
+      folderMissing: boolean;
+    }) {
+      if (!project.folderMissing || projects === undefined) return project.path;
+      const anchor = yield* projects.worktreeAnchor(project.id).pipe(Effect.orDie);
+      return anchor ?? project.path;
+    });
+
     const prune: WorktreesShape['prune'] = Effect.fn('Worktrees.prune')(function* (id) {
       const project = yield* projectFor(id);
-      const result = yield* run(() => pruneWorktrees(project.path, GIT, pathEnv()));
+      const folder = yield* discoveryFolder(project);
+      const result = yield* run(() => pruneWorktrees(folder, GIT, pathEnv()));
       if (result._tag !== 'Pruned') {
         return yield* new WorktreesError({ reason: 'PruneFailed', detail: result.detail });
       }
@@ -173,8 +193,116 @@ export const layerWorktrees = Layer.effect(
 
     const projectWorktrees = Effect.fnUntraced(function* (id: ProjectId) {
       const project = yield* projectFor(id);
-      return yield* run(() => listWorktrees(project.path, GIT, pathEnv()));
+      const folder = yield* discoveryFolder(project);
+      return yield* run(() => listWorktrees(folder, GIT, pathEnv()));
     });
+
+    type Refusal = Extract<WorktreeRemovalReview, { _tag: 'Refused' }>;
+    const refuse = (
+      reason: Refusal['reason'],
+      detail: string,
+      sessions: Refusal['sessions'] = [],
+    ): Refusal => ({ _tag: 'Refused', reason, detail, sessions });
+    const removalError = (error: unknown) =>
+      new WorktreesError({
+        reason: 'RemovalFailed',
+        detail: error instanceof Error ? error.message : String(error),
+      });
+
+    const linkedSessions = Effect.fnUntraced(function* (folder: string) {
+      const key = yield* Effect.promise(() => checkoutKey(folder));
+      const linked: WorktreeSession[] = [];
+      for (const { cwd, ...session } of yield* sessions.checkoutBindings()) {
+        const binding = yield* Effect.promise(() => checkoutKey(cwd));
+        if (containsCheckoutFolder(key, binding)) linked.push(session);
+      }
+      return linked;
+    });
+
+    const removalReview = Effect.fnUntraced(function* (id: ProjectId, folder: string) {
+      const project = yield* projectFor(id);
+      const listed = yield* projectWorktrees(id);
+      if (listed._tag !== 'Available') return refuse('Unavailable', listed.detail);
+      const primary = listed.entries[0];
+      const key = folderKey(folder, process.platform);
+      const entry = listed.entries.find(
+        (candidate) => folderKey(candidate.path, process.platform) === key,
+      );
+      if (entry === undefined || primary === undefined || entry.missing) {
+        return refuse('Missing', 'The requested Worktree is no longer available in this Project.');
+      }
+      if (entry.isPrimary) return refuse('Primary', 'The primary checkout cannot be removed.');
+      if (entry.locked) return refuse('Locked', 'Git has locked this Worktree.');
+      const entryKey = yield* Effect.promise(() => checkoutKey(entry.path));
+      for (const other of listed.entries) {
+        if (other === entry) continue;
+        const otherKey = yield* Effect.promise(() => checkoutKey(other.path));
+        if (containsCheckoutFolder(entryKey, otherKey)) {
+          return refuse('Unavailable', 'This folder contains another registered Worktree.');
+        }
+      }
+      const linked = yield* linkedSessions(entry.path);
+      const active = linked.filter((session) => session.running);
+      if (active.length > 0) {
+        return refuse('Active', 'A linked Session is working or waiting for input.', active);
+      }
+      const review = yield* Effect.tryPromise({
+        try: () => reviewCheckout(entry, primary, linked, pathEnv(), project.settings.targetRemote),
+        catch: removalError,
+      });
+      return { review, entry, primary, project };
+    });
+
+    const reviewRemoval: WorktreesShape['reviewRemoval'] = (id, folder) =>
+      removalReview(id, folder).pipe(
+        Effect.map((result) => ('review' in result ? result.review : result)),
+      );
+
+    const remove: WorktreesShape['remove'] = Effect.fn('Worktrees.remove')(function* (
+      id,
+      folder,
+      revision,
+      deleteBranch,
+    ) {
+      // Validate the caller's path before reserving the registered folder.
+      const checkout = yield* resolveCheckoutFolder(id, folder).pipe(Effect.option);
+      if (Option.isNone(checkout))
+        return refuse('Missing', 'The requested Worktree is unavailable.');
+      const release = reserveRemoval(checkout.value);
+      if (release === undefined)
+        return refuse('Active', 'Worktree preparation or removal is already running.');
+      return yield* Effect.gen(function* () {
+        const current = yield* removalReview(id, checkout.value);
+        if (!('review' in current)) return current;
+        const { review, entry, primary, project } = current;
+        if (review.revision !== revision || (deleteBranch && review.deleteInto === null)) {
+          return refuse(
+            'Stale',
+            'The Worktree changed. Review its current state before removing it.',
+          );
+        }
+
+        const projectKey = yield* Effect.promise(() => checkoutKey(project.path));
+        const entryKey = yield* Effect.promise(() => checkoutKey(entry.path));
+        if (projects !== undefined && containsCheckoutFolder(entryKey, projectKey)) {
+          yield* projects
+            .rememberWorktreeAnchor(id, primary.path)
+            .pipe(Effect.mapError(removalError));
+        }
+        return yield* Effect.tryPromise({
+          try: () =>
+            removeCheckout(
+              review,
+              entry,
+              primary,
+              deleteBranch,
+              pathEnv(),
+              project.settings.targetRemote,
+            ),
+          catch: removalError,
+        });
+      }).pipe(Effect.ensuring(Effect.sync(release)));
+    }, Effect.uninterruptible);
 
     const resolveCheckoutFolder: WorktreesShape['resolveCheckoutFolder'] = Effect.fnUntraced(
       function* (id, folder) {
@@ -221,7 +349,9 @@ export const layerWorktrees = Layer.effect(
         const linked = new Map<string, WorktreeSession[]>();
         for (const { cwd, ...session } of yield* sessions.checkoutBindings(id)) {
           const key = yield* Effect.promise(() => checkoutKey(cwd));
-          const checkout = bySpecificity.find((candidate) => containsFolder(candidate.key, key));
+          const checkout = bySpecificity.find((candidate) =>
+            containsCheckoutFolder(candidate.key, key),
+          );
           if (checkout === undefined) continue;
           const bindings = linked.get(checkout.folder) ?? [];
           bindings.push(session);
@@ -338,6 +468,8 @@ export const layerWorktrees = Layer.effect(
             return;
           }
           preparing.add(id);
+          let releaseCheckout: (() => void) | undefined;
+          let releaseSource: (() => void) | undefined;
           yield* Effect.gen(function* () {
             const draft = yield* sessions.isDraft(id).pipe(Effect.mapError(() => notFound(id)));
             if (!draft) {
@@ -350,6 +482,15 @@ export const layerWorktrees = Layer.effect(
             }
 
             const folder = yield* folderOf(id);
+            releaseSource = reservePreparation(folder);
+            if (releaseSource === undefined) {
+              yield* finish({
+                _tag: 'Rejected',
+                reason: 'Busy',
+                detail: 'This Worktree is being removed.',
+              });
+              return;
+            }
             const recovery = options?.recovery;
             const pending = unfinished.get(id);
             if (
@@ -454,6 +595,15 @@ export const layerWorktrees = Layer.effect(
             const worktree = pending ?? (yield* create);
             if (worktree === undefined) return;
             const { entry, command } = worktree;
+            releaseCheckout = reservePreparation(entry.path);
+            if (releaseCheckout === undefined) {
+              yield* finish({
+                _tag: 'Rejected',
+                reason: 'Busy',
+                detail: 'This Worktree is being removed.',
+              });
+              return;
+            }
             if (pending !== undefined) {
               const listed = yield* run(() => listWorktrees(folder, GIT, pathEnv()));
               if (
@@ -515,23 +665,28 @@ export const layerWorktrees = Layer.effect(
                 detail: command,
                 status: 'running',
               });
-              const setupResult = yield* Effect.promise(() =>
-                runWorktreeSetupCommand(
-                  entry.path,
-                  command,
-                  (tail) => {
-                    Queue.offerUnsafe(queue, {
-                      _tag: 'Step',
-                      step: {
-                        id: 'setupProject',
-                        title: 'Prepare project',
-                        detail: command,
-                        status: 'running',
-                        output: tail,
-                      },
-                    });
-                  },
-                  controller.signal,
+              const setupRun = runWorktreeSetupCommand(
+                entry.path,
+                command,
+                (tail) => {
+                  Queue.offerUnsafe(queue, {
+                    _tag: 'Step',
+                    step: {
+                      id: 'setupProject',
+                      title: 'Prepare project',
+                      detail: command,
+                      status: 'running',
+                      output: tail,
+                    },
+                  });
+                },
+                controller.signal,
+              );
+              const setupResult = yield* Effect.promise(() => setupRun).pipe(
+                Effect.onInterrupt(() =>
+                  Effect.sync(() => controller.abort()).pipe(
+                    Effect.andThen(Effect.promise(() => setupRun)),
+                  ),
                 ),
               );
               const output = setupResult.output.trim()
@@ -600,6 +755,8 @@ export const layerWorktrees = Layer.effect(
             Effect.onInterrupt(() => Effect.sync(() => controller.abort())),
             Effect.ensuring(
               Effect.sync(() => {
+                releaseCheckout?.();
+                releaseSource?.();
                 preparing.delete(id);
               }),
             ),
@@ -610,6 +767,8 @@ export const layerWorktrees = Layer.effect(
 
     return {
       listProject,
+      reviewRemoval,
+      remove,
       prune,
       bindingMissing,
       resolveCheckoutFolder,

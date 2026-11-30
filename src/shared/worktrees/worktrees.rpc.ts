@@ -29,6 +29,7 @@ const Unavailable = Schema.TaggedStruct('Unavailable', {
 export const WorktreeSession = Schema.Struct({
   id: SessionId,
   title: SessionTitle,
+  projectId: Schema.optionalKey(ProjectId),
   status: SessionStatus,
   running: Schema.Boolean,
   workerAncestors: Schema.optionalKey(Schema.Array(SessionId)),
@@ -145,9 +146,43 @@ export class WorktreesError extends Schema.TaggedError<WorktreesError>()('Worktr
     'CheckoutUnavailable',
     'OpenFolderFailed',
     'PruneFailed',
+    'RemovalFailed',
   ]),
   detail: Schema.String,
 }) {}
+
+const RemovalRefusal = Schema.TaggedStruct('Refused', {
+  reason: Schema.Literals(['Primary', 'Locked', 'Missing', 'Active', 'Stale', 'Unavailable']),
+  detail: Schema.String,
+  sessions: Schema.Array(WorktreeSession),
+});
+
+const RemovalReview = Schema.TaggedStruct('Review', {
+  path: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+  changes: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      kind: Schema.Literals(['staged', 'unstaged', 'untracked', 'ignored']),
+    }),
+  ),
+  sessions: Schema.Array(WorktreeSession),
+  deleteInto: Schema.NullOr(Schema.String),
+  revision: Schema.String,
+});
+
+export const WorktreeRemovalReview = Schema.Union([RemovalReview, RemovalRefusal]);
+export type WorktreeRemovalReview = typeof WorktreeRemovalReview.Type;
+export const WorktreeRemovalResult = Schema.Union([
+  Schema.TaggedStruct('Removed', {
+    branch: Schema.Literals(['kept', 'deleted']),
+    branchWarning: Schema.optionalKey(Schema.String),
+  }),
+  RemovalRefusal,
+]);
+export type WorktreeRemovalResult = typeof WorktreeRemovalResult.Type;
+
+const RemovalCheckout = { projectId: ProjectId, path: Schema.String };
 
 const BySession = { sessionId: SessionId };
 
@@ -159,6 +194,16 @@ export const PullRequestWorktreeRef = Schema.Struct({
 export type PullRequestWorktreeRef = typeof PullRequestWorktreeRef.Type;
 
 export const WorktreesRpcs = RpcGroup.make(
+  Rpc.make('Worktrees.reviewRemoval', {
+    payload: RemovalCheckout,
+    success: WorktreeRemovalReview,
+    error: WorktreesError,
+  }),
+  Rpc.make('Worktrees.remove', {
+    payload: { ...RemovalCheckout, revision: Schema.String, deleteBranch: Schema.Boolean },
+    success: WorktreeRemovalResult,
+    error: WorktreesError,
+  }),
   Rpc.make('Worktrees.listProject', {
     payload: { projectId: ProjectId },
     success: ProjectWorktreesResult,

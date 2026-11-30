@@ -11,6 +11,7 @@ import {
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 
 export interface WorktreeEntry {
+  readonly head: string;
   readonly path: string;
   readonly folderName: string;
   /** `null` while HEAD is detached or the Worktree is bare. */
@@ -53,6 +54,7 @@ const sameFolder = (a: string, b: string): boolean =>
   process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
 interface RawWorktree {
+  head: string;
   path: string;
   branch: string | null;
   detached: boolean;
@@ -61,14 +63,15 @@ interface RawWorktree {
   prunable: boolean;
 }
 
-/** Parses `git worktree list --porcelain`: blank-line separated blocks of `key value` lines. */
+/** Parses `git worktree list --porcelain -z`: blank-line separated blocks of `key value` lines. */
 const parsePorcelain = (stdout: string): RawWorktree[] =>
   stdout
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.split(/\r?\n/).filter((line) => line.length > 0))
+    .split('\0\0')
+    .map((block) => block.split('\0').filter((line) => line.length > 0))
     .filter((lines) => lines.some((line) => line.startsWith('worktree ')))
     .map((lines) => {
       const raw: RawWorktree = {
+        head: '',
         path: '',
         branch: null,
         detached: false,
@@ -78,6 +81,7 @@ const parsePorcelain = (stdout: string): RawWorktree[] =>
       };
       for (const line of lines) {
         if (line.startsWith('worktree ')) raw.path = path.normalize(line.slice('worktree '.length));
+        else if (line.startsWith('HEAD ')) raw.head = line.slice('HEAD '.length);
         else if (line.startsWith('branch '))
           raw.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '');
         else if (line === 'detached') raw.detached = true;
@@ -96,6 +100,7 @@ const toEntries = async (
     parsePorcelain(stdout).map(async (raw, index) => {
       const real = await realPathOrNull(raw.path);
       return {
+        head: raw.head,
         path: raw.path,
         folderName: path.basename(raw.path),
         branch: raw.branch,
@@ -148,7 +153,7 @@ type Listed =
 const list = async (ctx: GitWorktreeContext, folder: string, pathEnv: string): Promise<Listed> => {
   const result = await runGit(
     ctx.executable,
-    ['worktree', 'list', '--porcelain'],
+    ['worktree', 'list', '--porcelain', '-z'],
     ctx.toplevelRealPath,
     pathEnv,
   );

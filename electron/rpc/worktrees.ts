@@ -14,6 +14,10 @@ export class CheckoutFolderOpener extends Context.Service<
 
 /** Unbound: needs `Worktrees`, so a test Device can serve it over its own Sessions. */
 export const layerWorktreesHandlersWith = WorktreesRpcs.toLayer({
+  'Worktrees.reviewRemoval': ({ projectId, path }) =>
+    Worktrees.use((worktrees) => worktrees.reviewRemoval(projectId, path)),
+  'Worktrees.remove': ({ projectId, path, revision, deleteBranch }) =>
+    Worktrees.use((worktrees) => worktrees.remove(projectId, path, revision, deleteBranch)),
   'Worktrees.listProject': ({ projectId }) =>
     Worktrees.use((worktrees) => worktrees.listProject(projectId)),
   'Worktrees.prune': ({ projectId }) => Worktrees.use((worktrees) => worktrees.prune(projectId)),
