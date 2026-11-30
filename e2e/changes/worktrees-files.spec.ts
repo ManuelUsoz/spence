@@ -331,7 +331,12 @@ test('Worktree removal guards linked Turns, reviews dirty edits, and keeps the T
   const checkout = (await linked.getByTestId('worktree-path').innerText()).trim();
   const review = linked.getByTestId('worktree-remove');
   await review.click();
-  await page.getByRole('button', { name: 'Open Session', exact: true }).click();
+  await page
+    .getByRole('button', {
+      name: spence.t({ en: 'Open Session', es: 'Abrir Sesión' }),
+      exact: true,
+    })
+    .click();
   await expect(page.getByTestId('dock')).toBeVisible();
   await page.getByTestId('dock-option').first().click();
   await expect(page.getByTestId('stop')).toBeHidden();
@@ -351,7 +356,10 @@ test('Worktree removal guards linked Turns, reviews dirty edits, and keeps the T
   await expect(dialog.getByRole('checkbox')).not.toBeChecked();
   writeFileSync(untracked, 'edited');
   await dialog.getByTestId('confirm-action').click();
-  const reviewAgain = page.getByRole('button', { name: 'Review again', exact: true });
+  const reviewAgain = page.getByRole('button', {
+    name: spence.t({ en: 'Review again', es: 'Revisar de nuevo' }),
+    exact: true,
+  });
   await expect(reviewAgain).toBeVisible();
   await expect(linked).toBeVisible();
   await reviewAgain.click();

@@ -5276,6 +5276,66 @@
         <source>Plain text</source>
         <target>Texto sin formato</target>
       </trans-unit>
+      <trans-unit id="6167040702397216509" datatype="html">
+        <source>Staged</source>
+        <target state="translated">Preparado</target>
+      </trans-unit>
+      <trans-unit id="8828286996973840128" datatype="html">
+        <source>Unstaged</source>
+        <target state="translated">Sin preparar</target>
+      </trans-unit>
+      <trans-unit id="9106787316909300982" datatype="html">
+        <source>Untracked</source>
+        <target state="translated">Sin seguimiento</target>
+      </trans-unit>
+      <trans-unit id="4679371106199891013" datatype="html">
+        <source>Ignored</source>
+        <target state="translated">Ignorado</target>
+      </trans-unit>
+      <trans-unit id="578964656550397172" datatype="html">
+        <source>Remove Worktree?</source>
+        <target state="translated">¿Quitar el Worktree?</target>
+      </trans-unit>
+      <trans-unit id="9117403647684528088" datatype="html">
+        <source>Git will remove the checkout folder. Linked Transcripts are kept.</source>
+        <target state="translated">Git quitará la carpeta del Worktree. Se conservan las transcripciones de las Sesiones vinculadas.</target>
+      </trans-unit>
+      <trans-unit id="944856403960785800" datatype="html">
+        <source>Git will remove the checkout folder and discard the listed changes. Linked Transcripts are kept.</source>
+        <target state="translated">Git quitará la carpeta del Worktree y descartará los cambios indicados. Se conservan las transcripciones de las Sesiones vinculadas.</target>
+      </trans-unit>
+      <trans-unit id="4776389683576645610" datatype="html">
+        <source>Checkout</source>
+        <target state="translated">Carpeta del Worktree</target>
+      </trans-unit>
+      <trans-unit id="2322989452497346180" datatype="html">
+        <source>Linked Sessions</source>
+        <target state="translated">Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="9178243629507160181" datatype="html">
+        <source>No linked Sessions</source>
+        <target state="translated">Sin Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="6828894533447999019" datatype="html">
+        <source>Also delete local branch <x id="branch" equiv-text="branch"/> (merged into <x id="target" equiv-text="target"/>)</source>
+        <target state="translated">Eliminar también la rama local <x id="branch" equiv-text="branch"/> (integrada en <x id="target" equiv-text="target"/>)</target>
+      </trans-unit>
+      <trans-unit id="3159110524647994637" datatype="html">
+        <source>Worktree removed. Local branch kept.</source>
+        <target state="translated">Worktree quitado. Se conservó la rama local.</target>
+      </trans-unit>
+      <trans-unit id="1203811273909278635" datatype="html">
+        <source>Could not remove the Worktree.</source>
+        <target state="translated">No se pudo quitar el Worktree.</target>
+      </trans-unit>
+      <trans-unit id="5536404145004661903" datatype="html">
+        <source>Open Session</source>
+        <target state="translated">Abrir Sesión</target>
+      </trans-unit>
+      <trans-unit id="4873133422523626808" datatype="html">
+        <source>Review again</source>
+        <target state="translated">Revisar de nuevo</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

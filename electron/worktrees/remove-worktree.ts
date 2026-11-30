@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, readlink } from 'node:fs/promises';
 import path from 'node:path';
-import type {
-  WorktreeRemovalReview,
-  WorktreeSession,
+import { Effect } from 'effect';
+import {
+  WorktreesError,
+  type WorktreeRemovalReview,
+  type WorktreeRemovalResult,
 } from '../../src/shared/worktrees/worktrees.rpc';
 import { resolveProjectRemote } from '../git-hosts/git-host';
 import { dirIdentityOrNull, resolveWorktreeContext, runGit } from '../source-control/git-exec';
@@ -16,25 +18,46 @@ type Change = Review['changes'][number];
 export const hashRemoval = (snapshot: unknown): string =>
   createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
 
-const fingerprint = async (file: string): Promise<string> => {
-  const info = await lstat(file).catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
-    throw error;
+const removalFailed = (detail: string) => new WorktreesError({ reason: 'RemovalFailed', detail });
+
+const fromFile = <A>(read: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: read,
+    catch: (error) => removalFailed(error instanceof Error ? error.message : String(error)),
   });
+
+const fileIdentity = async (file: string) => {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+};
+
+const fingerprint = Effect.fnUntraced(function* (
+  file: string,
+): Effect.fn.Return<string, WorktreesError> {
+  const info = yield* Effect.tryPromise({ try: () => lstat(file), catch: (error) => error }).pipe(
+    Effect.catch((error) =>
+      error instanceof Error && 'code' in error && error.code === 'ENOENT'
+        ? Effect.succeed(null)
+        : Effect.fail(removalFailed(error instanceof Error ? error.message : String(error))),
+    ),
+  );
   if (info === null) return 'missing';
-  if (info.isSymbolicLink()) return hashRemoval(['link', await readlink(file)]);
+  if (info.isSymbolicLink()) {
+    return hashRemoval(['link', yield* fromFile(() => readlink(file))]);
+  }
   if (info.isDirectory()) {
     const children = [];
-    for (const name of (await readdir(file)).sort()) {
-      children.push([name, await fingerprint(path.join(file, name))]);
+    const names = yield* fromFile(() => readdir(file));
+    for (const name of names.sort()) {
+      children.push([name, yield* fingerprint(path.join(file, name))]);
     }
     return hashRemoval(['directory', children]);
   }
-  if (!info.isFile()) throw new Error('The Worktree contains a special file Git cannot review.');
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hashRemoval(['file', info.mode, hash.digest('hex')]);
-};
+  if (!info.isFile())
+    return yield* removalFailed('The Worktree contains a special file Git cannot review.');
+  return hashRemoval(['file', info.mode, yield* fromFile(() => fileIdentity(file))]);
+});
 
 type Target = { readonly ref: string; readonly oid: string; readonly name: string };
 type Git = (args: ReadonlyArray<string>, cwd?: string) => ReturnType<typeof runGit>;
@@ -71,46 +94,53 @@ const mergedTarget = async (
   return merged.ok ? { ref, oid: tip, name } : null;
 };
 
-export const reviewCheckout = async (
+export const reviewCheckout = Effect.fnUntraced(function* (
   entry: WorktreeEntry,
   primary: WorktreeEntry,
-  sessions: ReadonlyArray<WorktreeSession>,
   pathEnv: string,
   remote?: string,
-): Promise<Review> => {
-  const [checkout, repository] = await Promise.all([
-    resolveWorktreeContext(entry.path, 'git', pathEnv),
-    resolveWorktreeContext(primary.path, 'git', pathEnv),
-  ]);
+): Effect.fn.Return<Omit<Review, 'sessions'>, WorktreesError> {
+  const [checkout, repository] = yield* Effect.promise(() =>
+    Promise.all([
+      resolveWorktreeContext(entry.path, 'git', pathEnv),
+      resolveWorktreeContext(primary.path, 'git', pathEnv),
+    ]),
+  );
   if (
     checkout._tag !== 'Available' ||
     repository._tag !== 'Available' ||
     checkout.commonDirRealPath !== repository.commonDirRealPath ||
     checkout.gitDirRealPath === repository.gitDirRealPath
   ) {
-    throw new Error('The registered Worktree folder no longer matches this repository.');
+    return yield* removalFailed(
+      'The registered Worktree folder no longer matches this repository.',
+    );
   }
   const git: Git = (args, cwd = primary.path) => runGit('git', args, cwd, pathEnv);
-  const [status, target, identity, metadata] = await Promise.all([
-    git(
-      [
-        '--no-optional-locks',
-        'status',
-        '--porcelain=v2',
-        '-z',
-        '--no-renames',
-        '-uall',
-        '--ignored=matching',
-        '--ignore-submodules=none',
-      ],
-      entry.path,
-    ),
-    mergedTarget(git, entry.branch, entry.head, primary, remote),
-    dirIdentityOrNull(entry.path),
-    dirIdentityOrNull(checkout.gitDirRealPath),
-  ]);
-  if (!status.ok) throw new Error(status.stderr.trim() || 'Git could not review the Worktree.');
-  if (identity === null || metadata === null) throw new Error('The Worktree folder changed.');
+  const [status, target, identity, metadata] = yield* Effect.promise(() =>
+    Promise.all([
+      git(
+        [
+          '--no-optional-locks',
+          'status',
+          '--porcelain=v2',
+          '-z',
+          '--no-renames',
+          '-uall',
+          '--ignored=matching',
+          '--ignore-submodules=none',
+        ],
+        entry.path,
+      ),
+      mergedTarget(git, entry.branch, entry.head, primary, remote),
+      dirIdentityOrNull(entry.path),
+      dirIdentityOrNull(checkout.gitDirRealPath),
+    ]),
+  );
+  if (!status.ok)
+    return yield* removalFailed(status.stderr.trim() || 'Git could not review the Worktree.');
+  if (identity === null || metadata === null)
+    return yield* removalFailed('The Worktree folder changed.');
 
   const changes: Change[] = [];
   const contents: Array<readonly [string, string]> = [];
@@ -118,7 +148,7 @@ export const reviewCheckout = async (
     if (record === '') continue;
     const type = record[0];
     if (type !== '?' && type !== '!' && type !== '1' && type !== 'u') {
-      throw new Error('Git returned an unrecognized Worktree status.');
+      return yield* removalFailed('Git returned an unrecognized Worktree status.');
     }
     const fields = type === '1' ? 8 : type === 'u' ? 10 : 1;
     let start = 0;
@@ -133,21 +163,22 @@ export const reviewCheckout = async (
       relative.startsWith('..' + path.sep) ||
       path.isAbsolute(relative)
     ) {
-      throw new Error('Git returned a file path that cannot be reviewed safely.');
+      return yield* removalFailed('Git returned a file path that cannot be reviewed safely.');
     }
     if (type === '?' || type === '!') {
       changes.push({ path: file, kind: type === '?' ? 'untracked' : 'ignored' });
     } else {
-      if (record[5] === 'S') throw new Error('Review and clean the modified submodule first.');
+      if (record[5] === 'S')
+        return yield* removalFailed('Review and clean the modified submodule first.');
       if (record[2] !== '.') changes.push({ path: file, kind: 'staged' });
       if (record[3] !== '.') changes.push({ path: file, kind: 'unstaged' });
     }
-    contents.push([file, await fingerprint(path.join(entry.path, file))]);
+    contents.push([file, yield* fingerprint(path.join(entry.path, file))]);
   }
   if (changes.length > 0) {
-    const index = await git(['ls-files', '--stage', '-z'], entry.path);
+    const index = yield* Effect.promise(() => git(['ls-files', '--stage', '-z'], entry.path));
     if (!index.ok || index.stdout.split('\0').some((file) => file.startsWith('160000 '))) {
-      throw new Error('Git cannot safely force-remove this Worktree with submodules.');
+      return yield* removalFailed('Git cannot safely force-remove this Worktree with submodules.');
     }
   }
   return {
@@ -155,7 +186,6 @@ export const reviewCheckout = async (
     path: entry.path,
     branch: entry.branch,
     changes,
-    sessions,
     deleteInto: target?.name ?? null,
     revision: hashRemoval({
       entry,
@@ -164,28 +194,30 @@ export const reviewCheckout = async (
       target,
       status: status.stdout,
       contents,
-      sessions: sessions.map((session) => session.id).sort(),
     }),
   };
-};
+});
 
-export const removeCheckout = async (
+export const removeCheckout = Effect.fnUntraced(function* (
   review: Review,
   entry: WorktreeEntry,
   primary: WorktreeEntry,
   deleteBranch: boolean,
   pathEnv: string,
   remote?: string,
-) => {
+): Effect.fn.Return<WorktreeRemovalResult, WorktreesError> {
   const git: Git = (args, cwd = primary.path) => runGit('git', args, cwd, pathEnv);
-  const removed = await git([
-    'worktree',
-    'remove',
-    ...(review.changes.length > 0 ? ['--force'] : []),
-    '--',
-    entry.path,
-  ]);
-  if (!removed.ok) throw new Error(removed.stderr.trim() || 'Git could not remove the Worktree.');
+  const removed = yield* Effect.promise(() =>
+    git([
+      'worktree',
+      'remove',
+      ...(review.changes.length > 0 ? ['--force'] : []),
+      '--',
+      entry.path,
+    ]),
+  );
+  if (!removed.ok)
+    return yield* removalFailed(removed.stderr.trim() || 'Git could not remove the Worktree.');
   const branch = entry.branch;
   if (!deleteBranch || branch === null) return { _tag: 'Removed', branch: 'kept' } as const;
 
@@ -195,13 +227,17 @@ export const removeCheckout = async (
       branch: 'kept',
       branchWarning: detail,
     }) as const;
-  const current = await git(['rev-parse', '--verify', 'refs/heads/' + branch]);
-  const target = await mergedTarget(git, branch, entry.head, primary, remote);
+  const target = yield* Effect.promise(() =>
+    mergedTarget(git, branch, entry.head, primary, remote),
+  );
+  const current = yield* Effect.promise(() =>
+    git(['rev-parse', '--verify', 'refs/heads/' + branch]),
+  );
   if (!current.ok || current.stdout.trim() !== entry.head || target?.name !== review.deleteInto) {
     return kept('The branch or its merge target changed. The local branch was kept.');
   }
-  const deleted = await git(['branch', '-d', '--', branch]);
+  const deleted = yield* Effect.promise(() => git(['branch', '-d', '--', branch]));
   return deleted.ok
     ? ({ _tag: 'Removed', branch: 'deleted' } as const)
     : kept(deleted.stderr.trim() || 'Git kept the local branch.');
-};
+});

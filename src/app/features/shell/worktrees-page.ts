@@ -323,7 +323,8 @@ export class WorktreesPage {
       ),
     );
     this.removing.set(false);
-    if (this.project() !== project) return;
+    const current = this.project();
+    if (current.id !== project.id || current.device !== project.device) return;
     if (Exit.isFailure(exit)) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
       this.removalFailed(path, failure?._tag === 'WorktreesError' ? failure.detail : undefined);
@@ -445,7 +446,9 @@ export class WorktreesPage {
       action: {
         label: $localize`Review again`,
         onClick: () => {
-          if (this.project() === project) void this.reviewRemoval(path);
+          const current = this.project();
+          if (current.id === project.id && current.device === project.device)
+            void this.reviewRemoval(path);
         },
       },
     });

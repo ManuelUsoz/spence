@@ -26,7 +26,7 @@ import { isDirectory, realPathOrNull } from '../source-control/git-exec';
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 import { BranchOrigins } from './branch-origins';
 import { reserveRemoval, containsCheckoutFolder, reservePreparation } from './checkout-reservation';
-import { removeCheckout, reviewCheckout } from './remove-worktree';
+import { hashRemoval, removeCheckout, reviewCheckout } from './remove-worktree';
 import { checkoutDirectoryMissing } from './checkout-directory';
 import { detectProjectSetupCommand, runWorktreeSetupCommand } from './worktree-setup';
 import {
@@ -215,9 +215,10 @@ export const layerWorktrees = Layer.effect(
     const linkedSessions = Effect.fnUntraced(function* (folder: string) {
       const key = yield* Effect.promise(() => checkoutKey(folder));
       const linked: WorktreeSession[] = [];
-      for (const { cwd, ...session } of yield* sessions.checkoutBindings()) {
-        const binding = yield* Effect.promise(() => checkoutKey(cwd));
-        if (containsCheckoutFolder(key, binding)) linked.push(session);
+      const contains = (cwd: string) =>
+        Effect.promise(async () => containsCheckoutFolder(key, await checkoutKey(cwd)));
+      for (const { cwd, ...session } of yield* sessions.checkoutBindings(undefined, contains)) {
+        if (yield* contains(cwd)) linked.push(session);
       }
       return linked;
     });
@@ -249,10 +250,22 @@ export const layerWorktrees = Layer.effect(
       if (active.length > 0) {
         return refuse('Active', 'A linked Session is working or waiting for input.', active);
       }
-      const review = yield* Effect.tryPromise({
-        try: () => reviewCheckout(entry, primary, linked, pathEnv(), project.settings.targetRemote),
-        catch: removalError,
-      });
+      const snapshot = yield* reviewCheckout(
+        entry,
+        primary,
+        pathEnv(),
+        project.settings.targetRemote,
+      );
+      const latest = yield* linkedSessions(entry.path);
+      const working = latest.filter((session) => session.running);
+      if (working.length > 0) {
+        return refuse('Active', 'A linked Session is working or waiting for input.', working);
+      }
+      const review = {
+        ...snapshot,
+        sessions: latest,
+        revision: hashRemoval([snapshot.revision, latest.map((session) => session.id).sort()]),
+      };
       return { review, entry, primary, project };
     });
 
@@ -272,8 +285,10 @@ export const layerWorktrees = Layer.effect(
       if (Option.isNone(checkout))
         return refuse('Missing', 'The requested Worktree is unavailable.');
       const release = reserveRemoval(checkout.value);
-      if (release === undefined)
-        return refuse('Active', 'Worktree preparation or removal is already running.');
+      if (release === undefined) {
+        const active = (yield* linkedSessions(checkout.value)).filter((session) => session.running);
+        return refuse('Active', 'Worktree preparation or removal is already running.', active);
+      }
       return yield* Effect.gen(function* () {
         const current = yield* removalReview(id, checkout.value);
         if (!('review' in current)) return current;
@@ -292,18 +307,14 @@ export const layerWorktrees = Layer.effect(
             .rememberWorktreeAnchor(id, primary.path)
             .pipe(Effect.mapError(removalError));
         }
-        return yield* Effect.tryPromise({
-          try: () =>
-            removeCheckout(
-              review,
-              entry,
-              primary,
-              deleteBranch,
-              pathEnv(),
-              project.settings.targetRemote,
-            ),
-          catch: removalError,
-        });
+        return yield* removeCheckout(
+          review,
+          entry,
+          primary,
+          deleteBranch,
+          pathEnv(),
+          project.settings.targetRemote,
+        );
       }).pipe(Effect.ensuring(Effect.sync(release)));
     }, Effect.uninterruptible);
 
@@ -379,60 +390,67 @@ export const layerWorktrees = Layer.effect(
       },
     );
 
-    const prepareDraft: WorktreesShape['prepareDraft'] = (id, branch, base, prRef) =>
-      sessions.isDraft(id).pipe(
-        Effect.mapError(() => notFound(id)),
-        Effect.flatMap((draft): Effect.Effect<PrepareDraftResult, WorktreesError> =>
-          !draft
-            ? Effect.succeed({
-                _tag: 'Rejected',
-                reason: 'Busy',
-                detail: 'This Session already has messages, so it stays in its worktree.',
-              })
-            : folderOf(id).pipe(
-                Effect.flatMap((folder) =>
-                  run(() =>
-                    prRef !== undefined
-                      ? createWorktreeFromPullRequest(
-                          folder,
-                          branch,
-                          prRef.remoteName,
-                          prRef.number,
-                          GIT,
-                          pathEnv(),
-                        )
-                      : createWorktree(folder, branch, GIT, pathEnv(), base),
-                  ),
+    const prepareDraft: WorktreesShape['prepareDraft'] = Effect.fn('Worktrees.prepareDraft')(
+      function* (id, branch, base, prRef) {
+        if (!(yield* sessions.isDraft(id).pipe(Effect.mapError(() => notFound(id))))) {
+          return {
+            _tag: 'Rejected',
+            reason: 'Busy',
+            detail: 'This Session already has messages, so it stays in its worktree.',
+          };
+        }
+        const folder = yield* folderOf(id);
+        const busy: PrepareDraftResult = {
+          _tag: 'Rejected',
+          reason: 'Busy',
+          detail: 'This Worktree is being removed.',
+        };
+        const releaseSource = reservePreparation(folder);
+        if (releaseSource === undefined) return busy;
+        return yield* Effect.gen(function* () {
+          const created = yield* run(() =>
+            prRef === undefined
+              ? createWorktree(folder, branch, GIT, pathEnv(), base)
+              : createWorktreeFromPullRequest(
+                  folder,
+                  branch,
+                  prRef.remoteName,
+                  prRef.number,
+                  GIT,
+                  pathEnv(),
                 ),
-                Effect.flatMap((created): Effect.Effect<PrepareDraftResult, WorktreesError> => {
-                  if (created._tag === 'Rejected') return Effect.succeed(created);
-                  if (created._tag !== 'Created') return Effect.succeed(unavailable(created));
-                  const entry = created.entry;
-                  const recordOrigin =
-                    branchOrigins !== undefined &&
-                    created.createdFromBranch !== null &&
-                    entry.branch !== null
-                      ? branchOrigins.record({
-                          worktreePath: entry.path,
-                          branch: entry.branch,
-                          createdFromBranch: created.createdFromBranch,
-                        })
-                      : Effect.void;
-                  return recordOrigin.pipe(
-                    Effect.andThen(sessions.setDraftFolder(id, entry.path)),
-                    Effect.as<PrepareDraftResult>({ _tag: 'Prepared', entry }),
-                    Effect.catchTag('SessionError', (error) =>
-                      Effect.succeed<PrepareDraftResult>({
-                        _tag: 'Rejected',
-                        reason: 'StartFailed',
-                        detail: error.detail,
-                      }),
-                    ),
-                  );
+          );
+          if (created._tag === 'Rejected') return created;
+          if (created._tag !== 'Created') return unavailable(created);
+          const entry = created.entry;
+          const releaseCheckout = reservePreparation(entry.path);
+          if (releaseCheckout === undefined) return busy;
+          return yield* Effect.gen(function* () {
+            if (
+              branchOrigins !== undefined &&
+              created.createdFromBranch !== null &&
+              entry.branch !== null
+            ) {
+              yield* branchOrigins.record({
+                worktreePath: entry.path,
+                branch: entry.branch,
+                createdFromBranch: created.createdFromBranch,
+              });
+            }
+            return yield* sessions.setDraftFolder(id, entry.path).pipe(
+              Effect.as<PrepareDraftResult>({ _tag: 'Prepared', entry }),
+              Effect.catchTag('SessionError', (error) =>
+                Effect.succeed<PrepareDraftResult>({
+                  _tag: 'Rejected',
+                  reason: 'StartFailed',
+                  detail: error.detail,
                 }),
               ),
-        ),
-      );
+            );
+          }).pipe(Effect.ensuring(Effect.sync(releaseCheckout)));
+        }).pipe(Effect.ensuring(Effect.sync(releaseSource)), Effect.uninterruptible);
+      },
+    );
 
     const unfinished = new Map<
       SessionId,

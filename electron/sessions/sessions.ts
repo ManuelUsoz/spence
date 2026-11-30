@@ -235,6 +235,7 @@ export interface SessionsShape {
   readonly list: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<SessionSummary>>;
   readonly checkoutBindings: (
     projectId?: ProjectId,
+    contains?: (cwd: string) => Effect.Effect<boolean>,
   ) => Effect.Effect<ReadonlyArray<SessionCheckoutBinding>>;
   /** Starts a draft Session in the Project and, at once, its Agent and ACP session. Nothing is kept until a prompt. */
   readonly create: (
@@ -3245,7 +3246,7 @@ export const layerSessions = Layer.effect(
 
     const checkoutBindings: SessionsShape['checkoutBindings'] = Effect.fn(
       'Sessions.checkoutBindings',
-    )(function* (projectId) {
+    )(function* (projectId, contains) {
       const byId = new Map<SessionId, SessionMeta>();
       for (const meta of yield* store.listAll) {
         if ((projectId === undefined || meta.projectId === projectId) && !deleting.has(meta.id))
@@ -3262,7 +3263,10 @@ export const layerSessions = Layer.effect(
         }
       }
       return yield* Effect.forEach(
-        byId.values(),
+        yield* Effect.filter(
+          byId.values(),
+          (meta) => contains?.(open.get(meta.id)?.meta.cwd ?? meta.cwd) ?? Effect.succeed(true),
+        ),
         Effect.fnUntraced(function* (meta) {
           const live = open.get(meta.id);
           const worker =
