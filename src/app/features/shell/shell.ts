@@ -39,6 +39,7 @@ import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
+import { AgentReadiness } from './agent-readiness';
 import { EmptyWorkspace } from './empty-workspace';
 import { FolderBrowserDialog } from './folder-browser-dialog';
 import { PaneTree } from './pane-tree';
@@ -78,6 +79,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     NgComponentOutlet,
     AppSidebar,
     AppTopbar,
+    AgentReadiness,
     EmptyWorkspace,
     PaneTree,
     PanelSessionPicker,
@@ -241,6 +243,10 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                 <app-empty-workspace [project]="project" />
               </div>
             }
+          } @else if (showAgentReadiness()) {
+            <div class="min-h-0 flex-1 overflow-y-auto">
+              <app-agent-readiness />
+            </div>
           } @else {
             <div class="min-h-0 flex-1 overflow-y-auto p-6">
               <router-outlet />
@@ -264,6 +270,10 @@ export class Shell {
   private readonly registry = inject(PanelRegistry);
   protected readonly browserView = inject(BROWSER_PANE_VIEW);
   private readonly projects = inject(ProjectsState);
+  protected readonly showAgentReadiness = computed(() => {
+    const state = this.projects.state();
+    return state.status === 'loaded' && this.projects.ordered().length === 0;
+  });
   private readonly sessionsState = inject(SessionsState);
   private readonly devices = inject(RemoteDevices);
   private readonly keymap = inject(Keymap);

@@ -1,5 +1,6 @@
 import { IssueTrackersRpcs } from '../../shared/issue-trackers/issue-trackers.rpc';
 import { UpdateRpcs } from '../../shared/app-info/update.rpc';
+import { DebugBundleRpcs } from '../../shared/app-info/debug-bundle.rpc';
 import { Effect, Layer, Stream } from 'effect';
 import { RpcClient, RpcTest, type Rpc, type RpcGroup } from 'effect/rpc';
 import { AgentsRpcs } from '../../shared/agents/agents.rpc';
@@ -323,6 +324,9 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
 
 /** Every domain's `layerXUnused`; the handlers a test passes replace the ones it exercises. */
 const layerUnusedHandlers = Layer.mergeAll(
+  DebugBundleRpcs.toLayer({
+    'DebugBundle.export': () => Effect.die('DebugBundle.export is not served in this test'),
+  }),
   layerAppInfoUnused,
   UpdateRpcs.toLayer({
     'Update.check': () => Effect.die('Update.check is not served in this test'),

@@ -1,5 +1,6 @@
 import { IssueTrackersRpcs } from '../issue-trackers/issue-trackers.rpc';
 import { UpdateRpcs } from '../app-info/update.rpc';
+import { DebugBundleRpcs } from '../app-info/debug-bundle.rpc';
 import { AgentsRpcs } from '../agents/agents.rpc';
 import { AppInfoRpcs } from '../app-info/app-info.rpc';
 import { AssetsRpcs } from '../assets/assets.rpc';
@@ -39,5 +40,6 @@ export const DesktopRpcs = AppInfoRpcs.merge(AgentsRpcs)
   .merge(MessagingRpcs)
   .merge(NotificationsRpcs)
   .merge(UpdateRpcs)
+  .merge(DebugBundleRpcs)
   .merge(PullRequestsRpcs)
   .merge(IssueTrackersRpcs);

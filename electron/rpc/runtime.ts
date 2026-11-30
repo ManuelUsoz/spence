@@ -3,6 +3,7 @@ import { RpcServer } from 'effect/rpc';
 import { DesktopRpcs } from '../../src/shared/rpc/desktop-rpcs';
 import { layerAgentLifetimeMain } from '../acp/acpMain';
 import { layerAgentInstallMain } from './agents';
+import { debugLog } from './debug-log';
 import { layerBrowserMain } from '../browser/browser-main';
 import { layerDeviceIdentityLive } from '../devices/identity';
 import { layerDevices } from '../devices/layer';
@@ -100,5 +101,5 @@ export const MainRuntime = ManagedRuntime.make(
     layerRemoteNotifierLive,
     layerHostingLifecycle,
     layerAgentToolsLive,
-  ),
+  ).pipe(Layer.provideMerge(debugLog.layer)),
 );

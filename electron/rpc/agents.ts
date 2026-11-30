@@ -7,6 +7,7 @@ import { layerPathSources } from '../agents/merged-path';
 import { layerAgentRuntimeMain } from '../agents/runtime';
 import { layerSettingsMain } from '../settings/window';
 import { layerStoreUserData } from '../store/store';
+import { logDiagnostic } from './debug-log';
 
 /** Production `Agents` layer shared across `AgentsRpcs` and `Sessions` so main builds it once. */
 export const layerAgentsMain = layerAgents.pipe(
@@ -36,8 +37,9 @@ export const layerAgentsHandlersWith = AgentsRpcs.toLayer({
         ),
       ),
       Effect.tapError((error) => Effect.logWarning('Agents.list failed', error)),
+      logDiagnostic('Agents.list'),
     ),
-  'Agents.rescan': () => Agents.use((agents) => agents.rescan),
+  'Agents.rescan': () => Agents.use((agents) => agents.rescan).pipe(logDiagnostic('Agents.rescan')),
   'Agents.install': ({ agentId }) =>
     Stream.unwrap(AgentInstall.use((install) => Effect.succeed(install.install(agentId)))),
   'Agents.cancelInstall': ({ agentId }) => AgentInstall.use((install) => install.cancel(agentId)),

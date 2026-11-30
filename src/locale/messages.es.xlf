@@ -3178,6 +3178,38 @@
         <source>Open log</source>
         <target>Abrir registro</target>
       </trans-unit>
+      <trans-unit id="2812839014192924820" datatype="html">
+        <source>Agent readiness</source>
+        <target>Preparación de Agentes</target>
+      </trans-unit>
+      <trans-unit id="4753079877457987208" datatype="html">
+        <source> Add a Project and start a Session to verify Agent sign-in. </source>
+        <target> Añade un Proyecto e inicia una Sesión para verificar el inicio de sesión del Agente. </target>
+      </trans-unit>
+      <trans-unit id="1891895365971838714" datatype="html">
+        <source>Checking installed Agents…</source>
+        <target>Comprobando los Agentes instalados…</target>
+      </trans-unit>
+      <trans-unit id="3741446438051294641" datatype="html">
+        <source>Installed · Sign-in unchecked</source>
+        <target>Instalado · Inicio de sesión sin verificar</target>
+      </trans-unit>
+      <trans-unit id="3051991385923492490" datatype="html">
+        <source>Not installed</source>
+        <target>No instalado</target>
+      </trans-unit>
+      <trans-unit id="1054186996583993014" datatype="html">
+        <source>Could not check installed Agents.</source>
+        <target>No se pudieron comprobar los Agentes instalados.</target>
+      </trans-unit>
+      <trans-unit id="2512673725740608725" datatype="html">
+        <source> Open Settings </source>
+        <target> Abrir configuración </target>
+      </trans-unit>
+      <trans-unit id="8867069313808709910" datatype="html">
+        <source> Check again </source>
+        <target> Volver a comprobar </target>
+      </trans-unit>
       <trans-unit id="9001216289639080925" datatype="html">
         <source>Waiting</source>
         <target>Esperando</target>
@@ -3368,10 +3400,6 @@
       <trans-unit id="7625062343728284685" datatype="html">
         <source> Set up issue tracker </source>
         <target state="translated"> Configurar gestor de incidencias </target>
-      </trans-unit>
-      <trans-unit id="2512673725740608725" datatype="html">
-        <source> Open Settings </source>
-        <target> Abrir configuración </target>
       </trans-unit>
       <trans-unit id="7140677495418965586" datatype="html">
         <source>The selected tracker scope is no longer available.</source>
@@ -4120,6 +4148,14 @@
         <source> Version <x id="INTERPOLATION" equiv-text="{{ updateVersion() }}"/> is ready to install. </source>
         <target state="translated"> La versión <x id="INTERPOLATION" equiv-text="{{ updateVersion() }}"/> está lista para instalar. </target>
       </trans-unit>
+      <trans-unit id="2091674896284904671" datatype="html">
+        <source>Diagnostics</source>
+        <target>Diagnóstico</target>
+      </trans-unit>
+      <trans-unit id="4181729386205572261" datatype="html">
+        <source> Export sanitized debug bundle </source>
+        <target> Exportar paquete de diagnóstico depurado </target>
+      </trans-unit>
       <trans-unit id="3069555956379644336" datatype="html">
         <source> Could not load app info. </source>
         <target> No se pudo cargar la información de la app. </target>
@@ -4128,6 +4164,14 @@
         <source>Could not check for updates. Try again.</source>
         <target state="translated">No se pudieron buscar actualizaciones. Inténtalo de nuevo.</target>
       </trans-unit>
+      <trans-unit id="38012291169600640" datatype="html">
+        <source>Could not save the debug bundle.</source>
+        <target>No se pudo guardar el paquete de diagnóstico.</target>
+      </trans-unit>
+      <trans-unit id="4375061593801265823" datatype="html">
+        <source>Debug bundle saved.</source>
+        <target>Paquete de diagnóstico guardado.</target>
+      </trans-unit>
       <trans-unit id="4072157608417568962" datatype="html">
         <source>Could not install the update. Try again.</source>
         <target state="translated">No se pudo instalar la actualización. Inténtalo de nuevo.</target>
@@ -4135,10 +4179,6 @@
       <trans-unit id="4894835484717268716" datatype="html">
         <source>Installed</source>
         <target>Instalado</target>
-      </trans-unit>
-      <trans-unit id="3051991385923492490" datatype="html">
-        <source>Not installed</source>
-        <target>No instalado</target>
       </trans-unit>
       <trans-unit id="6013345175862135505" datatype="html">
         <source> Configure </source>

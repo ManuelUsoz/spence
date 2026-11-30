@@ -1495,7 +1495,7 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(remainingIds).toEqual([s2]);
   });
 
-  it('renders a minimal header with sidebar trigger and router-outlet instead of EmptyWorkspace or TabStrip when no Projects exist', async () => {
+  it('shows Agent readiness and keeps the sidebar trigger available when no Projects exist', async () => {
     const { fixture } = await mountShell('other', { projects: [] });
     const host = fixture.nativeElement as HTMLElement;
 
@@ -1503,6 +1503,12 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(host.querySelector('[data-testid="tab-strip"]')).toBeNull();
     expect(host.querySelector('[data-testid="empty-workspace"]')).toBeNull();
     expect(host.querySelector('[data-slot="sidebar-trigger"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('#agent-readiness-title')?.textContent).toContain(
+        'Agent readiness',
+      );
+    });
   });
 
   it('starts the Sessions/Workers sidebar collapsed when defaultOpen is false and expands via trigger', async () => {

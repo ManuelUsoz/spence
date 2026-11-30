@@ -1130,7 +1130,13 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
   {
     id: 'shell',
     title: 'app info, updates and external links',
-    covers: rpc('AppInfo.get', 'Update.check', 'Update.install', 'Links.openExternal'),
+    covers: rpc(
+      'AppInfo.get',
+      'DebugBundle.export',
+      'Update.check',
+      'Update.install',
+      'Links.openExternal',
+    ),
     parity: {
       _tag: 'LocalOnly',
       why: 'The app and the browser of the Device in front of the person.',

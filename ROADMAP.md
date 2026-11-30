@@ -67,7 +67,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 - First-run **Agent readiness checklist** (detecting `claude`, `codex`, `agy` and login status in one quiet screen).
 - **Export / import Settings** (JSON backup of preferences, font preset, workflows, and Project settings).
-- **Export sanitized debug bundle** in `Settings → About` (app/OS/Agent versions and redacted logs, never tokens or transcripts) for bug reports.
+- ~~**Export sanitized debug bundle** in `Settings → About`~~ — **DONE** (app/OS/Agent versions and sanitized diagnostic logs).
 
 ---
 

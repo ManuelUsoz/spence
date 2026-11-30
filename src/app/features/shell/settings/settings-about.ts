@@ -26,7 +26,7 @@ const getAppInfo = Effect.gen(function* () {
   return yield* api['AppInfo.get']();
 });
 
-/** About: which Spence this is. Read-only. */
+/** App version, updates and local diagnostics. */
 @Component({
   selector: 'app-settings-about',
   imports: [SettingsRow, HlmButtonImports, HlmAlertDialogImports],
@@ -111,6 +111,19 @@ const getAppInfo = Effect.gen(function* () {
         <app-settings-row label="Platform" i18n-label>
           <span class="font-mono text-xs">{{ about.platform }}</span>
         </app-settings-row>
+        <app-settings-row label="Diagnostics" i18n-label>
+          <button
+            hlmBtn
+            type="button"
+            variant="outline"
+            size="sm"
+            [disabled]="exporting()"
+            (click)="exportDebugBundle()"
+            i18n
+          >
+            Export sanitized debug bundle
+          </button>
+        </app-settings-row>
       </div>
     } @else if (state().status === 'failed') {
       <p class="text-muted-foreground border-border/60 border-t py-3 text-xs" i18n>
@@ -123,6 +136,7 @@ export class SettingsAbout {
   private readonly runtime = inject(EffectRuntime);
   private readonly keymap = inject(Keymap);
   protected readonly confirming = signal(false);
+  protected readonly exporting = signal(false);
   protected readonly updateVersion = signal('');
   protected readonly errorDetail = signal<string | null>(null);
   protected onDialogState(state: string): void {
@@ -152,6 +166,20 @@ export class SettingsAbout {
     }
     if (exit.value.status === 'available') this.updateVersion.set(exit.value.detail);
     this.update.set(exit.value.status);
+  }
+
+  protected async exportDebugBundle(): Promise<void> {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    const exit = await this.runtime.run(DesktopApi.use((api) => api['DebugBundle.export']()));
+    this.exporting.set(false);
+    if (exit._tag === 'Failure') {
+      toast.error($localize`Could not save the debug bundle.`, {
+        action: { label: $localize`Retry`, onClick: () => void this.exportDebugBundle() },
+      });
+    } else if (exit.value === 'saved') {
+      toast.success($localize`Debug bundle saved.`);
+    }
   }
 
   protected async install(): Promise<void> {

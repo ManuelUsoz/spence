@@ -13,6 +13,7 @@ import { AgentCatalog, layerAgentCatalogLive } from '../sessions/session-agent';
 import { layerSessionStoreLive } from '../sessions/session-store';
 import { layerSessions, Sessions } from '../sessions/sessions';
 import { layerSettingsMain } from '../settings/window';
+import { logDiagnostic } from './debug-log';
 
 export const layerSessionsLive = layerSessions.pipe(
   Layer.provide(
@@ -48,6 +49,7 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
         Effect.logInfo(`Session.create ${projectId}: ${sessionId}`, { agentId }),
       ),
       Effect.tapError((error) => Effect.logWarning(`Session.create ${projectId} failed`, error)),
+      logDiagnostic('Session.create'),
     ),
   'Session.setAgent': ({ sessionId, agentId }) =>
     Sessions.use((sessions) => sessions.setAgent(sessionId, agentId)),
@@ -56,7 +58,7 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
       workflow !== undefined || verificationOf !== undefined
         ? sessions.runWorkflow(sessionId, parts, verificationOf, workflow, pullRequests, issues)
         : sessions.prompt(sessionId, parts, undefined, pullRequests, issues),
-    ),
+    ).pipe(logDiagnostic('Session.prompt')),
   'Session.steer': ({ sessionId, parts, pullRequests, issues }) =>
     Sessions.use((sessions) => sessions.steer(sessionId, parts, pullRequests, issues)),
   'Session.enqueue': ({ sessionId, parts, pullRequests, issues }) =>
@@ -65,15 +67,20 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
     Sessions.use((sessions) => sessions.setQueue(sessionId, queue)),
   'Session.clearQueue': ({ sessionId }) =>
     Sessions.use((sessions) => sessions.clearQueue(sessionId)),
-  'Session.cancel': ({ sessionId }) => Sessions.use((sessions) => sessions.cancel(sessionId)),
+  'Session.cancel': ({ sessionId }) =>
+    Sessions.use((sessions) => sessions.cancel(sessionId)).pipe(logDiagnostic('Session.cancel')),
   'Session.stopAgent': ({ sessionId, force }) =>
     Sessions.use((sessions) => sessions.stopAgent(sessionId, force)),
   'Session.rename': ({ sessionId, title }) =>
     Sessions.use((sessions) => sessions.rename(sessionId, title)),
   'Session.retryAgent': ({ sessionId }) =>
-    Sessions.use((sessions) => sessions.retryAgent(sessionId)),
+    Sessions.use((sessions) => sessions.retryAgent(sessionId)).pipe(
+      logDiagnostic('Session.retryAgent'),
+    ),
   'Session.loginAgent': ({ sessionId }) =>
-    Sessions.use((sessions) => sessions.loginAgent(sessionId)),
+    Sessions.use((sessions) => sessions.loginAgent(sessionId)).pipe(
+      logDiagnostic('Session.loginAgent'),
+    ),
   'Session.openAgentLog': ({ sessionId }) =>
     sessionId === undefined
       ? AgentCatalog.use((catalog) => openAgentLog(catalog.fallbackId))

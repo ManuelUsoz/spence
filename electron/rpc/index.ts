@@ -9,6 +9,7 @@ import { layerAppInfoHandlers } from './app-info';
 import { layerAssetsHandlers } from './assets';
 import { layerBrowserHandlers } from './browser';
 import { layerDevicesHandlers } from './devices';
+import { layerDebugBundleHandlers } from './debug-bundle';
 import { layerFilesHandlers } from './files';
 import { layerFoldersHandlers } from './folders';
 import { layerLinksHandlers } from './links';
@@ -42,6 +43,7 @@ const layerDeviceScopedHandlers = Layer.mergeAll(
  */
 export const layerDesktopHandlers = Layer.mergeAll(
   layerAppInfoHandlers,
+  layerDebugBundleHandlers,
   layerUpdateHandlers,
   layerBrowserHandlers,
   layerSettingsHandlers,
