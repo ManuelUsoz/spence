@@ -37,8 +37,15 @@ export type WorktreeSession = typeof WorktreeSession.Type;
 
 const { isCurrent: _isCurrent, ...registeredWorktreeFields } = WorktreeEntry.fields;
 
+export const WorktreeStatus = Schema.Struct({
+  dirty: Schema.Boolean,
+  upstream: Schema.NullOr(Schema.Struct({ ahead: Schema.Int, behind: Schema.Int })),
+}).annotate({ identifier: 'WorktreeStatus' });
+export type WorktreeStatus = typeof WorktreeStatus.Type;
+
 export const ProjectWorktreeEntry = Schema.Struct({
   ...registeredWorktreeFields,
+  status: Schema.NullOr(WorktreeStatus),
   createdFromBranch: Schema.NullOr(Schema.String),
   sessions: Schema.Array(WorktreeSession),
 }).annotate({ identifier: 'ProjectWorktreeEntry' });
@@ -129,7 +136,12 @@ export const WorktreePrepEvent = Schema.Union([
 export type WorktreePrepEvent = typeof WorktreePrepEvent.Type;
 
 export class WorktreesError extends Schema.TaggedError<WorktreesError>()('WorktreesError', {
-  reason: Schema.Literals(['SessionNotFound', 'ProjectNotFound']),
+  reason: Schema.Literals([
+    'SessionNotFound',
+    'ProjectNotFound',
+    'CheckoutUnavailable',
+    'OpenFolderFailed',
+  ]),
   detail: Schema.String,
 }) {}
 
@@ -146,6 +158,11 @@ export const WorktreesRpcs = RpcGroup.make(
   Rpc.make('Worktrees.listProject', {
     payload: { projectId: ProjectId },
     success: ProjectWorktreesResult,
+    error: WorktreesError,
+  }),
+  Rpc.make('Worktrees.openFolder', {
+    payload: { projectId: ProjectId, path: Schema.String },
+    success: Schema.Void,
     error: WorktreesError,
   }),
   /** The Worktrees of the Session's repository, and which one the Session works in. */

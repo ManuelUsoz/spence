@@ -5148,6 +5148,22 @@
         <source>Locked</source>
         <target state="translated">Bloqueado</target>
       </trans-unit>
+      <trans-unit id="1778190654569489580" datatype="html">
+        <source>Uncommitted changes</source>
+        <target>Cambios sin confirmar</target>
+      </trans-unit>
+      <trans-unit id="6352596107300820129" datatype="html">
+        <source>Clean</source>
+        <target>Sin cambios</target>
+      </trans-unit>
+      <trans-unit id="5338359929169505566" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ upstream.ahead }}"/> ahead · <x id="INTERPOLATION_1" equiv-text="{{ upstream.behind }}"/> behind </source>
+        <target> <x id="INTERPOLATION" equiv-text="{{ upstream.ahead }}"/> adelante · <x id="INTERPOLATION_1" equiv-text="{{ upstream.behind }}"/> atrás </target>
+      </trans-unit>
+      <trans-unit id="2406564508635776872" datatype="html">
+        <source>Git status unavailable</source>
+        <target>Estado de Git no disponible</target>
+      </trans-unit>
       <trans-unit id="5305986767418599675" datatype="html">
         <source> Created from <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
         <target state="translated"> Creado desde <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
@@ -5155,6 +5171,10 @@
       <trans-unit id="6697258759316092450" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> linked Sessions</source>
         <target state="translated"><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="3706504162625408823" datatype="html">
+        <source> Open folder </source>
+        <target> Abrir carpeta </target>
       </trans-unit>
       <trans-unit id="4679787423173091836" datatype="html">
         <source> See session </source>
@@ -5175,6 +5195,10 @@
       <trans-unit id="5075064749113844855" datatype="html">
         <source>Untitled Session</source>
         <target state="translated">Sesión sin título</target>
+      </trans-unit>
+      <trans-unit id="6345600844111424" datatype="html">
+        <source>Could not open the Worktree folder.</source>
+        <target>No se pudo abrir la carpeta del Worktree.</target>
       </trans-unit>
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>

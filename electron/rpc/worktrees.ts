@@ -1,15 +1,37 @@
-import { Effect, Layer, Stream } from 'effect';
-import { WorktreesRpcs } from '../../src/shared/worktrees/worktrees.rpc';
+import { shell } from 'electron';
+import { Context, Effect, Layer, Stream } from 'effect';
+import { WorktreesError, WorktreesRpcs } from '../../src/shared/worktrees/worktrees.rpc';
 import { layerProjectsLive } from '../projects/projects';
 import { layerStoreUserData } from '../store/store';
 import { layerBranchOrigins } from '../worktrees/branch-origins';
 import { layerWorktrees, Worktrees } from '../worktrees/worktrees';
 import { layerSessionsLive } from './sessions';
 
+export class CheckoutFolderOpener extends Context.Service<
+  CheckoutFolderOpener,
+  (path: string) => Promise<string>
+>()('worktrees/CheckoutFolderOpener') {}
+
 /** Unbound: needs `Worktrees`, so a test Device can serve it over its own Sessions. */
 export const layerWorktreesHandlersWith = WorktreesRpcs.toLayer({
   'Worktrees.listProject': ({ projectId }) =>
     Worktrees.use((worktrees) => worktrees.listProject(projectId)),
+  'Worktrees.openFolder': Effect.fnUntraced(function* ({ projectId, path }) {
+    const worktrees = yield* Worktrees;
+    const openFolder = yield* CheckoutFolderOpener;
+    const checkout = yield* worktrees.resolveCheckoutFolder(projectId, path);
+    const detail = yield* Effect.tryPromise({
+      try: () => openFolder(checkout),
+      catch: (error) =>
+        new WorktreesError({
+          reason: 'OpenFolderFailed',
+          detail: error instanceof Error ? error.message : String(error),
+        }),
+    });
+    if (detail !== '') {
+      return yield* new WorktreesError({ reason: 'OpenFolderFailed', detail });
+    }
+  }),
   'Worktrees.list': ({ sessionId }) => Worktrees.use((worktrees) => worktrees.list(sessionId)),
   'Worktrees.prepareDraft': ({ sessionId, branch, base, prRef }) =>
     Worktrees.use((worktrees) => worktrees.prepareDraft(sessionId, branch, base, prRef)),
@@ -24,6 +46,7 @@ export const layerWorktreesHandlersWith = WorktreesRpcs.toLayer({
 });
 
 export const layerWorktreesHandlers = layerWorktreesHandlersWith.pipe(
+  Layer.provide(Layer.succeed(CheckoutFolderOpener, (folder) => shell.openPath(folder))),
   Layer.provide(
     layerWorktrees.pipe(
       Layer.provide(

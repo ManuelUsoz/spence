@@ -25,7 +25,7 @@ import { Sessions, type SessionsShape } from '../sessions/sessions';
 import { layerStore } from '../store/store';
 import { layerWorktrees } from '../worktrees/worktrees';
 import { clientPort, serverPort } from './ipc-fakes';
-import { layerWorktreesHandlersWith } from './worktrees';
+import { CheckoutFolderOpener, layerWorktreesHandlersWith } from './worktrees';
 import { layerIpcServer, RpcPortHandoff } from './ipc-server';
 
 // Each test runs real git commands; the 5 s default is too tight while the whole suite runs.
@@ -66,6 +66,7 @@ interface Served {
   folder: string;
   /** True once the draft already ran a Turn: moving it is refused. */
   prompted: boolean;
+  openFolder?: (folder: string) => Promise<string>;
 }
 
 const startServer = Effect.fnUntraced(function* (served: Served) {
@@ -104,6 +105,9 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
   const layerHandlers = Layer.mergeAll(
     layerWorktreesHandlersWith.pipe(
       Layer.provide(layerWorktrees),
+      Layer.provide(
+        Layer.succeed(CheckoutFolderOpener, served.openFolder ?? (() => Promise.resolve(''))),
+      ),
       Layer.provide(layerSessions),
       Layer.provide(Layer.succeedContext(projects)),
     ),
@@ -128,15 +132,22 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
 
 describe('Worktrees over the MessagePort transport', () => {
   it.live(
-    'lists the primary, external detached and missing Worktrees of a Project over MessagePort',
+    'reports dirty state and upstream divergence for registered Project Worktrees',
     () =>
       Effect.gen(function* () {
         const parent = yield* makeRepo;
         const repo = path.join(parent, 'app');
+        const tracking = path.join(parent, 'tracking');
         const detached = path.join(parent, 'detached');
         const missing = path.join(parent, 'missing');
         yield* Effect.promise(async () => {
+          await git(repo, 'worktree', 'add', '--track', '-b', 'tracking', tracking, 'main');
           await git(repo, 'worktree', 'add', '--detach', detached);
+          await git(repo, 'commit', '--allow-empty', '-m', 'Advance upstream');
+          await git(tracking, 'commit', '--allow-empty', '-m', 'First local commit');
+          await git(tracking, 'commit', '--allow-empty', '-m', 'Second local commit');
+          await writeFile(path.join(tracking, 'untracked.txt'), 'uncommitted');
+          await writeFile(path.join(detached, 'src', 'main.ts'), 'modified');
           await git(repo, 'worktree', 'add', '-b', 'missing-checkout', missing);
           await rm(missing, { recursive: true });
         });
@@ -145,12 +156,66 @@ describe('Worktrees over the MessagePort transport', () => {
         const result = yield* client['Worktrees.listProject']({ projectId });
         expect(result).toMatchObject({
           _tag: 'Available',
-          entries: [
-            { path: repo, branch: 'main', isPrimary: true, missing: false },
-            { path: detached, branch: null, detached: true, missing: false },
-            { path: missing, branch: 'missing-checkout', isPrimary: false, missing: true },
-          ],
+          entries: expect.arrayContaining([
+            expect.objectContaining({
+              path: repo,
+              branch: 'main',
+              isPrimary: true,
+              status: { dirty: false, upstream: null },
+            }),
+            expect.objectContaining({
+              path: tracking,
+              branch: 'tracking',
+              status: { dirty: true, upstream: { ahead: 2, behind: 1 } },
+            }),
+            expect.objectContaining({
+              path: detached,
+              branch: null,
+              detached: true,
+              status: { dirty: true, upstream: null },
+            }),
+            expect.objectContaining({
+              path: missing,
+              branch: 'missing-checkout',
+              missing: true,
+              status: null,
+            }),
+          ]),
         });
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
+    'opens only existing registered checkout folders through the owning Device',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'checkout');
+        const opened: string[] = [];
+        yield* Effect.promise(() => git(repo, 'worktree', 'add', '--detach', checkout));
+        const { client, projectId } = yield* startServer({
+          folder: repo,
+          prompted: false,
+          openFolder: (folder) => {
+            opened.push(folder);
+            return Promise.resolve('');
+          },
+        });
+
+        yield* client['Worktrees.openFolder']({ projectId, path: checkout });
+        const outside = yield* client['Worktrees.openFolder']({ projectId, path: parent }).pipe(
+          Effect.flip,
+        );
+        expect(outside).toMatchObject({ reason: 'CheckoutUnavailable' });
+
+        yield* Effect.promise(() => rm(checkout, { recursive: true }));
+        const stale = yield* client['Worktrees.openFolder']({ projectId, path: checkout }).pipe(
+          Effect.flip,
+        );
+        expect(stale).toMatchObject({ reason: 'CheckoutUnavailable' });
+        expect(opened).toEqual([checkout]);
       }).pipe(Effect.scoped),
     LONG_TEST,
   );

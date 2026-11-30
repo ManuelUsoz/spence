@@ -11,7 +11,8 @@ import {
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
-import { Effect, Exit, Stream } from 'effect';
+import { toast } from '@ui/toast';
+import { Cause, Effect, Exit, Option, Stream } from 'effect';
 import type {
   ProjectWorktreesResult,
   WorktreeSession,
@@ -84,6 +85,22 @@ import type { DeviceProject } from './projects-state';
                   >
                     {{ entry.path }}
                   </p>
+                  @if (entry.status; as status) {
+                    <div class="text-muted-foreground flex flex-wrap items-center gap-x-3 text-sm">
+                      @if (status.dirty) {
+                        <span data-testid="worktree-dirty" i18n>Uncommitted changes</span>
+                      } @else {
+                        <span data-testid="worktree-clean" i18n>Clean</span>
+                      }
+                      @if (status.upstream; as upstream) {
+                        <span class="tabular-nums" data-testid="worktree-upstream" i18n>
+                          {{ upstream.ahead }} ahead · {{ upstream.behind }} behind
+                        </span>
+                      }
+                    </div>
+                  } @else if (!entry.missing && (entry.branch !== null || entry.detached)) {
+                    <p class="text-muted-foreground text-sm" i18n>Git status unavailable</p>
+                  }
                   @if (entry.createdFromBranch !== null) {
                     <p class="text-muted-foreground text-sm" data-testid="worktree-origin" i18n>
                       Created from
@@ -107,49 +124,64 @@ import type { DeviceProject } from './projects-state';
                     </div>
                   }
                 </div>
-                @if (entry.sessions.length === 1) {
-                  @if (entry.sessions[0]; as session) {
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (!entry.missing && (entry.branch !== null || entry.detached)) {
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="worktree-open-folder"
+                      (click)="openFolder(entry.path)"
+                      i18n
+                    >
+                      Open folder
+                    </button>
+                  }
+                  @if (entry.sessions.length === 1) {
+                    @if (entry.sessions[0]; as session) {
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="worktree-see-session"
+                        (click)="openSession(session)"
+                        i18n
+                      >
+                        See session
+                      </button>
+                    }
+                  } @else if (entry.sessions.length > 1) {
                     <button
                       hlmBtn
                       type="button"
                       variant="outline"
                       size="sm"
                       data-testid="worktree-see-session"
-                      (click)="openSession(session)"
+                      [hlmDropdownMenuTrigger]="sessionsMenu"
                       i18n
                     >
                       See session
                     </button>
+                    <ng-template #sessionsMenu>
+                      <hlm-dropdown-menu class="max-w-80">
+                        @for (session of entry.sessions; track session.id) {
+                          <button
+                            type="button"
+                            hlmDropdownMenuItem
+                            (triggered)="openSession(session)"
+                          >
+                            <span class="min-w-0 truncate">{{ sessionTitle(session) }}</span>
+                            @if (session.running) {
+                              <span hlmBadge variant="secondary" i18n>Running</span>
+                            }
+                          </button>
+                        }
+                      </hlm-dropdown-menu>
+                    </ng-template>
                   }
-                } @else if (entry.sessions.length > 1) {
-                  <button
-                    hlmBtn
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="worktree-see-session"
-                    [hlmDropdownMenuTrigger]="sessionsMenu"
-                    i18n
-                  >
-                    See session
-                  </button>
-                  <ng-template #sessionsMenu>
-                    <hlm-dropdown-menu class="max-w-80">
-                      @for (session of entry.sessions; track session.id) {
-                        <button
-                          type="button"
-                          hlmDropdownMenuItem
-                          (triggered)="openSession(session)"
-                        >
-                          <span class="min-w-0 truncate">{{ sessionTitle(session) }}</span>
-                          @if (session.running) {
-                            <span hlmBadge variant="secondary" i18n>Running</span>
-                          }
-                        </button>
-                      }
-                    </hlm-dropdown-menu>
-                  </ng-template>
-                }
+                </div>
               </li>
             }
           </ul>
@@ -235,6 +267,33 @@ export class WorktreesPage {
 
   protected anyRunning(sessions: ReadonlyArray<WorktreeSession>): boolean {
     return sessions.some((session) => session.running);
+  }
+
+  protected async openFolder(path: string): Promise<void> {
+    const { id: projectId, device } = this.project();
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) => api['Worktrees.openFolder']({ projectId, path })),
+    );
+    if (Exit.isSuccess(exit)) return;
+
+    const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    const checkoutUnavailable =
+      failure?._tag === 'WorktreesError' && failure.reason === 'CheckoutUnavailable';
+    const detail = failure?._tag === 'WorktreesError' ? failure.detail : undefined;
+    toast.error($localize`Could not open the Worktree folder.`, {
+      testId: 'worktree-open-folder-error',
+      duration: 15_000,
+      ...(detail ? { description: detail } : {}),
+      action: {
+        label: checkoutUnavailable ? $localize`Refresh` : $localize`Try again`,
+        onClick: () => {
+          const current = this.project();
+          if (current.id !== projectId || current.device !== device) return;
+          if (checkoutUnavailable) this.refresh();
+          else void this.openFolder(path);
+        },
+      },
+    });
   }
 
   protected openSession(session: WorktreeSession): void {

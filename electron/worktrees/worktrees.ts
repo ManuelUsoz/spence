@@ -19,14 +19,23 @@ import {
 import { folderKey } from '../projects/folder-key';
 import { Projects } from '../projects/projects';
 import { Sessions } from '../sessions/sessions';
-import { realPathOrNull } from '../source-control/git-exec';
+import { isDirectory, realPathOrNull } from '../source-control/git-exec';
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 import { BranchOrigins } from './branch-origins';
 import { detectProjectSetupCommand, runWorktreeSetupCommand } from './worktree-setup';
-import { createWorktree, createWorktreeFromPullRequest, listWorktrees } from './worktrees-core';
+import {
+  createWorktree,
+  createWorktreeFromPullRequest,
+  listWorktrees,
+  readWorktreeStatus,
+} from './worktrees-core';
 
 export interface WorktreesShape {
   readonly listProject: (id: ProjectId) => Effect.Effect<ProjectWorktreesResult, WorktreesError>;
+  readonly resolveCheckoutFolder: (
+    id: ProjectId,
+    folder: string,
+  ) => Effect.Effect<string, WorktreesError>;
   readonly list: (id: SessionId) => Effect.Effect<WorktreesResult, WorktreesError>;
   readonly prepareDraft: (
     id: SessionId,
@@ -126,16 +135,48 @@ export const layerWorktrees = Layer.effect(
         ),
       );
 
+    const projectWorktrees = Effect.fnUntraced(function* (id: ProjectId) {
+      const project = yield* projects
+        ?.check(id)
+        .pipe(Effect.catchTag('ProjectsError', () => Effect.succeed(undefined))) ??
+        Effect.succeed(undefined);
+      if (project === undefined) {
+        return yield* new WorktreesError({ reason: 'ProjectNotFound', detail: id });
+      }
+      return yield* run(() => listWorktrees(project.path, GIT, pathEnv()));
+    });
+
+    const resolveCheckoutFolder: WorktreesShape['resolveCheckoutFolder'] = Effect.fnUntraced(
+      function* (id, folder) {
+        const result = yield* projectWorktrees(id);
+        if (result._tag !== 'Available') {
+          return yield* new WorktreesError({
+            reason: 'CheckoutUnavailable',
+            detail: result.detail,
+          });
+        }
+        const key = folderKey(folder, process.platform);
+        const entry = result.entries.find(
+          (candidate) => folderKey(candidate.path, process.platform) === key,
+        );
+        if (
+          entry === undefined ||
+          entry.missing ||
+          (entry.branch === null && !entry.detached) ||
+          !(yield* run(() => isDirectory(entry.path)))
+        ) {
+          return yield* new WorktreesError({
+            reason: 'CheckoutUnavailable',
+            detail: 'The Worktree folder is no longer available in this Project.',
+          });
+        }
+        return entry.path;
+      },
+    );
+
     const listProject: WorktreesShape['listProject'] = Effect.fn('Worktrees.listProject')(
       function* (id) {
-        const project = yield* projects
-          ?.check(id)
-          .pipe(Effect.catchTag('ProjectsError', () => Effect.succeed(undefined))) ??
-          Effect.succeed(undefined);
-        if (project === undefined) {
-          return yield* new WorktreesError({ reason: 'ProjectNotFound', detail: id });
-        }
-        const result = yield* run(() => listWorktrees(project.path, GIT, pathEnv()));
+        const result = yield* projectWorktrees(id);
         if (result._tag !== 'Available') return unavailable(result);
         const checkoutPaths = yield* Effect.promise(() =>
           Promise.all(
@@ -163,8 +204,13 @@ export const layerWorktrees = Layer.effect(
               branchOrigins === undefined || entry.branch === null
                 ? null
                 : yield* branchOrigins.get({ worktreePath: entry.path, branch: entry.branch });
-            return { ...entry, createdFromBranch, sessions: linked.get(entry.path) ?? [] };
+            const status =
+              entry.missing || (entry.branch === null && !entry.detached)
+                ? null
+                : yield* run(() => readWorktreeStatus(entry.path, GIT, pathEnv()));
+            return { ...entry, status, createdFromBranch, sessions: linked.get(entry.path) ?? [] };
           }),
+          { concurrency: 4 },
         );
         return { _tag: 'Available', entries };
       },
@@ -491,6 +537,6 @@ export const layerWorktrees = Layer.effect(
         }),
       );
 
-    return { listProject, list, prepareDraft, prepareDraftStream };
+    return { listProject, resolveCheckoutFolder, list, prepareDraft, prepareDraftStream };
   }),
 );
