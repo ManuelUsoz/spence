@@ -2,7 +2,8 @@ import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { GitUnavailableReason } from '../source-control/source-control.rpc';
 import { PullRequestNumber } from '../pull-requests/pull-requests.rpc';
-import { SessionId } from '../sessions/sessions.rpc';
+import { ProjectId } from '../projects/projects.rpc';
+import { SessionId, SessionStatus, SessionTitle } from '../sessions/sessions.rpc';
 
 /** One Git Worktree of the Session's repository. */
 export const WorktreeEntry = Schema.Struct({
@@ -24,6 +25,30 @@ const Unavailable = Schema.TaggedStruct('Unavailable', {
   reason: GitUnavailableReason,
   detail: Schema.String,
 });
+
+export const WorktreeSession = Schema.Struct({
+  id: SessionId,
+  title: SessionTitle,
+  status: SessionStatus,
+  running: Schema.Boolean,
+  workerAncestors: Schema.optionalKey(Schema.Array(SessionId)),
+}).annotate({ identifier: 'WorktreeSession' });
+export type WorktreeSession = typeof WorktreeSession.Type;
+
+const { isCurrent: _isCurrent, ...registeredWorktreeFields } = WorktreeEntry.fields;
+
+export const ProjectWorktreeEntry = Schema.Struct({
+  ...registeredWorktreeFields,
+  createdFromBranch: Schema.NullOr(Schema.String),
+  sessions: Schema.Array(WorktreeSession),
+}).annotate({ identifier: 'ProjectWorktreeEntry' });
+export type ProjectWorktreeEntry = typeof ProjectWorktreeEntry.Type;
+
+export const ProjectWorktreesResult = Schema.Union([
+  Schema.TaggedStruct('Available', { entries: Schema.Array(ProjectWorktreeEntry) }),
+  Unavailable,
+]).annotate({ identifier: 'ProjectWorktreesResult' });
+export type ProjectWorktreesResult = typeof ProjectWorktreesResult.Type;
 
 export const WorktreesResult = Schema.Union([
   /** Primary Worktree first. */
@@ -104,7 +129,7 @@ export const WorktreePrepEvent = Schema.Union([
 export type WorktreePrepEvent = typeof WorktreePrepEvent.Type;
 
 export class WorktreesError extends Schema.TaggedError<WorktreesError>()('WorktreesError', {
-  reason: Schema.Literals(['SessionNotFound']),
+  reason: Schema.Literals(['SessionNotFound', 'ProjectNotFound']),
   detail: Schema.String,
 }) {}
 
@@ -118,6 +143,11 @@ export const PullRequestWorktreeRef = Schema.Struct({
 export type PullRequestWorktreeRef = typeof PullRequestWorktreeRef.Type;
 
 export const WorktreesRpcs = RpcGroup.make(
+  Rpc.make('Worktrees.listProject', {
+    payload: { projectId: ProjectId },
+    success: ProjectWorktreesResult,
+    error: WorktreesError,
+  }),
   /** The Worktrees of the Session's repository, and which one the Session works in. */
   Rpc.make('Worktrees.list', {
     payload: BySession,

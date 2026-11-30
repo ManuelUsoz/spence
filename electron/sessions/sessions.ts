@@ -166,6 +166,7 @@ import {
   visibleSessionIds,
 } from '../../src/shared/tabs/workspace-layout';
 import type { WorkflowKind, WorkflowTarget } from '../../src/shared/settings/settings.rpc';
+import type { WorktreeSession } from '../../src/shared/worktrees/worktrees.rpc';
 import {
   openWorkflowWorktree,
   releaseWorkflowBaseline,
@@ -222,10 +223,17 @@ import {
 /** How long after `Session.cancel` before the UI offers `Stop Agent`. */
 export const CANCEL_GRACE = Duration.seconds(5);
 
+interface SessionCheckoutBinding extends WorktreeSession {
+  readonly cwd: string;
+}
+
 export interface SessionsShape {
   readonly changes: Stream.Stream<SessionChange>;
   readonly backgroundTabs: Stream.Stream<TabActivation>;
   readonly list: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<SessionSummary>>;
+  readonly checkoutBindings: (
+    projectId: ProjectId,
+  ) => Effect.Effect<ReadonlyArray<SessionCheckoutBinding>>;
   /** Starts a draft Session in the Project and, at once, its Agent and ACP session. Nothing is kept until a prompt. */
   readonly create: (
     projectId: ProjectId,
@@ -3178,18 +3186,74 @@ export const layerSessions = Layer.effect(
       return turnId;
     });
 
-    /** A Session's ancestors from its Parent up to the root of its delegation tree, from persisted parentage. */
-    const ancestorsOf = Effect.fnUntraced(function* (session: LiveSession) {
-      const metas = new Map((yield* store.listAll).map((meta) => [meta.id, meta] as const));
+    const ancestorChain = (
+      meta: SessionMeta,
+      metas: ReadonlyMap<SessionId, SessionMeta>,
+    ): ReadonlyArray<SessionId> => {
       const chain: SessionId[] = [];
-      const seen = new Set<SessionId>([session.meta.id]);
-      let next = session.meta.parentSessionId;
+      const seen = new Set<SessionId>([meta.id]);
+      let next = meta.parentSessionId;
       while (next !== undefined && !seen.has(next)) {
         chain.push(next);
         seen.add(next);
         next = metas.get(next)?.parentSessionId;
       }
       return chain;
+    };
+
+    /** A Session's ancestors from its Parent up to the root of its delegation tree, from persisted parentage. */
+    const ancestorsOf = Effect.fnUntraced(function* (session: LiveSession) {
+      const metas = new Map((yield* store.listAll).map((meta) => [meta.id, meta] as const));
+      return ancestorChain(session.meta, metas);
+    });
+
+    const checkoutBindings: SessionsShape['checkoutBindings'] = Effect.fn(
+      'Sessions.checkoutBindings',
+    )(function* (projectId) {
+      const byId = new Map<SessionId, SessionMeta>();
+      for (const meta of yield* store.listAll) {
+        if (meta.projectId === projectId && !deleting.has(meta.id)) byId.set(meta.id, meta);
+      }
+      // Drafts have no durable transcript yet, but an open tab can already bind one to a checkout.
+      for (const { meta } of open.values()) {
+        if (meta.projectId === projectId && !deleting.has(meta.id) && !byId.has(meta.id)) {
+          byId.set(meta.id, meta);
+        }
+      }
+      return yield* Effect.forEach(
+        byId.values(),
+        Effect.fnUntraced(function* (meta) {
+          const live = open.get(meta.id);
+          const worker =
+            meta.parentSessionId === undefined
+              ? undefined
+              : open
+                  .get(meta.parentSessionId)
+                  ?.state.workers?.find((item) => item.sessionId === meta.id);
+          const running =
+            live?.running !== undefined ||
+            live?.compacting !== undefined ||
+            live?.handoffRunning !== undefined ||
+            worker?.state === 'running' ||
+            worker?.state === 'requiresAction';
+          const { status } = yield* summaryState(meta.id);
+          return {
+            id: meta.id,
+            cwd: live?.meta.cwd ?? meta.cwd,
+            title: live?.state.title ?? titleOf(meta),
+            status:
+              worker?.state === 'requiresAction'
+                ? 'blocked'
+                : worker?.state === 'running'
+                  ? 'working'
+                  : status,
+            running,
+            ...(meta.parentSessionId === undefined
+              ? {}
+              : { workerAncestors: [...ancestorChain(meta, byId)].reverse() }),
+          };
+        }),
+      );
     });
 
     const collectWorkerOutcome = Effect.fnUntraced(function* (id: SessionId, turnId: TurnId) {
@@ -6955,6 +7019,7 @@ export const layerSessions = Layer.effect(
       changes,
       backgroundTabs: coordinator.backgroundTabs,
       list,
+      checkoutBindings,
       create,
       setAgent,
       agentOf,

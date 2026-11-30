@@ -1,0 +1,252 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { HlmBadgeImports } from '@ui/badge';
+import { HlmButtonImports } from '@ui/button';
+import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
+import { Effect, Exit, Stream } from 'effect';
+import type {
+  ProjectWorktreesResult,
+  WorktreeSession,
+} from '../../../shared/worktrees/worktrees.rpc';
+import { DesktopApi } from '../../core/desktop-api';
+import { EffectRuntime } from '../../core/effect-runtime';
+import { Tabs, titleOf } from '../../core/tabs';
+import type { DeviceProject } from './projects-state';
+
+@Component({
+  selector: 'app-worktrees-page',
+  imports: [NgTemplateOutlet, HlmBadgeImports, HlmButtonImports, HlmDropdownMenuImports],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block min-h-0 flex-1 overflow-y-auto' },
+  template: `
+    <section
+      class="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8"
+      data-testid="worktrees-page"
+      aria-labelledby="worktrees-title"
+    >
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h1 id="worktrees-title" class="font-display text-2xl font-normal" i18n>Worktrees</h1>
+          <p class="text-muted-foreground truncate text-sm">{{ project().name }}</p>
+        </div>
+        <button hlmBtn type="button" variant="outline" size="sm" (click)="refresh()" i18n>
+          Refresh
+        </button>
+      </header>
+
+      @if (result(); as inventory) {
+        @if (inventory._tag === 'Available') {
+          @if (inventory.entries.length === 0) {
+            <p class="text-muted-foreground text-sm" i18n>No registered Worktrees.</p>
+          }
+          <ul class="border-border divide-border divide-y rounded-lg border">
+            @for (entry of inventory.entries; track entry.path) {
+              <li
+                class="flex flex-wrap items-start justify-between gap-3 p-4"
+                data-testid="project-worktree"
+              >
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    @if (entry.branch !== null) {
+                      <span class="font-mono text-sm wrap-anywhere">{{ entry.branch }}</span>
+                    } @else if (entry.detached) {
+                      <span data-testid="worktree-detached" class="text-sm" i18n
+                        >Detached HEAD</span
+                      >
+                    } @else {
+                      <span class="text-sm" i18n>Bare repository</span>
+                    }
+                    @if (entry.isPrimary) {
+                      <span hlmBadge variant="secondary" data-testid="worktree-primary" i18n
+                        >Primary checkout</span
+                      >
+                    }
+                    @if (entry.missing) {
+                      <span hlmBadge variant="outline" data-testid="worktree-missing" i18n
+                        >Missing</span
+                      >
+                    }
+                    @if (entry.locked) {
+                      <span hlmBadge variant="outline" i18n>Locked</span>
+                    }
+                  </div>
+                  <p
+                    class="text-muted-foreground font-mono text-xs wrap-anywhere"
+                    data-testid="worktree-path"
+                  >
+                    {{ entry.path }}
+                  </p>
+                  @if (entry.createdFromBranch !== null) {
+                    <p class="text-muted-foreground text-sm" data-testid="worktree-origin" i18n>
+                      Created from
+                      <span class="font-mono text-xs">{{ entry.createdFromBranch }}</span>
+                    </p>
+                  }
+                  @if (entry.sessions.length > 0) {
+                    <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+                      @if (entry.sessions.length === 1) {
+                        @if (entry.sessions[0]; as session) {
+                          <span class="wrap-anywhere">{{ sessionTitle(session) }}</span>
+                        }
+                      } @else {
+                        <span i18n>{{ entry.sessions.length }} linked Sessions</span>
+                      }
+                      @if (anyRunning(entry.sessions)) {
+                        <span hlmBadge variant="secondary" data-testid="worktree-running" i18n
+                          >Running</span
+                        >
+                      }
+                    </div>
+                  }
+                </div>
+                @if (entry.sessions.length === 1) {
+                  @if (entry.sessions[0]; as session) {
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="worktree-see-session"
+                      (click)="openSession(session)"
+                      i18n
+                    >
+                      See session
+                    </button>
+                  }
+                } @else if (entry.sessions.length > 1) {
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="worktree-see-session"
+                    [hlmDropdownMenuTrigger]="sessionsMenu"
+                    i18n
+                  >
+                    See session
+                  </button>
+                  <ng-template #sessionsMenu>
+                    <hlm-dropdown-menu class="max-w-80">
+                      @for (session of entry.sessions; track session.id) {
+                        <button
+                          type="button"
+                          hlmDropdownMenuItem
+                          (triggered)="openSession(session)"
+                        >
+                          <span class="min-w-0 truncate">{{ sessionTitle(session) }}</span>
+                          @if (session.running) {
+                            <span hlmBadge variant="secondary" i18n>Running</span>
+                          }
+                        </button>
+                      }
+                    </hlm-dropdown-menu>
+                  </ng-template>
+                }
+              </li>
+            }
+          </ul>
+        } @else if (inventory.reason === 'NonGit') {
+          <p class="text-muted-foreground text-sm" i18n>This Project does not use Git.</p>
+        } @else {
+          <ng-container [ngTemplateOutlet]="loadError" />
+        }
+      } @else if (failed()) {
+        <ng-container [ngTemplateOutlet]="loadError" />
+      } @else {
+        <p class="text-muted-foreground text-sm" role="status" i18n>Loading Worktrees…</p>
+      }
+    </section>
+    <ng-template #loadError>
+      <div class="flex flex-col items-start gap-2" role="status">
+        <p class="text-sm" i18n>Could not load Worktrees.</p>
+        @if (result(); as inventory) {
+          @if (inventory._tag === 'Unavailable') {
+            <p class="text-muted-foreground text-sm">{{ inventory.detail }}</p>
+          }
+        }
+        <button hlmBtn type="button" variant="outline" size="sm" (click)="refresh()" i18n>
+          Retry
+        </button>
+      </div>
+    </ng-template>
+  `,
+})
+export class WorktreesPage {
+  readonly project = input.required<DeviceProject>();
+
+  protected readonly result = signal<ProjectWorktreesResult | null>(null);
+  protected readonly failed = signal(false);
+  private readonly runtime = inject(EffectRuntime);
+  private readonly tabs = inject(Tabs);
+  private readonly refreshCount = signal(0);
+
+  constructor() {
+    effect((onCleanup) => {
+      const { id } = this.project();
+      const abort = new AbortController();
+      onCleanup(() => abort.abort());
+      untracked(() => {
+        this.result.set(null);
+        this.failed.set(false);
+      });
+      void this.runtime.run(
+        DesktopApi.use((api) => Effect.succeed(api['Session.changes']())).pipe(
+          Stream.unwrap,
+          Stream.filter((change) => change.projectId === id),
+          Stream.debounce('250 millis'),
+          Stream.runForEach(() => Effect.sync(() => this.refresh())),
+        ),
+        { signal: abort.signal },
+      );
+    });
+    effect((onCleanup) => {
+      const { id } = this.project();
+      this.refreshCount();
+      const abort = new AbortController();
+      onCleanup(() => abort.abort());
+      void this.load(id, abort.signal);
+    });
+  }
+
+  protected refresh(): void {
+    this.refreshCount.update((count) => count + 1);
+  }
+
+  private async load(projectId: DeviceProject['id'], signal: AbortSignal): Promise<void> {
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) => api['Worktrees.listProject']({ projectId })),
+      { signal },
+    );
+    if (signal.aborted) return;
+    this.result.set(Exit.isSuccess(exit) ? exit.value : null);
+    this.failed.set(Exit.isFailure(exit));
+  }
+
+  protected readonly sessionTitle = (session: WorktreeSession): string =>
+    titleOf(session.title) ?? $localize`Untitled Session`;
+
+  protected anyRunning(sessions: ReadonlyArray<WorktreeSession>): boolean {
+    return sessions.some((session) => session.running);
+  }
+
+  protected openSession(session: WorktreeSession): void {
+    const project = this.project();
+    const target = {
+      id: session.id,
+      projectId: project.id,
+      title: this.sessionTitle(session),
+      status: session.status,
+      ...(project.device === undefined ? {} : { device: project.device }),
+    };
+    if (session.workerAncestors === undefined) this.tabs.open(target);
+    else this.tabs.openWorkerFromPanel(target, session.workerAncestors);
+  }
+}

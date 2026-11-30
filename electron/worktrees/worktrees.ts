@@ -1,26 +1,32 @@
+import path from 'node:path';
 import { Context, Effect, Layer, Option, Queue, Stream } from 'effect';
+import type { ProjectId } from '../../src/shared/projects/projects.rpc';
 import type { SessionId } from '../../src/shared/sessions/sessions.rpc';
 import { toWireDefect } from '../../src/shared/rpc/wire-error';
 import {
   WorktreesError,
   type PrepareDraftResult,
+  type ProjectWorktreesResult,
   type PullRequestWorktreeRef,
   type WorktreePrepEvent,
   type WorktreePrepStep,
   type WorktreePrepResult,
   type WorktreeSetupRecovery,
   type WorktreeEntry,
+  type WorktreeSession,
   type WorktreesResult,
 } from '../../src/shared/worktrees/worktrees.rpc';
 import { folderKey } from '../projects/folder-key';
 import { Projects } from '../projects/projects';
 import { Sessions } from '../sessions/sessions';
+import { realPathOrNull } from '../source-control/git-exec';
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 import { BranchOrigins } from './branch-origins';
 import { detectProjectSetupCommand, runWorktreeSetupCommand } from './worktree-setup';
 import { createWorktree, createWorktreeFromPullRequest, listWorktrees } from './worktrees-core';
 
 export interface WorktreesShape {
+  readonly listProject: (id: ProjectId) => Effect.Effect<ProjectWorktreesResult, WorktreesError>;
   readonly list: (id: SessionId) => Effect.Effect<WorktreesResult, WorktreesError>;
   readonly prepareDraft: (
     id: SessionId,
@@ -50,6 +56,16 @@ const unavailable = (failure: WorkerCapabilityFailure) => ({
   reason: failure._tag,
   detail: failure.detail,
 });
+
+const checkoutKey = async (folder: string): Promise<string> => {
+  const resolved = (await realPathOrNull(folder)) ?? path.resolve(folder);
+  return folderKey(resolved, process.platform);
+};
+
+const containsFolder = (checkout: string, folder: string): boolean => {
+  const relative = path.relative(checkout, folder);
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+};
 
 export const layerWorktrees = Layer.effect(
   Worktrees,
@@ -109,6 +125,50 @@ export const layerWorktrees = Layer.effect(
             : Effect.succeed(unavailable(result)),
         ),
       );
+
+    const listProject: WorktreesShape['listProject'] = Effect.fn('Worktrees.listProject')(
+      function* (id) {
+        const project = yield* projects
+          ?.check(id)
+          .pipe(Effect.catchTag('ProjectsError', () => Effect.succeed(undefined))) ??
+          Effect.succeed(undefined);
+        if (project === undefined) {
+          return yield* new WorktreesError({ reason: 'ProjectNotFound', detail: id });
+        }
+        const result = yield* run(() => listWorktrees(project.path, GIT, pathEnv()));
+        if (result._tag !== 'Available') return unavailable(result);
+        const checkoutPaths = yield* Effect.promise(() =>
+          Promise.all(
+            result.entries.map(async ({ path: folder }) => ({
+              folder,
+              key: await checkoutKey(folder),
+            })),
+          ),
+        );
+        // A Project can be registered from a subfolder, or a checkout can sit inside another.
+        const bySpecificity = checkoutPaths.sort((a, b) => b.key.length - a.key.length);
+        const linked = new Map<string, WorktreeSession[]>();
+        for (const { cwd, ...session } of yield* sessions.checkoutBindings(id)) {
+          const key = yield* Effect.promise(() => checkoutKey(cwd));
+          const checkout = bySpecificity.find((candidate) => containsFolder(candidate.key, key));
+          if (checkout === undefined) continue;
+          const bindings = linked.get(checkout.folder) ?? [];
+          bindings.push(session);
+          linked.set(checkout.folder, bindings);
+        }
+        const entries = yield* Effect.forEach(
+          result.entries,
+          Effect.fnUntraced(function* ({ isCurrent: _isCurrent, ...entry }) {
+            const createdFromBranch =
+              branchOrigins === undefined || entry.branch === null
+                ? null
+                : yield* branchOrigins.get({ worktreePath: entry.path, branch: entry.branch });
+            return { ...entry, createdFromBranch, sessions: linked.get(entry.path) ?? [] };
+          }),
+        );
+        return { _tag: 'Available', entries };
+      },
+    );
 
     const prepareDraft: WorktreesShape['prepareDraft'] = (id, branch, base, prRef) =>
       sessions.isDraft(id).pipe(
@@ -431,6 +491,6 @@ export const layerWorktrees = Layer.effect(
         }),
       );
 
-    return { list, prepareDraft, prepareDraftStream };
+    return { listProject, list, prepareDraft, prepareDraftStream };
   }),
 );

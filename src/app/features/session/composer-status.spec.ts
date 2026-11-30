@@ -112,6 +112,7 @@ const serve = (served: Served, waitForChanges = Effect.void) =>
         'SourceControl.push': () => Effect.die('not served'),
       }),
       WorktreesRpcs.toLayer({
+        'Worktrees.listProject': () => Effect.die('not served'),
         'Worktrees.list': () =>
           Effect.succeed<WorktreesResult>({
             _tag: 'Available',
