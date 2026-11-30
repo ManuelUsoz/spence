@@ -48,13 +48,6 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 ### Wave 2 — Spotlight, Worktrees & GA polish
 
-#### 6. Spotlight (`Mod+K`) — unified search, shortcuts & actions
-
-- Expand `Mod+K` beyond Session title search into a fast, keyboard-first Spotlight palette covering:
-  - Full-text search across local JSONL **Transcripts** (filterable by Project, Agent, or date).
-  - Quick-jump to **Projects**, **Sessions**, **Worktrees**, **Pull requests**, and **Issues**.
-  - All Spence actions and navigation commands with their keyboard shortcuts displayed inline.
-
 #### 7. Worktree lifecycle & ergonomics
 
 - **Remove Worktree**: confirmation modal naming uncommitted changes, active Sessions using it, and an option to delete a merged local branch.
@@ -66,7 +59,6 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 #### 8. GA release-readiness polish
 
 - First-run **Agent readiness checklist** (detecting `claude`, `codex`, `agy` and login status in one quiet screen).
-- **Export / import Settings** (JSON backup of preferences, font preset, workflows, and Project settings).
 - ~~**Export sanitized debug bundle** in `Settings → About`~~ — **DONE** (app/OS/Agent versions and sanitized diagnostic logs).
 
 ---
@@ -77,14 +69,8 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 - **PR & Issue → Session triggers**
   - **"Review in a new Session"** button on Pull requests (opens a fresh Session on the PR's Worktree pre-loaded with PR context, unresolved review threads, or failing checks).
+  - **"Review how change and possible impact"** on each git diff, not what change, if not why change.
   - **"Start in a Session"** button on Issues (creates a Session—optionally on a fresh Worktree—pre-seeded with the Issue snapshot).
-- **Embedded Browser v2 (100% loop)**
-  - **Network / failed XHR capture** in the Human-to-Session Composer bridge alongside Screenshot, Element picker, and Console errors.
-  - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.
-- **Session rewind & Rewind checkpoints**
-  - Snapshot Worktree state at Turn boundaries so users can **Edit & rewind** to any earlier Turn, with a confirmation modal listing the exact files and commits affected.
-- **Custom Workflows**
-  - Generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
 - **Integrated Terminal**
   - A lightweight per-Worktree terminal drawer / Panel for running commands, watching dev servers, and sending selected terminal output directly into the Composer.
 - **Agent visibility v2 (multi-Agent & live workspace)**
@@ -92,9 +78,25 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
   - **Live follow-along diff**: toggleable live diff / "Files touched this Turn" view updating mid-Turn so devs can watch edits land and use `Steer` early.
   - **Stall / loop detection hint**: quiet Ticker notice when an Agent produces no output past a threshold or repeats the same failing command, pairing with `Steer`, `Cancel`, and `Stop Agent`.
   - **Agent-to-Agent message trace**: collapsible hop/provenance trace for **Session-to-Session Messages** (local and across Paired Devices).
+  - **Flamegraph**: 5- Where agents (including main session took the most time)
+- **Embedded Browser v2 (100% loop)**
+  - **Network / failed XHR capture** in the Human-to-Session Composer bridge alongside Screenshot, Element picker, and Console errors.
+  - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.
+- **Session rewind & Rewind checkpoints**
+  - Snapshot Worktree state at Turn boundaries so users can **Edit & rewind** to any earlier Turn, with a confirmation modal listing the exact files and commits affected.
+- **Custom Workflows**
+  - Generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
+
 - **Context & token management v2**
   - **Auto-compact / handoff policy**: optional per-Settings or per-Project rule to trigger **Compaction** or prompt for a **Summary handoff** at a chosen context percentage.
+  - **Compact idle threads automatically**
   - **Session & Project cumulative Usage summary**: lightweight rollup of total Turns, time, tokens, and cost per Session (including spawned Workers) and per Project.
+
+- **Spotlight (`Mod+K`)** — unified search, shortcuts & actions
+  - Expand `Mod+K` beyond Session title search into a fast, keyboard-first Spotlight palette covering:
+    - Full-text search across local JSONL **Transcripts** (filterable by Project, Agent, or date).
+    - Quick-jump to **Projects**, **Sessions**, **Worktrees**, **Pull requests**, and **Issues**.
+    - All Spence actions and navigation commands with their keyboard shortcuts displayed inline.
 
 ---
 
