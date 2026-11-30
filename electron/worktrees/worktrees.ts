@@ -147,7 +147,7 @@ export const layerWorktrees = Layer.effect(
                       (yield* Effect.promise(() => detectProjectSetupCommand(folder)));
                     return {
                       _tag: 'Available',
-                      entries: result.entries,
+                      entries: result.entries.map(({ head: _head, ...entry }) => entry),
                       canSelect,
                       setupCommand,
                       hasProjectFiles: (project?.settings.worktreeFiles?.length ?? 0) > 0,
@@ -373,7 +373,7 @@ export const layerWorktrees = Layer.effect(
         }
         const entries = yield* Effect.forEach(
           result.entries,
-          Effect.fnUntraced(function* ({ isCurrent: _isCurrent, ...entry }) {
+          Effect.fnUntraced(function* ({ isCurrent: _isCurrent, head: _head, ...entry }) {
             const createdFromBranch =
               branchOrigins === undefined || entry.branch === null
                 ? null
@@ -422,7 +422,7 @@ export const layerWorktrees = Layer.effect(
           );
           if (created._tag === 'Rejected') return created;
           if (created._tag !== 'Created') return unavailable(created);
-          const entry = created.entry;
+          const { head: _head, ...entry } = created.entry;
           const releaseCheckout = reservePreparation(entry.path);
           if (releaseCheckout === undefined) return busy;
           return yield* Effect.gen(function* () {
@@ -574,7 +574,7 @@ export const layerWorktrees = Layer.effect(
                 return undefined;
               }
 
-              const entry = created.entry;
+              const { head: _head, ...entry } = created.entry;
               if (
                 branchOrigins !== undefined &&
                 created.createdFromBranch !== null &&
