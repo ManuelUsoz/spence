@@ -33,6 +33,7 @@ export interface WorktreePreparationSnapshot {
   readonly branch: string;
   readonly base: string | null;
   readonly setupCommand: string;
+  readonly copyProjectFiles: boolean;
   readonly prRef: PullRequestWorktreeRef | undefined;
 }
 

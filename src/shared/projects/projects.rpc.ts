@@ -28,6 +28,7 @@ export type TrackerBinding = typeof TrackerBinding.Type;
 export const ProjectSettings = Schema.Struct({
   defaultPermissionMode: Schema.optionalKey(PermissionMode),
   worktreeSetupCommand: Schema.optionalKey(Schema.String),
+  worktreeFiles: Schema.optionalKey(Schema.Array(Schema.String)),
   targetRemote: Schema.optionalKey(Schema.String),
   issueTracker: Schema.optionalKey(TrackerBinding),
 }).annotate({ identifier: 'ProjectSettings' });
@@ -37,6 +38,7 @@ export type ProjectSettings = typeof ProjectSettings.Type;
 export const ProjectSettingsPatch = Schema.Struct({
   defaultPermissionMode: Schema.optionalKey(Schema.NullOr(PermissionMode)),
   worktreeSetupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  worktreeFiles: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
   targetRemote: Schema.optionalKey(Schema.NullOr(Schema.String)),
   issueTracker: Schema.optionalKey(Schema.NullOr(TrackerBinding)),
 }).annotate({ identifier: 'ProjectSettingsPatch' });
@@ -63,7 +65,13 @@ export class ProjectsError extends Schema.TaggedError<ProjectsError>()('Projects
    * removed Project, named in `detail`; adding the folder brings that Project back. `NotFound`: no active Project has
    * the id. `FolderMissing`: no folder at the path given, named in `detail`.
    */
-  reason: Schema.Literals(['AlreadyAdded', 'RemovedProjectFolder', 'NotFound', 'FolderMissing']),
+  reason: Schema.Literals([
+    'AlreadyAdded',
+    'RemovedProjectFolder',
+    'NotFound',
+    'FolderMissing',
+    'InvalidWorktreeFile',
+  ]),
   detail: Schema.String,
 }) {}
 
