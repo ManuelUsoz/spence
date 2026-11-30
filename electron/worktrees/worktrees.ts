@@ -7,6 +7,9 @@ import {
   type PullRequestWorktreeRef,
   type WorktreePrepEvent,
   type WorktreePrepStep,
+  type WorktreePrepResult,
+  type WorktreeSetupRecovery,
+  type WorktreeEntry,
   type WorktreesResult,
 } from '../../src/shared/worktrees/worktrees.rpc';
 import { folderKey } from '../projects/folder-key';
@@ -31,6 +34,7 @@ export interface WorktreesShape {
     base: string | undefined,
     setupCommand?: string | null,
     prRef?: PullRequestWorktreeRef,
+    options?: { readonly recovery: WorktreeSetupRecovery | undefined },
   ) => Stream.Stream<WorktreePrepEvent, WorktreesError>;
 }
 
@@ -161,21 +165,41 @@ export const layerWorktrees = Layer.effect(
         ),
       );
 
+    const unfinished = new Map<
+      SessionId,
+      {
+        readonly entry: WorktreeEntry;
+        readonly command: string | null;
+        readonly setupFailure: string | null;
+      }
+    >();
+    const preparing = new Set<SessionId>();
+
     const prepareDraftStream: WorktreesShape['prepareDraftStream'] = (
       id,
       branch,
       base,
       setupCommandOverride,
       prRef,
+      options,
     ) =>
       Stream.callback<WorktreePrepEvent, WorktreesError>(
         Effect.fnUntraced(function* (queue) {
           const controller = new AbortController();
           const emit = (event: WorktreePrepEvent) => Queue.offer(queue, event);
           const emitStep = (step: WorktreePrepStep) => emit({ _tag: 'Step', step });
-          const finish = (result: PrepareDraftResult) =>
+          const finish = (result: WorktreePrepResult) =>
             emit({ _tag: 'Done', result }).pipe(Effect.andThen(Queue.end(queue)));
 
+          if (preparing.has(id)) {
+            yield* finish({
+              _tag: 'Rejected',
+              reason: 'Busy',
+              detail: 'Worktree preparation is already running.',
+            });
+            return;
+          }
+          preparing.add(id);
           yield* Effect.gen(function* () {
             const draft = yield* sessions.isDraft(id).pipe(Effect.mapError(() => notFound(id)));
             if (!draft) {
@@ -188,80 +212,129 @@ export const layerWorktrees = Layer.effect(
             }
 
             const folder = yield* folderOf(id);
-            yield* emitStep({
-              id: 'createWorktree',
-              title: 'Create worktree',
-              detail: branch,
-              status: 'running',
-            });
-
-            const created = yield* run(() =>
-              prRef !== undefined
-                ? createWorktreeFromPullRequest(
-                    folder,
-                    branch,
-                    prRef.remoteName,
-                    prRef.number,
-                    GIT,
-                    pathEnv(),
-                  )
-                : createWorktree(folder, branch, GIT, pathEnv(), base),
-            );
-            if (created._tag === 'Rejected') {
-              yield* emitStep({
-                id: 'createWorktree',
-                title: 'Create worktree',
-                detail: branch,
-                status: 'failed',
-                output: created.detail,
-              });
-              yield* finish(created);
-              return;
-            }
-            if (created._tag !== 'Created') {
-              const result = unavailable(created);
-              yield* emitStep({
-                id: 'createWorktree',
-                title: 'Create worktree',
-                detail: branch,
-                status: 'failed',
-                output: result.detail,
-              });
-              yield* finish(result);
-              return;
-            }
-
-            const entry = created.entry;
+            const recovery = options?.recovery;
+            const pending = unfinished.get(id);
             if (
-              branchOrigins !== undefined &&
-              created.createdFromBranch !== null &&
-              entry.branch !== null
+              recovery !== undefined &&
+              (pending === undefined || pending.setupFailure === null)
             ) {
-              yield* branchOrigins.record({
-                worktreePath: entry.path,
-                branch: entry.branch,
-                createdFromBranch: created.createdFromBranch,
+              yield* finish({
+                _tag: 'Rejected',
+                reason: 'StartFailed',
+                detail: 'No failed setup to recover.',
               });
+              return;
             }
-            yield* emitStep({
-              id: 'createWorktree',
-              title: 'Create worktree',
-              detail: entry.folderName,
-              status: 'done',
+            if (recovery === undefined && pending !== undefined && pending.setupFailure !== null) {
+              yield* finish({ _tag: 'SetupFailed', detail: pending.setupFailure });
+              return;
+            }
+
+            const create = Effect.gen(function* () {
+              yield* emitStep({
+                id: 'createWorktree',
+                title: 'Create worktree',
+                detail: branch,
+                status: 'running',
+              });
+
+              const created = yield* run(() =>
+                prRef !== undefined
+                  ? createWorktreeFromPullRequest(
+                      folder,
+                      branch,
+                      prRef.remoteName,
+                      prRef.number,
+                      GIT,
+                      pathEnv(),
+                    )
+                  : createWorktree(folder, branch, GIT, pathEnv(), base),
+              );
+              if (created._tag === 'Rejected') {
+                yield* emitStep({
+                  id: 'createWorktree',
+                  title: 'Create worktree',
+                  detail: branch,
+                  status: 'failed',
+                  output: created.detail,
+                });
+                yield* finish(created);
+                return undefined;
+              }
+              if (created._tag !== 'Created') {
+                const result = unavailable(created);
+                yield* emitStep({
+                  id: 'createWorktree',
+                  title: 'Create worktree',
+                  detail: branch,
+                  status: 'failed',
+                  output: result.detail,
+                });
+                yield* finish(result);
+                return undefined;
+              }
+
+              const entry = created.entry;
+              if (
+                branchOrigins !== undefined &&
+                created.createdFromBranch !== null &&
+                entry.branch !== null
+              ) {
+                yield* branchOrigins.record({
+                  worktreePath: entry.path,
+                  branch: entry.branch,
+                  createdFromBranch: created.createdFromBranch,
+                });
+              }
+              yield* emitStep({
+                id: 'createWorktree',
+                title: 'Create worktree',
+                detail: entry.folderName,
+                status: 'done',
+              });
+
+              const command =
+                setupCommandOverride === null
+                  ? null
+                  : setupCommandOverride !== undefined
+                    ? setupCommandOverride.trim() || null
+                    : yield* resolveSetupCommand(entry.path, folder);
+
+              const staged = { entry, command, setupFailure: null };
+              unfinished.set(id, staged);
+              return staged;
             });
 
-            const command =
-              setupCommandOverride === null
-                ? null
-                : setupCommandOverride !== undefined
-                  ? setupCommandOverride.trim() || null
-                  : yield* resolveSetupCommand(entry.path, folder);
+            const worktree = pending ?? (yield* create);
+            if (worktree === undefined) return;
+            const { entry, command } = worktree;
+            if (pending !== undefined) {
+              const listed = yield* run(() => listWorktrees(folder, GIT, pathEnv()));
+              if (
+                listed._tag !== 'Available' ||
+                !listed.entries.some(
+                  (candidate) => candidate.path === entry.path && !candidate.missing,
+                )
+              ) {
+                unfinished.delete(id);
+                const detail = 'The prepared Worktree is no longer available.';
+                yield* emitStep({
+                  id: 'createWorktree',
+                  title: 'Create worktree',
+                  status: 'failed',
+                  output: detail,
+                });
+                yield* finish({ _tag: 'Rejected', reason: 'StartFailed', detail });
+                return;
+              }
+            }
 
-            if (command === null) {
+            if (command === null || recovery === 'skipSetup') {
               yield* emitStep({
                 id: 'setupProject',
                 title: 'Prepare project',
                 status: 'skipped',
+                ...(worktree.setupFailure === null ? {} : { output: worktree.setupFailure }),
               });
             } else {
               yield* emitStep({
@@ -289,15 +362,29 @@ export const layerWorktrees = Layer.effect(
                   controller.signal,
                 ),
               );
+              const output = setupResult.output.trim()
+                ? setupResult.output
+                : setupResult.ok
+                  ? undefined
+                  : setupResult.exitCode === null
+                    ? 'The setup process did not complete.'
+                    : 'Setup exited with code ' + setupResult.exitCode + '.';
               yield* emitStep({
                 id: 'setupProject',
                 title: 'Prepare project',
                 detail: command,
                 status: setupResult.ok ? 'done' : 'failed',
-                ...(setupResult.output.trim().length > 0 ? { output: setupResult.output } : {}),
+                ...(output === undefined ? {} : { output }),
               });
+              if (!setupResult.ok) {
+                const detail = output ?? 'Worktree setup command failed.';
+                unfinished.set(id, { ...worktree, setupFailure: detail });
+                yield* finish({ _tag: 'SetupFailed', detail });
+                return;
+              }
             }
 
+            unfinished.set(id, { entry, command: null, setupFailure: null });
             yield* emitStep({
               id: 'startSession',
               title: 'Start session in worktree',
@@ -316,6 +403,7 @@ export const layerWorktrees = Layer.effect(
             );
 
             if (started._tag === 'Prepared') {
+              unfinished.delete(id);
               yield* emitStep({
                 id: 'startSession',
                 title: 'Start session in worktree',
@@ -333,6 +421,11 @@ export const layerWorktrees = Layer.effect(
           }).pipe(
             Effect.catchCause((cause) => Queue.failCause(queue, cause)),
             Effect.onInterrupt(() => Effect.sync(() => controller.abort())),
+            Effect.ensuring(
+              Effect.sync(() => {
+                preparing.delete(id);
+              }),
+            ),
             Effect.forkScoped,
           );
         }),

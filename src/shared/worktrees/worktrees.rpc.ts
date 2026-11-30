@@ -86,9 +86,20 @@ export const WorktreePrepStep = Schema.Struct({
 }).annotate({ identifier: 'WorktreePrepStep' });
 export type WorktreePrepStep = typeof WorktreePrepStep.Type;
 
+export const WorktreeSetupRecovery = Schema.Literals(['retrySetup', 'skipSetup']).annotate({
+  identifier: 'WorktreeSetupRecovery',
+});
+export type WorktreeSetupRecovery = typeof WorktreeSetupRecovery.Type;
+
+export const WorktreePrepResult = Schema.Union([
+  PrepareDraftResult,
+  Schema.TaggedStruct('SetupFailed', { detail: Schema.String }),
+]).annotate({ identifier: 'WorktreePrepResult' });
+export type WorktreePrepResult = typeof WorktreePrepResult.Type;
+
 export const WorktreePrepEvent = Schema.Union([
   Schema.TaggedStruct('Step', { step: WorktreePrepStep }),
-  Schema.TaggedStruct('Done', { result: PrepareDraftResult }),
+  Schema.TaggedStruct('Done', { result: WorktreePrepResult }),
 ]).annotate({ identifier: 'WorktreePrepEvent' });
 export type WorktreePrepEvent = typeof WorktreePrepEvent.Type;
 
@@ -136,6 +147,7 @@ export const WorktreesRpcs = RpcGroup.make(
       branch: Schema.String,
       base: Schema.optionalKey(Schema.String),
       setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      recovery: Schema.optionalKey(WorktreeSetupRecovery),
       prRef: Schema.optionalKey(PullRequestWorktreeRef),
     },
     success: WorktreePrepEvent,

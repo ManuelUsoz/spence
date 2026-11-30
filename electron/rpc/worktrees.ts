@@ -11,10 +11,12 @@ export const layerWorktreesHandlersWith = WorktreesRpcs.toLayer({
   'Worktrees.list': ({ sessionId }) => Worktrees.use((worktrees) => worktrees.list(sessionId)),
   'Worktrees.prepareDraft': ({ sessionId, branch, base, prRef }) =>
     Worktrees.use((worktrees) => worktrees.prepareDraft(sessionId, branch, base, prRef)),
-  'Worktrees.prepareDraftStream': ({ sessionId, branch, base, setupCommand, prRef }) =>
+  'Worktrees.prepareDraftStream': ({ sessionId, branch, base, setupCommand, prRef, recovery }) =>
     Stream.unwrap(
       Worktrees.use((worktrees) =>
-        Effect.succeed(worktrees.prepareDraftStream(sessionId, branch, base, setupCommand, prRef)),
+        Effect.succeed(
+          worktrees.prepareDraftStream(sessionId, branch, base, setupCommand, prRef, { recovery }),
+        ),
       ),
     ),
 });

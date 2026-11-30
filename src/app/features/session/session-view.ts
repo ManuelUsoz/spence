@@ -158,7 +158,8 @@ import {
   removeComposerQuote,
   type AgentSelection,
 } from './composer-quotes';
-import { ComposerStatus } from './composer-status';
+import { ComposerStatus, type WorktreeRecovery } from './composer-status';
+import { WorktreePreparation, type ComposerSubmission } from './worktree-preparation';
 import { ContextRing } from './context-ring';
 import { ModelPalette } from './model-palette';
 import { SendModeChip } from './send-mode-chip';
@@ -1635,6 +1636,7 @@ function greetingFor(hour: number): string {
                   [class]="composerTextareaClass()"
                   data-testid="composer-input"
                   [disabled]="deviceAway() !== null"
+                  [readOnly]="pendingWorktreeSend() !== null"
                   [placeholder]="composerPlaceholder()"
                   aria-label="Message"
                   i18n-aria-label
@@ -2039,6 +2041,7 @@ function greetingFor(hour: number): string {
             [running]="running()"
             [preferUpward]="!fresh()"
             (openChanges)="openChanges()"
+            (recover)="recoverWorktree($event)"
           />
         </form>
       </div>
@@ -2312,6 +2315,10 @@ export class SessionView implements OnInit {
   protected readonly now = signal(Date.now());
   /** A prompt was sent and its Turn has not shown up yet. */
   private readonly sending = signal(false);
+  private readonly worktreePreparation = inject(WorktreePreparation);
+  protected readonly pendingWorktreeSend = computed(
+    () => this.worktreePreparation.messages().get(this.sessionId()) ?? null,
+  );
   protected readonly stopAgentInterruptedDetail = STOP_AGENT_INTERRUPTED_DETAIL;
   /** `Session.clearContext` is running. */
   protected readonly clearing = signal(false);
@@ -2961,6 +2968,7 @@ export class SessionView implements OnInit {
   protected readonly canSend = computed(
     () =>
       !this.running() &&
+      this.pendingWorktreeSend() === null &&
       this.composerReady() &&
       !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned'),
   );
@@ -3522,6 +3530,17 @@ export class SessionView implements OnInit {
   }
 
   private async restoreComposer(): Promise<void> {
+    const pending = this.pendingWorktreeSend();
+    if (pending !== null) {
+      this.draft.set(pending.text);
+      this.images.set(pending.images);
+      this.attachedQuotes.set(pending.quotes);
+      this.attachedPastes.set(pending.pastes);
+      this.attachedPullRequests.set(pending.pullRequests);
+      this.attachedIssues.set(pending.issues);
+      this.composerLoaded.set(true);
+      return;
+    }
     const exit = await this.runtime.run(getComposer(this.sessionId()), {
       signal: this.aborts.signal,
     });
@@ -5067,14 +5086,52 @@ export class SessionView implements OnInit {
       this.armWorkflow(workflow);
       return;
     }
+    const submission = {
+      text,
+      trimmed,
+      images,
+      quotes,
+      pastes,
+      parts,
+      workflow,
+      pullRequests,
+      issues,
+    };
+    await this.sendSubmission(submission);
+  }
+
+  protected async recoverWorktree(recovery: WorktreeRecovery): Promise<void> {
+    const submission = this.pendingWorktreeSend();
+    if (submission !== null) await this.sendSubmission(submission, recovery);
+  }
+
+  private async sendSubmission(
+    submission: ComposerSubmission,
+    recovery?: WorktreeRecovery,
+  ): Promise<void> {
+    const sessionId = this.sessionId();
+    const preparation = this.worktreePreparation;
+    if (this.sending() || preparation.active.has(sessionId)) return;
+    const { text, trimmed, images, quotes, pastes, parts, workflow, pullRequests, issues } =
+      submission;
+    const status = this.composerStatus();
+    if (recovery !== undefined && status === undefined) return;
+
     this.sending.set(true);
-    // A draft that chose "New worktree" gets its worktree now; if that fails the message stays in the Composer.
-    if (!((await this.composerStatus()?.prepare(trimmed)) ?? true)) {
-      this.sending.set(false);
-      return;
+    if (status !== undefined && (status.requiresPreparation() || recovery !== undefined)) {
+      preparation.keep(sessionId, submission);
+      preparation.active.add(sessionId);
+      const prepared = await status.prepare(trimmed, recovery, this.aborts.signal);
+      preparation.active.delete(sessionId);
+      if (this.aborts.signal.aborted || this.sessionId() !== sessionId) return;
+      if (prepared !== true) {
+        this.sending.set(false);
+        return;
+      }
+      preparation.consume(sessionId);
     }
     const exit = await this.runtime.run(
-      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests, issues),
+      sendPrompt(sessionId, parts, workflow, undefined, pullRequests, issues),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);

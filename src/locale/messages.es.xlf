@@ -1866,6 +1866,14 @@
         <source> Preparing the worktree… </source>
         <target state="translated"> Preparando el worktree… </target>
       </trans-unit>
+      <trans-unit id="8148059346209326700" datatype="html">
+        <source>Retry setup</source>
+        <target>Reintentar la preparación</target>
+      </trans-unit>
+      <trans-unit id="5232680384897354575" datatype="html">
+        <source> Continue without setup </source>
+        <target> Continuar sin preparar </target>
+      </trans-unit>
       <trans-unit id="5528379321345821347" datatype="html">
         <source>Current checkout</source>
         <target state="translated">Checkout actual</target>
@@ -1913,6 +1921,10 @@
       <trans-unit id="7195584578633226411" datatype="html">
         <source>Could not create the worktree.</source>
         <target state="translated">No se pudo crear el worktree.</target>
+      </trans-unit>
+      <trans-unit id="8748870832050874467" datatype="html">
+        <source>Could not resume worktree setup.</source>
+        <target>No se pudo reanudar la preparación del worktree.</target>
       </trans-unit>
       <trans-unit id="2066051042414153016" datatype="html">
         <source>Worktree setup command failed.</source>

@@ -83,10 +83,19 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
       'Worktrees.list': ({ sessionId }) => Worktrees.use((w) => w.list(sessionId)),
       'Worktrees.prepareDraft': ({ sessionId, branch, base }) =>
         Worktrees.use((w) => w.prepareDraft(sessionId, branch, base)),
-      'Worktrees.prepareDraftStream': ({ sessionId, branch, base, setupCommand }) =>
+      'Worktrees.prepareDraftStream': ({
+        sessionId,
+        branch,
+        base,
+        setupCommand,
+        prRef,
+        recovery,
+      }) =>
         Stream.unwrap(
           Worktrees.use((w) =>
-            Effect.succeed(w.prepareDraftStream(sessionId, branch, base, setupCommand)),
+            Effect.succeed(
+              w.prepareDraftStream(sessionId, branch, base, setupCommand, prRef, { recovery }),
+            ),
           ),
         ),
     }).pipe(Layer.provide(layerWorktrees.pipe(Layer.provide(layerSessions)))),
