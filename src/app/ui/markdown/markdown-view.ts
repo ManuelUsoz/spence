@@ -237,7 +237,7 @@ const rangeAt = (
           } @else {
             <ul class="my-2 list-disc space-y-1 ps-5">
               @for (item of n.items; track $index) {
-                <li class="[&>p]:my-0">
+                <li class="[&>p]:my-0" [class.list-none]="item.checked !== null">
                   <ng-container *ngTemplateOutlet="listItem; context: { $implicit: item }" />
                 </li>
               }
@@ -299,14 +299,24 @@ const rangeAt = (
 
     <ng-template #listItem let-item>
       @if (item.checked !== null) {
-        <input
-          type="checkbox"
-          class="me-1.5 align-middle"
-          [checked]="item.checked === true"
-          disabled
-          aria-readonly="true"
-        />
+        <div class="flex items-start gap-2">
+          <input
+            type="checkbox"
+            class="mt-1 size-3.5 shrink-0 accent-primary"
+            [checked]="item.checked === true"
+            disabled
+            aria-readonly="true"
+          />
+          <div class="min-w-0 [&>p:first-child]:mt-0 [&>p:last-child]:mb-0">
+            <ng-container *ngTemplateOutlet="listItemContent; context: { $implicit: item }" />
+          </div>
+        </div>
+      } @else {
+        <ng-container *ngTemplateOutlet="listItemContent; context: { $implicit: item }" />
       }
+    </ng-template>
+
+    <ng-template #listItemContent let-item>
       @for (child of item.children; track $index) {
         <ng-container *ngTemplateOutlet="node; context: { $implicit: child }" />
       }

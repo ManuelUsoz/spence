@@ -31,18 +31,22 @@ test('coordinates the next Turn and shows the verification result', async ({ spe
   await expect(composer).toBeEditable();
   await composer.fill('/coordinate');
   await composer.press('Enter');
-  await expect(page.getByTestId('coordinate-armed')).toBeVisible();
+  await expect(composer).toHaveValue('/coordinate ');
+  await expect(page.getByTestId('composer-status')).toBeVisible();
   await spence.shot('coordinate-next-turn', { mask: [page.getByTestId('project-path')] });
 
-  await composer.fill('coordinate-fixture');
+  await composer.press('End');
+  await page.keyboard.insertText('coordinate-fixture');
   await composer.press('Enter');
-  await expect(page.getByText('Verification passed', { exact: true })).toBeVisible({
+  await expect(
+    page.getByTestId('receipt-step-title').filter({ hasText: /^Verification passed$/ }),
+  ).toHaveCount(1, {
     timeout: 20_000,
   });
-  await expect(page.getByTestId('coordinate-armed')).toHaveCount(0);
+  await expect(composer).toHaveValue('');
   await page.getByTestId('workers-line').click();
   const roles = page.getByTestId('workers-line-item');
-  await expect(roles).toHaveCount(3);
+  await expect(roles).toHaveCount(2);
   await expect(roles.filter({ hasText: 'Verifier' })).toBeVisible();
 });
 
@@ -58,8 +62,9 @@ test('stops a workflow waiting for approval in the parent Session', async ({ spe
   await expect(composer).toBeEditable();
   await composer.fill('/coordinate');
   await composer.press('Enter');
-  await expect(page.getByTestId('coordinate-armed')).toBeVisible();
-  await composer.fill('coordinate-fixture:approval');
+  await expect(composer).toHaveValue('/coordinate ');
+  await composer.press('End');
+  await page.keyboard.insertText('coordinate-fixture:approval');
   await composer.press('Enter');
 
   await expect(page.getByTestId('workflow-permission-source')).toContainText('Worker', {
@@ -72,7 +77,7 @@ test('stops a workflow waiting for approval in the parent Session', async ({ spe
   await expect(page.getByTestId('workflow-permission-source')).toBeHidden();
   await expect(page.getByTestId('stop')).toBeHidden();
   await page.getByTestId('workers-line').click();
-  await expect(page.getByTestId('workers-line-item')).toHaveCount(2);
+  await expect(page.getByTestId('workers-line-item')).toHaveCount(1);
 });
 
 test('verifies again after the Worktree changes during review', async ({ spence }) => {
@@ -87,8 +92,9 @@ test('verifies again after the Worktree changes during review', async ({ spence 
   await expect(composer).toBeEditable();
   await composer.fill('/coordinate');
   await composer.press('Enter');
-  await expect(page.getByTestId('coordinate-armed')).toBeVisible();
-  await composer.fill('coordinate-fixture:verify-approval');
+  await expect(composer).toHaveValue('/coordinate ');
+  await composer.press('End');
+  await page.keyboard.insertText('coordinate-fixture:verify-approval');
   await composer.press('Enter');
 
   const approval = page.getByTestId('dock-option');
@@ -102,7 +108,9 @@ test('verifies again after the Worktree changes during review', async ({ spence 
   await retry.click();
   await expect(approval).toBeVisible({ timeout: 20_000 });
   await approval.click();
-  await expect(page.getByText('Verification passed', { exact: true })).toBeVisible({
+  await expect(
+    page.getByTestId('receipt-step-title').filter({ hasText: /^Verification passed$/ }),
+  ).toHaveCount(1, {
     timeout: 20_000,
   });
   await expect(retry).toHaveCount(0);
@@ -125,19 +133,22 @@ test('repairs once and shows the fresh Verifier findings in the parent Session',
   await expect(composer).toBeEditable();
   await composer.fill('/coordinate');
   await composer.press('Enter');
-  await expect(page.getByTestId('coordinate-armed')).toBeVisible();
-  await composer.fill('coordinate-fixture:repair-findings');
+  await expect(composer).toHaveValue('/coordinate ');
+  await composer.press('End');
+  await page.keyboard.insertText('coordinate-fixture:repair-findings');
   await composer.press('Enter');
 
   await expect(page.getByText('Verification findings', { exact: true })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByTestId('outcome')).toContainText('A follow-up issue remains');
+  await expect(page.getByTestId('outcome')).toContainText('A follow-up issue remains', {
+    timeout: 25_000,
+  });
   await expect(page.getByTestId('verify-again')).toBeEnabled();
   await spence.shot('coordinate-repair-findings', { mask: [page.getByTestId('project-path')] });
   await page.getByTestId('workers-line').click();
   const roles = page.getByTestId('workers-line-item');
-  await expect(roles).toHaveCount(4);
+  await expect(roles).toHaveCount(3);
   await expect(roles.filter({ hasText: 'Verifier' })).toHaveCount(2);
 });
 
@@ -152,11 +163,14 @@ test('runs Divide and Conquer from the Session action', async ({ spence }) => {
   await expect(page.getByTestId('model-picker')).toBeVisible();
   await page.getByTestId('session-actions-trigger').click();
   await page.getByTestId('session-action-divide-and-conquer').click();
-  await expect(page.getByTestId('divide-and-conquer-armed')).toBeVisible();
+  await expect(composer).toHaveValue('/divide-and-conquer ');
   await expect(composer).toBeFocused();
-  await composer.fill('divide-fixture');
+  await composer.press('End');
+  await page.keyboard.insertText('divide-fixture');
   await composer.press('Enter');
-  await expect(page.getByText('Verification passed', { exact: true })).toBeVisible({
+  await expect(
+    page.getByTestId('receipt-step-title').filter({ hasText: /^Verification passed$/ }),
+  ).toHaveCount(1, {
     timeout: 25_000,
   });
   await page.getByTestId('workers-line').click();

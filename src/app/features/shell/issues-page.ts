@@ -9,6 +9,14 @@ import {
   untracked,
 } from '@angular/core';
 import { Effect, Stream } from 'effect';
+import { NgTemplateOutlet } from '@angular/common';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideCircleDot } from '@ng-icons/lucide';
+import { HlmBadgeImports } from '@ui/badge';
+import { HlmBreadcrumbImports } from '@ui/breadcrumb';
+import { HlmButtonImports } from '@ui/button';
+import { ListFilter, ListFilterSelect, type ListFilterOption } from '@ui/list-filter';
+import { ListViewEmpty } from '@ui/list-view-empty';
 import { MarkdownView } from '@ui/markdown';
 import type {
   IssueDetail,
@@ -23,198 +31,295 @@ import { SettingsState } from './settings-state';
 
 @Component({
   selector: 'app-issues-page',
-  imports: [MarkdownView],
+  imports: [
+    HlmBadgeImports,
+    HlmBreadcrumbImports,
+    HlmButtonImports,
+    ListFilter,
+    ListFilterSelect,
+    ListViewEmpty,
+    MarkdownView,
+    NgIcon,
+    NgTemplateOutlet,
+  ],
+  providers: [provideIcons({ lucideCircleDot })],
+  host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex h-full min-h-0 flex-col">
-      <header class="border-border/60 flex h-11 shrink-0 items-center gap-3 border-b px-4">
-        <span i18n>Issues</span
-        ><button
-          type="button"
-          class="text-muted-foreground ms-auto text-sm"
-          (click)="refresh()"
-          [disabled]="status()?.status !== 'available'"
-          i18n
-        >
-          Refresh
-        </button>
-      </header>
-      @if (degraded()) {
+    <header
+      class="border-border/60 flex h-12 min-w-0 shrink-0 items-center justify-between gap-3 border-b px-4"
+    >
+      <nav hlmBreadcrumb aria-label="Breadcrumb" i18n-aria-label class="min-w-0 flex-1">
+        <ol hlmBreadcrumbList class="flex-nowrap items-center text-sm">
+          @if (projectName(); as name) {
+            <li hlmBreadcrumbItem class="min-w-0">
+              <span
+                class="text-muted-foreground max-w-36 truncate"
+                data-testid="issues-project-name"
+                >{{ name }}</span
+              >
+            </li>
+            <li hlmBreadcrumbSeparator class="text-muted-foreground/60 select-none">/</li>
+          }
+          <li hlmBreadcrumbItem class="shrink-0">
+            @if (selected() !== null) {
+              <button
+                type="button"
+                class="hover:bg-accent text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-2 h-7 rounded-lg px-2 transition-colors outline-none focus-visible:ring-2"
+                data-testid="issues-breadcrumb-root"
+                (click)="clearSelection()"
+                i18n
+              >
+                Issues
+              </button>
+            } @else {
+              <span hlmBreadcrumbPage class="font-medium" data-testid="issues-breadcrumb-root" i18n
+                >Issues</span
+              >
+            }
+          </li>
+          @if (selected(); as issue) {
+            <li hlmBreadcrumbSeparator class="text-muted-foreground/60 select-none">/</li>
+            <li hlmBreadcrumbItem class="min-w-0">
+              <span
+                hlmBreadcrumbPage
+                class="truncate font-mono text-xs tabular-nums"
+                data-testid="issue-breadcrumb-key"
+                >#{{ issue.key }}</span
+              >
+            </li>
+          }
+        </ol>
+      </nav>
+      @if (canBrowse()) {
         <div
-          class="text-muted-foreground border-border/60 border-b px-4 py-2 text-sm"
-          role="status"
+          class="border-border/40 bg-background/70 flex shrink-0 items-center gap-0.5 rounded-full border p-0.5 shadow-2xs backdrop-blur-md"
         >
-          <span i18n>{{ degradedMessage() }} · cached{{ cacheAge() }}</span>
-          <button type="button" class="underline" (click)="retry()" i18n>Retry</button>
+          <app-list-filter
+            [title]="filterTitle"
+            [searchLabel]="filterSearchLabel"
+            testIdPrefix="issue"
+            searchTestId="issue-search"
+            [active]="hasActiveFilter()"
+            [query]="query()"
+            [options]="filterOptions"
+            (queryChange)="setQuery($event)"
+            (reset)="resetFilters()"
+          />
+          <ng-template #filterOptions>
+            <div class="grid grid-cols-2 gap-2">
+              <app-list-filter-select
+                controlId="issue-state-filter"
+                [label]="stateLabel"
+                [options]="stateOptions"
+                [value]="stateFilter()"
+                (valueChange)="setStateFilter($event)"
+              />
+              <app-list-filter-select
+                controlId="issue-assignee-filter"
+                [label]="assigneeLabel"
+                [options]="assigneeOptions"
+                [value]="assignedOnly() ? 'me' : 'all'"
+                (valueChange)="setAssignedOnly($event === 'me')"
+              />
+            </div>
+          </ng-template>
+          <button
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="text-muted-foreground gap-1.5 rounded-full font-normal"
+            [disabled]="status()?.status !== 'available'"
+            (click)="refresh()"
+          >
+            <svg
+              class="size-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+            <span i18n>Refresh</span>
+          </button>
         </div>
       }
-      @if (status(); as current) {
-        @if (
-          current.status !== 'available' &&
-          current.status !== 'needs-reconnect' &&
-          current.status !== 'offline' &&
-          current.status !== 'rate-limited' &&
-          current.status !== 'scope-missing'
-        ) {
-          <div class="p-6 text-sm" data-testid="issues-guidance">
-            @switch (current.status) {
-              @case ('unbound') {
-                <p i18n>Configure an issue tracker for this Project.</p>
-              }
-              @case ('disconnected') {
-                <p i18n>The issue tracker account is disconnected.</p>
-              }
-              @case ('tracker-unavailable') {
-                @if (current.detail) {
-                  <p>{{ current.detail }}</p>
-                } @else {
-                  <p i18n>The issue tracker is unavailable.</p>
-                }
-              }
-            }
-            @if (current.status === 'unbound') {
-              <button type="button" class="underline" (click)="configure()" i18n>
-                Configure tracker
-              </button>
-            }
-            @if (current.status === 'disconnected') {
-              <button type="button" class="underline" (click)="settings.show()" i18n>
-                Open Settings
-              </button>
-            }
+    </header>
+    @if (degraded()) {
+      <div class="text-muted-foreground border-border/60 border-b px-4 py-2 text-sm" role="status">
+        <span i18n>{{ degradedMessage() }} · cached{{ cacheAge() }}</span>
+        <button type="button" class="underline" (click)="retry()" i18n>Retry</button>
+      </div>
+    }
+    @if (status(); as current) {
+      @if (
+        current.status !== 'available' &&
+        current.status !== 'needs-reconnect' &&
+        current.status !== 'offline' &&
+        current.status !== 'rate-limited' &&
+        current.status !== 'scope-missing'
+      ) {
+        <app-list-view-empty data-testid="issues-guidance">
+          <ng-icon empty-icon name="lucideCircleDot" size="22" aria-hidden="true" />
+          <span empty-title>{{ guidanceTitle() }}</span>
+          @if (current.status === 'unbound') {
+            <p empty-description class="text-muted-foreground text-sm" i18n>
+              Connect this Project to GitHub Issues or Azure Boards. Choose the entire tracker
+              project or narrow which issues appear here.
+            </p>
+          }
+          @if (current.status === 'tracker-unavailable' && current.detail) {
+            <p empty-description class="text-muted-foreground text-sm">{{ current.detail }}</p>
+          }
+          @if (current.status === 'unbound') {
+            <button hlmBtn type="button" size="sm" (click)="configure()" i18n>
+              Set up issue tracker
+            </button>
+          }
+          @if (current.status === 'disconnected') {
+            <button hlmBtn type="button" size="sm" (click)="settings.show()" i18n>
+              Open Settings
+            </button>
+          }
+        </app-list-view-empty>
+      } @else {
+        @if (current.status === 'scope-missing') {
+          <div class="border-border/60 border-b px-4 py-2 text-sm" role="status">
+            <span i18n>The selected tracker scope is no longer available.</span>
+            <button type="button" class="underline" (click)="configure()" i18n>Choose scope</button>
           </div>
-        } @else {
-          @if (current.status === 'scope-missing') {
-            <div class="border-border/60 border-b px-4 py-2 text-sm" role="status">
-              <span i18n>The selected tracker scope is no longer available.</span>
-              <button type="button" class="underline" (click)="configure()" i18n>
-                Choose scope
-              </button>
-            </div>
-          }
-          @if (current.status === 'needs-reconnect') {
-            <div
-              class="text-muted-foreground border-border/60 border-b px-4 py-2 text-sm"
-              role="status"
-            >
-              <span i18n>Reconnect the issue tracker · cached{{ cacheAge() }}</span>
-              <button type="button" class="underline" (click)="retry()" i18n>Retry</button>
-              <button type="button" class="underline" (click)="settings.show()" i18n>
-                Open Settings
-              </button>
-            </div>
-          }
-          <div class="flex min-h-0 flex-1 overflow-hidden">
-            <section
-              class="border-border/60 flex min-h-0 w-full flex-col border-r md:w-96"
-              [class.hidden]="selected() !== null"
-              [class.md:flex]="selected() !== null"
-            >
-              <div class="flex flex-wrap gap-2 border-b p-3">
-                <input
-                  data-testid="issue-search"
-                  class="border-input min-w-0 flex-1 rounded border px-2 py-1 text-sm"
-                  i18n-placeholder
-                  placeholder="Search Issues"
-                  [value]="query()"
-                  (input)="setQuery($any($event.target).value)"
-                />
-                <select
-                  i18n-aria-label
-                  aria-label="Issue state"
-                  class="bg-background text-sm"
-                  [value]="stateFilter()"
-                  (change)="setStateFilter($any($event.target).value)"
-                >
-                  <option value="Open" i18n>Open</option>
-                  <option value="Closed" i18n>Closed</option>
-                  <option value="All" i18n>All</option>
-                </select>
-                <select
-                  i18n-aria-label
-                  aria-label="Assignee"
-                  class="bg-background text-sm"
-                  [value]="assignedOnly() ? 'me' : 'all'"
-                  (change)="setAssignedOnly($any($event.target).value === 'me')"
-                >
-                  <option value="all" i18n>All</option>
-                  <option value="me" i18n>Assigned to me</option>
-                </select>
-              </div>
-              @if (error(); as message) {
-                <p class="text-destructive p-3 text-sm">
-                  {{ message }}
-                  <button type="button" class="underline" (click)="refresh()" i18n>Retry</button>
-                </p>
-              }
-              <div class="min-h-0 overflow-y-auto">
-                @if (listLoading() && issues().length === 0) {
-                  <p class="text-muted-foreground p-4 text-sm" i18n>Loading Issues…</p>
-                } @else if ((!error() && !degraded()) || issues().length > 0) {
+        }
+        @if (current.status === 'needs-reconnect') {
+          <div
+            class="text-muted-foreground border-border/60 border-b px-4 py-2 text-sm"
+            role="status"
+          >
+            <span i18n>Reconnect the issue tracker · cached{{ cacheAge() }}</span>
+            <button type="button" class="underline" (click)="retry()" i18n>Retry</button>
+            <button type="button" class="underline" (click)="settings.show()" i18n>
+              Open Settings
+            </button>
+          </div>
+        }
+        <div class="@container flex min-h-0 min-w-0 flex-1" data-testid="issues-view">
+          <aside
+            class="border-border/60 flex min-h-0 w-full flex-col overflow-hidden @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
+            [attr.data-view]="narrowPane()"
+            data-testid="issue-list-pane"
+          >
+            @if (error(); as message) {
+              <p class="text-destructive p-3 text-sm">
+                {{ message }}
+                <button type="button" class="underline" (click)="refresh()" i18n>Retry</button>
+              </p>
+            }
+            <div class="min-h-0 overflow-y-auto">
+              @if (listLoading() && issues().length === 0) {
+                <p class="text-muted-foreground p-4 text-sm" i18n>Loading Issues…</p>
+              } @else if ((!error() && !degraded()) || issues().length > 0) {
+                <ul class="flex w-full max-w-3xl flex-col gap-1 p-2">
                   @for (issue of filtered(); track issue.key) {
-                    <button
-                      type="button"
-                      class="hover:bg-accent flex w-full flex-col gap-1 border-b p-3 text-left"
-                      (click)="open(issue)"
-                    >
-                      <span class="text-sm">{{ issue.title }}</span
-                      ><span class="text-muted-foreground text-xs"
-                        ><span class="font-mono">#{{ issue.key }}</span> · {{ issue.type }} ·
-                        {{ issue.state }} · {{ issue.author }} ·
-                        <span class="tabular-nums">{{ issue.commentCount }}</span>
-                        <span i18n>comments</span></span
-                      ><span class="text-muted-foreground text-xs"
-                        >{{ issue.labels.join(', ') }} {{ issue.assignees.join(', ') }}
-                        {{ issue.updatedAt }}</span
+                    @let active = selected()?.key === issue.key;
+                    <li>
+                      <button
+                        type="button"
+                        class="focus-visible:ring-ring w-full rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset"
+                        [class]="active ? 'bg-accent/70' : 'hover:bg-accent/40'"
+                        [attr.aria-current]="active ? 'true' : null"
+                        (click)="open(issue)"
                       >
-                    </button>
+                        <span class="line-clamp-2 text-sm font-medium" [title]="issue.title">{{
+                          issue.title
+                        }}</span>
+                        <span
+                          class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+                        >
+                          <span class="font-mono tabular-nums">#{{ issue.key }}</span>
+                          <span hlmBadge variant="outline">{{ issue.type }}</span>
+                          <ng-container
+                            *ngTemplateOutlet="issueStatus; context: { $implicit: issue }"
+                          />
+                          <span>{{ issue.author }}</span>
+                          @if (issue.commentCount > 0) {
+                            <span class="tabular-nums" i18n>{{ issue.commentCount }} comments</span>
+                          }
+                        </span>
+                        <span class="text-muted-foreground block truncate text-xs">
+                          {{ issue.labels.join(', ') }} {{ issue.assignees.join(', ') }}
+                          {{ issue.updatedAt }}
+                        </span>
+                      </button>
+                    </li>
                   } @empty {
-                    <p class="text-muted-foreground p-4 text-sm" i18n>No Issues found.</p>
+                    <li class="text-muted-foreground p-4 text-center text-sm" i18n>
+                      No Issues found.
+                    </li>
                   }
-                }
-                @if (hasMore()) {
+                </ul>
+              }
+              @if (hasMore()) {
+                <button
+                  type="button"
+                  class="text-muted-foreground p-3 text-sm"
+                  [disabled]="
+                    !!degraded() ||
+                    status()?.status === 'needs-reconnect' ||
+                    status()?.status === 'scope-missing'
+                  "
+                  (click)="loadMore()"
+                  i18n
+                >
+                  Load more
+                </button>
+              }
+            </div>
+          </aside>
+          @if (selected(); as issue) {
+            <section
+              class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto data-[view=list]:@max-3xl:hidden"
+              [attr.data-view]="narrowPane()"
+              data-testid="issue-viewer-pane"
+            >
+              <button
+                type="button"
+                class="text-muted-foreground hover:text-foreground focus-visible:ring-ring border-border/60 flex h-9 shrink-0 items-center gap-1 border-b px-3 text-left text-xs outline-none focus-visible:ring-2 @3xl:hidden"
+                (click)="narrowPane.set('list')"
+                i18n
+              >
+                ← Back to Issues
+              </button>
+              <div class="px-4 py-5 sm:px-8">
+                <header class="flex flex-wrap items-start justify-between gap-3 pb-1">
+                  <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <h2 class="text-lg font-medium tracking-tight">{{ issue.title }}</h2>
+                    <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
+                      <span class="font-mono tabular-nums">#{{ issue.key }}</span>
+                      <span hlmBadge variant="outline">{{ issue.type }}</span>
+                      <ng-container
+                        *ngTemplateOutlet="issueStatus; context: { $implicit: issue }"
+                      />
+                    </div>
+                  </div>
                   <button
+                    hlmBtn
                     type="button"
-                    class="text-muted-foreground p-3 text-sm"
-                    [disabled]="
-                      !!degraded() ||
-                      status()?.status === 'needs-reconnect' ||
-                      status()?.status === 'scope-missing'
-                    "
-                    (click)="loadMore()"
+                    variant="outline"
+                    size="sm"
+                    data-testid="reference-issue"
+                    (click)="referenceIssue(issue)"
                     i18n
                   >
-                    Load more
+                    Reference in Session
                   </button>
-                }
-              </div>
-            </section>
-            <section
-              class="min-w-0 flex-1 overflow-y-auto p-5"
-              [class.hidden]="selected() === null"
-              [class.md:block]="selected() === null"
-            >
-              @if (selected(); as issue) {
-                <button
-                  type="button"
-                  class="text-muted-foreground mb-3 text-sm md:hidden"
-                  (click)="selected.set(null)"
-                  i18n
-                >
-                  Back to Issues
-                </button>
-                <p class="text-muted-foreground font-mono text-xs">#{{ issue.key }}</p>
-                <h2 class="text-lg">{{ issue.title }}</h2>
-                <button
-                  type="button"
-                  class="underline text-sm"
-                  data-testid="reference-issue"
-                  (click)="referenceIssue(issue)"
-                  i18n
-                >
-                  Reference in Session
-                </button>
-                <p class="text-muted-foreground text-sm">{{ issue.type }} · {{ issue.state }}</p>
+                </header>
                 @if (detail(); as full) {
                   <app-markdown-view class="mt-5 text-sm" [text]="full.body" />
                   @for (comment of full.comments; track $index) {
@@ -235,41 +340,59 @@ import { SettingsState } from './settings-state';
                     </button>
                   </p>
                 }
-              } @else {
-                <p class="text-muted-foreground text-sm" i18n>
-                  Select an Issue to see its details.
-                </p>
-              }
+              </div>
             </section>
-          </div>
-        }
-      } @else if (statusError()) {
-        <p class="text-destructive p-6 text-sm">
-          Could not load tracker status.
-          <button
-            type="button"
-            data-testid="retry-issue-status"
-            class="underline"
-            (click)="retry()"
-            i18n
-          >
-            Retry
-          </button>
-        </p>
-      } @else {
-        <p class="text-muted-foreground p-6 text-sm" i18n>Loading Issues…</p>
+          } @else if (filtered().length > 0) {
+            <app-list-view-empty compact class="hidden @3xl:flex">
+              <span empty-hint i18n>Select an issue to see its details.</span>
+            </app-list-view-empty>
+          }
+        </div>
       }
-    </div>
+    } @else if (statusError()) {
+      <p class="text-destructive p-6 text-sm">
+        Could not load tracker status.
+        <button
+          type="button"
+          data-testid="retry-issue-status"
+          class="underline"
+          (click)="retry()"
+          i18n
+        >
+          Retry
+        </button>
+      </p>
+    } @else {
+      <p class="text-muted-foreground p-6 text-sm" i18n>Loading Issues…</p>
+    }
+    <ng-template #issueStatus let-issue>
+      <span hlmBadge variant="secondary" class="gap-1.5">
+        <span
+          class="size-1.5 shrink-0 rounded-full bg-current"
+          [class]="issue.isClosed ? 'text-muted-foreground/70' : 'text-chart-2'"
+          aria-hidden="true"
+        ></span>
+        {{ issue.state }}
+      </span>
+    </ng-template>
   `,
 })
 export class IssuesPage {
   readonly projectId = input.required<ProjectId>();
+  readonly projectName = input('');
+  protected readonly narrowPane = signal<'list' | 'viewer'>('list');
   protected readonly settings = inject(SettingsState);
   private readonly issuesState = inject(IssuesState);
   private readonly runtime = inject(EffectRuntime);
   private lastRefresh = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly status = signal<ProjectIssuesState | null>(null);
+  protected readonly guidanceTitle = computed(() => {
+    const status = this.status()?.status;
+    if (status === 'unbound') return $localize`Set up Issues`;
+    if (status === 'disconnected') return $localize`The issue tracker account is disconnected.`;
+    return $localize`The issue tracker is unavailable.`;
+  });
   protected readonly statusError = signal(false);
   protected readonly retryStatus = signal(0);
   protected readonly issues = signal<ReadonlyArray<IssueSummary>>([]);
@@ -301,9 +424,34 @@ export class IssuesPage {
       ? ''
       : ` ${Math.max(0, Math.floor((this.now() - cachedAt) / 60_000))}m`;
   });
+  protected readonly stateLabel = $localize`Issue state`;
+  protected readonly assigneeLabel = $localize`Assignee`;
+  protected readonly stateOptions: ReadonlyArray<ListFilterOption<'Open' | 'Closed' | 'All'>> = [
+    { value: 'Open', label: $localize`Open` },
+    { value: 'Closed', label: $localize`Closed` },
+    { value: 'All', label: $localize`All states` },
+  ];
+  protected readonly assigneeOptions: ReadonlyArray<ListFilterOption<'all' | 'me'>> = [
+    { value: 'all', label: $localize`Anyone` },
+    { value: 'me', label: $localize`Assigned to me` },
+  ];
+  protected readonly filterTitle = $localize`Filter Issues`;
+  protected readonly filterSearchLabel = $localize`Search Issues`;
+  protected readonly canBrowse = computed(() => {
+    const status = this.status()?.status;
+    return (
+      status !== undefined &&
+      status !== 'unbound' &&
+      status !== 'disconnected' &&
+      status !== 'tracker-unavailable'
+    );
+  });
   protected readonly query = signal('');
   protected readonly stateFilter = signal<'Open' | 'Closed' | 'All'>('Open');
   protected readonly assignedOnly = signal(false);
+  protected readonly hasActiveFilter = computed(
+    () => this.stateFilter() !== 'Open' || this.assignedOnly() || this.query().trim() !== '',
+  );
   protected readonly filtered = computed(() => {
     const matchesFilter = (issue: IssueSummary) =>
       (!this.assignedOnly() || issue.assignedToMe) &&
@@ -376,7 +524,7 @@ export class IssuesPage {
       this.issues.set([]);
       this.serverMatches.set([]);
       this.filterLists.clear();
-      this.selected.set(null);
+      this.clearSelection();
       const controller = new AbortController();
       const poll = () => {
         if (document.hasFocus() && this.status()?.status === 'available') this.refresh(true);
@@ -434,9 +582,16 @@ export class IssuesPage {
     this.retryStatus.update((value) => value + 1);
   }
   protected configure(): void {
-    this.settings.showProject(this.projectId());
+    this.settings.showProject(this.projectId(), 'issue-tracker');
   }
-  protected setStateFilter(value: string): void {
+  protected resetFilters(): void {
+    const filtersChanged = this.stateFilter() !== 'Open' || this.assignedOnly();
+    this.stateFilter.set('Open');
+    this.assignedOnly.set(false);
+    this.setQuery('');
+    if (filtersChanged) this.changeFilter();
+  }
+  protected setStateFilter(value: unknown): void {
     if (value === 'Open' || value === 'Closed' || value === 'All') {
       this.stateFilter.set(value);
       this.changeFilter();
@@ -649,7 +804,13 @@ export class IssuesPage {
       title: issue.title,
     });
   }
+  protected clearSelection(): void {
+    this.selected.set(null);
+    this.narrowPane.set('list');
+  }
+
   protected open(issue: IssueSummary): void {
+    this.narrowPane.set('viewer');
     const projectId = this.projectId();
     this.selected.set(issue);
     this.detail.set(null);

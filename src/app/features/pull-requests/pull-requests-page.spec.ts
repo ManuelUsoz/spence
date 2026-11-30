@@ -388,6 +388,18 @@ const flush = async (fixture: {
   fixture.detectChanges();
 };
 
+if (typeof Element.prototype.scrollIntoView !== 'function')
+  Element.prototype.scrollIntoView = () => {};
+if (typeof ResizeObserver === 'undefined')
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+
 describe('PullRequestsPage', () => {
   it('renders quiet font-display empty states for disconnected and empty repositories', async () => {
     const disconnected: ProjectPullRequestsState = {
@@ -409,7 +421,7 @@ describe('PullRequestsPage', () => {
 
     const empty = fixture.nativeElement.querySelector('[data-testid="pr-empty-disconnected"]');
     expect(empty?.textContent).toContain('Connect GitHub to view Pull requests.');
-    expect(empty?.className).toContain('font-display');
+    expect(empty?.closest('h1')?.className).toContain('font-display');
   });
 
   it('filters PRs by All, Mine, Review requested, and search text', async () => {
@@ -440,19 +452,29 @@ describe('PullRequestsPage', () => {
     fixture.detectChanges();
     await flush(fixture);
 
-    document.querySelector<HTMLButtonElement>('[data-testid="pr-filter-mine"]')?.click();
-    fixture.detectChanges();
-    expect(el.querySelectorAll('[data-testid^="pr-list-item-"]')).toHaveLength(1);
-    expect(el.querySelector('[data-testid="pr-list-item-10"]')).not.toBeNull();
-
-    document
-      .querySelector<HTMLButtonElement>('[data-testid="pr-filter-review-requested"]')
-      ?.click();
-    fixture.detectChanges();
-    expect(el.querySelectorAll('[data-testid^="pr-list-item-"]')).toHaveLength(1);
-    expect(el.querySelector('[data-testid="pr-list-item-20"]')).not.toBeNull();
-
-    document.querySelector<HTMLButtonElement>('[data-testid="pr-filter-all"]')?.click();
+    for (const [label, expected] of [
+      ['Mine', '10'],
+      ['Review requested', '20'],
+      ['All', null],
+    ] as const) {
+      const select = document.querySelector<HTMLButtonElement>('#pr-list-filter');
+      expect(select).not.toBeNull();
+      select?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+          (item) => item.textContent?.trim() === label,
+        );
+        expect(option).toBeDefined();
+        option?.click();
+      });
+      fixture.detectChanges();
+      expect(el.querySelectorAll('[data-testid^="pr-list-item-"]')).toHaveLength(
+        expected === null ? 2 : 1,
+      );
+      if (expected !== null)
+        expect(el.querySelector('[data-testid="pr-list-item-' + expected + '"]')).not.toBeNull();
+    }
     const search = document.querySelector<HTMLInputElement>('[data-testid="pr-search-input"]')!;
     search.value = 'auth';
     search.dispatchEvent(new Event('input'));

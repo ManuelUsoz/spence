@@ -192,7 +192,7 @@ const setTargetRemote = (
               />
             </div>
             @if (project.device === undefined) {
-              <app-project-issue-tracker [project]="project" />
+              <app-project-issue-tracker data-project-issue-tracker [project]="project" />
             }
           </li>
         }
@@ -256,7 +256,13 @@ export class SettingsProjects {
           (entry) => entry.nativeElement.dataset['projectId'] === id,
         );
         if (row === undefined) return;
-        row.nativeElement.scrollIntoView?.({ block: 'start' });
+        const tracker =
+          this.state.projectSection() === 'issue-tracker'
+            ? row.nativeElement.querySelector<HTMLElement>('[data-project-issue-tracker] h3')
+            : null;
+        (tracker ?? row.nativeElement).scrollIntoView?.({ block: 'start' });
+        tracker?.focus({ preventScroll: true });
+        this.state.projectSection.set(null);
         this.state.projectId.set(null);
       },
     });

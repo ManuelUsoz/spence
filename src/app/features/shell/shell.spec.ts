@@ -13,7 +13,6 @@ import {
 } from '../../../shared/agents/agents.rpc';
 import { IssueKey } from '../../../shared/issue-trackers/issue-key';
 import { IssueTrackersRpcs } from '../../../shared/issue-trackers/issue-trackers.rpc';
-import { IssuesState } from '../../core/issues-state';
 import { SessionTab } from '../session/session-tab';
 import { AppInfoRpcs } from '../../../shared/app-info/app-info.rpc';
 import {
@@ -720,16 +719,30 @@ describe('Reference in Session', () => {
     const calls = { created: [], renamed: [], drafts: [], prompts: [] };
     const { fixture, tabs } = await mountShell('other', { referenceTest: calls });
     tabs.switchProject(p1);
-    TestBed.inject(IssuesState).open.set(true);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const issuesButton = root.querySelector<HTMLButtonElement>('[data-testid="rail-nav-issues"]');
+    expect(issuesButton).not.toBeNull();
+    issuesButton?.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(fixture.nativeElement.textContent).toContain('Fix login');
     });
+    expect(issuesButton?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-testid="tab-strip"]')).toBeNull();
     const row = [...fixture.nativeElement.querySelectorAll('button')].find((button) =>
       button.textContent?.includes('Fix login'),
     );
     expect(row).toBeDefined();
     if (!(row instanceof HTMLButtonElement)) return;
+    row.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="issue-breadcrumb-key"]')?.textContent).toContain(
+      '#42',
+    );
+    root.querySelector<HTMLButtonElement>('[data-testid="issues-breadcrumb-root"]')?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="issue-viewer-pane"]')).toBeNull();
     row.click();
     fixture.detectChanges();
     const reference = fixture.nativeElement.querySelector('[data-testid="reference-issue"]');
@@ -1593,12 +1606,12 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     const sessionsBtn = rail.querySelector<HTMLButtonElement>('[data-testid="rail-nav-sessions"]')!;
     const settingsBtn = rail.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!;
 
-    // Sessions and Pull requests are in the workspace rail nav list.
+    // All workspace views are available from the rail.
     expect(
       Array.from(rail.querySelectorAll('[data-testid^="rail-nav-"]')).map((el) =>
         el.getAttribute('data-testid'),
       ),
-    ).toEqual(['rail-nav-sessions', 'rail-nav-pull-requests']);
+    ).toEqual(['rail-nav-sessions', 'rail-nav-pull-requests', 'rail-nav-issues']);
     expect(sessionsBtn.getAttribute('aria-current')).toBe('page');
     expect(settingsBtn.getAttribute('aria-current')).toBeNull();
 

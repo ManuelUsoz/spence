@@ -10,6 +10,18 @@ import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { IssuesPage } from './issues-page';
 
+if (typeof Element.prototype.scrollIntoView !== 'function')
+  Element.prototype.scrollIntoView = () => {};
+if (typeof ResizeObserver === 'undefined')
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+
 describe('IssuesPage', () => {
   it('offers retry when the tracker status cannot load', async () => {
     const projectId = ProjectId.make('p');
@@ -48,11 +60,11 @@ describe('IssuesPage', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="retry-issue-status"]')?.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(root.textContent).toContain('Configure tracker');
+      expect(root.textContent).toContain('Set up issue tracker');
     });
   });
   it.each([
-    ['unbound', 'Configure tracker'],
+    ['unbound', 'Set up issue tracker'],
     ['disconnected', 'Open Settings'],
     ['needs-reconnect', 'Open Settings'],
     ['scope-missing', 'Choose scope'],
@@ -157,25 +169,43 @@ describe('IssuesPage', () => {
       .find((button) => button.textContent?.includes('Back to Issues'))
       ?.click();
     fixture.detectChanges();
-    const state = root.querySelector<HTMLSelectElement>('[aria-label="Issue state"]');
-    if (state === null) return;
-    state.value = 'Closed';
-    state.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(requestedState).toBe('closed'));
-    state.value = 'Open';
-    state.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(requestedState).toBe('open'));
-    const search = root.querySelector<HTMLInputElement>('[data-testid="issue-search"]');
+    const filterTrigger = root.querySelector<HTMLButtonElement>(
+      '[data-testid="issue-filter-trigger"]',
+    );
+    expect(filterTrigger).not.toBeNull();
+    filterTrigger?.click();
+    fixture.detectChanges();
+    const state = document.querySelector<HTMLButtonElement>('#issue-state-filter');
+    expect(state).not.toBeNull();
+    for (const [label, value] of [
+      ['Closed', 'closed'],
+      ['Open', 'open'],
+    ] as const) {
+      state?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+          (item) => item.textContent?.trim() === label,
+        );
+        expect(option).toBeDefined();
+        option?.click();
+      });
+      await vi.waitFor(() => expect(requestedState).toBe(value));
+      fixture.detectChanges();
+    }
+    const search = document.querySelector<HTMLInputElement>('[data-testid="issue-search"]');
     expect(search).not.toBeNull();
     if (search === null) return;
     search.value = 'missing';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(root.textContent).not.toContain('Fix login');
+    const list = root.querySelector('[data-testid="issue-list-pane"]');
+    expect(list?.textContent).not.toContain('Fix login');
+    expect(root.querySelector('[data-testid="issue-breadcrumb-key"]')?.textContent).toContain('#1');
     await vi.waitFor(() => expect(searched).toBe('missing'));
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(root.textContent).toContain('Fix login');
+      expect(list?.textContent).toContain('Fix login');
     });
   });
 });

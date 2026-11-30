@@ -15,6 +15,7 @@ import { Effect, Exit, Stream } from 'effect';
 import { HlmAutocompleteImports } from '@ui/autocomplete';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmInputImports } from '@ui/input';
+import { HlmSkeletonImports } from '@ui/skeleton';
 import { HlmTraceImports } from '@ui/trace';
 import { toast } from '@ui/toast';
 import type { SessionId } from '../../../shared/sessions/sessions.rpc';
@@ -104,13 +105,25 @@ type Mode = 'current' | 'new';
     HlmAutocompleteImports,
     HlmDropdownMenuImports,
     HlmInputImports,
+    HlmSkeletonImports,
     HlmTraceImports,
     NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block' },
+  host: { class: 'block min-h-9' },
   template: `
-    @if (repo(); as info) {
+    @if (loading()) {
+      <div
+        class="flex h-9 items-center gap-2 ps-3.5 pe-4"
+        role="status"
+        data-testid="composer-status-loading"
+      >
+        <span class="sr-only" i18n>Loading checkout details…</span>
+        <span hlmSkeleton class="bg-muted-foreground/15 h-3 w-16" aria-hidden="true"></span>
+        <span hlmSkeleton class="bg-muted-foreground/15 ms-auto h-3 w-12" aria-hidden="true"></span>
+        <span hlmSkeleton class="bg-muted-foreground/15 h-3 w-12" aria-hidden="true"></span>
+      </div>
+    } @else if (repo(); as info) {
       <div
         class="text-muted-foreground flex h-9 items-center gap-1 ps-3.5 pe-2 text-xs"
         data-testid="composer-status"
@@ -382,7 +395,8 @@ export class ComposerStatus {
   private pendingPrRef: PullRequestWorktreeRef | undefined;
   /** Counts reads; an answer for another Session or an older read is dropped. */
   private seq = 0;
-  private readonly result = signal<ChangesResult | null>(null);
+  private readonly result = signal<ChangesResult | 'loading' | null>('loading');
+  protected readonly loading = computed(() => this.result() === 'loading');
 
   /** The Session has not run a Turn yet, so it can still start in a new worktree. */
   protected readonly canSelect = signal(false);
@@ -405,7 +419,7 @@ export class ComposerStatus {
   /** Null until read, and for a folder that has no Git view. */
   protected readonly repo = computed(() => {
     const result = this.result();
-    return result?._tag === 'Available' ? result : null;
+    return result !== 'loading' && result?._tag === 'Available' ? result : null;
   });
   readonly branch = computed(() => {
     const head = this.repo()?.head;
@@ -471,7 +485,7 @@ export class ComposerStatus {
     effect(() => {
       this.sessionId();
       untracked(() => {
-        this.result.set(null);
+        this.result.set('loading');
         this.canSelect.set(false);
         this.mode.set('current');
         this.nameInput.set('');

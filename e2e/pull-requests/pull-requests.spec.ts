@@ -265,6 +265,17 @@ test('connects GitHub in Settings, opens PR from Composer pill and rail, and ins
   await expect(page.getByTestId('composer-input')).toBeVisible();
   await page.getByTestId('rail-nav-pull-requests').click();
   await expect(page.getByTestId('pull-requests-header')).toBeVisible();
+  await expect(page.locator('app-list-view-empty[compact]')).toBeVisible();
+  const filter = page.getByTestId('pr-filter-trigger');
+  await filter.click();
+  const filterPanel = page.getByTestId('pr-filter-popover');
+  const filterSelect = filterPanel.locator('#pr-list-filter');
+  await filterSelect.click();
+  const mine = spence.t({ en: 'Mine', es: 'Míos' });
+  await page.getByRole('option', { name: mine, exact: true }).click();
+  await expect(filterSelect).toContainText(mine);
+  await filterPanel.getByTestId('pr-filter-reset').click();
+  await filter.click();
   await page.getByTestId('pr-list-item-42').click();
   await expect(page.getByTestId('pr-detail-pane')).toBeVisible();
 });

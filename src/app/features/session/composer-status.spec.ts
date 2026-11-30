@@ -1,5 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Effect, Layer, Stream } from 'effect';
+import { Deferred, Effect, Layer, Stream } from 'effect';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionId } from '../../../shared/sessions/sessions.rpc';
 import {
@@ -86,13 +86,16 @@ const make = (result: ChangesResult, canSelect = true): Served => ({
   prepareAsks: [],
 });
 
-const serve = (served: Served) =>
+const serve = (served: Served, waitForChanges = Effect.void) =>
   makeDesktopTestLayer(
     Layer.mergeAll(
       SourceControlRpcs.toLayer({
         'SourceControl.changes': () => {
           served.asks += 1;
-          return Effect.succeed(served.result);
+          return Effect.andThen(
+            waitForChanges,
+            Effect.sync(() => served.result),
+          );
         },
         'SourceControl.branches': () =>
           Effect.succeed({ _tag: 'Available' as const, branches: served.branches }),
@@ -235,6 +238,26 @@ describe('ComposerStatus', () => {
 
     expect(opened).toBe(1);
     sub.unsubscribe();
+  });
+
+  it('shows a footer skeleton until checkout details arrive', async () => {
+    const gate = Effect.runSync(Deferred.make<void>());
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DESKTOP_LAYER, useValue: serve(make(available([])), Deferred.await(gate)) },
+      ],
+    });
+    const fixture = TestBed.createComponent(ComposerStatus);
+    fixture.componentRef.setInput('sessionId', sessionId);
+    fixture.detectChanges();
+
+    expect(root(fixture).querySelector('[data-testid="composer-status-loading"]')).not.toBeNull();
+    expect(root(fixture).querySelector('[data-testid="composer-status-changes"]')).toBeNull();
+    Effect.runSync(Deferred.succeed(gate, undefined));
+    await settle(fixture);
+
+    expect(root(fixture).querySelector('[data-testid="composer-status-loading"]')).toBeNull();
+    expect(text(fixture, 'composer-status-branch')).toContain('feat/composer');
   });
 
   it('shows nothing for a folder that is not a Git repository', async () => {

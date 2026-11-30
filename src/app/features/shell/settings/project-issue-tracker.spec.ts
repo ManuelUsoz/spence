@@ -24,6 +24,9 @@ describe('Project issue tracker', () => {
     const deferred = Effect.runSync(
       Deferred.make<ReadonlyArray<{ readonly opaque: string; readonly label: string }>>(),
     );
+    const discoverScopes = vi.fn(({ path }: { path: string }) =>
+      path === 'old/repo' ? Deferred.await(deferred) : Effect.succeed([]),
+    );
     const handlers = IssueTrackersRpcs.toLayer({
       'IssueTrackers.listIssues': () => Effect.die('unused'),
       'IssueTrackers.lookupByKey': () => Effect.die('unused'),
@@ -33,7 +36,7 @@ describe('Project issue tracker', () => {
       'IssueTrackers.connectAzure': () => Effect.die('unused'),
       'IssueTrackers.verifyAzure': () => Effect.die('unused'),
       'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
-      'IssueTrackers.discoverScopes': () => Deferred.await(deferred),
+      'IssueTrackers.discoverScopes': discoverScopes,
       'IssueTrackers.suggestBinding': () => Effect.succeed(null),
       'IssueTrackers.discoverProjects': () => Effect.succeed([]),
       'IssueTrackers.getBindingImpact': () => Effect.succeed({ drafts: 0, attachments: 0 }),
@@ -60,19 +63,28 @@ describe('Project issue tracker', () => {
     input.value = 'old/repo';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const discover = Array.from(root.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Choose scope'),
+    await vi.waitFor(() =>
+      expect(discoverScopes.mock.calls.some(([request]) => request.path === 'old/repo')).toBe(true),
     );
-    if (discover === undefined) throw new Error('Missing scope discovery');
-    discover.click();
     input.value = 'new/repo';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    Effect.runSync(Deferred.succeed(deferred, [{ opaque: 'all', label: 'Entire project' }]));
+    Effect.runSync(Deferred.succeed(deferred, [{ opaque: 'label:old', label: 'Old scope' }]));
     await fixture.whenStable();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(root.querySelector('[data-testid="tracker-scope"]')).toBeNull();
+      expect(
+        root.querySelector<HTMLButtonElement>('[data-testid="tracker-scope"] button')?.disabled,
+      ).toBe(false);
+    });
+    root.querySelector<HTMLButtonElement>('[data-testid="tracker-scope"] button')?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        Array.from(document.querySelectorAll('[data-testid="tracker-scope-option"]')).map(
+          (option) => option.textContent?.trim(),
+        ),
+      ).toEqual(['Entire project']);
     });
     expect(root.querySelector<HTMLButtonElement>('[data-testid="bind-tracker"]')?.disabled).toBe(
       true,
@@ -214,21 +226,25 @@ describe('Project issue tracker', () => {
     });
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('input')).toBeNull();
+    const edit = Array.from(root.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Edit tracker',
+    );
+    expect(edit).toBeDefined();
+    edit?.click();
+    fixture.detectChanges();
     const input = root.querySelector('input');
     if (!(input instanceof HTMLInputElement)) throw new Error('Missing path');
     input.value = 'new/repo';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const discover = Array.from(root.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Choose scope'),
-    );
-    if (discover === undefined) throw new Error('Missing scope discovery');
-    discover.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(root.querySelector('[data-testid="tracker-scope"] button')).not.toBeNull();
+      expect(
+        root.querySelector<HTMLButtonElement>('[data-testid="tracker-scope"] button')?.disabled,
+      ).toBe(false);
     });
-    const trigger = root.querySelector<HTMLElement>('[data-testid="tracker-scope"] button');
+    const trigger = root.querySelector<HTMLButtonElement>('[data-testid="tracker-scope"] button');
     trigger?.click();
     await vi.waitFor(() => {
       fixture.detectChanges();

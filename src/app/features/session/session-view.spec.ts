@@ -1103,18 +1103,20 @@ describe('SessionView', () => {
     await vi.waitFor(() => expect(byTestId(fixture, 'command-Claude:review')).not.toBeNull());
 
     const review = byTestId(fixture, 'command-Claude:review');
-    const scrollIntoView = vi.fn();
-    review.scrollIntoView = scrollIntoView;
+    const list = byTestId(fixture, 'commands-list').querySelector<HTMLElement>('[role="listbox"]');
+    if (list === null) throw new Error('Missing command list');
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 40));
+    vi.spyOn(review, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 320, 32));
     press(fixture, 'ArrowDown');
     press(fixture, 'ArrowDown');
     press(fixture, 'ArrowDown');
     press(fixture, 'ArrowDown');
 
     expect(review.getAttribute('aria-selected')).toBe('true');
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(list.scrollTop).toBe(24);
   });
 
-  it('groups entries by owner, keeps kind and owner distinct, and shows hints without inserting them', async () => {
+  it('groups entries by owner, keeps kind and owner available, and shows hints without inserting them', async () => {
     const served = serve([
       Stream.make(
         liveWith({
@@ -1132,17 +1134,19 @@ describe('SessionView', () => {
     await vi.waitFor(() => expect(byTestId(fixture, 'commands-list')).not.toBeNull());
 
     const element = root(fixture);
-    const labels = [...element.querySelectorAll('[data-slot="command-group-label"]')].map((label) =>
-      label.textContent?.trim(),
-    );
+    const labels = [
+      ...element.querySelectorAll('[data-testid="commands-list"] [role="group"]'),
+    ].map((label) => label.getAttribute('aria-label'));
     expect(labels).toEqual(['Spence', 'Claude']);
 
     const review = element.querySelector('[data-testid="command-Claude:review"]');
     expect(review?.textContent).toContain('/review');
-    expect(review?.textContent).toContain('Skill');
-    expect(review?.textContent).toContain('Claude');
+    expect(review?.getAttribute('title')).toBe('Skill');
+    expect(review?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Claude');
     expect(review?.textContent).toContain('branch or focus');
-    expect(element.textContent).toContain('Command');
+    expect(
+      element.querySelector('[data-testid="command-Claude:status"]')?.getAttribute('title'),
+    ).toBe('Command');
 
     type(fixture, '/review');
     press(fixture, 'Enter');
@@ -1359,12 +1363,13 @@ describe('SessionView', () => {
     press(fixture, 'Enter');
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(byTestId(fixture, 'coordinate-armed')).not.toBeNull();
+      expect(composer(fixture).value).toBe('/coordinate ');
     });
     expect(served.prompts).toEqual([]);
-    type(fixture, 'Implement the task');
+    type(fixture, '/coordinate Implement the task');
     press(fixture, 'Enter');
     await vi.waitFor(() => expect(served.promptWorkflows).toEqual(['coordinate']));
+    expect(served.prompts).toEqual([[{ _tag: 'text', text: 'Implement the task' }]]);
     await vi.waitFor(() => expect(composer(fixture).value).toBe(''));
     type(fixture, 'Follow up');
     press(fixture, 'Enter');
@@ -1378,10 +1383,10 @@ describe('SessionView', () => {
     press(fixture, 'Enter');
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(byTestId(fixture, 'divide-and-conquer-armed')).not.toBeNull();
+      expect(composer(fixture).value).toBe('/divide-and-conquer ');
     });
     expect(served.prompts).toEqual([]);
-    type(fixture, 'Implement in stages');
+    type(fixture, '/divide-and-conquer Implement in stages');
     press(fixture, 'Enter');
     await vi.waitFor(() => expect(served.promptWorkflows).toEqual(['divide-and-conquer']));
     await vi.waitFor(() => expect(composer(fixture).value).toBe(''));
@@ -1509,10 +1514,10 @@ describe('SessionView', () => {
 
     entry?.run('Coordinate');
     fixture.detectChanges();
-    expect(byTestId(fixture, 'coordinate-armed')).not.toBeNull();
+    expect(composer(fixture).value).toBe('/coordinate ');
     entry?.run('Divide and Conquer');
     fixture.detectChanges();
-    expect(byTestId(fixture, 'divide-and-conquer-armed')).not.toBeNull();
+    expect(composer(fixture).value).toBe('/divide-and-conquer ');
     await vi.waitFor(() => expect(document.activeElement).toBe(composer(fixture)));
     entry?.run('Clear');
     await vi.waitFor(() => expect(served.clears).toBe(1));

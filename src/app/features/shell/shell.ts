@@ -109,12 +109,14 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
           } @else if (issuesState.open()) {
             @if (activeProject(); as project) {
               @if (project.device === undefined) {
-                <app-issues-page [projectId]="project.id" />
+                <app-issues-page [projectId]="project.id" [projectName]="project.name" />
               } @else {
                 <p class="text-muted-foreground p-6 text-sm" i18n>
                   Issues are available for Local Projects only.
                 </p>
               }
+            } @else {
+              <p class="text-muted-foreground p-6 text-sm" i18n>Select a Project to view Issues.</p>
             }
           } @else if (prState.prPageOpen()) {
             @let project = activeProject();

@@ -10,10 +10,14 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideGitPullRequest } from '@ng-icons/lucide';
 import { Cause, Effect, Exit } from 'effect';
 import { HlmBreadcrumbImports } from '@ui/breadcrumb';
 import { HlmButtonImports } from '@ui/button';
 import { HlmInputImports } from '@ui/input';
+import { ListFilter, ListFilterSelect, type ListFilterOption } from '@ui/list-filter';
+import { ListViewEmpty } from '@ui/list-view-empty';
 import { HlmPopoverImports } from '@ui/popover';
 import { toast } from '@ui/toast';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
@@ -72,9 +76,14 @@ type DetailLoadState =
     HlmButtonImports,
     HlmInputImports,
     HlmPopoverImports,
+    ListFilter,
+    ListFilterSelect,
+    ListViewEmpty,
+    NgIcon,
     PrDetailPane,
     PrCreateForm,
   ],
+  providers: [provideIcons({ lucideGitPullRequest })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
@@ -163,128 +172,26 @@ type DetailLoadState =
         <div
           class="border-border/40 bg-background/70 flex shrink-0 items-center gap-0.5 rounded-full border p-0.5 shadow-2xs backdrop-blur-md"
         >
-          <!-- Filter Floating Menu -->
-          <hlm-popover
-            [sideOffset]="6"
-            align="end"
-            [state]="filterPopoverState()"
-            (stateChanged)="filterPopoverState.set($event === 'open' ? 'open' : 'closed')"
-          >
-            <button
-              hlmPopoverTrigger
-              hlmBtn
-              type="button"
-              variant="ghost"
-              size="sm"
-              class="text-muted-foreground gap-1.5 rounded-full font-normal"
-              [class.bg-accent]="hasActiveFilter()"
-              [class.text-foreground]="hasActiveFilter()"
-              data-testid="pr-filter-trigger"
-            >
-              <svg
-                class="size-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              <span i18n>Filter</span>
-              @if (hasActiveFilter()) {
-                <span class="bg-primary size-1.5 rounded-full" aria-hidden="true"></span>
-              }
-            </button>
-            <div
-              *hlmPopoverPortal="let ctx"
-              hlmPopoverContent
-              class="w-72 gap-3 rounded-xl p-3"
-              data-testid="pr-filter-popover"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium" i18n>Filter Pull requests</span>
-                @if (hasActiveFilter()) {
-                  <button
-                    type="button"
-                    class="text-muted-foreground hover:text-foreground text-xs underline underline-offset-2"
-                    data-testid="pr-filter-reset"
-                    (click)="resetFilters()"
-                    i18n
-                  >
-                    Reset
-                  </button>
-                }
-              </div>
-              <div
-                class="bg-muted/60 border-border/60 flex items-center rounded-lg border p-0.5 text-xs"
-                role="tablist"
-                aria-label="Pull request filters"
-                i18n-aria-label
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="filter() === 'all'"
-                  data-testid="pr-filter-all"
-                  class="flex-1 rounded-md px-2 py-1 transition-colors outline-none"
-                  [class]="
-                    filter() === 'all'
-                      ? 'bg-background text-foreground font-medium shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  "
-                  (click)="filter.set('all')"
-                  i18n
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="filter() === 'mine'"
-                  data-testid="pr-filter-mine"
-                  class="flex-1 rounded-md px-2 py-1 transition-colors outline-none"
-                  [class]="
-                    filter() === 'mine'
-                      ? 'bg-background text-foreground font-medium shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  "
-                  (click)="filter.set('mine')"
-                  i18n
-                >
-                  Mine
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="filter() === 'reviewRequested'"
-                  data-testid="pr-filter-review-requested"
-                  class="flex-1 rounded-md px-2 py-1 transition-colors outline-none"
-                  [class]="
-                    filter() === 'reviewRequested'
-                      ? 'bg-background text-foreground font-medium shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  "
-                  (click)="filter.set('reviewRequested')"
-                  i18n
-                >
-                  Review requested
-                </button>
-              </div>
-              <input
-                hlmInput
-                type="search"
-                class="h-8 w-full text-xs"
-                placeholder="Filter Pull requests…"
-                i18n-placeholder
-                data-testid="pr-search-input"
-                [value]="searchQuery()"
-                (input)="searchQuery.set($any($event.target).value)"
-              />
-            </div>
-          </hlm-popover>
+          <app-list-filter
+            [title]="filterTitle"
+            [searchLabel]="filterSearchLabel"
+            testIdPrefix="pr"
+            searchTestId="pr-search-input"
+            [active]="hasActiveFilter()"
+            [query]="searchQuery()"
+            [options]="filterControls"
+            (queryChange)="searchQuery.set($event)"
+            (reset)="resetFilters()"
+          />
+          <ng-template #filterControls>
+            <app-list-filter-select
+              controlId="pr-list-filter"
+              [label]="filterOptionLabel"
+              [options]="filterOptions"
+              [value]="filter()"
+              (valueChange)="filter.set($event)"
+            />
+          </ng-template>
 
           <!-- Pin by Number Floating Menu -->
           <hlm-popover
@@ -451,34 +358,32 @@ type DetailLoadState =
 
     <!-- Body -->
     @if (projectId() === null) {
-      <div class="flex flex-1 items-center justify-center p-8" data-testid="pull-requests-view">
-        <p class="font-display text-muted-foreground text-xl font-normal" i18n>
-          Select a Project to view Pull requests.
-        </p>
-      </div>
+      <app-list-view-empty data-testid="pull-requests-view">
+        <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+        <span empty-title i18n>Select a Project to view Pull requests.</span>
+      </app-list-view-empty>
     } @else if (projectState(); as state) {
       @if (state._tag === 'Unavailable') {
-        <div class="flex flex-1 items-center justify-center p-8" data-testid="pull-requests-view">
-          <p class="text-muted-foreground text-sm" data-testid="pr-unavailable-detail">
+        <app-list-view-empty data-testid="pull-requests-view">
+          <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+          <span empty-title i18n>Pull requests are unavailable</span>
+          <p
+            empty-description
+            class="text-muted-foreground text-sm"
+            data-testid="pr-unavailable-detail"
+          >
             {{ state.detail }}
           </p>
-        </div>
+        </app-list-view-empty>
       } @else if (state.accountStatus === 'disconnected' && state.summaries.length === 0) {
-        <div
-          class="flex flex-1 flex-col items-center justify-center gap-3 p-8"
-          data-testid="pull-requests-view"
-        >
-          <p
-            class="font-display text-muted-foreground text-xl font-normal"
-            data-testid="pr-empty-disconnected"
-            i18n
+        <app-list-view-empty data-testid="pull-requests-view">
+          <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+          <span empty-title data-testid="pr-empty-disconnected" i18n
+            >Connect GitHub to view Pull requests.</span
           >
-            Connect GitHub to view Pull requests.
-          </p>
           <button
             hlmBtn
             type="button"
-            variant="outline"
             size="sm"
             data-testid="pr-connect-github"
             (click)="triggerOpenSettings()"
@@ -486,27 +391,19 @@ type DetailLoadState =
           >
             Connect GitHub
           </button>
-        </div>
+        </app-list-view-empty>
       } @else if (state.summaries.length === 0 && extraSummaries().length === 0) {
-        <div class="flex flex-1 items-center justify-center p-8" data-testid="pull-requests-view">
-          <p
-            class="font-display text-muted-foreground text-xl font-normal"
-            data-testid="pr-empty-repo"
-            i18n
+        <app-list-view-empty data-testid="pull-requests-view">
+          <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+          <span empty-title data-testid="pr-empty-repo" i18n
+            >No Pull requests in {{ projectName() }} yet.</span
           >
-            No Pull requests in {{ projectName() }} yet.
-          </p>
-        </div>
+        </app-list-view-empty>
       } @else {
         <!-- Unified Master-Detail Frame (ChangesFrame geometry) -->
         <div class="@container flex min-h-0 min-w-0 flex-1" data-testid="pull-requests-view">
           <aside
-            class="flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:shrink-0 data-[view=viewer]:@max-3xl:hidden"
-            [class]="
-              selectedNumber() !== null || createMode()
-                ? 'border-border/60 @3xl:min-w-[320px] @3xl:resize-x @3xl:border-r'
-                : ''
-            "
+            class="border-border/60 flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
             [attr.data-view]="narrowPane()"
             data-testid="pr-list-pane"
           >
@@ -678,6 +575,10 @@ type DetailLoadState =
                 }
               </div>
             </section>
+          } @else if (filteredSummaries().length > 0) {
+            <app-list-view-empty compact class="hidden @3xl:flex">
+              <span empty-hint i18n>Select a Pull request to see its details.</span>
+            </app-list-view-empty>
           }
         </div>
       }
@@ -708,7 +609,14 @@ export class PullRequestsPage {
   protected readonly narrowPane = signal<'list' | 'viewer'>('list');
   protected readonly activeTab = signal<PrDetailTab>('overview');
   protected readonly activeFilePath = signal<string | null>(null);
-  protected readonly filterPopoverState = signal<'open' | 'closed'>('closed');
+  protected readonly filterOptionLabel = $localize`Pull request filters`;
+  protected readonly filterOptions: ReadonlyArray<ListFilterOption<PrFilter>> = [
+    { value: 'all', label: $localize`All` },
+    { value: 'mine', label: $localize`Mine` },
+    { value: 'reviewRequested', label: $localize`Review requested` },
+  ];
+  protected readonly filterTitle = $localize`Filter Pull requests`;
+  protected readonly filterSearchLabel = $localize`Filter Pull requests…`;
   protected readonly lookupPopoverState = signal<'open' | 'closed'>('closed');
   protected readonly hasActiveFilter = computed(
     () => this.filter() !== 'all' || this.searchQuery().trim().length > 0,

@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideCircleDot } from '@ng-icons/lucide';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Keymap } from '../../core/keymap';
@@ -18,11 +20,12 @@ export interface RailNavItem {
 
 /**
  * Permanent 50px far-left workspace icon rail beside the collapsible Sessions sidebar.
- * Hosts top-level navigation (Sessions, Pull requests today) and Settings pinned to the bottom.
+ * Hosts top-level navigation (Sessions, Pull requests, Issues) and Settings pinned to the bottom.
  */
 @Component({
   selector: 'app-workspace-rail',
-  imports: [HlmKbdImports, HlmTooltipImports],
+  imports: [HlmKbdImports, HlmTooltipImports, NgIcon],
+  providers: [provideIcons({ lucideCircleDot })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0 bg-(--workspace-frame)',
@@ -61,6 +64,9 @@ export interface RailNavItem {
               >
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
+            }
+            @case ('issues') {
+              <ng-icon name="lucideCircleDot" size="16" aria-hidden="true" />
             }
             @case ('pull-requests') {
               <svg
@@ -171,6 +177,11 @@ export class WorkspaceRail {
     this.prState.openPrPage(this.activeProject()?.id ?? null);
   }
 
+  protected openIssues(): void {
+    this.openSessions();
+    this.issuesState.open.set(true);
+  }
+
   protected readonly navItems = computed<ReadonlyArray<RailNavItem>>(() => [
     {
       id: 'sessions',
@@ -181,9 +192,15 @@ export class WorkspaceRail {
     {
       id: 'pull-requests',
       label: $localize`Pull requests`,
-      active: !this.settings.open() && this.prState.prPageOpen(),
+      active: !this.settings.open() && this.prState.prPageOpen() && !this.issuesState.open(),
       ...(this.openPrCount() > 0 ? { badge: this.openPrCount() } : {}),
       select: () => this.openPullRequests(),
+    },
+    {
+      id: 'issues',
+      label: $localize`Issues`,
+      active: !this.settings.open() && this.issuesState.open(),
+      select: () => this.openIssues(),
     },
   ]);
 }

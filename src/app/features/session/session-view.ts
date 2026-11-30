@@ -20,7 +20,7 @@ import {
 import { AgentTile } from '@ui/agent-tile';
 import { HlmAlertDialogImports } from '@ui/alert-dialog';
 import { HlmBadgeImports } from '@ui/badge';
-import { HlmCommandImports } from '@ui/command';
+import { ComposerPicker } from '@ui/composer-picker';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmButtonImports } from '@ui/button';
 import { HlmInputImports } from '@ui/input';
@@ -442,7 +442,7 @@ function greetingFor(hour: number): string {
     HlmAlertDialogImports,
     HlmBadgeImports,
     HlmButtonImports,
-    HlmCommandImports,
+    ComposerPicker,
     HlmInputImports,
     AgentTile,
     HlmDropdownMenuImports,
@@ -1483,7 +1483,13 @@ function greetingFor(hour: number): string {
                     data-testid="composer-pr-pill"
                     [title]="prAttachmentTooltip(att)"
                   >
-                    <span class="truncate">{{ prAttachmentLabel(att) }}</span>
+                    <span class="truncate">
+                      @if (att.kind === 'pullRequest') {
+                        PR <span class="font-mono">#{{ att.ref.number }}</span> · {{ att.title }}
+                      } @else {
+                        {{ prAttachmentLabel(att) }}
+                      }
+                    </span>
                     <button
                       type="button"
                       class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
@@ -1505,7 +1511,10 @@ function greetingFor(hour: number): string {
                     class="bg-muted border-border/70 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
                     data-testid="composer-issue-pill"
                   >
-                    Issue #{{ issue.key }} · {{ issue.title }}
+                    <span
+                      >Issue <span class="font-mono">#{{ issue.key }}</span> ·
+                      {{ issue.title }}</span
+                    >
                     <button
                       type="button"
                       aria-label="Remove Issue attachment"
@@ -1591,23 +1600,6 @@ function greetingFor(hour: number): string {
               </div>
             }
             <div class="relative">
-              @if (workflowArmed(); as workflow) {
-                <button
-                  hlmBtn
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  [attr.data-testid]="workflow + '-armed'"
-                  [disabled]="sending()"
-                  (click)="workflowArmed.set(undefined)"
-                >
-                  @if (workflow === 'coordinate') {
-                    <ng-container i18n>Coordinator for next Turn. Remove</ng-container>
-                  } @else {
-                    <ng-container i18n>Divide and Conquer for next Turn. Remove</ng-container>
-                  }
-                </button>
-              }
               <div class="relative">
                 @if (hasCommandHighlight()) {
                   <div
@@ -1657,224 +1649,203 @@ function greetingFor(hour: number): string {
               </div>
 
               @if (commandsOpen()) {
-                <div
-                  [class]="commandsListClass()"
-                  [attr.data-placement]="commandsPlacement()"
+                <app-composer-picker
+                  [placement]="commandsPlacement()"
+                  [selectedIndex]="orderedCommands().length > 0 ? selectedCommand() : -1"
+                  label="Commands"
+                  i18n-label
                   data-testid="commands-list"
                 >
-                  <div
-                    hlmCommand
-                    [search]="''"
-                    role="listbox"
-                    aria-label="Commands"
-                    i18n-aria-label
-                  >
-                    <div hlmCommandList class="max-h-[min(20rem,45vh)]">
-                      @for (group of commandGroups(); track group.key) {
-                        <div hlmCommandGroup>
-                          <div hlmCommandGroupLabel>{{ group.label }}</div>
-                          @for (item of group.entries; track item.command.id) {
-                            <button
-                              type="button"
-                              hlmCommandItem
-                              role="option"
-                              class="flex-col items-stretch gap-0.5 text-left"
-                              [value]="item.command.id"
-                              [class.bg-accent]="item.index === selectedCommand()"
-                              [class.text-accent-foreground]="item.index === selectedCommand()"
-                              [attr.aria-selected]="item.index === selectedCommand()"
-                              [attr.data-command-index]="item.index"
-                              [attr.data-testid]="'command-' + item.command.id"
-                              (mouseenter)="selectedCommand.set(item.index)"
-                              (click)="pickCommand(item.command)"
-                            >
-                              <span class="flex w-full items-start justify-between gap-2">
-                                <span class="font-mono text-sm">{{ item.command.invocation }}</span>
-                                <span hlmBadge variant="outline" class="text-[10px]">
-                                  {{ kindLabel(item.command.kind) }}
-                                </span>
-                              </span>
-                              @if (item.command.description; as description) {
-                                <span class="text-muted-foreground w-full text-left text-xs">{{
-                                  description
-                                }}</span>
-                              }
-                              <span
-                                class="text-muted-foreground flex w-full flex-wrap items-center gap-2 text-xs"
-                              >
-                                <span>{{ item.command.owner.name }}</span>
-                                @if (item.command.hint; as hint) {
-                                  <span>
-                                    {{ hintLabel }}
-                                    <span class="font-mono text-xs">{{ hint }}</span>
-                                  </span>
-                                }
-                              </span>
-                            </button>
-                          }
-                        </div>
-                      } @empty {
-                        @if (commandFilter() !== '') {
-                          <p hlmCommandEmpty i18n>No commands match.</p>
-                        }
-                      }
-                    </div>
-                    @if (commandStatus(); as status) {
-                      <p
-                        class="text-muted-foreground border-border border-t px-3 py-2 text-xs"
-                        data-testid="commands-status"
-                      >
-                        {{ status }}
-                      </p>
-                    }
-                  </div>
-                </div>
-              }
-              @if (issueMentionOpen()) {
-                <div
-                  [class]="commandsListClass()"
-                  role="listbox"
-                  aria-label="Issues"
-                  data-testid="composer-issue-popover"
-                >
-                  <div class="max-h-60 overflow-y-auto p-1">
-                    @if (wrongKindPr(); as number) {
-                      <p class="text-muted-foreground px-2 text-xs">
-                        PR #{{ number }} exists: use @
-                      </p>
-                    }
-                    @if (
-                      issueState()?.status === 'unbound' || issueState()?.status === 'scope-missing'
-                    ) {
-                      <button
-                        type="button"
-                        class="underline p-2 text-xs"
-                        (mousedown)="$event.preventDefault(); configureIssues()"
-                      >
-                        Configure tracker
-                      </button>
-                    } @else if (issueState()?.status === 'disconnected') {
-                      <button
-                        type="button"
-                        class="underline p-2 text-xs"
-                        (mousedown)="
-                          $event.preventDefault(); issueNavigation.openSettings.update(increment)
-                        "
-                      >
-                        Open Settings
-                      </button>
-                    } @else {
-                      @for (issue of issueMentionResults(); track issue.key; let i = $index) {
+                  @for (group of commandGroups(); track group.key) {
+                    <div role="group" [attr.aria-label]="group.label">
+                      <div class="text-muted-foreground px-2.5 py-1 text-xs">{{ group.label }}</div>
+                      @for (item of group.entries; track item.command.id) {
                         <button
                           type="button"
                           role="option"
-                          [attr.aria-selected]="selectedIssueMention() === i"
-                          class="hover:bg-accent flex w-full gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs"
-                          [class.bg-accent]="selectedIssueMention() === i"
-                          (mousedown)="$event.preventDefault(); pickIssue(issue)"
+                          class="hover:bg-accent/50 flex w-full flex-col items-start rounded-sm px-2.5 py-1.5 text-left text-xs"
+                          [class.bg-accent]="item.index === selectedCommand()"
+                          [attr.aria-selected]="item.index === selectedCommand()"
+                          [attr.data-command-index]="item.index"
+                          [attr.data-testid]="'command-' + item.command.id"
+                          [title]="item.command.kind === 'skill' ? skillLabel : commandLabel"
+                          (mousedown)="$event.preventDefault()"
+                          (click)="pickCommand(item.command)"
                         >
-                          <span class="font-mono">#{{ issue.key }}</span
-                          ><span>{{ issue.title }}</span>
+                          <span class="flex w-full items-center justify-between gap-2">
+                            <span class="truncate font-mono text-xs">{{
+                              item.command.invocation
+                            }}</span>
+                            @if (item.command.hint; as hint) {
+                              <span class="text-muted-foreground shrink-0 font-mono text-xs">{{
+                                hint
+                              }}</span>
+                            }
+                          </span>
+                          @if (item.command.description; as description) {
+                            <span class="text-muted-foreground">{{ description }}</span>
+                          }
                         </button>
-                      } @empty {
-                        <p class="text-muted-foreground px-2.5 py-2 text-xs">No matching Issues.</p>
                       }
+                    </div>
+                  } @empty {
+                    @if (commandFilter() !== '') {
+                      <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
+                        No commands match.
+                      </p>
                     }
-                  </div>
-                </div>
+                  }
+                  @if (commandStatus(); as status) {
+                    <p
+                      picker-status
+                      class="text-muted-foreground border-border border-t px-2.5 py-1.5 text-xs"
+                      data-testid="commands-status"
+                    >
+                      {{ status }}
+                    </p>
+                  }
+                </app-composer-picker>
+              }
+              @if (issueMentionOpen()) {
+                <app-composer-picker
+                  [placement]="commandsPlacement()"
+                  [selectedIndex]="issueMentionResults().length > 0 ? selectedIssueMention() : -1"
+                  label="Issues"
+                  i18n-label
+                  data-testid="composer-issue-popover"
+                >
+                  @if (wrongKindPr(); as number) {
+                    <p class="text-muted-foreground px-2 text-xs">PR #{{ number }} exists: use @</p>
+                  }
+                  @if (
+                    issueState()?.status === 'unbound' || issueState()?.status === 'scope-missing'
+                  ) {
+                    <button
+                      type="button"
+                      class="underline p-2 text-xs"
+                      (mousedown)="$event.preventDefault(); configureIssues()"
+                    >
+                      Configure tracker
+                    </button>
+                  } @else if (issueState()?.status === 'disconnected') {
+                    <button
+                      type="button"
+                      class="underline p-2 text-xs"
+                      (mousedown)="
+                        $event.preventDefault(); issueNavigation.openSettings.update(increment)
+                      "
+                    >
+                      Open Settings
+                    </button>
+                  } @else {
+                    @for (issue of issueMentionResults(); track issue.key; let i = $index) {
+                      <button
+                        type="button"
+                        role="option"
+                        [attr.aria-selected]="selectedIssueMention() === i"
+                        class="hover:bg-accent flex w-full gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs"
+                        [class.bg-accent]="selectedIssueMention() === i"
+                        (mousedown)="$event.preventDefault()"
+                        (click)="pickIssue(issue)"
+                      >
+                        <span class="font-mono">#{{ issue.key }}</span
+                        ><span>{{ issue.title }}</span>
+                      </button>
+                    } @empty {
+                      <p class="text-muted-foreground px-2.5 py-2 text-xs">No matching Issues.</p>
+                    }
+                  }
+                </app-composer-picker>
               }
               @if (prMentionOpen()) {
-                <div
-                  [class]="commandsListClass()"
-                  role="listbox"
-                  aria-label="Pull requests"
-                  i18n-aria-label
+                <app-composer-picker
+                  [placement]="commandsPlacement()"
+                  [selectedIndex]="prMentionResults().length > 0 ? selectedPrMention() : -1"
+                  label="Pull requests"
+                  i18n-label
                   data-testid="composer-pr-popover"
                 >
-                  <div class="max-h-60 overflow-y-auto p-1">
-                    @if (wrongKindIssue(); as number) {
-                      <p class="text-muted-foreground px-2 text-xs">
-                        Issue {{ number }} exists: use !
-                      </p>
-                    }
-                    @for (pr of prMentionResults(); track pr.ref.number; let i = $index) {
-                      <button
-                        type="button"
-                        role="option"
-                        [attr.aria-selected]="selectedPrMention() === i"
-                        [attr.data-pr-index]="i"
-                        [attr.data-testid]="'pr-mention-option-' + pr.ref.number"
-                        class="flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
-                        [class]="
-                          selectedPrMention() === i
-                            ? 'bg-accent text-accent-foreground'
-                            : 'hover:bg-accent/50'
-                        "
-                        (mousedown)="$event.preventDefault(); pickPrMention(pr)"
+                  @if (wrongKindIssue(); as number) {
+                    <p class="text-muted-foreground px-2 text-xs">
+                      Issue {{ number }} exists: use !
+                    </p>
+                  }
+                  @for (pr of prMentionResults(); track pr.ref.number; let i = $index) {
+                    <button
+                      type="button"
+                      role="option"
+                      [attr.aria-selected]="selectedPrMention() === i"
+                      [attr.data-pr-index]="i"
+                      [attr.data-testid]="'pr-mention-option-' + pr.ref.number"
+                      class="flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
+                      [class]="
+                        selectedPrMention() === i
+                          ? 'bg-accent text-accent-foreground'
+                          : 'hover:bg-accent/50'
+                      "
+                      (mousedown)="$event.preventDefault()"
+                      (click)="pickPrMention(pr)"
+                    >
+                      <span class="flex min-w-0 items-center gap-2">
+                        <span class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
+                          #{{ pr.ref.number }}
+                        </span>
+                        <span class="truncate font-medium">{{ pr.title }}</span>
+                      </span>
+                      <span
+                        class="text-muted-foreground max-w-[40%] shrink-0 truncate font-mono text-xs"
                       >
-                        <span class="flex min-w-0 items-center gap-2">
-                          <span
-                            class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
-                          >
-                            #{{ pr.ref.number }}
-                          </span>
-                          <span class="truncate font-medium">{{ pr.title }}</span>
-                        </span>
-                        <span class="text-muted-foreground shrink-0 font-mono text-xs">
-                          {{ pr.headRef }} · @{{ pr.author.login }}
-                        </span>
-                      </button>
-                    } @empty {
-                      <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
-                        @if (prLookupLoading()) {
-                          Looking up Pull request…
-                        } @else {
-                          No matching Pull requests.
-                        }
-                      </p>
-                    }
-                  </div>
-                </div>
+                        {{ pr.headRef }} · @{{ pr.author.login }}
+                      </span>
+                    </button>
+                  } @empty {
+                    <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
+                      @if (prLookupLoading()) {
+                        Looking up Pull request…
+                      } @else {
+                        No matching Pull requests.
+                      }
+                    </p>
+                  }
+                </app-composer-picker>
               }
               @if (fileMentionOpen()) {
-                <div
-                  [class]="commandsListClass()"
-                  role="listbox"
-                  aria-label="Files"
-                  i18n-aria-label
+                <app-composer-picker
+                  [placement]="commandsPlacement()"
+                  [selectedIndex]="fileMentionResults().length > 0 ? selectedFileMention() : -1"
+                  label="Files"
+                  i18n-label
                   data-testid="composer-file-popover"
                 >
-                  <div class="max-h-60 overflow-y-auto p-1">
-                    @for (filePath of fileMentionResults(); track filePath; let i = $index) {
-                      <button
-                        type="button"
-                        role="option"
-                        [attr.aria-selected]="selectedFileMention() === i"
-                        [attr.data-file-index]="i"
-                        [attr.data-file-path]="filePath"
-                        data-testid="file-mention-option"
-                        class="flex w-full items-center rounded-sm px-2.5 py-1.5 text-left outline-none"
-                        [class]="
-                          selectedFileMention() === i
-                            ? 'bg-accent text-accent-foreground'
-                            : 'hover:bg-accent/50'
-                        "
-                        (mouseenter)="selectedFileMention.set(i)"
-                        (mousedown)="$event.preventDefault(); pickFileMention(filePath)"
-                      >
-                        <span class="truncate font-mono text-xs">{{ filePath }}</span>
-                      </button>
-                    } @empty {
-                      <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
-                        @if (fileMentionLoading()) {
-                          Searching files…
-                        } @else {
-                          No matching files.
-                        }
-                      </p>
-                    }
-                  </div>
-                </div>
+                  @for (filePath of fileMentionResults(); track filePath; let i = $index) {
+                    <button
+                      type="button"
+                      role="option"
+                      [attr.aria-selected]="selectedFileMention() === i"
+                      [attr.data-file-index]="i"
+                      [attr.data-file-path]="filePath"
+                      data-testid="file-mention-option"
+                      class="flex w-full items-center rounded-sm px-2.5 py-1.5 text-left outline-none"
+                      [class]="
+                        selectedFileMention() === i
+                          ? 'bg-accent text-accent-foreground'
+                          : 'hover:bg-accent/50'
+                      "
+                      (mousedown)="$event.preventDefault()"
+                      (click)="pickFileMention(filePath)"
+                    >
+                      <span class="truncate font-mono text-xs">{{ filePath }}</span>
+                    </button>
+                  } @empty {
+                    <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
+                      @if (fileMentionLoading()) {
+                        Searching files…
+                      } @else {
+                        No matching files.
+                      }
+                    </p>
+                  }
+                </app-composer-picker>
               }
             </div>
             @if (workerHint(); as hint) {
@@ -2362,11 +2333,6 @@ export class SessionView implements OnInit {
   /** The `/` Commands list is open. */
   protected readonly commandsOpen = signal(false);
   protected readonly commandsPlacement = signal<PopoverPlacement>('down');
-  protected readonly commandsListClass = computed(() =>
-    this.commandsPlacement() === 'up'
-      ? 'bg-popover text-popover-foreground border-border absolute bottom-full z-30 mb-1 w-full overflow-hidden rounded-md border shadow-md'
-      : 'bg-popover text-popover-foreground border-border absolute top-full z-30 mt-1 w-full overflow-hidden rounded-md border shadow-md',
-  );
   /** Selected index in the filtered Commands list. */
   protected readonly selectedCommand = signal(0);
 
@@ -2650,7 +2616,13 @@ export class SessionView implements OnInit {
     () => $localize`Agent, model and effort: ${this.agentName()}`,
   );
 
-  protected readonly workflowArmed = signal<WorkflowKind | undefined>(undefined);
+  private readonly workflowPrefix = computed(() =>
+    /^\s*\/(coordinate|divide-and-conquer)(?=\s|$)\s*/.exec(this.draft()),
+  );
+  protected readonly workflowArmed = computed<WorkflowKind | undefined>(() => {
+    const workflow = this.workflowPrefix()?.[1];
+    return workflow === 'coordinate' || workflow === 'divide-and-conquer' ? workflow : undefined;
+  });
 
   protected readonly commands = computed<ReadonlyArray<Command>>(() => {
     const owner: ActionOwner = { kind: 'spence', name: $localize`Spence` };
@@ -3026,13 +2998,8 @@ export class SessionView implements OnInit {
     this.running() ? this.composerReady() : this.canSend(),
   );
 
-  protected readonly kindCommand = $localize`Command`;
-  protected readonly kindSkill = $localize`Skill`;
-  protected readonly hintLabel = $localize`Hint`;
-
-  protected kindLabel(kind: Command['kind']): string {
-    return kind === 'skill' ? this.kindSkill : this.kindCommand;
-  }
+  protected readonly skillLabel = $localize`Skill`;
+  protected readonly commandLabel = $localize`Command`;
   protected readonly permissionMode = computed(() => this.thread().permissionMode ?? 'auto');
   protected readonly workflowInterruptedDetail = WORKFLOW_INTERRUPTED_DETAIL;
   protected readonly pendingPermission = computed((): DockPermission | null => {
@@ -4238,14 +4205,14 @@ export class SessionView implements OnInit {
       switch (event.key) {
         case 'ArrowDown': {
           event.preventDefault();
-          this.selectedCommand.update((index) => Math.min(index + 1, ordered.length - 1));
-          this.scrollSelectedCommandIntoView();
+          this.selectedCommand.update((index) =>
+            Math.min(index + 1, Math.max(0, ordered.length - 1)),
+          );
           return;
         }
         case 'ArrowUp': {
           event.preventDefault();
           this.selectedCommand.update((index) => Math.max(index - 1, 0));
-          this.scrollSelectedCommandIntoView();
           return;
         }
         case 'Enter': {
@@ -4337,13 +4304,6 @@ export class SessionView implements OnInit {
     if (!this.canSubmit()) return;
     event.preventDefault();
     void this.send();
-  }
-
-  private scrollSelectedCommandIntoView(): void {
-    const selected = this.host.nativeElement.querySelector<HTMLElement>(
-      `[data-command-index="${this.selectedCommand()}"]`,
-    );
-    selected?.scrollIntoView?.({ block: 'nearest' });
   }
 
   protected setModel(value: string | undefined | null): void {
@@ -4600,21 +4560,18 @@ export class SessionView implements OnInit {
     if (this.sending() || this.running() || this.compacting() || this.clearing()) return;
     this.commandsOpen.set(false);
     this.dismissedSlash = null;
+    const current = this.draft();
     const token = this.activeSlash();
-    if (token !== null) {
-      const next = removeSlashToken(this.draft(), token);
-      this.draft.set(next);
-      const composer = this.composerInput()?.nativeElement;
-      if (composer !== undefined) {
-        composer.value = next;
-        const caret = Math.min(token.start, next.length);
-        composer.setSelectionRange(caret, caret);
-        this.composerCaret.set({ start: caret, end: caret });
-      }
-    } else if (this.draft().trim() === `/${workflow}`) {
-      this.draft.set('');
-    }
-    this.workflowArmed.set(workflow);
+    const existingPrefix = this.workflowPrefix()?.[0] ?? '';
+    const body =
+      token !== null && token.start >= existingPrefix.length
+        ? removeSlashToken(current.slice(existingPrefix.length), {
+            ...token,
+            start: token.start - existingPrefix.length,
+            end: token.end - existingPrefix.length,
+          })
+        : current.slice(existingPrefix.length);
+    this.applyComposerText(`/${workflow} ${body.trimStart()}`);
     // The Session actions menu restores focus to its trigger as it closes.
     queueMicrotask(() => {
       if (this.workflowArmed() === workflow) {
@@ -5083,26 +5040,33 @@ export class SessionView implements OnInit {
     if (!this.canSend()) return;
     this.fileMentionOpen.set(false);
     this.prMentionOpen.set(false);
-    const { text, images, quotes, pastes, trimmed, parts } = this.composeParts();
+    const workflow = this.workflowArmed();
+    const { text, images, quotes, pastes, trimmed, parts } = this.composeParts(
+      this.workflowPrefix()?.[0].length ?? 0,
+    );
     if (images.length === 0 && quotes.length === 0 && pastes.length === 0) {
-      if (trimmed === '/coordinate' || trimmed === '/divide-and-conquer') {
-        this.armWorkflow(trimmed === '/coordinate' ? 'coordinate' : 'divide-and-conquer');
-        return;
-      }
-      if (trimmed === '/clear') {
+      if (workflow === undefined && trimmed === '/clear') {
         this.commandsOpen.set(false);
         void this.onClear();
         return;
       }
-      if (trimmed === '/compact' && this.supportsCompaction()) {
+      if (workflow === undefined && trimmed === '/compact' && this.supportsCompaction()) {
         this.commandsOpen.set(false);
         void this.onCompact();
         return;
       }
     }
-    const workflow = this.workflowArmed();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
+    if (
+      workflow !== undefined &&
+      parts.length === 0 &&
+      pullRequests.length === 0 &&
+      issues.length === 0
+    ) {
+      this.armWorkflow(workflow);
+      return;
+    }
     this.sending.set(true);
     // A draft that chose "New worktree" gets its worktree now; if that fails the message stays in the Composer.
     if (!((await this.composerStatus()?.prepare(trimmed)) ?? true)) {
@@ -5115,7 +5079,6 @@ export class SessionView implements OnInit {
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      if (this.workflowArmed() === workflow) this.workflowArmed.set(undefined);
       this.sentTurn = exit.value;
       this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
       this.messageSent.emit(this.sessionId());
@@ -5144,7 +5107,7 @@ export class SessionView implements OnInit {
   }
 
   /** The Composer as Message parts: Images first, then Quotes, then its text (including folded pastes). */
-  private composeParts(): {
+  private composeParts(prefixLength = 0): {
     readonly text: string;
     readonly images: ReadonlyArray<Attached>;
     readonly quotes: ReadonlyArray<ComposerQuote>;
@@ -5156,7 +5119,7 @@ export class SessionView implements OnInit {
     const images = this.images();
     const quotes = this.attachedQuotes();
     const pastes = this.attachedPastes();
-    const combinedText = buildPromptTextWithPastes(text, pastes);
+    const combinedText = buildPromptTextWithPastes(text.slice(prefixLength), pastes);
     const trimmed = combinedText.trim();
     const parts: Array<MessagePart> = [...imageParts(images), ...quoteParts(quotes)];
     if (trimmed !== '') parts.push({ _tag: 'text', text: combinedText });

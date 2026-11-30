@@ -27,7 +27,7 @@ const startMock = async () => {
       labels: outsideScope ? [] : [{ name: 'work' }],
       assignees: [{ login: 'octocat' }],
       comments: 0,
-      body: 'Issue context body',
+      body: 'Issue context body\n\n- [x] Reproduce the issue\n- [ ] Confirm the fix',
     });
     const send = (body: unknown) => {
       response.writeHead(200, {
@@ -162,21 +162,18 @@ test('connects, binds, browses and sends an Issue reference', async ({ spence, m
   await page.keyboard.press('Escape');
   await page.getByTestId('add-project').click();
   await page.getByTestId('new-session').click();
-  await page.getByTestId('current-project').click({ button: 'right' });
-  await page.getByTestId('project-menu-settings').click();
+  await page.getByTestId('rail-nav-issues').click();
+  await page.getByTestId('issues-guidance').getByRole('button').click();
   const tracker = settings.locator('app-project-issue-tracker');
   await tracker.locator('input').first().fill('acme/spence');
-  await tracker
-    .getByRole('button', { name: spence.t({ en: 'Choose scope', es: 'Elegir alcance' }) })
-    .click();
   await tracker.getByTestId('tracker-scope').getByRole('combobox').click();
   await page.getByTestId('tracker-scope-option').filter({ hasText: 'Label: work' }).click();
   await tracker.getByTestId('bind-tracker').click();
-  await expect(tracker).toContainText('acme/spence · Label: work');
+  await expect(tracker).toContainText('acme/spence');
+  await expect(tracker).toContainText('Label: work');
+  const largeList = mockTracker.waitForSlowList();
   await page.keyboard.press('Escape');
   const composer = page.getByTestId('composer-input');
-  const largeList = mockTracker.waitForSlowList();
-  await page.getByTestId('sidebar-issues').click();
   await largeList;
   await page.getByTestId('rail-nav-sessions').click();
   const started = Date.now();
@@ -203,15 +200,16 @@ test('connects, binds, browses and sends an Issue reference', async ({ spence, m
   mockTracker.setOutsideScope(false);
   await page.getByTestId('rail-nav-sessions').click();
   await page.getByTestId('message-issue-pill').click();
+  const filter = page.getByTestId('issue-filter-trigger');
+  await filter.click();
   const search = page.getByTestId('issue-search');
   await expect(search).toBeVisible();
   await search.fill('Fix composer');
-  await expect(page.getByText('Issue context body')).toBeVisible();
+  await filter.click();
+  await expect(page.getByText('Issue context body', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('issue-viewer-pane').getByRole('checkbox').first()).toBeChecked();
   await expect(
-    page
-      .locator('app-issues-page section')
-      .first()
-      .getByRole('button', { name: /Fix composer workflow/ }),
+    page.getByTestId('issue-list-pane').getByRole('button', { name: /Fix composer workflow/ }),
   ).toBeVisible();
   await spence.shot('issues-detail', { mask: [page.getByTestId('project-path')] });
   await page.getByTestId('reference-issue').click();
@@ -279,17 +277,27 @@ test('connects Azure Boards, binds a Project and sends a native Bug', async ({ s
   await tracker.getByRole('combobox').first().click();
   await page.getByRole('option', { name: 'Azure Boards' }).click();
   await tracker.locator('input').first().fill('org/project');
-  await tracker
-    .getByRole('button', { name: spence.t({ en: 'Choose scope', es: 'Elegir alcance' }) })
-    .click();
   await tracker.getByTestId('tracker-scope').getByRole('combobox').click();
-  await page.getByTestId('tracker-scope-option').filter({ hasText: 'Entire project' }).click();
+  await page
+    .getByTestId('tracker-scope-option')
+    .filter({ hasText: spence.t({ en: 'Entire project', es: 'Proyecto completo' }) })
+    .click();
   await tracker.getByTestId('bind-tracker').click();
-  await expect(tracker).toContainText('org/project · Entire project');
+  await expect(tracker).toContainText('org/project');
+  await expect(tracker).toContainText(spence.t({ en: 'Entire project', es: 'Proyecto completo' }));
   await page.keyboard.press('Escape');
-  await page.getByTestId('sidebar-issues').click();
+  await page.getByTestId('rail-nav-issues').click();
   await expect(page.getByRole('button', { name: /Azure bug/ })).toBeVisible();
   await spence.shot('issues-list', { mask: [page.getByTestId('project-path')] });
+  const filter = page.getByTestId('issue-filter-trigger');
+  await filter.click();
+  const filterPanel = page.getByTestId('issue-filter-popover');
+  await filterPanel.locator('#issue-state-filter').click();
+  await page.getByRole('option', { name: spence.t({ en: 'Closed', es: 'Cerrado' }) }).click();
+  await expect(page.getByRole('button', { name: /Azure bug/ })).toBeHidden();
+  await filterPanel.getByTestId('issue-filter-reset').click();
+  await filter.click();
+  await expect(page.getByRole('button', { name: /Azure bug/ })).toBeVisible();
   await page.getByRole('button', { name: /Azure bug/ }).click();
   await page.getByTestId('reference-issue').click();
   const composer = page.getByTestId('composer-input');

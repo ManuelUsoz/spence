@@ -57,6 +57,9 @@
       "@ui/breadcrumb": ["./src/app/ui/breadcrumb/src/index.ts"],
       "@ui/select": ["./src/app/ui/select/src/index.ts"],
       "@ui/autocomplete": ["./src/app/ui/autocomplete/src/index.ts"],
+      "@ui/list-view-empty": ["./src/app/ui/list-view-empty/index.ts"],
+      "@ui/composer-picker": ["./src/app/ui/composer-picker/index.ts"],
+      "@ui/list-filter": ["./src/app/ui/list-filter/index.ts"],
       "@ui/popover": ["./src/app/ui/popover/src/index.ts"],
       "@ui/diff": ["./src/app/ui/diff/index.ts"]
     }

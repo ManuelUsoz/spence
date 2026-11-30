@@ -14,15 +14,19 @@ import type { TrackerAccountState } from '../../../../shared/issue-trackers/issu
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 class="mt-9 mb-1.5 text-sm font-semibold" i18n>Issue trackers</h2>
-    <div class="border-border/60 border-t py-3 text-sm">
-      <p class="font-medium">GitHub</p>
-      <p class="text-muted-foreground" i18n>Uses your GitHub account from Git hosts</p>
-      <button hlmBtn variant="link" type="button" (click)="openGitHosts.emit()" i18n>
+    <div
+      class="border-border/60 flex flex-wrap items-center justify-between gap-3 border-t py-4 text-sm"
+    >
+      <div class="flex flex-col gap-1">
+        <h3 class="font-medium">GitHub</h3>
+        <p class="text-muted-foreground" i18n>Uses your GitHub account from Git hosts</p>
+      </div>
+      <button hlmBtn variant="outline" size="sm" type="button" (click)="openGitHosts.emit()" i18n>
         Go to Git hosts
       </button>
     </div>
-    <div class="border-border/60 border-t py-3 text-sm">
-      <p class="font-medium">Azure DevOps</p>
+    <div class="border-border/60 flex flex-col items-start gap-2 border-t py-4 text-sm">
+      <h3 class="font-medium">Azure DevOps</h3>
       @if (failed()) {
         <p class="text-destructive" i18n>Could not load Issue tracker accounts.</p>
         <button hlmBtn variant="outline" (click)="load()" i18n>Retry</button>
@@ -35,40 +39,47 @@ import type { TrackerAccountState } from '../../../../shared/issue-trackers/issu
         }
         @if (account.status === 'connected') {
           <p class="text-muted-foreground" i18n>Connected</p>
-          <button hlmBtn variant="outline" [disabled]="busy()" (click)="verify()" i18n>
-            Verify
-          </button>
-          <button
-            hlmBtn
-            variant="outline"
-            [disabled]="busy()"
-            (click)="confirmDisconnect.set(true)"
-            i18n
-          >
-            Disconnect
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button hlmBtn variant="outline" size="sm" [disabled]="busy()" (click)="verify()" i18n>
+              Verify
+            </button>
+            <button
+              hlmBtn
+              variant="outline"
+              [disabled]="busy()"
+              size="sm"
+              (click)="confirmDisconnect.set(true)"
+              i18n
+            >
+              Disconnect
+            </button>
+          </div>
         } @else {
           <p class="text-muted-foreground" i18n>
             Enter a Personal Access Token with Work Items: Read and Project and Team: read.
           </p>
-          <input
-            hlmInput
-            type="password"
-            autocomplete="off"
-            aria-label="Azure DevOps personal access token"
-            i18n-aria-label
-            [value]="token()"
-            (input)="onInput($event)"
-          />
-          <button
-            hlmBtn
-            data-testid="azure-connect"
-            [disabled]="busy() || !token().trim()"
-            (click)="connect()"
-            i18n
-          >
-            Connect
-          </button>
+          <div class="flex w-full max-w-lg flex-wrap items-center gap-2">
+            <input
+              hlmInput
+              class="min-w-40 flex-1"
+              type="password"
+              autocomplete="off"
+              aria-label="Azure DevOps personal access token"
+              i18n-aria-label
+              [value]="token()"
+              (input)="onInput($event)"
+            />
+            <button
+              hlmBtn
+              size="sm"
+              data-testid="azure-connect"
+              [disabled]="busy() || !token().trim()"
+              (click)="connect()"
+              i18n
+            >
+              Connect
+            </button>
+          </div>
         }
       } @else {
         <p i18n>Loading…</p>

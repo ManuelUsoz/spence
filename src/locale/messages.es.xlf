@@ -1601,38 +1601,6 @@
         <source>New Pull request</source>
         <target state="translated">Nuevo Pull request</target>
       </trans-unit>
-      <trans-unit id="8829497237648100098" datatype="html">
-        <source>Filter</source>
-        <target state="translated">Filtrar</target>
-      </trans-unit>
-      <trans-unit id="8926226212868989142" datatype="html">
-        <source>Filter Pull requests</source>
-        <target state="translated">Filtrar Pull requests</target>
-      </trans-unit>
-      <trans-unit id="5478121364779850827" datatype="html">
-        <source> Reset </source>
-        <target state="translated"> Restablecer </target>
-      </trans-unit>
-      <trans-unit id="1504643220325756927" datatype="html">
-        <source>Pull request filters</source>
-        <target state="translated">Filtros de Pull requests</target>
-      </trans-unit>
-      <trans-unit id="8386976308507652568" datatype="html">
-        <source> All </source>
-        <target state="translated"> Todos </target>
-      </trans-unit>
-      <trans-unit id="7107112349685470158" datatype="html">
-        <source> Mine </source>
-        <target state="translated"> Míos </target>
-      </trans-unit>
-      <trans-unit id="7891820536597573003" datatype="html">
-        <source> Review requested </source>
-        <target state="translated"> Revisión solicitada </target>
-      </trans-unit>
-      <trans-unit id="190986326497977911" datatype="html">
-        <source>Filter Pull requests…</source>
-        <target state="translated">Filtrar Pull requests…</target>
-      </trans-unit>
       <trans-unit id="4475093671158329161" datatype="html">
         <source>Pin</source>
         <target state="translated">Fijar</target>
@@ -1657,21 +1625,25 @@
         <source> Reconnect </source>
         <target state="translated"> Reconectar </target>
       </trans-unit>
-      <trans-unit id="6492421042208643881" datatype="html">
-        <source> Select a Project to view Pull requests. </source>
-        <target state="translated"> Selecciona un Proyecto para ver los Pull requests. </target>
+      <trans-unit id="3249749106515908090" datatype="html">
+        <source>Select a Project to view Pull requests.</source>
+        <target state="translated">Selecciona un Proyecto para ver los Pull requests.</target>
       </trans-unit>
-      <trans-unit id="2578981551411709309" datatype="html">
-        <source> Connect GitHub to view Pull requests. </source>
-        <target state="translated"> Conecta GitHub para ver los Pull requests. </target>
+      <trans-unit id="6300005970268644778" datatype="html">
+        <source>Pull requests are unavailable</source>
+        <target state="translated">Los Pull requests no están disponibles</target>
+      </trans-unit>
+      <trans-unit id="1883757981737754979" datatype="html">
+        <source>Connect GitHub to view Pull requests.</source>
+        <target state="translated">Conecta GitHub para ver los Pull requests.</target>
       </trans-unit>
       <trans-unit id="3675864691174117531" datatype="html">
         <source> Connect GitHub </source>
         <target state="translated"> Conectar GitHub </target>
       </trans-unit>
-      <trans-unit id="1340802010314295669" datatype="html">
-        <source> No Pull requests in <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/> yet. </source>
-        <target state="translated"> Todavía no hay Pull requests en <x id="INTERPOLATION" equiv-text="{{ project.name }}"/>. </target>
+      <trans-unit id="7587146965110058120" datatype="html">
+        <source>No Pull requests in <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/> yet.</source>
+        <target state="translated">Todavía no hay Pull requests en <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/>.</target>
       </trans-unit>
       <trans-unit id="3372020843772441151" datatype="html">
         <source> No matching Pull requests. </source>
@@ -1693,9 +1665,37 @@
         <source> Loading Pull request… </source>
         <target state="translated"> Cargando Pull request… </target>
       </trans-unit>
+      <trans-unit id="6211509418925288960" datatype="html">
+        <source>Select a Pull request to see its details.</source>
+        <target state="translated">Selecciona un Pull request para ver sus detalles.</target>
+      </trans-unit>
       <trans-unit id="1841541108325449829" datatype="html">
         <source>Loading Pull requests…</source>
         <target state="translated">Cargando Pull requests…</target>
+      </trans-unit>
+      <trans-unit id="1504643220325756927" datatype="html">
+        <source>Pull request filters</source>
+        <target state="translated">Filtros de Pull requests</target>
+      </trans-unit>
+      <trans-unit id="1616102757855967475" datatype="html">
+        <source>All</source>
+        <target state="translated">Todos</target>
+      </trans-unit>
+      <trans-unit id="2514955190759164774" datatype="html">
+        <source>Mine</source>
+        <target state="translated">Míos</target>
+      </trans-unit>
+      <trans-unit id="6167915802743236938" datatype="html">
+        <source>Review requested</source>
+        <target state="translated">Revisión solicitada</target>
+      </trans-unit>
+      <trans-unit id="8926226212868989142" datatype="html">
+        <source>Filter Pull requests</source>
+        <target state="translated">Filtrar Pull requests</target>
+      </trans-unit>
+      <trans-unit id="190986326497977911" datatype="html">
+        <source>Filter Pull requests…</source>
+        <target state="translated">Filtrar Pull requests…</target>
       </trans-unit>
       <trans-unit id="3870104278217847947" datatype="html">
         <source>Reconnect GitHub in Settings · cached</source>
@@ -1817,6 +1817,10 @@
       <trans-unit id="5131833610864506985" datatype="html">
         <source><x id="PH" equiv-text="this.agentName()"/> isn&apos;t supported</source>
         <target><x id="PH" equiv-text="this.agentName()"/> no es compatible</target>
+      </trans-unit>
+      <trans-unit id="4585732733121965815" datatype="html">
+        <source>Loading checkout details…</source>
+        <target state="translated">Cargando detalles de la rama…</target>
       </trans-unit>
       <trans-unit id="2781900462234950493" datatype="html">
         <source>Where this Session works</source>
@@ -2670,14 +2674,6 @@
         <source>Remove pasted text</source>
         <target state="translated">Quitar texto pegado</target>
       </trans-unit>
-      <trans-unit id="8703062781631307974" datatype="html">
-        <source>Coordinator for next Turn. Remove</source>
-        <target state="translated">Coordinador para el siguiente Turno. Quitar</target>
-      </trans-unit>
-      <trans-unit id="8330614191397173835" datatype="html">
-        <source>Divide and Conquer for next Turn. Remove</source>
-        <target state="translated">Divide y conquista para el siguiente Turno. Quitar</target>
-      </trans-unit>
       <trans-unit id="8066608938393600549" datatype="html">
         <source>Message</source>
         <target>Mensaje</target>
@@ -2686,9 +2682,13 @@
         <source>Commands</source>
         <target>Comandos</target>
       </trans-unit>
-      <trans-unit id="6438104683709175776" datatype="html">
-        <source>No commands match.</source>
-        <target>Ningún comando coincide.</target>
+      <trans-unit id="2596653466354616482" datatype="html">
+        <source> No commands match. </source>
+        <target state="translated"> Ningún comando coincide. </target>
+      </trans-unit>
+      <trans-unit id="1176990449799757498" datatype="html">
+        <source>Issues</source>
+        <target>Incidencias</target>
       </trans-unit>
       <trans-unit id="6944624327744535984" datatype="html">
         <source><x id="START_BLOCK_IF" equiv-text="@if (prLookupLoading()) {"/> Looking up Pull request… <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> No matching Pull requests. <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
@@ -2830,17 +2830,13 @@
         <source>No Agent actions advertised.</source>
         <target>El Agente no anuncia acciones.</target>
       </trans-unit>
-      <trans-unit id="1795589471045938719" datatype="html">
-        <source>Command</source>
-        <target>Comando</target>
-      </trans-unit>
       <trans-unit id="6387879863897234206" datatype="html">
         <source>Skill</source>
-        <target>Habilidad</target>
+        <target state="translated">Habilidad</target>
       </trans-unit>
-      <trans-unit id="5135659169158832318" datatype="html">
-        <source>Hint</source>
-        <target>Sugerencia</target>
+      <trans-unit id="1795589471045938719" datatype="html">
+        <source>Command</source>
+        <target state="translated">Comando</target>
       </trans-unit>
       <trans-unit id="6483675625701187931" datatype="html">
         <source>You can attach up to 5 Pull request references per Message.</source>
@@ -3357,33 +3353,21 @@
         <source>{VAR_PLURAL, plural, =1 {Serving 1 Remote device} other {Serving <x id="INTERPOLATION"/> Remote devices}}</source>
         <target state="translated">{VAR_PLURAL, plural, =1 {Sirviendo a 1 Dispositivo remoto} other {Sirviendo a <x id="INTERPOLATION"/> Dispositivos remotos}}</target>
       </trans-unit>
-      <trans-unit id="1176990449799757498" datatype="html">
-        <source>Issues</source>
-        <target>Incidencias</target>
-      </trans-unit>
-      <trans-unit id="2172902003676402663" datatype="html">
-        <source> Refresh </source>
-        <target> Actualizar </target>
+      <trans-unit id="2185312885689973049" datatype="html">
+        <source> Issues </source>
+        <target state="translated"> Incidencias </target>
       </trans-unit>
       <trans-unit id="804902831594908492" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ degradedMessage() }}"/> · cached<x id="INTERPOLATION_1" equiv-text="{{ cacheAge() }}"/></source>
         <target><x id="INTERPOLATION" equiv-text="{{ degradedMessage() }}"/> · en caché<x id="INTERPOLATION_1" equiv-text="{{ cacheAge() }}"/></target>
       </trans-unit>
-      <trans-unit id="7228080640525385992" datatype="html">
-        <source>Configure an issue tracker for this Project.</source>
-        <target>Configura un gestor de incidencias para este proyecto.</target>
+      <trans-unit id="2132888768776290575" datatype="html">
+        <source> Connect this Project to GitHub Issues or Azure Boards. Choose the entire tracker project or narrow which issues appear here. </source>
+        <target state="translated"> Conecta este Proyecto a GitHub Issues o Azure Boards. Elige el proyecto completo del gestor o limita las incidencias que se muestran aquí. </target>
       </trans-unit>
-      <trans-unit id="5161225038105179720" datatype="html">
-        <source>The issue tracker account is disconnected.</source>
-        <target>La cuenta del gestor de incidencias está desconectada.</target>
-      </trans-unit>
-      <trans-unit id="8841293633241105845" datatype="html">
-        <source>The issue tracker is unavailable.</source>
-        <target>El gestor de incidencias no está disponible.</target>
-      </trans-unit>
-      <trans-unit id="6463856575075392187" datatype="html">
-        <source> Configure tracker </source>
-        <target> Configurar gestor </target>
+      <trans-unit id="7625062343728284685" datatype="html">
+        <source> Set up issue tracker </source>
+        <target state="translated"> Configurar gestor de incidencias </target>
       </trans-unit>
       <trans-unit id="2512673725740608725" datatype="html">
         <source> Open Settings </source>
@@ -3393,61 +3377,49 @@
         <source>The selected tracker scope is no longer available.</source>
         <target>El alcance seleccionado ya no está disponible.</target>
       </trans-unit>
-      <trans-unit id="2944994372237995777" datatype="html">
-        <source> Choose scope </source>
-        <target> Elegir alcance </target>
+      <trans-unit id="5953559534480711485" datatype="html">
+        <source>Choose scope</source>
+        <target state="translated">Elegir alcance</target>
       </trans-unit>
       <trans-unit id="264409204990344056" datatype="html">
         <source>Reconnect the issue tracker · cached<x id="INTERPOLATION" equiv-text="{{ cacheAge() }}"/></source>
         <target>Vuelve a conectar el gestor de incidencias · en caché<x id="INTERPOLATION" equiv-text="{{ cacheAge() }}"/></target>
       </trans-unit>
-      <trans-unit id="4386066512707472988" datatype="html">
-        <source>Search Issues</source>
-        <target>Buscar incidencias</target>
-      </trans-unit>
-      <trans-unit id="7928977294374267222" datatype="html">
-        <source>Issue state</source>
-        <target>Estado de la incidencia</target>
-      </trans-unit>
-      <trans-unit id="1616102757855967475" datatype="html">
-        <source>All</source>
-        <target>Todas</target>
-      </trans-unit>
-      <trans-unit id="8224724288725812333" datatype="html">
-        <source>Assignee</source>
-        <target>Asignación</target>
-      </trans-unit>
-      <trans-unit id="8735898909983023348" datatype="html">
-        <source>Assigned to me</source>
-        <target>Asignadas a mí</target>
-      </trans-unit>
       <trans-unit id="5688689512360192323" datatype="html">
         <source>Loading Issues…</source>
         <target>Cargando incidencias…</target>
       </trans-unit>
-      <trans-unit id="117954017715534854" datatype="html">
-        <source>comments</source>
-        <target>comentarios</target>
-      </trans-unit>
-      <trans-unit id="7701657782894921598" datatype="html">
-        <source>No Issues found.</source>
-        <target>No se encontraron incidencias.</target>
+      <trans-unit id="3400140175767979172" datatype="html">
+        <source> No Issues found. </source>
+        <target state="translated"> No se encontraron incidencias. </target>
       </trans-unit>
       <trans-unit id="5688462374174490321" datatype="html">
         <source> Load more </source>
         <target> Cargar más </target>
       </trans-unit>
-      <trans-unit id="850074550601673798" datatype="html">
-        <source> Back to Issues </source>
-        <target> Volver a incidencias </target>
+      <trans-unit id="3652002237593351847" datatype="html">
+        <source> ← Back to Issues </source>
+        <target state="translated"> ← Volver a incidencias </target>
       </trans-unit>
       <trans-unit id="148620010862619300" datatype="html">
         <source>Loading Issue…</source>
         <target>Cargando incidencia…</target>
       </trans-unit>
-      <trans-unit id="5275640792644102487" datatype="html">
-        <source> Select an Issue to see its details. </source>
-        <target> Selecciona una incidencia para ver sus detalles. </target>
+      <trans-unit id="3841424367903092222" datatype="html">
+        <source>Select an issue to see its details.</source>
+        <target state="translated">Selecciona una incidencia para ver sus detalles.</target>
+      </trans-unit>
+      <trans-unit id="4072036974664403250" datatype="html">
+        <source>Set up Issues</source>
+        <target state="translated">Configurar incidencias</target>
+      </trans-unit>
+      <trans-unit id="5161225038105179720" datatype="html">
+        <source>The issue tracker account is disconnected.</source>
+        <target>La cuenta del gestor de incidencias está desconectada.</target>
+      </trans-unit>
+      <trans-unit id="8841293633241105845" datatype="html">
+        <source>The issue tracker is unavailable.</source>
+        <target>El gestor de incidencias no está disponible.</target>
       </trans-unit>
       <trans-unit id="6374631628438894394" datatype="html">
         <source>Rate limit reached</source>
@@ -3460,6 +3432,34 @@
       <trans-unit id="2164866946136432996" datatype="html">
         <source>Rate limit reached · resets <x id="time" equiv-text="new Date(reset).toLocaleTimeString(undefined, { hour: &apos;2-digit&apos;, minute: &apos;2-digit&apos; })"/></source>
         <target>Límite de solicitudes alcanzado · se restablece a las <x id="time" equiv-text="new Date(reset).toLocaleTimeString(undefined, { hour: &apos;2-digit&apos;, minute: &apos;2-digit&apos; })"/></target>
+      </trans-unit>
+      <trans-unit id="7928977294374267222" datatype="html">
+        <source>Issue state</source>
+        <target>Estado de la incidencia</target>
+      </trans-unit>
+      <trans-unit id="8224724288725812333" datatype="html">
+        <source>Assignee</source>
+        <target>Asignación</target>
+      </trans-unit>
+      <trans-unit id="5357779768137938263" datatype="html">
+        <source>All states</source>
+        <target state="translated">Todos los estados</target>
+      </trans-unit>
+      <trans-unit id="6451695144927621822" datatype="html">
+        <source>Anyone</source>
+        <target state="translated">Cualquier persona</target>
+      </trans-unit>
+      <trans-unit id="8735898909983023348" datatype="html">
+        <source>Assigned to me</source>
+        <target>Asignadas a mí</target>
+      </trans-unit>
+      <trans-unit id="827604852714420296" datatype="html">
+        <source>Filter Issues</source>
+        <target state="translated">Filtrar incidencias</target>
+      </trans-unit>
+      <trans-unit id="4386066512707472988" datatype="html">
+        <source>Search Issues</source>
+        <target>Buscar incidencias</target>
       </trans-unit>
       <trans-unit id="2363672841740259819" datatype="html">
         <source>Could not load cached Issues.</source>
@@ -3980,29 +3980,61 @@
         <source>Issue tracker</source>
         <target>Gestor de incidencias</target>
       </trans-unit>
-      <trans-unit id="5789755019593038075" datatype="html">
-        <source>Unbind</source>
-        <target>Desvincular</target>
+      <trans-unit id="2160153838372131127" datatype="html">
+        <source> Edit tracker </source>
+        <target state="translated"> Editar gestor </target>
       </trans-unit>
-      <trans-unit id="3233880908022484394" datatype="html">
-        <source>owner/repository or organization/project</source>
-        <target>propietario/repositorio u organización/proyecto</target>
+      <trans-unit id="1983353885087658698" datatype="html">
+        <source> Unbind </source>
+        <target state="translated"> Desvincular </target>
       </trans-unit>
-      <trans-unit id="735047346492870977" datatype="html">
-        <source> Discover projects </source>
-        <target> Descubrir proyectos </target>
+      <trans-unit id="8232773653071363045" datatype="html">
+        <source>Provider</source>
+        <target state="translated">Proveedor</target>
+      </trans-unit>
+      <trans-unit id="2845256487112372142" datatype="html">
+        <source>Tracker project</source>
+        <target state="translated">Proyecto del gestor</target>
+      </trans-unit>
+      <trans-unit id="8956641627698610880" datatype="html">
+        <source> Browse projects </source>
+        <target state="translated"> Explorar proyectos </target>
       </trans-unit>
       <trans-unit id="7047572971445448461" datatype="html">
         <source>Choose a project</source>
         <target>Elige un proyecto</target>
       </trans-unit>
+      <trans-unit id="5590086849807274701" datatype="html">
+        <source>Scope</source>
+        <target state="translated">Alcance</target>
+      </trans-unit>
+      <trans-unit id="3175070863829997120" datatype="html">
+        <source>Enter a tracker project to see its scopes.</source>
+        <target state="translated">Introduce un proyecto del gestor para ver sus alcances.</target>
+      </trans-unit>
+      <trans-unit id="2850571070588078629" datatype="html">
+        <source>Could not load specific scopes. You can still choose the entire project.</source>
+        <target state="translated">No se pudieron cargar los alcances específicos. Aún puedes elegir el proyecto completo.</target>
+      </trans-unit>
+      <trans-unit id="6877736194453861358" datatype="html">
+        <source>Required. Choose which issues to show in Spence.</source>
+        <target state="translated">Obligatorio. Elige qué incidencias se mostrarán en Spence.</target>
+      </trans-unit>
+      <trans-unit id="7322276437216064492" datatype="html">
+        <source>Loading scopes…</source>
+        <target state="translated">Cargando alcances…</target>
+      </trans-unit>
       <trans-unit id="8964288831791883529" datatype="html">
         <source>Select a scope</source>
         <target>Selecciona un alcance</target>
       </trans-unit>
-      <trans-unit id="1153546119552504405" datatype="html">
-        <source> Bind </source>
-        <target> Vincular </target>
+      <trans-unit id="5826646988011192565" datatype="html">
+        <source>Save tracker changes</source>
+        <target state="translated">Guardar cambios del gestor</target>
+      </trans-unit>
+      <trans-unit id="9105182108659851233" datatype="html">
+        <source>Connect tracker</source>
+        <target state="translated">Conectar gestor</target>
       </trans-unit>
       <trans-unit id="2498177503072649827" datatype="html">
         <source>Change issue tracker binding?</source>
@@ -4012,6 +4044,10 @@
         <source> <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>: <x id="INTERPOLATION_1" equiv-text="{{ oldLabel() }}"/> → <x id="INTERPOLATION_2" equiv-text="{{ newLabel() }}"/>. <x id="INTERPOLATION_3" equiv-text="{{ impact().drafts }}"/> drafts, <x id="INTERPOLATION_4" equiv-text="{{ impact().attachments }}"/> attachments will be removed. </source>
         <target> <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>: <x id="INTERPOLATION_1" equiv-text="{{ oldLabel() }}"/> → <x id="INTERPOLATION_2" equiv-text="{{ newLabel() }}"/>. Se eliminarán <x id="INTERPOLATION_4" equiv-text="{{ impact().attachments }}"/> adjuntos de <x id="INTERPOLATION_3" equiv-text="{{ impact().drafts }}"/> borradores. </target>
       </trans-unit>
+      <trans-unit id="5789755019593038075" datatype="html">
+        <source>Unbind</source>
+        <target>Desvincular</target>
+      </trans-unit>
       <trans-unit id="2059379852720358428" datatype="html">
         <source>Rebind</source>
         <target>Volver a vincular</target>
@@ -4020,17 +4056,17 @@
         <source>Could not discover projects. Enter a path manually.</source>
         <target>No se pudieron descubrir proyectos. Introduce una ruta manualmente.</target>
       </trans-unit>
-      <trans-unit id="6990121826957916876" datatype="html">
-        <source>Entire project</source>
-        <target>Proyecto completo</target>
-      </trans-unit>
-      <trans-unit id="4016227414143939397" datatype="html">
-        <source>Could not discover scopes. You can still choose the entire project.</source>
-        <target>No se pudieron descubrir los alcances. Aún puedes elegir el proyecto completo.</target>
+      <trans-unit id="4739271722430645450" datatype="html">
+        <source>No projects found. Enter a path manually.</source>
+        <target state="translated">No se encontraron proyectos. Introduce una ruta manualmente.</target>
       </trans-unit>
       <trans-unit id="2378796716767382346" datatype="html">
         <source>Could not check affected drafts.</source>
         <target>No se pudieron comprobar los borradores afectados.</target>
+      </trans-unit>
+      <trans-unit id="6990121826957916876" datatype="html">
+        <source>Entire project</source>
+        <target>Proyecto completo</target>
       </trans-unit>
       <trans-unit id="6956684777878635922" datatype="html">
         <source>Unbound</source>
@@ -4976,21 +5012,13 @@
         <source>Choose Model</source>
         <target state="translated">Elegir Modelo</target>
       </trans-unit>
-      <trans-unit id="2346024984047785710" datatype="html">
-        <source>Toggle sidebar</source>
-        <target>Mostrar u ocultar la barra lateral</target>
-      </trans-unit>
-      <trans-unit id="4930506384627295710" datatype="html">
-        <source>Settings</source>
-        <target>Ajustes</target>
-      </trans-unit>
-      <trans-unit id="3334074470958853341" datatype="html">
-        <source>Changes apply at once</source>
-        <target state="translated">Los cambios se aplican al instante</target>
-      </trans-unit>
       <trans-unit id="2883972582214501605" datatype="html">
         <source> Issues are available for Local Projects only. </source>
         <target state="translated"> Las incidencias solo están disponibles para proyectos locales. </target>
+      </trans-unit>
+      <trans-unit id="6705229159343794357" datatype="html">
+        <source>Select a Project to view Issues.</source>
+        <target state="translated">Selecciona un proyecto para ver sus incidencias.</target>
       </trans-unit>
       <trans-unit id="3570771475105662960" datatype="html">
         <source>Resize Browser pane</source>
@@ -5044,9 +5072,25 @@
         <source>Error</source>
         <target>Error</target>
       </trans-unit>
+      <trans-unit id="2354817630223808522" datatype="html">
+        <source>Move</source>
+        <target state="translated">Mover</target>
+      </trans-unit>
+      <trans-unit id="8698515801873408462" datatype="html">
+        <source>Pick</source>
+        <target state="translated">Elegir</target>
+      </trans-unit>
       <trans-unit id="84160718622756632" datatype="html">
         <source> This diff is long; only the start is shown. </source>
         <target state="translated"> Este diff es largo; solo se muestra el principio. </target>
+      </trans-unit>
+      <trans-unit id="8829497237648100098" datatype="html">
+        <source>Filter</source>
+        <target state="translated">Filtrar</target>
+      </trans-unit>
+      <trans-unit id="5478121364779850827" datatype="html">
+        <source> Reset </source>
+        <target state="translated"> Restablecer </target>
       </trans-unit>
       <trans-unit id="4575548601191287684" datatype="html">
         <source>Plain text</source>

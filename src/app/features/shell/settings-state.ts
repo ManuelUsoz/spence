@@ -8,6 +8,7 @@ export class SettingsState {
 
   readonly savingProjectMode = signal<{ id: ProjectId; mode: PermissionMode | null } | null>(null);
   readonly projectId = signal<ProjectId | null>(null);
+  readonly projectSection = signal<'issue-tracker' | null>(null);
   readonly open = this._open.asReadonly();
 
   show(): void {
@@ -20,7 +21,8 @@ export class SettingsState {
     if (!next) this.projectId.set(null);
   }
 
-  showProject(id: ProjectId): void {
+  showProject(id: ProjectId, section: 'issue-tracker' | null = null): void {
+    this.projectSection.set(section);
     this.projectId.set(id);
     this.show();
   }
