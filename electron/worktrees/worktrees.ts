@@ -17,6 +17,7 @@ import {
   type WorktreesResult,
 } from '../../src/shared/worktrees/worktrees.rpc';
 import { folderKey } from '../projects/folder-key';
+import { copyProjectFiles } from '../projects/project-files';
 import { Projects } from '../projects/projects';
 import { Sessions } from '../sessions/sessions';
 import { isDirectory, realPathOrNull } from '../source-control/git-exec';
@@ -49,7 +50,10 @@ export interface WorktreesShape {
     base: string | undefined,
     setupCommand?: string | null,
     prRef?: PullRequestWorktreeRef,
-    options?: { readonly recovery: WorktreeSetupRecovery | undefined },
+    options?: {
+      readonly recovery?: WorktreeSetupRecovery | undefined;
+      readonly copyProjectFiles?: boolean | undefined;
+    },
   ) => Stream.Stream<WorktreePrepEvent, WorktreesError>;
 }
 
@@ -88,24 +92,20 @@ export const layerWorktrees = Layer.effect(
       sessions.folderOf(id).pipe(Effect.mapError(() => notFound(id)));
     const run = <A>(work: () => Promise<A>) => toWireDefect(Effect.tryPromise(work));
 
-    const resolveSetupCommand = Effect.fnUntraced(function* (
-      folder: string,
-      primaryPath?: string,
-    ): Effect.fn.Return<string | null> {
-      if (projects !== undefined) {
-        const listed = yield* projects.list;
-        const folderNorm = folderKey(folder, process.platform);
-        const primaryNorm =
-          primaryPath === undefined ? undefined : folderKey(primaryPath, process.platform);
-        const match = listed.find((project) => {
-          const key = folderKey(project.path, process.platform);
-          return key === folderNorm || (primaryNorm !== undefined && key === primaryNorm);
-        });
-        if (match?.settings.worktreeSetupCommand !== undefined) {
-          return match.settings.worktreeSetupCommand;
-        }
-      }
-      return yield* Effect.promise(() => detectProjectSetupCommand(folder));
+    const configuredProject = Effect.fnUntraced(function* (folder: string, primaryPath?: string) {
+      if (projects === undefined) return undefined;
+      const listed = yield* projects.list;
+      const folderNorm = folderKey(folder, process.platform);
+      return (
+        listed.find((project) => folderKey(project.path, process.platform) === folderNorm) ??
+        (primaryPath === undefined
+          ? undefined
+          : listed.find(
+              (project) =>
+                folderKey(project.path, process.platform) ===
+                folderKey(primaryPath, process.platform),
+            ))
+      );
     });
 
     const list: WorktreesShape['list'] = (id) =>
@@ -119,17 +119,25 @@ export const layerWorktrees = Layer.effect(
           result._tag === 'Available'
             ? Effect.all({
                 canSelect: sessions.isDraft(id).pipe(Effect.mapError(() => notFound(id))),
-                setupCommand: resolveSetupCommand(
+                project: configuredProject(
                   folder,
                   result.entries.find((entry) => entry.isPrimary)?.path,
                 ),
               }).pipe(
-                Effect.map(({ canSelect, setupCommand }): WorktreesResult => ({
-                  _tag: 'Available',
-                  entries: result.entries,
-                  canSelect,
-                  setupCommand,
-                })),
+                Effect.flatMap(({ canSelect, project }) =>
+                  Effect.gen(function* (): Effect.fn.Return<WorktreesResult> {
+                    const setupCommand =
+                      project?.settings.worktreeSetupCommand ??
+                      (yield* Effect.promise(() => detectProjectSetupCommand(folder)));
+                    return {
+                      _tag: 'Available',
+                      entries: result.entries,
+                      canSelect,
+                      setupCommand,
+                      hasProjectFiles: (project?.settings.worktreeFiles?.length ?? 0) > 0,
+                    };
+                  }),
+                ),
               )
             : Effect.succeed(unavailable(result)),
         ),
@@ -275,8 +283,10 @@ export const layerWorktrees = Layer.effect(
       SessionId,
       {
         readonly entry: WorktreeEntry;
+        readonly primaryPath: string;
         readonly command: string | null;
         readonly setupFailure: string | null;
+        readonly copyPending: boolean;
       }
     >();
     const preparing = new Set<SessionId>();
@@ -404,9 +414,17 @@ export const layerWorktrees = Layer.effect(
                   ? null
                   : setupCommandOverride !== undefined
                     ? setupCommandOverride.trim() || null
-                    : yield* resolveSetupCommand(entry.path, folder);
+                    : ((yield* configuredProject(folder, created.primaryPath))?.settings
+                        .worktreeSetupCommand ??
+                      (yield* Effect.promise(() => detectProjectSetupCommand(entry.path))));
 
-              const staged = { entry, command, setupFailure: null };
+              const staged = {
+                entry,
+                primaryPath: created.primaryPath,
+                command,
+                setupFailure: null,
+                copyPending: options?.copyProjectFiles !== false,
+              };
               unfinished.set(id, staged);
               return staged;
             });
@@ -433,6 +451,32 @@ export const layerWorktrees = Layer.effect(
                 yield* finish({ _tag: 'Rejected', reason: 'StartFailed', detail });
                 return;
               }
+              yield* emitStep({
+                id: 'createWorktree',
+                title: 'Create worktree',
+                detail: entry.folderName,
+                status: 'done',
+              });
+            }
+
+            if (worktree.copyPending) {
+              const project = yield* configuredProject(folder, worktree.primaryPath);
+              const files = project?.settings.worktreeFiles ?? [];
+              if (project !== undefined && files.length > 0) {
+                const step = { id: 'copyProjectFiles', title: 'Copy Project files' } as const;
+                yield* emitStep({ ...step, status: 'running' });
+                const copied = yield* Effect.tryPromise({
+                  try: () => copyProjectFiles(project.path, entry.path, files),
+                  catch: (error) => (error instanceof Error ? error.message : String(error)),
+                }).pipe(Effect.uninterruptible, Effect.result);
+                if (copied._tag === 'Failure') {
+                  yield* emitStep({ ...step, status: 'failed', output: copied.failure });
+                  yield* finish({ _tag: 'CopyFailed', detail: copied.failure });
+                  return;
+                }
+                yield* emitStep({ ...step, status: 'done' });
+              }
+              unfinished.set(id, { ...worktree, copyPending: false });
             }
 
             if (command === null || recovery === 'skipSetup') {
@@ -484,13 +528,18 @@ export const layerWorktrees = Layer.effect(
               });
               if (!setupResult.ok) {
                 const detail = output ?? 'Worktree setup command failed.';
-                unfinished.set(id, { ...worktree, setupFailure: detail });
+                unfinished.set(id, { ...worktree, copyPending: false, setupFailure: detail });
                 yield* finish({ _tag: 'SetupFailed', detail });
                 return;
               }
             }
 
-            unfinished.set(id, { entry, command: null, setupFailure: null });
+            unfinished.set(id, {
+              ...worktree,
+              command: null,
+              setupFailure: null,
+              copyPending: false,
+            });
             yield* emitStep({
               id: 'startSession',
               title: 'Start session in worktree',

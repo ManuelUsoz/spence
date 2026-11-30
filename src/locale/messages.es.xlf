@@ -1858,6 +1858,10 @@
         <source>None (skip project setup)</source>
         <target state="translated">Ninguno (omitir preparación del proyecto)</target>
       </trans-unit>
+      <trans-unit id="3104792661847307524" datatype="html">
+        <source>Copy Project files</source>
+        <target>Copiar archivos del Proyecto</target>
+      </trans-unit>
       <trans-unit id="9074122168187634588" datatype="html">
         <source> Created when you send the first message. Uncommitted changes stay in the current checkout. </source>
         <target state="translated"> Se crea al enviar el primer mensaje. Los cambios sin confirmar se quedan en el checkout actual. </target>
@@ -1929,6 +1933,10 @@
       <trans-unit id="2066051042414153016" datatype="html">
         <source>Worktree setup command failed.</source>
         <target state="translated">Falló el comando de preparación del worktree.</target>
+      </trans-unit>
+      <trans-unit id="2782087233753897881" datatype="html">
+        <source>Could not copy Project files.</source>
+        <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
       <trans-unit id="session.contextRing.exactValues" datatype="html">
         <source>Exact values: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</source>
@@ -4896,6 +4904,14 @@
         <source>Auto-detect (e.g. npm ci, mvn test-compile)</source>
         <target state="translated">Detectar automáticamente (p. ej., npm ci, mvn test-compile)</target>
       </trans-unit>
+      <trans-unit id="4474272030538394301" datatype="html">
+        <source> Files to copy into new Worktrees </source>
+        <target> Archivos para copiar a los Worktrees nuevos </target>
+      </trans-unit>
+      <trans-unit id="5557844599671582046" datatype="html">
+        <source>One Project-relative file per line (e.g. .env.local)</source>
+        <target>Una ruta de archivo relativa al Proyecto por línea (p. ej., .env.local)</target>
+      </trans-unit>
       <trans-unit id="8089516367159666560" datatype="html">
         <source> Pull request target remote </source>
         <target state="translated"> Remoto de destino para Pull requests </target>
@@ -4923,6 +4939,10 @@
       <trans-unit id="1672348802630090844" datatype="html">
         <source>Could not change the Project settings.</source>
         <target>No se pudieron cambiar los ajustes del Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="7996027614435274345" datatype="html">
+        <source>Could not save the Project files.</source>
+        <target>No se pudieron guardar los archivos del Proyecto.</target>
       </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>

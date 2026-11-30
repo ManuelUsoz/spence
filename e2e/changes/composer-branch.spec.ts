@@ -1,10 +1,82 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '../fixtures';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+
+for (const choice of ['copy', 'opt-out', 'recover'] as const) {
+  test(`prepares a new Worktree with the Project file copy choice (${choice})`, async ({
+    spence,
+  }) => {
+    test.setTimeout(120_000);
+    const { page, pickFolder: repo } = spence;
+    git(repo, 'init', '-b', 'main');
+    git(repo, 'config', 'user.email', 'e2e@spence.local');
+    git(repo, 'config', 'user.name', 'Spence E2E');
+    writeFileSync(path.join(repo, '.gitignore'), '.env.local\n');
+    writeFileSync(
+      path.join(repo, 'setup.cjs'),
+      "const fs = require('node:fs'); fs.writeFileSync('setup-output', fs.existsSync('.env.local') ? fs.readFileSync('.env.local') : 'no local settings');",
+    );
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-m', 'Start');
+    const source = path.join(repo, '.env.local');
+    writeFileSync(source, 'local settings');
+    writeFileSync(path.join(repo, 'unselected.txt'), 'left in the Project');
+
+    await page.getByTestId('add-project').click();
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('settings-nav-projects').click();
+    const files = page.getByTestId('project-worktree-files');
+    await files.fill('.env.local');
+    await files.press('Tab');
+    await expect(files).toBeEnabled();
+    await page.getByTestId('settings-back').click();
+
+    await page.getByTestId('new-session').click();
+    await page.getByTestId('composer-status-branch').click();
+    await page.getByTestId('mode-new').click();
+    await page.getByTestId('composer-status-worktree-name').fill('project-files');
+    await page.getByTestId('composer-status-setup-command').fill('node setup.cjs');
+    const toggle = page.getByRole('switch', {
+      name: spence.t({ en: 'Copy Project files', es: 'Copiar archivos del Proyecto' }),
+    });
+    await expect(toggle).toBeChecked();
+    if (choice === 'opt-out') await toggle.click();
+    if (choice === 'recover') {
+      rmSync(source);
+      mkdirSync(source);
+    }
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('echo:Ready');
+    await composer.press('Enter');
+
+    const checkout = path.join(repo + '.worktrees', 'project-files');
+    if (choice === 'recover') {
+      const retry = page.getByTestId('worktree-prep-retry');
+      const copyStep = page.locator('[data-step-id="copyProjectFiles"]');
+      await expect(retry).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('worktree-prep-skip')).toHaveCount(0);
+      await expect(composer).toHaveValue('echo:Ready');
+      await expect(page.getByTestId('message-agent')).toHaveCount(0);
+      expect(existsSync(path.join(checkout, 'setup-output'))).toBe(false);
+      await copyStep.getByTestId('worktree-prep-details').click();
+      await expect(copyStep.locator('pre')).toContainText('.env.local');
+      rmdirSync(source);
+      writeFileSync(source, 'local settings');
+      await retry.dblclick();
+    }
+
+    await expect(page.getByTestId('message-agent')).toHaveText(['Ready'], { timeout: 30_000 });
+    await expect(page.getByTestId('message-user')).toHaveText(['echo:Ready']);
+    expect(existsSync(path.join(checkout, 'unselected.txt'))).toBe(false);
+    expect(readFileSync(path.join(checkout, 'setup-output'), 'utf8')).toBe(
+      choice === 'opt-out' ? 'no local settings' : 'local settings',
+    );
+  });
+}
 
 test('a new Session can start in a new worktree, from a chosen branch, created when the first message is sent', async ({
   spence,

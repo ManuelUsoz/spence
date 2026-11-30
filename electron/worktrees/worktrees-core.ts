@@ -41,6 +41,7 @@ export type CreateWorktreeResult =
       readonly _tag: 'Created';
       readonly entry: WorktreeEntry;
       readonly createdFromBranch: string | null;
+      readonly primaryPath: string;
     }
   | {
       readonly _tag: 'Rejected';
@@ -272,7 +273,7 @@ export const createWorktree = async (
   );
   return entry === undefined
     ? { _tag: 'GitFailed', path: folder, detail: 'The new Worktree was not listed by Git.' }
-    : { _tag: 'Created', entry, createdFromBranch };
+    : { _tag: 'Created', entry, createdFromBranch, primaryPath: primary.path };
 };
 
 /**
@@ -357,5 +358,5 @@ export const createWorktreeFromPullRequest = async (
   );
   return entry === undefined
     ? { _tag: 'GitFailed', path: folder, detail: 'The new Worktree was not listed by Git.' }
-    : { _tag: 'Created', entry, createdFromBranch: null };
+    : { _tag: 'Created', entry, createdFromBranch: null, primaryPath: primary.path };
 };

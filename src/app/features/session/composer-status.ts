@@ -17,6 +17,7 @@ import { HlmButtonImports } from '@ui/button';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmInputImports } from '@ui/input';
 import { HlmSkeletonImports } from '@ui/skeleton';
+import { HlmSwitchImports } from '@ui/switch';
 import { HlmTraceImports } from '@ui/trace';
 import { toast } from '@ui/toast';
 import type { SessionId } from '../../../shared/sessions/sessions.rpc';
@@ -62,6 +63,7 @@ const prepareDraftStream = Effect.fnUntraced(function* (
   branch: string,
   base: string | undefined,
   setupCommand: string | null,
+  copyProjectFiles: boolean,
   prRef: PullRequestWorktreeRef | undefined,
   recovery: WorktreeSetupRecovery | undefined,
   onStep: (step: WorktreePrepStep) => void,
@@ -73,6 +75,7 @@ const prepareDraftStream = Effect.fnUntraced(function* (
     branch,
     ...(base === undefined ? {} : { base }),
     setupCommand,
+    ...(copyProjectFiles ? {} : { copyProjectFiles: false }),
     ...(recovery === undefined ? {} : { recovery }),
     ...(prRef === undefined ? {} : { prRef }),
   }).pipe(
@@ -115,6 +118,7 @@ type Mode = 'current' | 'new';
     HlmDropdownMenuImports,
     HlmInputImports,
     HlmSkeletonImports,
+    HlmSwitchImports,
     HlmTraceImports,
     NgTemplateOutlet,
   ],
@@ -215,7 +219,9 @@ type Mode = 'current' | 'new';
           </button>
         }
       </div>
-      @if (canSelect() && mode() === 'new' && !preparing() && failure() !== 'setup') {
+      @if (
+        canSelect() && mode() === 'new' && !preparing() && failure() !== 'setup' && !copyFailed()
+      ) {
         <div
           class="text-muted-foreground flex items-center gap-2 px-3.5 pb-2 text-xs"
           data-testid="composer-status-new-worktree"
@@ -266,6 +272,19 @@ type Mode = 'current' | 'new';
             (input)="onSetupInput(setupInput.value)"
           />
         </div>
+        @if (hasProjectFiles()) {
+          <div
+            class="text-muted-foreground flex items-center justify-between gap-2 px-3.5 pb-2 text-xs"
+          >
+            <label [id]="'copy-project-files-' + sessionId()" i18n>Copy Project files</label>
+            <hlm-switch
+              size="sm"
+              [aria-labelledby]="'copy-project-files-' + sessionId()"
+              [checked]="copyProjectFiles()"
+              (checkedChange)="copyProjectFiles.set($event)"
+            />
+          </div>
+        }
         <p class="text-muted-foreground px-3.5 pb-2 text-xs" i18n>
           Created when you send the first message. Uncommitted changes stay in the current checkout.
         </p>
@@ -457,8 +476,13 @@ export class ComposerStatus {
   protected readonly nameInput = signal('');
   protected readonly detectedSetupCommand = signal<string | null>(null);
   protected readonly setupCommandInput = signal('');
+  protected readonly hasProjectFiles = signal(false);
+  protected readonly copyProjectFiles = signal(true);
   private readonly setupCommandEdited = signal(false);
   protected readonly prepSteps = signal<ReadonlyArray<WorktreePrepStep>>([]);
+  protected readonly copyFailed = computed(() =>
+    this.prepSteps().some((step) => step.id === 'copyProjectFiles' && step.status === 'failed'),
+  );
   private readonly draftText = signal('');
   protected readonly preparing = signal(false);
   readonly requiresPreparation = computed(() => this.canSelect() && this.mode() === 'new');
@@ -546,6 +570,8 @@ export class ComposerStatus {
         this.detectedSetupCommand.set(null);
         this.setupCommandInput.set(pending ? (saved?.setupCommand ?? '') : '');
         this.setupCommandEdited.set(pending);
+        this.hasProjectFiles.set(false);
+        this.copyProjectFiles.set(pending ? (saved?.copyProjectFiles ?? true) : true);
         this.prepSteps.set(saved?.steps ?? []);
         this.preparing.set(false);
         this.failure.set(pending ? (saved?.failure ?? 'checkout') : null);
@@ -578,6 +604,7 @@ export class ComposerStatus {
           exit.value.entries.find((entry) => entry.isCurrent)?.path ?? null,
         );
         const cmd = exit.value.setupCommand ?? null;
+        this.hasProjectFiles.set(exit.value.hasProjectFiles ?? false);
         this.detectedSetupCommand.set(cmd);
         if (!this.setupCommandEdited()) {
           this.setupCommandInput.set(cmd ?? '');
@@ -700,6 +727,7 @@ export class ComposerStatus {
     const branch = this.nameInput().trim() || branchNameFor(messageText);
     const trimmedSetup = this.setupCommandInput().trim();
     const setupCommand = trimmedSetup.length > 0 ? trimmedSetup : null;
+    const copyProjectFiles = this.copyProjectFiles();
     this.preparing.set(true);
     this.message.set(null);
     this.failure.set(null);
@@ -712,6 +740,15 @@ export class ComposerStatus {
           detail: branch,
           status: 'pending',
         },
+        ...(copyProjectFiles && this.hasProjectFiles()
+          ? [
+              {
+                id: 'copyProjectFiles',
+                title: $localize`Copy Project files`,
+                status: 'pending',
+              } as const,
+            ]
+          : []),
         {
           id: 'setupProject',
           title: $localize`Prepare project`,
@@ -728,15 +765,20 @@ export class ComposerStatus {
         branch,
         this.base() ?? undefined,
         setupCommand,
+        copyProjectFiles,
         this.pendingPrRef,
         setupRecovery,
         (step) => {
           if (sessionId !== this.sessionId() || signal?.aborted) return;
+          const translated =
+            step.id === 'copyProjectFiles'
+              ? { ...step, title: $localize`Copy Project files` }
+              : step;
           this.prepSteps.update((steps) => {
             const exists = steps.some((existing) => existing.id === step.id);
             return exists
-              ? steps.map((existing) => (existing.id === step.id ? step : existing))
-              : [...steps, step];
+              ? steps.map((existing) => (existing.id === step.id ? translated : existing))
+              : [...steps, translated];
           });
           this.saveTrace(setupRecovery === undefined ? 'checkout' : 'setup');
         },
@@ -764,6 +806,10 @@ export class ComposerStatus {
     }
     if (result._tag === 'SetupFailed') {
       this.failPreparation('setup', $localize`Worktree setup command failed.`, result.detail);
+      return false;
+    }
+    if (result._tag === 'CopyFailed') {
+      this.failPreparation('checkout', $localize`Could not copy Project files.`, result.detail);
       return false;
     }
     const message =
@@ -797,6 +843,7 @@ export class ComposerStatus {
       branch: this.nameInput(),
       base: this.base(),
       setupCommand: this.setupCommandInput(),
+      copyProjectFiles: this.copyProjectFiles(),
       prRef: this.pendingPrRef,
     });
   }

@@ -65,6 +65,7 @@ export const WorktreesResult = Schema.Union([
     canSelect: Schema.Boolean,
     /** Auto-detected or project-configured setup command to run in a new Worktree, or `null` if none. */
     setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    hasProjectFiles: Schema.optionalKey(Schema.Boolean),
   }),
   Unavailable,
 ]).annotate({ identifier: 'WorktreesResult' });
@@ -95,6 +96,7 @@ export type PrepareDraftResult = typeof PrepareDraftResult.Type;
 
 export const WorktreePrepStepId = Schema.Literals([
   'createWorktree',
+  'copyProjectFiles',
   'setupProject',
   'startSession',
 ]).annotate({ identifier: 'WorktreePrepStepId' });
@@ -125,6 +127,7 @@ export type WorktreeSetupRecovery = typeof WorktreeSetupRecovery.Type;
 
 export const WorktreePrepResult = Schema.Union([
   PrepareDraftResult,
+  Schema.TaggedStruct('CopyFailed', { detail: Schema.String }),
   Schema.TaggedStruct('SetupFailed', { detail: Schema.String }),
 ]).annotate({ identifier: 'WorktreePrepResult' });
 export type WorktreePrepResult = typeof WorktreePrepResult.Type;
@@ -194,6 +197,7 @@ export const WorktreesRpcs = RpcGroup.make(
       branch: Schema.String,
       base: Schema.optionalKey(Schema.String),
       setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      copyProjectFiles: Schema.optionalKey(Schema.Boolean),
       recovery: Schema.optionalKey(WorktreeSetupRecovery),
       prRef: Schema.optionalKey(PullRequestWorktreeRef),
     },
