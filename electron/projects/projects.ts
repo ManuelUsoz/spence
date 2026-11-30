@@ -307,14 +307,7 @@ export const layerProjects = Layer.effect(
               ? patch
               : {
                   ...patch,
-                  worktreeFiles: yield* Effect.tryPromise({
-                    try: () => validateProjectFiles(project.path, files),
-                    catch: (error) =>
-                      new ProjectsError({
-                        reason: 'InvalidWorktreeFile',
-                        detail: error instanceof Error ? error.message : String(error),
-                      }),
-                  }),
+                  worktreeFiles: yield* validateProjectFiles(project.path, files),
                 };
           const settings = applyPatch(project.settings ?? {}, validated);
           return Object.keys(settings).length === 0 ? rest : { ...rest, settings };

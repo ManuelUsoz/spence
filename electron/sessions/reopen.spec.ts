@@ -446,16 +446,19 @@ describe('Reopening a Session after a restart', () => {
             const beforeReopen = yield* SessionStore.use((store) => store.get(id));
             expect(beforeReopen.archivedAt).toBeTypeOf('number');
 
-            // Reopening / reading does not unarchive.
+            // A ready state can arrive before the stored Transcript is replayed.
             yield* showInTab(id);
-            const items = yield* events(id).pipe(
-              Stream.takeUntil(
-                (item) => item._tag === 'Live' && item.state.agentStatus === 'ready',
-              ),
-              Stream.runCollect,
-            );
-            expect(transcript([...items]).some((item) => item._tag === 'ContextCleared')).toBe(
-              true,
+            let ready = false;
+            let contextCleared = false;
+            yield* events(id).pipe(
+              Stream.takeUntil((item) => {
+                if (item._tag === 'Live' && item.state.agentStatus === 'ready') ready = true;
+                if (item._tag === 'Transcript' && item.event.item._tag === 'ContextCleared') {
+                  contextCleared = true;
+                }
+                return ready && contextCleared;
+              }),
+              Stream.runDrain,
             );
             const afterRead = yield* SessionStore.use((store) => store.get(id));
             expect(afterRead.archivedAt).toBe(beforeReopen.archivedAt);

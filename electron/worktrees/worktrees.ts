@@ -490,13 +490,13 @@ export const layerWorktrees = Layer.effect(
               if (project !== undefined && files.length > 0) {
                 const step = { id: 'copyProjectFiles', title: 'Copy Project files' } as const;
                 yield* emitStep({ ...step, status: 'running' });
-                const copied = yield* Effect.tryPromise({
-                  try: () => copyProjectFiles(project.path, entry.path, files),
-                  catch: (error) => (error instanceof Error ? error.message : String(error)),
-                }).pipe(Effect.uninterruptible, Effect.result);
+                const copied = yield* copyProjectFiles(project.path, entry.path, files).pipe(
+                  Effect.uninterruptible,
+                  Effect.result,
+                );
                 if (copied._tag === 'Failure') {
-                  yield* emitStep({ ...step, status: 'failed', output: copied.failure });
-                  yield* finish({ _tag: 'CopyFailed', detail: copied.failure });
+                  yield* emitStep({ ...step, status: 'failed', output: copied.failure.detail });
+                  yield* finish({ _tag: 'CopyFailed', detail: copied.failure.detail });
                   return;
                 }
                 yield* emitStep({ ...step, status: 'done' });
