@@ -10,8 +10,10 @@ import {
   viewChildren,
   type ElementRef,
 } from '@angular/core';
+import { Cause, Option } from 'effect';
 import { HlmInputImports } from '@ui/input';
 import { HlmSelectImports } from '@ui/select';
+import { HlmTextareaImports } from '@ui/textarea';
 import { toast } from '@ui/toast';
 import type { DeviceId } from '../../../../shared/devices/devices.rpc';
 import type { PermissionMode, ProjectId } from '../../../../shared/projects/projects.rpc';
@@ -50,9 +52,18 @@ const setTargetRemote = (
     onDevice(device),
   );
 
+const setWorktreeFiles = (
+  id: ProjectId,
+  worktreeFiles: ReadonlyArray<string> | null,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { worktreeFiles } })).pipe(
+    onDevice(device),
+  );
+
 @Component({
   selector: 'app-settings-projects',
-  imports: [HlmInputImports, HlmSelectImports, ProjectIssueTracker],
+  imports: [HlmInputImports, HlmSelectImports, HlmTextareaImports, ProjectIssueTracker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 class="mt-9 mb-1.5 text-sm font-semibold" i18n>Projects</h2>
@@ -166,6 +177,34 @@ const setTargetRemote = (
             <div class="flex flex-col gap-1">
               <label
                 class="text-muted-foreground text-xs"
+                [for]="'project-worktree-files-' + project.id"
+                i18n
+              >
+                Files to copy into new Worktrees
+              </label>
+              <textarea
+                #filesInput
+                hlmTextarea
+                [id]="'project-worktree-files-' + project.id"
+                class="min-h-16 font-mono text-xs"
+                data-testid="project-worktree-files"
+                placeholder="One Project-relative file per line (e.g. .env.local)"
+                i18n-placeholder
+                [value]="project.settings.worktreeFiles?.join('\\n') ?? ''"
+                [disabled]="savingWorktreeFiles().has(project.id)"
+                (blur)="
+                  changeWorktreeFiles(
+                    project.id,
+                    project.device,
+                    project.settings.worktreeFiles,
+                    filesInput
+                  )
+                "
+              ></textarea>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label
+                class="text-muted-foreground text-xs"
                 [for]="'project-target-remote-' + project.id"
                 i18n
               >
@@ -214,6 +253,7 @@ export class SettingsProjects {
   private readonly runtime = inject(EffectRuntime);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly projectRows = viewChildren<ElementRef<HTMLElement>>('projectRow');
+  protected readonly savingWorktreeFiles = signal<ReadonlySet<ProjectId>>(new Set());
 
   protected readonly rows = computed(() => {
     const projects = this.projects.ordered();
@@ -321,5 +361,39 @@ export class SettingsProjects {
     const exit = await this.runtime.run(setTargetRemote(id, targetRemote, device));
     if (exit._tag === 'Success') this.projects.changed(exit.value);
     else toast.error($localize`Could not change the Project settings.`);
+  }
+
+  protected async changeWorktreeFiles(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ReadonlyArray<string> | undefined,
+    input: HTMLTextAreaElement,
+  ): Promise<void> {
+    const files = input.value
+      .split(/\r?\n/)
+      .map((file) => file.trim())
+      .filter(Boolean);
+    if (this.savingWorktreeFiles().has(id) || files.join('\n') === (current ?? []).join('\n'))
+      return;
+    this.savingWorktreeFiles.update((ids) => new Set(ids).add(id));
+    try {
+      const exit = await this.runtime.run(
+        setWorktreeFiles(id, files.length === 0 ? null : files, device),
+      );
+      if (exit._tag === 'Success') {
+        this.projects.changed(exit.value);
+        input.value = exit.value.settings.worktreeFiles?.join('\n') ?? '';
+      } else {
+        const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+        const title = $localize`Could not save the Project files.`;
+        if (failure?._tag === 'ProjectsError' && failure.reason === 'InvalidWorktreeFile') {
+          toast.error(title, { description: failure.detail });
+        } else {
+          toast.error(title);
+        }
+      }
+    } finally {
+      this.savingWorktreeFiles.update((ids) => new Set([...ids].filter((saved) => saved !== id)));
+    }
   }
 }

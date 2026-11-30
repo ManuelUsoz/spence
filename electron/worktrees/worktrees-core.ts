@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
+import type { WorktreeStatus } from '../../src/shared/worktrees/worktrees.rpc';
 import {
   gitFailure,
   realPathOrNull,
@@ -40,6 +41,7 @@ export type CreateWorktreeResult =
       readonly _tag: 'Created';
       readonly entry: WorktreeEntry;
       readonly createdFromBranch: string | null;
+      readonly primaryPath: string;
     }
   | {
       readonly _tag: 'Rejected';
@@ -105,6 +107,39 @@ const toEntries = async (
       };
     }),
   );
+
+export const readWorktreeStatus = async (
+  folder: string,
+  executable: string,
+  pathEnv: string,
+): Promise<WorktreeStatus | null> => {
+  const result = await runGit(
+    executable,
+    [
+      '--no-optional-locks',
+      'status',
+      '--porcelain=v2',
+      '-z',
+      '--branch',
+      '--ahead-behind',
+      '-unormal',
+      '--ignore-submodules=none',
+    ],
+    folder,
+    pathEnv,
+  );
+  if (!result.ok) return null;
+  let upstream: WorktreeStatus['upstream'] = null;
+  for (const record of result.stdout.split('\0')) {
+    if (record === '') break;
+    if (!record.startsWith('# ')) return { dirty: true, upstream };
+    const divergence = /^# branch\.ab \+(\d+) -(\d+)$/.exec(record);
+    if (divergence !== null) {
+      upstream = { ahead: Number(divergence[1]), behind: Number(divergence[2]) };
+    }
+  }
+  return { dirty: false, upstream };
+};
 
 type Listed =
   | { readonly entries: ReadonlyArray<WorktreeEntry> }
@@ -257,7 +292,7 @@ export const createWorktree = async (
   );
   return entry === undefined
     ? { _tag: 'GitFailed', path: folder, detail: 'The new Worktree was not listed by Git.' }
-    : { _tag: 'Created', entry, createdFromBranch };
+    : { _tag: 'Created', entry, createdFromBranch, primaryPath: primary.path };
 };
 
 /**
@@ -342,5 +377,5 @@ export const createWorktreeFromPullRequest = async (
   );
   return entry === undefined
     ? { _tag: 'GitFailed', path: folder, detail: 'The new Worktree was not listed by Git.' }
-    : { _tag: 'Created', entry, createdFromBranch: null };
+    : { _tag: 'Created', entry, createdFromBranch: null, primaryPath: primary.path };
 };

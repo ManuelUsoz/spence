@@ -25,7 +25,7 @@ import { Sessions, type SessionsShape } from '../sessions/sessions';
 import { layerStore } from '../store/store';
 import { layerWorktrees } from '../worktrees/worktrees';
 import { clientPort, serverPort } from './ipc-fakes';
-import { layerWorktreesHandlersWith } from './worktrees';
+import { CheckoutFolderOpener, layerWorktreesHandlersWith } from './worktrees';
 import { layerIpcServer, RpcPortHandoff } from './ipc-server';
 
 // Each test runs real git commands; the 5 s default is too tight while the whole suite runs.
@@ -67,9 +67,13 @@ interface Served {
   /** True once the draft already ran a Turn: moving it is refused. */
   prompted: boolean;
   linkedFolder?: string;
+  openFolder?: (folder: string) => Promise<string>;
 }
 
-const startServer = Effect.fnUntraced(function* (served: Served) {
+const startServer = Effect.fnUntraced(function* (
+  served: Served,
+  worktreeFiles?: ReadonlyArray<string>,
+) {
   const stub: Pick<SessionsShape, 'folderOf' | 'isDraft' | 'setDraftFolder' | 'checkoutBindings'> =
     {
       checkoutBindings: () =>
@@ -115,9 +119,17 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
   const project = yield* Projects.use((projects) => projects.addFolder(served.folder)).pipe(
     Effect.provideContext(projects),
   );
+  const setWorktreeFiles = (files: ReadonlyArray<string>) =>
+    Projects.use((projects) => projects.setSettings(project.id, { worktreeFiles: files })).pipe(
+      Effect.provideContext(projects),
+    );
+  if (worktreeFiles !== undefined) yield* setWorktreeFiles(worktreeFiles);
   const layerHandlers = Layer.mergeAll(
     layerWorktreesHandlersWith.pipe(
       Layer.provide(layerWorktrees),
+      Layer.provide(
+        Layer.succeed(CheckoutFolderOpener, served.openFolder ?? (() => Promise.resolve(''))),
+      ),
       Layer.provide(layerSessions),
       Layer.provide(Layer.succeedContext(projects)),
     ),
@@ -137,20 +149,110 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
   handoff.bind(serverPort(port1));
   const protocol = yield* Layer.build(layerClientProtocol(clientPort(port2)));
   const client = yield* RpcClient.make(group).pipe(Effect.provideContext(protocol));
-  return { client, projectId: project.id };
+  return { client, projectId: project.id, setWorktreeFiles };
 });
 
 describe('Worktrees over the MessagePort transport', () => {
+  it.live('rejects directories and paths outside the Project in Worktree file settings', () =>
+    Effect.gen(function* () {
+      const parent = yield* makeRepo;
+      const repo = path.join(parent, 'app');
+      const outside = path.join(parent, 'outside.txt');
+      yield* Effect.promise(() => writeFile(outside, 'outside the Project'));
+      const { client, setWorktreeFiles } = yield* startServer({ folder: repo, prompted: false });
+      for (const file of ['src', '../outside.txt', outside]) {
+        const failure = yield* setWorktreeFiles([file]).pipe(Effect.flip);
+        expect(failure).toMatchObject({ reason: 'InvalidWorktreeFile' });
+      }
+      expect(yield* client['Worktrees.list']({ sessionId })).toMatchObject({
+        _tag: 'Available',
+        hasProjectFiles: false,
+      });
+    }).pipe(Effect.scoped),
+  );
+  it.live.each([true, false])(
+    'applies the per-Worktree file copy choice (%s) before setup',
+    (copy) =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        yield* Effect.promise(async () => {
+          await writeFile(path.join(repo, '.git', 'info', 'exclude'), '.env.local\n');
+          await writeFile(path.join(repo, '.env.local'), 'local settings');
+          await writeFile(path.join(repo, 'other.txt'), 'leave here');
+        });
+        const { client } = yield* startServer({ folder: repo, prompted: false }, ['.env.local']);
+        const events = yield* client['Worktrees.prepareDraftStream']({
+          sessionId,
+          branch: 'wt/copy',
+          setupCommand: `node -e "const fs = require('node:fs'); if (fs.existsSync('.env.local') !== ${copy} || fs.existsSync('other.txt')) process.exit(1)"`,
+          ...(copy ? {} : { copyProjectFiles: false }),
+        }).pipe(Stream.runCollect);
+        expect([...events].at(-1)).toMatchObject({ _tag: 'Done', result: { _tag: 'Prepared' } });
+      }).pipe(Effect.scoped),
+  );
+
+  it.live('pauses on a directory conflict and retries the copy in the same checkout', () =>
+    Effect.gen(function* () {
+      const parent = yield* makeRepo;
+      const repo = path.join(parent, 'app');
+      const source = path.join(repo, '.env.local');
+      yield* Effect.promise(() => writeFile(source, 'local settings'));
+      const served: Served = { folder: repo, prompted: false };
+      const { client } = yield* startServer(served, ['.env.local']);
+      const prepare = () =>
+        client['Worktrees.prepareDraftStream']({
+          sessionId,
+          branch: 'wt/recover-copy',
+          setupCommand: "node -e \"require('node:fs').readFileSync('.env.local')\"",
+        }).pipe(Stream.runCollect);
+      yield* Effect.promise(async () => {
+        await rm(source);
+        await mkdir(source);
+      });
+
+      const failed = [...(yield* prepare())];
+      expect(failed).toContainEqual(
+        expect.objectContaining({
+          _tag: 'Step',
+          step: expect.objectContaining({ id: 'copyProjectFiles', status: 'failed' }),
+        }),
+      );
+      expect(failed.at(-1)).toMatchObject({ _tag: 'Done', result: { _tag: 'CopyFailed' } });
+      expect(
+        failed.some((event) => event._tag === 'Step' && event.step.id === 'setupProject'),
+      ).toBe(false);
+      expect(served.folder).toBe(repo);
+
+      yield* Effect.promise(async () => {
+        await rm(source, { recursive: true });
+        await writeFile(source, 'local settings');
+      });
+      const recovered = [...(yield* prepare())];
+      expect(recovered.at(-1)).toMatchObject({ _tag: 'Done', result: { _tag: 'Prepared' } });
+      expect(
+        yield* Effect.promise(() => readFile(path.join(served.folder, '.env.local'), 'utf8')),
+      ).toBe('local settings');
+    }).pipe(Effect.scoped),
+  );
+
   it.live(
-    'lists the primary, external detached and missing Worktrees of a Project over MessagePort',
+    'reports dirty state and upstream divergence for registered Project Worktrees',
     () =>
       Effect.gen(function* () {
         const parent = yield* makeRepo;
         const repo = path.join(parent, 'app');
+        const tracking = path.join(parent, 'tracking');
         const detached = path.join(parent, 'detached');
         const missing = path.join(parent, 'missing');
         yield* Effect.promise(async () => {
+          await git(repo, 'worktree', 'add', '--track', '-b', 'tracking', tracking, 'main');
           await git(repo, 'worktree', 'add', '--detach', detached);
+          await git(repo, 'commit', '--allow-empty', '-m', 'Advance upstream');
+          await git(tracking, 'commit', '--allow-empty', '-m', 'First local commit');
+          await git(tracking, 'commit', '--allow-empty', '-m', 'Second local commit');
+          await writeFile(path.join(tracking, 'untracked.txt'), 'uncommitted');
+          await writeFile(path.join(detached, 'src', 'main.ts'), 'modified');
           await git(repo, 'worktree', 'add', '-b', 'missing-checkout', missing);
           await rm(missing, { recursive: true });
         });
@@ -159,11 +261,31 @@ describe('Worktrees over the MessagePort transport', () => {
         const result = yield* client['Worktrees.listProject']({ projectId });
         expect(result).toMatchObject({
           _tag: 'Available',
-          entries: [
-            { path: repo, branch: 'main', isPrimary: true, missing: false },
-            { path: detached, branch: null, detached: true, missing: false },
-            { path: missing, branch: 'missing-checkout', isPrimary: false, missing: true },
-          ],
+          entries: expect.arrayContaining([
+            expect.objectContaining({
+              path: repo,
+              branch: 'main',
+              isPrimary: true,
+              status: { dirty: false, upstream: null },
+            }),
+            expect.objectContaining({
+              path: tracking,
+              branch: 'tracking',
+              status: { dirty: true, upstream: { ahead: 2, behind: 1 } },
+            }),
+            expect.objectContaining({
+              path: detached,
+              branch: null,
+              detached: true,
+              status: { dirty: true, upstream: null },
+            }),
+            expect.objectContaining({
+              path: missing,
+              branch: 'missing-checkout',
+              missing: true,
+              status: null,
+            }),
+          ]),
         });
       }).pipe(Effect.scoped),
     LONG_TEST,
@@ -207,6 +329,40 @@ describe('Worktrees over the MessagePort transport', () => {
           yield* Effect.promise(() => readFile(path.join(present, 'src', 'main.ts'), 'utf8')),
         ).toContain('export const a = 1;');
         yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/missing-side'));
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
+    'opens only existing registered checkout folders through the owning Device',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'checkout');
+        const opened: string[] = [];
+        yield* Effect.promise(() => git(repo, 'worktree', 'add', '--detach', checkout));
+        const { client, projectId } = yield* startServer({
+          folder: repo,
+          prompted: false,
+          openFolder: (folder) => {
+            opened.push(folder);
+            return Promise.resolve('');
+          },
+        });
+
+        yield* client['Worktrees.openFolder']({ projectId, path: checkout });
+        const outside = yield* client['Worktrees.openFolder']({ projectId, path: parent }).pipe(
+          Effect.flip,
+        );
+        expect(outside).toMatchObject({ reason: 'CheckoutUnavailable' });
+
+        yield* Effect.promise(() => rm(checkout, { recursive: true }));
+        const stale = yield* client['Worktrees.openFolder']({ projectId, path: checkout }).pipe(
+          Effect.flip,
+        );
+        expect(stale).toMatchObject({ reason: 'CheckoutUnavailable' });
+        expect(opened).toEqual([checkout]);
       }).pipe(Effect.scoped),
     LONG_TEST,
   );

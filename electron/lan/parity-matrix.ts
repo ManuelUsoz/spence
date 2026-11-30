@@ -645,6 +645,12 @@ const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
   const inventory = yield* side.call((api) => api['Worktrees.listProject']({ projectId }));
   const bindingMissing = yield* side.call((api) => api['Worktrees.bindingMissing']({ sessionId }));
   const pruned = yield* settle(side.call((api) => api['Worktrees.prune']({ projectId })));
+  const primary =
+    inventory._tag === 'Available' ? inventory.entries.find((entry) => entry.isPrimary) : undefined;
+  if (primary === undefined) return yield* Effect.die('Expected a primary Worktree');
+  const opened = yield* settle(
+    side.call((api) => api['Worktrees.openFolder']({ projectId, path: primary.path })),
+  );
   const before = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
   const prepared = yield* settle(
     side.call((api) => api['Worktrees.prepareDraft']({ sessionId, branch: 'parity/draft' })),
@@ -659,7 +665,9 @@ const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
     ),
   );
   const after = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
-  return { outcome: { inventory, before, prepared, streamed, after, bindingMissing, pruned } };
+  return {
+    outcome: { inventory, opened, before, prepared, streamed, after, bindingMissing, pruned },
+  };
 });
 
 /** What `list_targets` answers, as far as a case reads it. */
@@ -1066,6 +1074,7 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
       'Worktrees.listProject',
       'Worktrees.prune',
       'Worktrees.bindingMissing',
+      'Worktrees.openFolder',
       'Worktrees.list',
       'Worktrees.prepareDraft',
       'Worktrees.prepareDraftStream',

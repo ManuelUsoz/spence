@@ -1858,6 +1858,10 @@
         <source>None (skip project setup)</source>
         <target state="translated">Ninguno (omitir preparación del proyecto)</target>
       </trans-unit>
+      <trans-unit id="3104792661847307524" datatype="html">
+        <source>Copy Project files</source>
+        <target>Copiar archivos del Proyecto</target>
+      </trans-unit>
       <trans-unit id="9074122168187634588" datatype="html">
         <source> Created when you send the first message. Uncommitted changes stay in the current checkout. </source>
         <target state="translated"> Se crea al enviar el primer mensaje. Los cambios sin confirmar se quedan en el checkout actual. </target>
@@ -1929,6 +1933,10 @@
       <trans-unit id="2066051042414153016" datatype="html">
         <source>Worktree setup command failed.</source>
         <target state="translated">Falló el comando de preparación del worktree.</target>
+      </trans-unit>
+      <trans-unit id="2782087233753897881" datatype="html">
+        <source>Could not copy Project files.</source>
+        <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
       <trans-unit id="session.contextRing.exactValues" datatype="html">
         <source>Exact values: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</source>
@@ -4900,6 +4908,14 @@
         <source>Auto-detect (e.g. npm ci, mvn test-compile)</source>
         <target state="translated">Detectar automáticamente (p. ej., npm ci, mvn test-compile)</target>
       </trans-unit>
+      <trans-unit id="4474272030538394301" datatype="html">
+        <source> Files to copy into new Worktrees </source>
+        <target> Archivos para copiar a los Worktrees nuevos </target>
+      </trans-unit>
+      <trans-unit id="5557844599671582046" datatype="html">
+        <source>One Project-relative file per line (e.g. .env.local)</source>
+        <target>Una ruta de archivo relativa al Proyecto por línea (p. ej., .env.local)</target>
+      </trans-unit>
       <trans-unit id="8089516367159666560" datatype="html">
         <source> Pull request target remote </source>
         <target state="translated"> Remoto de destino para Pull requests </target>
@@ -4927,6 +4943,10 @@
       <trans-unit id="1672348802630090844" datatype="html">
         <source>Could not change the Project settings.</source>
         <target>No se pudieron cambiar los ajustes del Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="7996027614435274345" datatype="html">
+        <source>Could not save the Project files.</source>
+        <target>No se pudieron guardar los archivos del Proyecto.</target>
       </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>
@@ -5156,6 +5176,22 @@
         <source>Locked</source>
         <target state="translated">Bloqueado</target>
       </trans-unit>
+      <trans-unit id="1778190654569489580" datatype="html">
+        <source>Uncommitted changes</source>
+        <target>Cambios sin confirmar</target>
+      </trans-unit>
+      <trans-unit id="6352596107300820129" datatype="html">
+        <source>Clean</source>
+        <target>Sin cambios</target>
+      </trans-unit>
+      <trans-unit id="5338359929169505566" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ upstream.ahead }}"/> ahead · <x id="INTERPOLATION_1" equiv-text="{{ upstream.behind }}"/> behind </source>
+        <target> <x id="INTERPOLATION" equiv-text="{{ upstream.ahead }}"/> adelante · <x id="INTERPOLATION_1" equiv-text="{{ upstream.behind }}"/> atrás </target>
+      </trans-unit>
+      <trans-unit id="2406564508635776872" datatype="html">
+        <source>Git status unavailable</source>
+        <target>Estado de Git no disponible</target>
+      </trans-unit>
       <trans-unit id="5305986767418599675" datatype="html">
         <source> Created from <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
         <target state="translated"> Creado desde <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
@@ -5163,6 +5199,10 @@
       <trans-unit id="6697258759316092450" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> linked Sessions</source>
         <target state="translated"><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="3706504162625408823" datatype="html">
+        <source> Open folder </source>
+        <target> Abrir carpeta </target>
       </trans-unit>
       <trans-unit id="4679787423173091836" datatype="html">
         <source> See session </source>
@@ -5199,6 +5239,10 @@
       <trans-unit id="5075064749113844855" datatype="html">
         <source>Untitled Session</source>
         <target state="translated">Sesión sin título</target>
+      </trans-unit>
+      <trans-unit id="6345600844111424" datatype="html">
+        <source>Could not open the Worktree folder.</source>
+        <target>No se pudo abrir la carpeta del Worktree.</target>
       </trans-unit>
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>

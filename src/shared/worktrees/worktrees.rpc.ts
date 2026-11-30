@@ -37,8 +37,15 @@ export type WorktreeSession = typeof WorktreeSession.Type;
 
 const { isCurrent: _isCurrent, ...registeredWorktreeFields } = WorktreeEntry.fields;
 
+export const WorktreeStatus = Schema.Struct({
+  dirty: Schema.Boolean,
+  upstream: Schema.NullOr(Schema.Struct({ ahead: Schema.Int, behind: Schema.Int })),
+}).annotate({ identifier: 'WorktreeStatus' });
+export type WorktreeStatus = typeof WorktreeStatus.Type;
+
 export const ProjectWorktreeEntry = Schema.Struct({
   ...registeredWorktreeFields,
+  status: Schema.NullOr(WorktreeStatus),
   createdFromBranch: Schema.NullOr(Schema.String),
   sessions: Schema.Array(WorktreeSession),
 }).annotate({ identifier: 'ProjectWorktreeEntry' });
@@ -58,6 +65,7 @@ export const WorktreesResult = Schema.Union([
     canSelect: Schema.Boolean,
     /** Auto-detected or project-configured setup command to run in a new Worktree, or `null` if none. */
     setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    hasProjectFiles: Schema.optionalKey(Schema.Boolean),
   }),
   Unavailable,
 ]).annotate({ identifier: 'WorktreesResult' });
@@ -88,6 +96,7 @@ export type PrepareDraftResult = typeof PrepareDraftResult.Type;
 
 export const WorktreePrepStepId = Schema.Literals([
   'createWorktree',
+  'copyProjectFiles',
   'setupProject',
   'startSession',
 ]).annotate({ identifier: 'WorktreePrepStepId' });
@@ -118,6 +127,7 @@ export type WorktreeSetupRecovery = typeof WorktreeSetupRecovery.Type;
 
 export const WorktreePrepResult = Schema.Union([
   PrepareDraftResult,
+  Schema.TaggedStruct('CopyFailed', { detail: Schema.String }),
   Schema.TaggedStruct('SetupFailed', { detail: Schema.String }),
 ]).annotate({ identifier: 'WorktreePrepResult' });
 export type WorktreePrepResult = typeof WorktreePrepResult.Type;
@@ -129,7 +139,13 @@ export const WorktreePrepEvent = Schema.Union([
 export type WorktreePrepEvent = typeof WorktreePrepEvent.Type;
 
 export class WorktreesError extends Schema.TaggedError<WorktreesError>()('WorktreesError', {
-  reason: Schema.Literals(['SessionNotFound', 'ProjectNotFound', 'PruneFailed']),
+  reason: Schema.Literals([
+    'SessionNotFound',
+    'ProjectNotFound',
+    'CheckoutUnavailable',
+    'OpenFolderFailed',
+    'PruneFailed',
+  ]),
   detail: Schema.String,
 }) {}
 
@@ -158,6 +174,11 @@ export const WorktreesRpcs = RpcGroup.make(
   Rpc.make('Worktrees.bindingMissing', {
     payload: BySession,
     success: Schema.Boolean,
+    error: WorktreesError,
+  }),
+  Rpc.make('Worktrees.openFolder', {
+    payload: { projectId: ProjectId, path: Schema.String },
+    success: Schema.Void,
     error: WorktreesError,
   }),
   /** The Worktrees of the Session's repository, and which one the Session works in. */
@@ -189,6 +210,7 @@ export const WorktreesRpcs = RpcGroup.make(
       branch: Schema.String,
       base: Schema.optionalKey(Schema.String),
       setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      copyProjectFiles: Schema.optionalKey(Schema.Boolean),
       recovery: Schema.optionalKey(WorktreeSetupRecovery),
       prRef: Schema.optionalKey(PullRequestWorktreeRef),
     },

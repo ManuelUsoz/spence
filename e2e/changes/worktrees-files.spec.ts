@@ -151,6 +151,62 @@ test('Project Worktrees show Git registrations and open linked Sessions', async 
   await expect(page.getByTestId('stop')).toBeHidden();
 });
 
+test('Project Worktrees show Git status and open an available checkout folder', async ({
+  spence,
+}) => {
+  const { page, app, pickFolder: repo } = spence;
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'e2e@spence.local');
+  git(repo, 'config', 'user.name', 'Spence E2E');
+  git(repo, 'commit', '--allow-empty', '-m', 'Initial commit');
+  const tracking = path.join(path.dirname(repo), 'tracking');
+  const detached = path.join(path.dirname(repo), 'detached');
+  const missing = path.join(path.dirname(repo), 'missing');
+  git(repo, 'worktree', 'add', '--track', '-b', 'tracking', tracking, 'main');
+  git(repo, 'worktree', 'add', '--detach', detached);
+  git(repo, 'worktree', 'add', '-b', 'gone', missing);
+  rmSync(missing, { recursive: true });
+  git(repo, 'commit', '--allow-empty', '-m', 'Advance upstream');
+  writeFileSync(path.join(tracking, 'untracked.txt'), 'Uncommitted work');
+
+  await app.evaluate(({ shell }) => {
+    let failed = false;
+    shell.openPath = (folder) => {
+      if (!failed) {
+        failed = true;
+        return Promise.resolve('File manager temporarily unavailable.');
+      }
+      process.env['SPENCE_E2E_OPENED_CHECKOUT'] = folder;
+      return Promise.resolve('');
+    };
+  });
+
+  await page.getByTestId('add-project').click();
+  await page.getByTestId('rail-nav-worktrees').click();
+  const checkouts = page.getByTestId('project-worktree');
+  const primaryRow = checkouts.filter({ has: page.getByTestId('worktree-primary') });
+  const trackingRow = checkouts.filter({ hasText: 'tracking' });
+  const detachedRow = checkouts.filter({ has: page.getByTestId('worktree-detached') });
+  const missingRow = checkouts.filter({ has: page.getByTestId('worktree-missing') });
+  await expect(checkouts).toHaveCount(4);
+  await expect(primaryRow.getByTestId('worktree-clean')).toBeVisible();
+  await expect(trackingRow.getByTestId('worktree-dirty')).toBeVisible();
+  await expect(trackingRow.getByTestId('worktree-upstream')).toHaveText(/0 .* 1 /);
+  await expect(detachedRow.getByTestId('worktree-clean')).toBeVisible();
+  await expect(detachedRow.getByTestId('worktree-upstream')).toBeHidden();
+  await expect(primaryRow.getByTestId('worktree-upstream')).toBeHidden();
+  await expect(missingRow.getByTestId('worktree-open-folder')).toBeHidden();
+  await expect(missingRow.getByTestId('worktree-clean')).toBeHidden();
+
+  await trackingRow.getByTestId('worktree-open-folder').click();
+  const error = page.getByTestId('worktree-open-folder-error');
+  await expect(error).toContainText('File manager temporarily unavailable.');
+  await error.getByRole('button', { name: /Try again|Intentar de nuevo/ }).click();
+  await expect
+    .poll(() => app.evaluate(() => process.env['SPENCE_E2E_OPENED_CHECKOUT']))
+    .toBe(tracking);
+});
+
 test('a missing Worktree keeps its Transcript readable before and after pruning', async ({
   spence,
 }) => {
