@@ -27,6 +27,7 @@ const entry = (over: Partial<WorktreeEntry> & Pick<WorktreeEntry, 'path'>): Work
 const serve = (result: WorktreesResult) =>
   makeDesktopTestLayer(
     WorktreesRpcs.toLayer({
+      'Worktrees.listProject': () => Effect.die('not served'),
       'Worktrees.list': () => Effect.succeed(result),
       'Worktrees.prepareDraft': () => Effect.die('not served'),
       'Worktrees.prepareDraftStream': () => Stream.die('not served'),

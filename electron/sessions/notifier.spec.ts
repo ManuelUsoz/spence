@@ -145,6 +145,7 @@ const stubSessions = (changes: Stream.Stream<SessionChange>) =>
       changes,
       backgroundTabs: Stream.empty,
       list: () => Effect.die('unused'),
+      checkoutBindings: () => Effect.succeed([]),
       create: () => Effect.die('unused'),
       setAgent: () => Effect.die('unused'),
       agentOf: () => Effect.die('unused'),
