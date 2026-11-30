@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import type {
   ComposerPullRequestAttachment,
   ComposerQuote,
-  IssueRef,
+  ComposerDraft,
   MessagePart,
   SessionId,
 } from '../../../shared/sessions/sessions.rpc';
@@ -23,7 +23,7 @@ export interface ComposerSubmission {
   readonly parts: ReadonlyArray<MessagePart>;
   readonly workflow: WorkflowKind | undefined;
   readonly pullRequests: ReadonlyArray<ComposerPullRequestAttachment>;
-  readonly issues: ReadonlyArray<IssueRef>;
+  readonly issues: NonNullable<ComposerDraft['issues']>;
 }
 
 export interface WorktreePreparationSnapshot {
