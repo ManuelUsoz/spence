@@ -2650,6 +2650,14 @@
         <source> Drop images to attach </source>
         <target> Suelta im�genes para adjuntarlas </target>
       </trans-unit>
+      <trans-unit id="6986448361649169088" datatype="html">
+        <source> This Session’s Worktree is missing. Start a new Session on another checkout to continue. </source>
+        <target state="translated"> El Worktree de esta Sesión ya no está disponible. Inicia una nueva Sesión desde otro checkout para continuar. </target>
+      </trans-unit>
+      <trans-unit id="1597860891767668088" datatype="html">
+        <source> New Session </source>
+        <target> Nueva Sesión </target>
+      </trans-unit>
       <trans-unit id="7270319413929384317" datatype="html">
         <source> Context is <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>% full. </source>
         <target state="translated"> El contexto está al <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>%. </target>
@@ -3652,10 +3660,6 @@
       <trans-unit id="3737046735199959170" datatype="html">
         <source> Project settings </source>
         <target> Ajustes del Proyecto </target>
-      </trans-unit>
-      <trans-unit id="1597860891767668088" datatype="html">
-        <source> New Session </source>
-        <target> Nueva Sesión </target>
       </trans-unit>
       <trans-unit id="7063032187375639813" datatype="html">
         <source> Locate folder… </source>
@@ -5120,6 +5124,10 @@
         <source>Worktrees</source>
         <target state="translated">Worktrees</target>
       </trans-unit>
+      <trans-unit id="6525992200793369583" datatype="html">
+        <source> Prune stale Worktrees </source>
+        <target state="translated"> Purgar Worktrees obsoletos </target>
+      </trans-unit>
       <trans-unit id="2172902003676402663" datatype="html">
         <source> Refresh </source>
         <target state="translated"> Actualizar </target>
@@ -5171,6 +5179,22 @@
       <trans-unit id="7558241319103110198" datatype="html">
         <source>Could not load Worktrees.</source>
         <target state="translated">No se pudieron cargar los Worktrees.</target>
+      </trans-unit>
+      <trans-unit id="2918027555126562279" datatype="html">
+        <source>Prune stale Worktrees</source>
+        <target state="translated">Purgar Worktrees obsoletos</target>
+      </trans-unit>
+      <trans-unit id="2037153399638362102" datatype="html">
+        <source>Remove Git registrations for missing Worktrees in <x id="PH" equiv-text="project.name"/>? Existing checkout folders and Sessions are kept.</source>
+        <target state="translated">¿Eliminar los registros de Git de los Worktrees que faltan en <x id="PH" equiv-text="project.name"/>? Se conservan las carpetas existentes y las Sesiones.</target>
+      </trans-unit>
+      <trans-unit id="405111989589730898" datatype="html">
+        <source>Prune</source>
+        <target state="translated">Purgar</target>
+      </trans-unit>
+      <trans-unit id="2610386907928081786" datatype="html">
+        <source>Could not prune stale Worktrees.</source>
+        <target state="translated">No se pudieron purgar los Worktrees obsoletos.</target>
       </trans-unit>
       <trans-unit id="5075064749113844855" datatype="html">
         <source>Untitled Session</source>

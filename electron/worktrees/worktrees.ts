@@ -22,11 +22,19 @@ import { Sessions } from '../sessions/sessions';
 import { realPathOrNull } from '../source-control/git-exec';
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 import { BranchOrigins } from './branch-origins';
+import { checkoutDirectoryMissing } from './checkout-directory';
 import { detectProjectSetupCommand, runWorktreeSetupCommand } from './worktree-setup';
-import { createWorktree, createWorktreeFromPullRequest, listWorktrees } from './worktrees-core';
+import {
+  createWorktree,
+  createWorktreeFromPullRequest,
+  listWorktrees,
+  pruneWorktrees,
+} from './worktrees-core';
 
 export interface WorktreesShape {
   readonly listProject: (id: ProjectId) => Effect.Effect<ProjectWorktreesResult, WorktreesError>;
+  readonly prune: (id: ProjectId) => Effect.Effect<void, WorktreesError>;
+  readonly bindingMissing: (id: SessionId) => Effect.Effect<boolean, WorktreesError>;
   readonly list: (id: SessionId) => Effect.Effect<WorktreesResult, WorktreesError>;
   readonly prepareDraft: (
     id: SessionId,
@@ -126,15 +134,33 @@ export const layerWorktrees = Layer.effect(
         ),
       );
 
+    const projectFor = Effect.fnUntraced(function* (id: ProjectId) {
+      const project = yield* projects
+        ?.check(id)
+        .pipe(Effect.catchTag('ProjectsError', () => Effect.succeed(undefined))) ??
+        Effect.succeed(undefined);
+      if (project === undefined) {
+        return yield* new WorktreesError({ reason: 'ProjectNotFound', detail: id });
+      }
+      return project;
+    });
+
+    const prune: WorktreesShape['prune'] = Effect.fn('Worktrees.prune')(function* (id) {
+      const project = yield* projectFor(id);
+      const result = yield* run(() => pruneWorktrees(project.path, GIT, pathEnv()));
+      if (result._tag !== 'Pruned') {
+        return yield* new WorktreesError({ reason: 'PruneFailed', detail: result.detail });
+      }
+    });
+
+    const bindingMissing: WorktreesShape['bindingMissing'] = (id) =>
+      folderOf(id).pipe(
+        Effect.flatMap((folder) => Effect.promise(() => checkoutDirectoryMissing(folder))),
+      );
+
     const listProject: WorktreesShape['listProject'] = Effect.fn('Worktrees.listProject')(
       function* (id) {
-        const project = yield* projects
-          ?.check(id)
-          .pipe(Effect.catchTag('ProjectsError', () => Effect.succeed(undefined))) ??
-          Effect.succeed(undefined);
-        if (project === undefined) {
-          return yield* new WorktreesError({ reason: 'ProjectNotFound', detail: id });
-        }
+        const project = yield* projectFor(id);
         const result = yield* run(() => listWorktrees(project.path, GIT, pathEnv()));
         if (result._tag !== 'Available') return unavailable(result);
         const checkoutPaths = yield* Effect.promise(() =>
@@ -491,6 +517,6 @@ export const layerWorktrees = Layer.effect(
         }),
       );
 
-    return { listProject, list, prepareDraft, prepareDraftStream };
+    return { listProject, prune, bindingMissing, list, prepareDraft, prepareDraftStream };
   }),
 );

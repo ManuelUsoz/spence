@@ -643,6 +643,8 @@ const sourceControl: ParityCase = Effect.fnUntraced(function* (side) {
 const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
   const { projectId, sessionId } = yield* newSession(side, { git: true });
   const inventory = yield* side.call((api) => api['Worktrees.listProject']({ projectId }));
+  const bindingMissing = yield* side.call((api) => api['Worktrees.bindingMissing']({ sessionId }));
+  const pruned = yield* settle(side.call((api) => api['Worktrees.prune']({ projectId })));
   const before = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
   const prepared = yield* settle(
     side.call((api) => api['Worktrees.prepareDraft']({ sessionId, branch: 'parity/draft' })),
@@ -657,7 +659,7 @@ const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
     ),
   );
   const after = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
-  return { outcome: { inventory, before, prepared, streamed, after } };
+  return { outcome: { inventory, before, prepared, streamed, after, bindingMissing, pruned } };
 });
 
 /** What `list_targets` answers, as far as a case reads it. */
@@ -1062,6 +1064,8 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     title: 'Worktrees: list, and a draft Session moved into a new one',
     covers: rpc(
       'Worktrees.listProject',
+      'Worktrees.prune',
+      'Worktrees.bindingMissing',
       'Worktrees.list',
       'Worktrees.prepareDraft',
       'Worktrees.prepareDraftStream',

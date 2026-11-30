@@ -66,12 +66,26 @@ interface Served {
   folder: string;
   /** True once the draft already ran a Turn: moving it is refused. */
   prompted: boolean;
+  linkedFolder?: string;
 }
 
 const startServer = Effect.fnUntraced(function* (served: Served) {
   const stub: Pick<SessionsShape, 'folderOf' | 'isDraft' | 'setDraftFolder' | 'checkoutBindings'> =
     {
-      checkoutBindings: () => Effect.succeed([]),
+      checkoutBindings: () =>
+        Effect.succeed(
+          served.linkedFolder === undefined
+            ? []
+            : [
+                {
+                  id: sessionId,
+                  title: { autoIsPlaceholder: true },
+                  status: 'idle',
+                  running: false,
+                  cwd: served.linkedFolder,
+                },
+              ],
+        ),
       isDraft: () => Effect.succeed(!served.prompted),
       folderOf: (id) =>
         id === sessionId
@@ -151,6 +165,48 @@ describe('Worktrees over the MessagePort transport', () => {
             { path: missing, branch: 'missing-checkout', isPrimary: false, missing: true },
           ],
         });
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
+    'prunes missing Git registrations while preserving existing checkouts and Session bindings',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const present = path.join(parent, 'present');
+        const missing = path.join(parent, 'missing');
+        const locked = path.join(parent, 'locked');
+        yield* Effect.promise(async () => {
+          await git(repo, 'worktree', 'add', '--detach', present);
+          await git(repo, 'worktree', 'add', '-b', 'missing-side', missing);
+          await git(repo, 'worktree', 'add', '--lock', '-b', 'locked-side', locked);
+          await rm(missing, { recursive: true });
+          await rm(locked, { recursive: true });
+        });
+        const served = { folder: repo, prompted: true, linkedFolder: missing };
+        const { client, projectId } = yield* startServer(served);
+        served.folder = missing;
+        expect(yield* client['Worktrees.bindingMissing']({ sessionId })).toBe(true);
+        const before = yield* client['Worktrees.listProject']({ projectId });
+        expect(
+          before._tag === 'Available' && before.entries.find((entry) => entry.path === missing),
+        ).toMatchObject({ missing: true, sessions: [{ id: sessionId }] });
+
+        yield* client['Worktrees.prune']({ projectId });
+
+        const after = yield* client['Worktrees.listProject']({ projectId });
+        if (after._tag !== 'Available') throw new Error('expected Available');
+        expect(after.entries.map((entry) => entry.path)).toEqual(
+          expect.arrayContaining([repo, present, locked]),
+        );
+        expect(after.entries.some((entry) => entry.path === missing)).toBe(false);
+        expect(yield* client['Worktrees.bindingMissing']({ sessionId })).toBe(true);
+        expect(
+          yield* Effect.promise(() => readFile(path.join(present, 'src', 'main.ts'), 'utf8')),
+        ).toContain('export const a = 1;');
+        yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/missing-side'));
       }).pipe(Effect.scoped),
     LONG_TEST,
   );

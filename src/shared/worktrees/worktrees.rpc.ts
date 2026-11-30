@@ -129,7 +129,7 @@ export const WorktreePrepEvent = Schema.Union([
 export type WorktreePrepEvent = typeof WorktreePrepEvent.Type;
 
 export class WorktreesError extends Schema.TaggedError<WorktreesError>()('WorktreesError', {
-  reason: Schema.Literals(['SessionNotFound', 'ProjectNotFound']),
+  reason: Schema.Literals(['SessionNotFound', 'ProjectNotFound', 'PruneFailed']),
   detail: Schema.String,
 }) {}
 
@@ -146,6 +146,18 @@ export const WorktreesRpcs = RpcGroup.make(
   Rpc.make('Worktrees.listProject', {
     payload: { projectId: ProjectId },
     success: ProjectWorktreesResult,
+    error: WorktreesError,
+  }),
+  /** Removes stale Git registrations for this Project. */
+  Rpc.make('Worktrees.prune', {
+    payload: { projectId: ProjectId },
+    success: Schema.Void,
+    error: WorktreesError,
+  }),
+  /** Check the saved Session folder even after Git has forgotten the registration. */
+  Rpc.make('Worktrees.bindingMissing', {
+    payload: BySession,
+    success: Schema.Boolean,
     error: WorktreesError,
   }),
   /** The Worktrees of the Session's repository, and which one the Session works in. */

@@ -1,3 +1,4 @@
+import { checkoutDirectoryMissing } from '../worktrees/checkout-directory';
 import { IssueSnapshots, type IssueRef } from '../issue-trackers/issue-snapshots';
 import type {
   AgentCapabilities as AcpAgentCapabilities,
@@ -3037,6 +3038,20 @@ export const layerSessions = Layer.effect(
       );
     });
 
+    const requireCheckout = (session: LiveSession): Effect.Effect<void, SessionError> =>
+      Effect.promise(() => checkoutDirectoryMissing(session.meta.cwd)).pipe(
+        Effect.flatMap((missing) =>
+          missing
+            ? Effect.fail(
+                new SessionError({
+                  reason: 'MissingWorktree',
+                  detail: 'The Session’s Worktree is missing.',
+                }),
+              )
+            : Effect.void,
+        ),
+      );
+
     const prompt = Effect.fn('Sessions.prompt')(function* (
       id: SessionId,
       rawParts: ReadonlyArray<MessagePart>,
@@ -3047,6 +3062,7 @@ export const layerSessions = Layer.effect(
       issues?: ReadonlyArray<IssueRef>,
     ): Effect.fn.Return<TurnId, SessionError> {
       const session = yield* lookup(id);
+      yield* requireCheckout(session);
       if (isNativeWorker(session.meta)) {
         return yield* new SessionError({
           reason: 'Unsupported',
@@ -3513,6 +3529,7 @@ export const layerSessions = Layer.effect(
       issues?: ReadonlyArray<IssueRef>,
     ) {
       const parent = yield* lookup(id);
+      yield* requireCheckout(parent);
       const prParts = yield* resolvePullRequestParts(parent, pullRequests);
       const issueParts = yield* resolveIssues(
         parent,
@@ -4332,6 +4349,7 @@ export const layerSessions = Layer.effect(
       issues?: ReadonlyArray<IssueRef>,
     ): Effect.fn.Return<void, SessionError> {
       const session = yield* lookup(id);
+      yield* requireCheckout(session);
       return yield* session.steeringLock(
         Effect.gen(function* () {
           const running = session.running;
@@ -4480,6 +4498,7 @@ export const layerSessions = Layer.effect(
       issues?: ReadonlyArray<IssueRef>,
     ): Effect.fn.Return<'started' | 'queued', SessionError> {
       const session = yield* lookup(id);
+      yield* requireCheckout(session);
       const prParts = yield* resolvePullRequestParts(session, pullRequests);
       const issueParts = yield* resolveIssues(
         session,
@@ -6371,7 +6390,8 @@ export const layerSessions = Layer.effect(
         Effect.flatMap((session) =>
           isNativeWorker(session.meta)
             ? Effect.void
-            : requireExitConfirmed({ agentId: session.meta.agentId }).pipe(
+            : requireCheckout(session).pipe(
+                Effect.andThen(requireExitConfirmed({ agentId: session.meta.agentId })),
                 Effect.andThen(lifetime.tabActivated(id, openAcp(session), session.meta.agentId)),
               ),
         ),

@@ -11,7 +11,8 @@ import {
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
-import { Effect, Exit, Stream } from 'effect';
+import { toast } from '@ui/toast';
+import { Cause, Effect, Exit, Option, Stream } from 'effect';
 import type {
   ProjectWorktreesResult,
   WorktreeSession,
@@ -19,6 +20,7 @@ import type {
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { Tabs, titleOf } from '../../core/tabs';
+import { SessionsState } from './sessions-state';
 import type { DeviceProject } from './projects-state';
 
 @Component({
@@ -37,9 +39,24 @@ import type { DeviceProject } from './projects-state';
           <h1 id="worktrees-title" class="font-display text-2xl font-normal" i18n>Worktrees</h1>
           <p class="text-muted-foreground truncate text-sm">{{ project().name }}</p>
         </div>
-        <button hlmBtn type="button" variant="outline" size="sm" (click)="refresh()" i18n>
-          Refresh
-        </button>
+        <div class="flex flex-wrap gap-2">
+          @if (result()?._tag === 'Available') {
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="sm"
+              [disabled]="pruning()"
+              (click)="confirmPrune()"
+              i18n
+            >
+              Prune stale Worktrees
+            </button>
+          }
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="refresh()" i18n>
+            Refresh
+          </button>
+        </div>
       </header>
 
       @if (result(); as inventory) {
@@ -186,6 +203,8 @@ export class WorktreesPage {
   protected readonly failed = signal(false);
   private readonly runtime = inject(EffectRuntime);
   private readonly tabs = inject(Tabs);
+  private readonly sessions = inject(SessionsState);
+  protected readonly pruning = signal(false);
   private readonly refreshCount = signal(0);
 
   constructor() {
@@ -214,6 +233,35 @@ export class WorktreesPage {
       onCleanup(() => abort.abort());
       void this.load(id, abort.signal);
     });
+  }
+
+  protected confirmPrune(project = this.project()): void {
+    this.sessions.requestConfirm({
+      title: $localize`Prune stale Worktrees`,
+      description: $localize`Remove Git registrations for missing Worktrees in ${project.name}? Existing checkout folders and Sessions are kept.`,
+      confirmLabel: $localize`Prune`,
+      destructive: true,
+      onConfirm: () => this.prune(project),
+    });
+  }
+
+  private async prune(project: DeviceProject): Promise<void> {
+    this.pruning.set(true);
+    const exit = await this.runtime.run(
+      DesktopApi.use((api) => api['Worktrees.prune']({ projectId: project.id })),
+    );
+    this.pruning.set(false);
+    this.refresh();
+    if (Exit.isFailure(exit)) {
+      const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      toast.error($localize`Could not prune stale Worktrees.`, {
+        ...(failure?._tag === 'WorktreesError' ? { description: failure.detail } : {}),
+        action: {
+          label: $localize`Retry`,
+          onClick: () => this.confirmPrune(project),
+        },
+      });
+    }
   }
 
   protected refresh(): void {

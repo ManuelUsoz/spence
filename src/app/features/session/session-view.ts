@@ -1374,17 +1374,40 @@ function greetingFor(hour: number): string {
             (startEmptyContext)="onStartEmptyContext()"
           />
         }
-        <app-agent-bar
-          [live]="live()"
-          [folderMissing]="folderMissing()"
-          [loggingIn]="loggingIn()"
-          (retry)="onRetryAgent()"
-          (openLog)="onOpenAgentLog()"
-          (login)="onLoginAgent()"
-          (cancelLogin)="onCancelLogin()"
-          (installed)="onRetryAgent()"
-          (locate)="onLocateProject()"
-        />
+        @if (worktreeMissing() && !folderMissing() && projectId() !== null) {
+          <div
+            class="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
+            data-testid="missing-worktree-recovery"
+            role="status"
+          >
+            <p i18n>
+              This Session’s Worktree is missing. Start a new Session on another checkout to
+              continue.
+            </p>
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="sm"
+              (click)="startReplacementSession()"
+              i18n
+            >
+              New Session
+            </button>
+          </div>
+        } @else {
+          <app-agent-bar
+            [live]="live()"
+            [folderMissing]="folderMissing()"
+            [loggingIn]="loggingIn()"
+            (retry)="onRetryAgent()"
+            (openLog)="onOpenAgentLog()"
+            (login)="onLoginAgent()"
+            (cancelLogin)="onCancelLogin()"
+            (installed)="onRetryAgent()"
+            (locate)="onLocateProject()"
+          />
+        }
         <app-dock
           [permission]="running() ? pendingPermission() : null"
           [plan]="runningPlan()"
@@ -2292,6 +2315,7 @@ export class SessionView implements OnInit {
   /** Whether the Session's events arrive: before the first one, while they do, or never (the Session is gone). */
   protected readonly following = signal<'loading' | 'following' | 'failed'>('loading');
   protected readonly folderMissing = signal(false);
+  protected readonly worktreeMissing = signal(false);
   protected readonly loggingIn = signal(false);
   private loginAborts: AbortController | null = null;
   protected readonly draft = signal('');
@@ -2907,6 +2931,7 @@ export class SessionView implements OnInit {
       this.stoppingAgent() ||
       this.imagesBlocked() ||
       this.folderMissing() ||
+      this.worktreeMissing() ||
       this.unconfirmedExit() !== undefined ||
       this.memoryLost()
     ) {
@@ -2983,6 +3008,7 @@ export class SessionView implements OnInit {
       this.stoppingAgent() ||
       this.deviceAway() !== null ||
       this.folderMissing() ||
+      this.worktreeMissing() ||
       this.unconfirmedExit() !== undefined ||
       this.memoryLost()
     ) {
@@ -3041,6 +3067,21 @@ export class SessionView implements OnInit {
     });
     this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
+    });
+    effect((onCleanup) => {
+      const sessionId = this.sessionId();
+      const cwd = this.live()?.cwd;
+      if (cwd === undefined || this.deviceAway() !== null) return;
+      const abort = new AbortController();
+      onCleanup(() => abort.abort());
+      void this.runtime.run(
+        DesktopApi.use((api) => api['Worktrees.bindingMissing']({ sessionId })).pipe(
+          Effect.tap((missing) => Effect.sync(() => this.worktreeMissing.set(missing))),
+          Effect.ignore,
+          Effect.repeat(Schedule.spaced('2 seconds')),
+        ),
+        { signal: abort.signal },
+      );
     });
     afterNextRender(() => this.watchScroll());
     afterRenderEffect(() => {
@@ -5027,6 +5068,7 @@ export class SessionView implements OnInit {
       !this.compacting() &&
       !this.clearing() &&
       !this.folderMissing() &&
+      !this.worktreeMissing() &&
       this.deviceAway() === null,
   );
 
@@ -5146,7 +5188,10 @@ export class SessionView implements OnInit {
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+      if (failure?._tag === 'SessionError' && failure.reason === 'MissingWorktree') {
+        this.worktreeMissing.set(true);
+        toast.error($localize`Could not send the Message.`);
+      } else if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
         toast.error(failure.detail, {
           action: { label: $localize`Retry`, onClick: () => void this.send() },
         });
@@ -5549,6 +5594,11 @@ export class SessionView implements OnInit {
 
   protected async onOpenAgentLog(): Promise<void> {
     await this.runtime.run(openAgentLog(this.sessionId()), { signal: this.aborts.signal });
+  }
+
+  protected startReplacementSession(): void {
+    const projectId = this.projectId();
+    if (projectId !== null) this.tabs.startDraft(projectId, this.deviceScope?.device());
   }
 
   protected async onLocateProject(): Promise<void> {

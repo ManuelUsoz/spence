@@ -113,6 +113,8 @@ const serve = (served: Served, waitForChanges = Effect.void) =>
       }),
       WorktreesRpcs.toLayer({
         'Worktrees.listProject': () => Effect.die('not served'),
+        'Worktrees.prune': () => Effect.die('not served'),
+        'Worktrees.bindingMissing': () => Effect.succeed(false),
         'Worktrees.list': () =>
           Effect.succeed<WorktreesResult>({
             _tag: 'Available',

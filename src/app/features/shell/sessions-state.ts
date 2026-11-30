@@ -213,6 +213,10 @@ export class SessionsState {
     return true;
   }
 
+  requestConfirm(prompt: ConfirmPrompt): void {
+    this._confirm.set(prompt);
+  }
+
   dismissConfirm(): void {
     this._confirm.set(null);
   }

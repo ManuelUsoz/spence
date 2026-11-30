@@ -122,6 +122,25 @@ const list = async (ctx: GitWorktreeContext, folder: string, pathEnv: string): P
     : { failure: gitFailure(folder, result, 'Failed to list Git Worktrees.') };
 };
 
+/** Let Git remove stale registrations immediately while respecting its Worktree locks. */
+export const pruneWorktrees = async (
+  folder: string,
+  gitExecutable: string | null,
+  pathEnv: string,
+): Promise<WorkerCapabilityFailure | { readonly _tag: 'Pruned' }> => {
+  const ctx = await resolveWorktreeContext(folder, gitExecutable, pathEnv);
+  if (ctx._tag !== 'Available') return ctx;
+  const result = await runGit(
+    ctx.executable,
+    ['worktree', 'prune', '--expire', 'now'],
+    ctx.toplevelRealPath,
+    pathEnv,
+  );
+  return result.ok
+    ? { _tag: 'Pruned' }
+    : gitFailure(folder, result, 'Failed to prune Git Worktrees.');
+};
+
 /** Every Worktree of the repository the folder belongs to, primary first. */
 export const listWorktrees = async (
   folder: string,

@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '../fixtures';
+import { _electron as electron } from '@playwright/test';
+import { expect, sandboxArgs, test } from '../fixtures';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 
@@ -148,4 +149,96 @@ test('Project Worktrees show Git registrations and open linked Sessions', async 
   await expect(page.getByTestId('dock')).toBeVisible();
   await page.getByTestId('dock-option').first().click();
   await expect(page.getByTestId('stop')).toBeHidden();
+});
+
+test('a missing Worktree keeps its Transcript readable before and after pruning', async ({
+  spence,
+}) => {
+  const originalPage = spence.page;
+  const repo = spence.pickFolder;
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'e2e@spence.local');
+  git(repo, 'config', 'user.name', 'Spence E2E');
+  git(repo, 'commit', '--allow-empty', '-m', 'Initial commit');
+
+  await originalPage.getByTestId('add-project').click();
+  await originalPage.getByTestId('new-session').click();
+  await originalPage.getByTestId('composer-status-branch').click();
+  await originalPage.getByTestId('mode-new').click();
+  await originalPage.getByTestId('composer-status-worktree-name').fill('feature/missing');
+  await originalPage.getByTestId('composer-input').fill('echo:Saved Transcript');
+  await expect(originalPage.getByTestId('send')).toBeEnabled();
+  await originalPage.getByTestId('composer-input').press('Enter');
+  await expect(originalPage.getByTestId('message-agent')).toHaveText('Saved Transcript');
+  await expect(originalPage.getByTestId('stop')).toBeHidden();
+
+  await originalPage.getByTestId('rail-nav-worktrees').click();
+  const linked = originalPage
+    .getByTestId('project-worktree')
+    .filter({ hasText: 'feature/missing' });
+  const checkoutPath = (await linked.getByTestId('worktree-path').innerText()).trim();
+  const executablePath = await spence.app.evaluate(() => process.execPath);
+  // Close the first window so Windows can release handles held by the running Agent.
+  await spence.app.close();
+  rmSync(checkoutPath, { recursive: true, maxRetries: 8, retryDelay: 100 });
+
+  const restarted = await electron.launch({
+    executablePath,
+    args: [process.cwd(), ...sandboxArgs],
+    env: {
+      ...process.env,
+      SPENCE_E2E: '1',
+      SPENCE_USER_DATA: spence.userData,
+      SPENCE_LOCALE: spence.locale,
+      SPENCE_E2E_PICK_FOLDER: spence.pickFolder,
+      SPENCE_E2E_AGENT_BIN: path.join(spence.userData, 'bin'),
+    },
+  });
+  try {
+    const page = await restarted.firstWindow();
+    await page.getByTestId('rail-nav-worktrees').click();
+    const checkout = page.getByTestId('project-worktree').filter({ hasText: 'feature/missing' });
+    await page
+      .getByRole('button', { name: spence.t({ en: 'Refresh', es: 'Actualizar' }), exact: true })
+      .click();
+    await expect(checkout.getByTestId('worktree-missing')).toBeVisible();
+    await checkout.getByTestId('worktree-see-session').click();
+    await expect(page.getByTestId('message-agent')).toHaveText('Saved Transcript');
+    const recovery = page.getByTestId('missing-worktree-recovery');
+    await expect(recovery).toBeVisible();
+    await page.getByTestId('composer-input').fill('echo:Should not send');
+    await expect(page.getByTestId('send')).toBeDisabled();
+
+    await page.getByTestId('rail-nav-worktrees').click();
+    await page
+      .getByRole('button', {
+        name: spence.t({ en: 'Prune stale Worktrees', es: 'Purgar Worktrees obsoletos' }),
+      })
+      .click();
+    const confirmation = page.getByTestId('session-confirm-dialog');
+    await expect(confirmation).toContainText('demo-project');
+    await confirmation.getByTestId('confirm-cancel').click();
+    await expect(checkout.getByTestId('worktree-missing')).toBeVisible();
+    await page
+      .getByRole('button', {
+        name: spence.t({ en: 'Prune stale Worktrees', es: 'Purgar Worktrees obsoletos' }),
+      })
+      .click();
+    await confirmation.getByTestId('confirm-action').click();
+    await expect(checkout).toHaveCount(0);
+    await expect(page.getByTestId('worktree-primary')).toBeVisible();
+
+    await page.getByTestId('rail-nav-sessions').click();
+    await expect(page.getByTestId('message-agent')).toHaveText('Saved Transcript');
+    await expect(recovery).toBeVisible();
+    await recovery
+      .getByRole('button', { name: spence.t({ en: 'New Session', es: 'Nueva Sesión' }) })
+      .click();
+    await page.getByTestId('composer-input').fill('echo:Recovered elsewhere');
+    await expect(page.getByTestId('send')).toBeEnabled();
+    await page.getByTestId('composer-input').press('Enter');
+    await expect(page.getByTestId('message-agent')).toHaveText('Recovered elsewhere');
+  } finally {
+    await restarted.close();
+  }
 });
