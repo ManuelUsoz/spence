@@ -240,6 +240,68 @@ describe('Worktrees over the MessagePort transport', () => {
   );
 
   it.live(
+    'keeps the inventory reachable when the Project was registered from the removed checkout',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'linked');
+        yield* Effect.promise(() => git(repo, 'worktree', 'add', '-b', 'linked', checkout));
+        const { client, projectId } = yield* startServer({ folder: checkout, prompted: false });
+        const payload = { projectId, path: checkout };
+        const review = yield* client['Worktrees.reviewRemoval'](payload);
+        if (review._tag !== 'Review') throw new Error('Expected a removal review');
+        expect(
+          yield* client['Worktrees.remove']({
+            ...payload,
+            revision: review.revision,
+            deleteBranch: false,
+          }),
+        ).toEqual({ _tag: 'Removed', branch: 'kept' });
+        expect(yield* client['Worktrees.listProject']({ projectId })).toMatchObject({
+          _tag: 'Available',
+          entries: [{ branch: 'main', isPrimary: true }],
+        });
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
+    'reports partial success when Git keeps a branch merged into the target',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const checkout = path.join(parent, 'linked');
+        yield* Effect.promise(async () => {
+          await git(repo, 'branch', 'other');
+          await git(repo, 'worktree', 'add', '-b', 'linked', checkout);
+          await git(repo, 'branch', '--set-upstream-to=other', 'linked');
+          await git(checkout, 'commit', '--allow-empty', '-m', 'Integrated into main only');
+          await git(repo, 'merge', '--ff-only', 'linked');
+        });
+        const { client, projectId } = yield* startServer({ folder: repo, prompted: false });
+        const payload = { projectId, path: checkout };
+        const review = yield* client['Worktrees.reviewRemoval'](payload);
+        if (review._tag !== 'Review') throw new Error('Expected a removal review');
+        expect(review.deleteInto).toBe('main');
+        expect(
+          yield* client['Worktrees.remove']({
+            ...payload,
+            revision: review.revision,
+            deleteBranch: true,
+          }),
+        ).toMatchObject({ _tag: 'Removed', branch: 'kept', branchWarning: expect.any(String) });
+        yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/linked'));
+        expect(yield* client['Worktrees.listProject']({ projectId })).toMatchObject({
+          _tag: 'Available',
+          entries: [{ branch: 'main' }],
+        });
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
+  it.live(
     'rejects stale removal after a second edit to the same dirty file',
     () =>
       Effect.gen(function* () {
@@ -636,64 +698,3 @@ describe('Files over the MessagePort transport', () => {
     }).pipe(Effect.scoped),
   );
 });
-it.live(
-  'keeps the inventory reachable when the Project was registered from the removed checkout',
-  () =>
-    Effect.gen(function* () {
-      const parent = yield* makeRepo;
-      const repo = path.join(parent, 'app');
-      const checkout = path.join(parent, 'linked');
-      yield* Effect.promise(() => git(repo, 'worktree', 'add', '-b', 'linked', checkout));
-      const { client, projectId } = yield* startServer({ folder: checkout, prompted: false });
-      const payload = { projectId, path: checkout };
-      const review = yield* client['Worktrees.reviewRemoval'](payload);
-      if (review._tag !== 'Review') throw new Error('Expected a removal review');
-      expect(
-        yield* client['Worktrees.remove']({
-          ...payload,
-          revision: review.revision,
-          deleteBranch: false,
-        }),
-      ).toEqual({ _tag: 'Removed', branch: 'kept' });
-      expect(yield* client['Worktrees.listProject']({ projectId })).toMatchObject({
-        _tag: 'Available',
-        entries: [{ branch: 'main', isPrimary: true }],
-      });
-    }).pipe(Effect.scoped),
-  LONG_TEST,
-);
-
-it.live(
-  'reports partial success when Git keeps a branch merged into the target',
-  () =>
-    Effect.gen(function* () {
-      const parent = yield* makeRepo;
-      const repo = path.join(parent, 'app');
-      const checkout = path.join(parent, 'linked');
-      yield* Effect.promise(async () => {
-        await git(repo, 'branch', 'other');
-        await git(repo, 'worktree', 'add', '-b', 'linked', checkout);
-        await git(repo, 'branch', '--set-upstream-to=other', 'linked');
-        await git(checkout, 'commit', '--allow-empty', '-m', 'Integrated into main only');
-        await git(repo, 'merge', '--ff-only', 'linked');
-      });
-      const { client, projectId } = yield* startServer({ folder: repo, prompted: false });
-      const payload = { projectId, path: checkout };
-      const review = yield* client['Worktrees.reviewRemoval'](payload);
-      if (review._tag !== 'Review') throw new Error('Expected a removal review');
-      expect(review.deleteInto).toBe('main');
-      expect(
-        yield* client['Worktrees.remove']({
-          ...payload,
-          revision: review.revision,
-          deleteBranch: true,
-        }),
-      ).toMatchObject({ _tag: 'Removed', branch: 'kept', branchWarning: expect.any(String) });
-      yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/linked'));
-      expect(yield* client['Worktrees.listProject']({ projectId })).toMatchObject({
-        _tag: 'Available',
-        entries: [{ branch: 'main' }],
-      });
-    }).pipe(Effect.scoped),
-  LONG_TEST,
-);
