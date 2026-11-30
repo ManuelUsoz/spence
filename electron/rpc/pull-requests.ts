@@ -5,6 +5,7 @@ import { layerMergedPathMain } from '../agents/e2e-agent';
 import { layerPathSources } from '../agents/merged-path';
 import { GitHostRegistry, makeGitHostRegistry } from '../git-hosts/git-host';
 import { makeGitHubAdapter } from '../git-hosts/github-adapter';
+import { withGitHubAvatar } from '../git-hosts/github-avatar';
 import { layerGitHubHttpLive } from '../git-hosts/github-http';
 import { HostAuth } from '../git-hosts/host-auth';
 import { layerPrStore } from '../git-hosts/pr-store';
@@ -109,7 +110,14 @@ const evictIfAccountChanged = Effect.fnUntraced(function* (
 
 /** Unbound Pull requests & HostAuth RPC handlers (Local-only; never in `RemoteRpcs`). */
 export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
-  'HostAuth.getAccounts': () => HostAuth.use((auth) => auth.getAccounts),
+  'HostAuth.getAccounts': () =>
+    HostAuth.use((auth) => auth.getAccounts).pipe(
+      Effect.flatMap((state) =>
+        Effect.forEach(state.accounts, withGitHubAvatar).pipe(
+          Effect.map((accounts) => ({ ...state, accounts })),
+        ),
+      ),
+    ),
   'HostAuth.startDeviceFlow': ({ host }) => HostAuth.use((auth) => auth.startDeviceFlow(host)),
   'HostAuth.pollDeviceFlow': Effect.fnUntraced(function* ({ host, flowId, persistMode }) {
     const auth = yield* HostAuth;
@@ -119,6 +127,7 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     if (result.status === 'complete') {
       yield* evictIfAccountChanged(prevHandle, result.account.handle);
       yield* notifyBindingEvents;
+      return { ...result, account: yield* withGitHubAvatar(result.account) };
     }
     return result;
   }),
@@ -131,7 +140,7 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     const account = yield* auth.connectPat(host, token, persistMode);
     yield* evictIfAccountChanged(prevHandle, account.handle);
     yield* notifyBindingEvents;
-    return account;
+    return yield* withGitHubAvatar(account);
   }),
   'HostAuth.checkGhCli': ({ host }) => HostAuth.use((auth) => auth.checkGhCli(host)),
   'HostAuth.importGhCli': Effect.fnUntraced(function* ({ host, persistMode }) {
@@ -141,10 +150,13 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     const account = yield* auth.importGhCli(host, persistMode);
     yield* evictIfAccountChanged(prevHandle, account.handle);
     yield* notifyBindingEvents;
-    return account;
+    return yield* withGitHubAvatar(account);
   }),
   'HostAuth.verify': ({ host }) =>
-    HostAuth.use((auth) => auth.verify(host)).pipe(Effect.ensuring(notifyBindingEvents)),
+    HostAuth.use((auth) => auth.verify(host)).pipe(
+      Effect.ensuring(notifyBindingEvents),
+      Effect.flatMap(withGitHubAvatar),
+    ),
   'HostAuth.disconnect': Effect.fnUntraced(function* ({ host }) {
     const auth = yield* HostAuth;
     yield* auth.disconnect(host);
