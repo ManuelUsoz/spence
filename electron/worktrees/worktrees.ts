@@ -128,8 +128,11 @@ export const layerWorktrees = Layer.effect(
                   result.entries.find((entry) => entry.isPrimary)?.path,
                 ),
               }).pipe(
-                Effect.flatMap(({ canSelect, project }) =>
-                  Effect.gen(function* (): Effect.fn.Return<WorktreesResult> {
+                Effect.flatMap(
+                  Effect.fnUntraced(function* ({
+                    canSelect,
+                    project,
+                  }): Effect.fn.Return<WorktreesResult> {
                     const setupCommand =
                       project?.settings.worktreeSetupCommand ??
                       (yield* Effect.promise(() => detectProjectSetupCommand(folder)));
