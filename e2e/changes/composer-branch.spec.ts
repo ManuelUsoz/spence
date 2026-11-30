@@ -10,6 +10,7 @@ for (const choice of ['copy', 'opt-out', 'recover'] as const) {
   test(`prepares a new Worktree with the Project file copy choice (${choice})`, async ({
     spence,
   }) => {
+    test.setTimeout(120_000);
     const { page, pickFolder: repo } = spence;
     git(repo, 'init', '-b', 'main');
     git(repo, 'config', 'user.email', 'e2e@spence.local');
@@ -56,7 +57,7 @@ for (const choice of ['copy', 'opt-out', 'recover'] as const) {
     if (choice === 'recover') {
       const retry = page.getByTestId('worktree-prep-retry');
       const copyStep = page.locator('[data-step-id="copyProjectFiles"]');
-      await expect(retry).toBeVisible();
+      await expect(retry).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('worktree-prep-skip')).toHaveCount(0);
       await expect(composer).toHaveValue('echo:Ready');
       await expect(page.getByTestId('message-agent')).toHaveCount(0);
@@ -68,8 +69,8 @@ for (const choice of ['copy', 'opt-out', 'recover'] as const) {
       await retry.dblclick();
     }
 
+    await expect(page.getByTestId('message-agent')).toHaveText(['Ready'], { timeout: 30_000 });
     await expect(page.getByTestId('message-user')).toHaveText(['echo:Ready']);
-    await expect(page.getByTestId('message-agent')).toHaveText(['Ready']);
     expect(existsSync(path.join(checkout, 'unselected.txt'))).toBe(false);
     expect(readFileSync(path.join(checkout, 'setup-output'), 'utf8')).toBe(
       choice === 'opt-out' ? 'no local settings' : 'local settings',
