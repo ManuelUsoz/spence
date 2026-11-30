@@ -1,84 +1,97 @@
 import { copyFile, lstat, mkdir, mkdtemp, realpath, rename, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
+import { Effect } from 'effect';
+import { ProjectsError } from '../../src/shared/projects/projects.rpc';
 import { folderKey } from './folder-key';
 
-const components = (file: string): ReadonlyArray<string> => {
+const invalidFile = (detail: string) =>
+  new ProjectsError({ reason: 'InvalidWorktreeFile', detail });
+
+const filesystem = <A>(operation: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: operation,
+    catch: (error) => invalidFile(error instanceof Error ? error.message : String(error)),
+  });
+
+const components = (file: string) => {
   const windows = process.platform === 'win32';
   const parts = file.split(windows ? /[\\/]/ : '/');
-  if (
-    parts.some(
-      (part) =>
-        part === '' ||
-        part === '.' ||
-        part === '..' ||
-        part.toLowerCase() === '.git' ||
-        (windows && (/[:<>|"*?]/.test(part) || part.endsWith('.') || part.endsWith(' '))),
-    )
-  ) {
-    throw new Error(`"${file}" must be a Project-relative file path.`);
-  }
-  return parts;
+  const invalid = parts.some(
+    (part) =>
+      part === '' ||
+      part === '.' ||
+      part === '..' ||
+      part.toLowerCase() === '.git' ||
+      (windows && (/[:<>|"*?]/.test(part) || part.endsWith('.') || part.endsWith(' '))),
+  );
+  return invalid
+    ? Effect.fail(invalidFile(`"${file}" must be a Project-relative file path.`))
+    : Effect.succeed(parts);
 };
 
 const infoAt = (file: string) =>
-  lstat(file).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined;
-    throw error;
-  });
+  filesystem(() =>
+    lstat(file).catch((error: NodeJS.ErrnoException) =>
+      error.code === 'ENOENT' ? undefined : Promise.reject(error),
+    ),
+  );
 
 /** Walk from the real checkout root and reject links and aliases along the path. */
-const fileAt = async (root: string, file: string, createParents: boolean): Promise<string> => {
-  const parts = components(file);
-  let current = await realpath(root);
+const fileAt = Effect.fnUntraced(function* (root: string, file: string, createParents: boolean) {
+  const parts = yield* components(file);
+  const outside = () => invalidFile(`"${file}" must refer to a regular file inside the checkout.`);
+  let current = yield* filesystem(() => realpath(root));
   if (folderKey(current, process.platform) !== folderKey(path.resolve(root), process.platform)) {
-    throw new Error(`"${file}" must refer to a regular file inside the checkout.`);
+    return yield* outside();
   }
   for (const [index, part] of parts.entries()) {
     current = path.join(current, part);
     const last = index === parts.length - 1;
-    const info = await infoAt(current);
+    const info = yield* infoAt(current);
     if (info === undefined && createParents) {
-      if (!last) await mkdir(current);
+      if (!last) yield* filesystem(() => mkdir(current));
       continue;
     }
     if (info === undefined || (last ? !info.isFile() : !info.isDirectory())) {
-      throw new Error(`"${file}" must refer to a regular file inside the checkout.`);
+      return yield* outside();
     }
-    if (
-      folderKey(await realpath(current), process.platform) !== folderKey(current, process.platform)
-    ) {
-      throw new Error(`"${file}" must refer to a regular file inside the checkout.`);
+    const resolved = yield* filesystem(() => realpath(current));
+    if (folderKey(resolved, process.platform) !== folderKey(current, process.platform)) {
+      return yield* outside();
     }
   }
   return current;
-};
+});
 
-export const validateProjectFiles = async (
+export const validateProjectFiles = Effect.fnUntraced(function* (
   root: string,
   files: ReadonlyArray<string>,
-): Promise<ReadonlyArray<string>> => {
-  const paths = [...new Set(files.map((file) => components(file).join('/')))];
-  for (const file of paths) await fileAt(root, file, false);
+) {
+  const parts = yield* Effect.forEach(files, components);
+  const paths = [...new Set(parts.map((file) => file.join('/')))];
+  for (const file of paths) yield* fileAt(root, file, false);
   return paths;
-};
+});
 
-export const copyProjectFiles = async (
+export const copyProjectFiles = Effect.fnUntraced(function* (
   source: string,
   destination: string,
   files: ReadonlyArray<string>,
-): Promise<void> => {
+) {
   for (const file of files) {
-    const from = await fileAt(source, file, false);
-    const to = await fileAt(destination, file, true);
+    const from = yield* fileAt(source, file, false);
+    const to = yield* fileAt(destination, file, true);
     // Replace the destination entry so an existing hard link cannot redirect writes.
-    const temporary = await mkdtemp(path.join(path.dirname(to), '.spence-copy-'));
-    try {
-      const staged = path.join(temporary, 'file');
-      await copyFile(from, staged);
-      await rename(staged, to);
-    } finally {
-      await rm(path.join(temporary, 'file'), { force: true });
-      await rmdir(temporary);
-    }
+    yield* filesystem(async () => {
+      const temporary = await mkdtemp(path.join(path.dirname(to), '.spence-copy-'));
+      try {
+        const staged = path.join(temporary, 'file');
+        await copyFile(from, staged);
+        await rename(staged, to);
+      } finally {
+        await rm(path.join(temporary, 'file'), { force: true });
+        await rmdir(temporary);
+      }
+    });
   }
-};
+});
