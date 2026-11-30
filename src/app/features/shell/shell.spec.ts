@@ -1617,7 +1617,12 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
       Array.from(rail.querySelectorAll('[data-testid^="rail-nav-"]')).map((el) =>
         el.getAttribute('data-testid'),
       ),
-    ).toEqual(['rail-nav-sessions', 'rail-nav-pull-requests', 'rail-nav-issues']);
+    ).toEqual([
+      'rail-nav-sessions',
+      'rail-nav-pull-requests',
+      'rail-nav-issues',
+      'rail-nav-worktrees',
+    ]);
     expect(sessionsBtn.getAttribute('aria-current')).toBe('page');
     expect(settingsBtn.getAttribute('aria-current')).toBeNull();
 

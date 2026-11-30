@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '../fixtures';
 
@@ -78,4 +78,74 @@ test('a Session started in a new worktree shows that worktree in Changes and let
     .poll(() => token.evaluate((element) => getComputedStyle(element).color))
     .not.toBe(light);
   await expect(page.getByTestId('file-source')).toHaveText('export const demo = 1;\n');
+});
+
+test('Project Worktrees show Git registrations and open linked Sessions', async ({ spence }) => {
+  const page = spence.page;
+  const repo = spence.pickFolder;
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'e2e@spence.local');
+  git(repo, 'config', 'user.name', 'Spence E2E');
+  git(repo, 'commit', '--allow-empty', '-m', 'Initial commit');
+
+  const external = path.join(path.dirname(repo), 'external-checkout');
+  const missing = path.join(path.dirname(repo), 'missing-checkout');
+  git(repo, 'worktree', 'add', '--detach', external);
+  git(repo, 'worktree', 'add', '-b', 'external/missing', missing);
+  rmSync(missing, { recursive: true });
+
+  await page.getByTestId('add-project').click();
+  await expect(page.getByTestId('current-project')).toContainText('demo-project');
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('composer-status-branch').click();
+  await page.getByTestId('mode-new').click();
+  await page.getByTestId('composer-status-worktree-name').fill('feature/e2e');
+  await page.getByTestId('composer-input').fill('echo:Feature checkout');
+  await expect(page.getByTestId('send')).toBeEnabled();
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('message-agent')).toHaveText('Feature checkout');
+  await expect(page.getByTestId('stop')).toBeHidden();
+
+  await page.getByTestId('rail-nav-worktrees').click();
+  const checkout = page.getByTestId('project-worktree');
+  await expect(checkout).toHaveCount(4);
+  await expect(
+    checkout.filter({ hasText: 'external-checkout' }).getByTestId('worktree-detached'),
+  ).toBeVisible();
+  await expect(
+    checkout.filter({ hasText: 'external/missing' }).getByTestId('worktree-missing'),
+  ).toBeVisible();
+  const sessionCheckout = checkout.filter({ hasText: 'feature/e2e' });
+  await expect(sessionCheckout.getByTestId('worktree-origin')).toContainText('main');
+  await sessionCheckout.getByTestId('worktree-see-session').click();
+  await expect(page.getByTestId('message-agent')).toHaveText('Feature checkout');
+
+  // Two Sessions on the primary checkout share a picker, including a Turn waiting for Permission.
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('composer-input').fill('echo:Primary checkout');
+  await expect(page.getByTestId('send')).toBeEnabled();
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('message-agent')).toHaveText('Primary checkout');
+  await expect(page.getByTestId('stop')).toBeHidden();
+
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('permission-mode').click();
+  await page.getByTestId('permission-mode-ask').click();
+  await page.getByTestId('composer-input').fill('permit');
+  await expect(page.getByTestId('send')).toBeEnabled();
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('dock')).toBeVisible();
+
+  await page.getByTestId('rail-nav-worktrees').click();
+  const primary = checkout.filter({ has: page.getByTestId('worktree-primary') });
+  await expect(primary.getByTestId('worktree-running')).toBeVisible();
+  await spence.shot('project-worktrees', {
+    mask: [page.getByTestId('project-path'), page.getByTestId('worktree-path')],
+  });
+  await primary.getByTestId('worktree-see-session').click();
+  await expect(page.getByRole('menuitem', { name: /Primary checkout/ })).toBeVisible();
+  await page.getByRole('menuitem', { name: /permit/i }).click();
+  await expect(page.getByTestId('dock')).toBeVisible();
+  await page.getByTestId('dock-option').first().click();
+  await expect(page.getByTestId('stop')).toBeHidden();
 });

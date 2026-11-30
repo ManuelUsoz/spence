@@ -1,6 +1,6 @@
 /**
  * Worktrees and Files RPCs over the real MessagePort transport with the production serialization, served from
- * real disposable Git repositories. The Session lookup is the only stand-in: it maps a Session id to a folder and
+ * real disposable Git repositories. The Session lookup maps a Session id to a folder and
  * records which folder a draft was moved to.
  */
 import { execFile as execFileCb } from 'node:child_process';
@@ -11,16 +11,21 @@ import { MessageChannel } from 'node:worker_threads';
 import { promisify } from 'node:util';
 import { describe, expect, it } from '@effect/vitest';
 import { vi } from 'vitest';
-import { Context, Effect, Layer, Stream } from 'effect';
+import { Context, Effect, Layer, Option, Stream } from 'effect';
 import { RpcClient, RpcServer } from 'effect/rpc';
 import { FilesRpcs } from '../../src/shared/files/files.rpc';
 import { layerClientProtocol } from '../../src/shared/rpc/message-port-protocol';
 import { SessionError, SessionId } from '../../src/shared/sessions/sessions.rpc';
 import { WorktreesRpcs } from '../../src/shared/worktrees/worktrees.rpc';
 import { Files, layerFiles } from '../files/files';
+import { FolderPicker, layerFolders } from '../projects/folders';
+import { layerProjects, Projects } from '../projects/projects';
+import { layerSessionStore } from '../sessions/session-store';
 import { Sessions, type SessionsShape } from '../sessions/sessions';
-import { layerWorktrees, Worktrees } from '../worktrees/worktrees';
+import { layerStore } from '../store/store';
+import { layerWorktrees } from '../worktrees/worktrees';
 import { clientPort, serverPort } from './ipc-fakes';
+import { layerWorktreesHandlersWith } from './worktrees';
 import { layerIpcServer, RpcPortHandoff } from './ipc-server';
 
 // Each test runs real git commands; the 5 s default is too tight while the whole suite runs.
@@ -64,32 +69,44 @@ interface Served {
 }
 
 const startServer = Effect.fnUntraced(function* (served: Served) {
-  const stub: Pick<SessionsShape, 'folderOf' | 'isDraft' | 'setDraftFolder'> = {
-    isDraft: () => Effect.succeed(!served.prompted),
-    folderOf: (id) =>
-      id === sessionId
-        ? Effect.succeed(served.folder)
-        : Effect.fail(new SessionError({ reason: 'NotFound', detail: 'No Session.' })),
-    setDraftFolder: (id, folder) =>
-      id !== sessionId
-        ? Effect.fail(new SessionError({ reason: 'NotFound', detail: 'No Session.' }))
-        : Effect.sync(() => {
-            served.folder = folder;
-          }),
-  };
+  const stub: Pick<SessionsShape, 'folderOf' | 'isDraft' | 'setDraftFolder' | 'checkoutBindings'> =
+    {
+      checkoutBindings: () => Effect.succeed([]),
+      isDraft: () => Effect.succeed(!served.prompted),
+      folderOf: (id) =>
+        id === sessionId
+          ? Effect.succeed(served.folder)
+          : Effect.fail(new SessionError({ reason: 'NotFound', detail: 'No Session.' })),
+      setDraftFolder: (id, folder) =>
+        id !== sessionId
+          ? Effect.fail(new SessionError({ reason: 'NotFound', detail: 'No Session.' }))
+          : Effect.sync(() => {
+              served.folder = folder;
+            }),
+    };
   const layerSessions = Layer.succeed(Sessions, stub as SessionsShape);
-  const layerHandlers = Layer.mergeAll(
-    WorktreesRpcs.toLayer({
-      'Worktrees.list': ({ sessionId }) => Worktrees.use((w) => w.list(sessionId)),
-      'Worktrees.prepareDraft': ({ sessionId, branch, base }) =>
-        Worktrees.use((w) => w.prepareDraft(sessionId, branch, base)),
-      'Worktrees.prepareDraftStream': ({ sessionId, branch, base, setupCommand }) =>
-        Stream.unwrap(
-          Worktrees.use((w) =>
-            Effect.succeed(w.prepareDraftStream(sessionId, branch, base, setupCommand)),
-          ),
+  const store = layerStore(path.join(path.dirname(served.folder), 'spence'));
+  const projects = yield* Layer.build(
+    layerProjects.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          layerSessionStore.pipe(Layer.provide(store)),
+          store,
+          layerFolders,
+          Layer.succeed(FolderPicker, { pick: Effect.succeed(Option.none()) }),
         ),
-    }).pipe(Layer.provide(layerWorktrees.pipe(Layer.provide(layerSessions)))),
+      ),
+    ),
+  );
+  const project = yield* Projects.use((projects) => projects.addFolder(served.folder)).pipe(
+    Effect.provideContext(projects),
+  );
+  const layerHandlers = Layer.mergeAll(
+    layerWorktreesHandlersWith.pipe(
+      Layer.provide(layerWorktrees),
+      Layer.provide(layerSessions),
+      Layer.provide(Layer.succeedContext(projects)),
+    ),
     FilesRpcs.toLayer({
       'Files.list': ({ sessionId, path }) => Files.use((f) => f.list(sessionId, path)),
       'Files.read': ({ sessionId, path }) => Files.use((f) => f.read(sessionId, path)),
@@ -105,10 +122,39 @@ const startServer = Effect.fnUntraced(function* (served: Served) {
   const { port1, port2 } = new MessageChannel();
   handoff.bind(serverPort(port1));
   const protocol = yield* Layer.build(layerClientProtocol(clientPort(port2)));
-  return yield* RpcClient.make(group).pipe(Effect.provideContext(protocol));
+  const client = yield* RpcClient.make(group).pipe(Effect.provideContext(protocol));
+  return { client, projectId: project.id };
 });
 
 describe('Worktrees over the MessagePort transport', () => {
+  it.live(
+    'lists the primary, external detached and missing Worktrees of a Project over MessagePort',
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* makeRepo;
+        const repo = path.join(parent, 'app');
+        const detached = path.join(parent, 'detached');
+        const missing = path.join(parent, 'missing');
+        yield* Effect.promise(async () => {
+          await git(repo, 'worktree', 'add', '--detach', detached);
+          await git(repo, 'worktree', 'add', '-b', 'missing-checkout', missing);
+          await rm(missing, { recursive: true });
+        });
+        const { client, projectId } = yield* startServer({ folder: repo, prompted: false });
+
+        const result = yield* client['Worktrees.listProject']({ projectId });
+        expect(result).toMatchObject({
+          _tag: 'Available',
+          entries: [
+            { path: repo, branch: 'main', isPrimary: true, missing: false },
+            { path: detached, branch: null, detached: true, missing: false },
+            { path: missing, branch: 'missing-checkout', isPrimary: false, missing: true },
+          ],
+        });
+      }).pipe(Effect.scoped),
+    LONG_TEST,
+  );
+
   it.live(
     'lists the Worktrees, then prepares a draft Session in a new one started from the chosen base',
     () =>
@@ -123,7 +169,7 @@ describe('Worktrees over the MessagePort transport', () => {
           await git(repo, 'checkout', 'main');
         });
         const served: Served = { folder: repo, prompted: false };
-        const client = yield* startServer(served);
+        const { client } = yield* startServer(served);
 
         const before = yield* client['Worktrees.list']({ sessionId });
         if (before._tag !== 'Available') throw new Error('expected Available');
@@ -155,7 +201,7 @@ describe('Worktrees over the MessagePort transport', () => {
         const parent = yield* makeRepo;
         const repo = path.join(parent, 'app');
         const served: Served = { folder: repo, prompted: true };
-        const client = yield* startServer(served);
+        const { client } = yield* startServer(served);
 
         const busy = yield* client['Worktrees.prepareDraft']({ sessionId, branch: 'wt/late' });
         expect(busy).toMatchObject({ _tag: 'Rejected', reason: 'Busy' });
@@ -180,7 +226,7 @@ describe('Worktrees over the MessagePort transport', () => {
   it.live('reports an unknown Session as a typed WorktreesError', () =>
     Effect.gen(function* () {
       const parent = yield* makeRepo;
-      const client = yield* startServer({ folder: path.join(parent, 'app'), prompted: false });
+      const { client } = yield* startServer({ folder: path.join(parent, 'app'), prompted: false });
 
       const failed = yield* client['Worktrees.list']({ sessionId: unknownSessionId }).pipe(
         Effect.flip,
@@ -197,7 +243,7 @@ describe('Worktrees over the MessagePort transport', () => {
         const parent = yield* makeRepo;
         const repo = path.join(parent, 'app');
         const served: Served = { folder: repo, prompted: false };
-        const client = yield* startServer(served);
+        const { client } = yield* startServer(served);
 
         const events = yield* client['Worktrees.prepareDraftStream']({
           sessionId,
@@ -227,7 +273,7 @@ describe('Files over the MessagePort transport', () => {
   it.live('lists a folder, reads a file, and refuses a path outside the folder', () =>
     Effect.gen(function* () {
       const parent = yield* makeRepo;
-      const client = yield* startServer({ folder: path.join(parent, 'app'), prompted: false });
+      const { client } = yield* startServer({ folder: path.join(parent, 'app'), prompted: false });
 
       const root = yield* client['Files.list']({ sessionId, path: '' });
       if (root._tag !== 'Listing') throw new Error('expected Listing');

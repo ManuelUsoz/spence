@@ -5104,6 +5104,66 @@
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
       </trans-unit>
+      <trans-unit id="5098084124510827251" datatype="html">
+        <source>Worktrees</source>
+        <target state="translated">Worktrees</target>
+      </trans-unit>
+      <trans-unit id="2172902003676402663" datatype="html">
+        <source> Refresh </source>
+        <target state="translated"> Actualizar </target>
+      </trans-unit>
+      <trans-unit id="1308834576331194255" datatype="html">
+        <source>No registered Worktrees.</source>
+        <target state="translated">No hay Worktrees registrados.</target>
+      </trans-unit>
+      <trans-unit id="8572732666383543679" datatype="html">
+        <source>Detached HEAD</source>
+        <target state="translated">HEAD separado</target>
+      </trans-unit>
+      <trans-unit id="6939449511752666567" datatype="html">
+        <source>Bare repository</source>
+        <target state="translated">Repositorio sin árbol de trabajo</target>
+      </trans-unit>
+      <trans-unit id="1728479417094606434" datatype="html">
+        <source>Primary checkout</source>
+        <target state="translated">Copia principal</target>
+      </trans-unit>
+      <trans-unit id="5428454702447505852" datatype="html">
+        <source>Missing</source>
+        <target state="translated">No encontrado</target>
+      </trans-unit>
+      <trans-unit id="7870689051450450957" datatype="html">
+        <source>Locked</source>
+        <target state="translated">Bloqueado</target>
+      </trans-unit>
+      <trans-unit id="5305986767418599675" datatype="html">
+        <source> Created from <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
+        <target state="translated"> Creado desde <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
+      </trans-unit>
+      <trans-unit id="6697258759316092450" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> linked Sessions</source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="4679787423173091836" datatype="html">
+        <source> See session </source>
+        <target state="translated"> Ver sesión </target>
+      </trans-unit>
+      <trans-unit id="5284060454707865342" datatype="html">
+        <source>This Project does not use Git.</source>
+        <target state="translated">Este Proyecto no usa Git.</target>
+      </trans-unit>
+      <trans-unit id="5299620052551338584" datatype="html">
+        <source>Loading Worktrees…</source>
+        <target state="translated">Cargando Worktrees…</target>
+      </trans-unit>
+      <trans-unit id="7558241319103110198" datatype="html">
+        <source>Could not load Worktrees.</source>
+        <target state="translated">No se pudieron cargar los Worktrees.</target>
+      </trans-unit>
+      <trans-unit id="5075064749113844855" datatype="html">
+        <source>Untitled Session</source>
+        <target state="translated">Sesión sin título</target>
+      </trans-unit>
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>
         <target>Necesita una respuesta</target>

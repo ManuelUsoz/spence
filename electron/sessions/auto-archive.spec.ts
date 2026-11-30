@@ -92,6 +92,7 @@ const runAutoArchive = <A, E, R>(options: {
       });
       const sessionsLayer = Layer.succeed(Sessions, {
         backgroundTabs: Stream.empty,
+        checkoutBindings: () => Effect.succeed([]),
         create: () => Effect.die('unused'),
         setAgent: () => Effect.die('unused'),
         agentOf: () => Effect.die('unused'),
