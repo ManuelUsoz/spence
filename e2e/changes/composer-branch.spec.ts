@@ -87,12 +87,12 @@ test('pauses the first Message after setup fails and retries the command in the 
   await composer.press('Enter');
 
   const retry = page.getByTestId('worktree-prep-retry');
-  await expect(retry).toBeVisible();
+  await expect(retry).toHaveText(spence.t({ en: 'Retry setup', es: 'Reintentar la preparación' }));
   await expect(composer).toHaveValue('echo:Recovered');
   await expect(page.getByTestId('message-user')).toHaveCount(0);
   await expect(page.getByTestId('message-agent')).toHaveCount(0);
   const originalTab = page.getByTestId('tab-item').first();
-  await page.getByTestId('new-session').click();
+  await page.getByTestId('new-tab').click();
   await expect(retry).toHaveCount(0);
   await originalTab.click();
   await expect(retry).toBeVisible();
@@ -100,6 +100,9 @@ test('pauses the first Message after setup fails and retries the command in the 
 
   const trace = page.getByTestId('worktree-prep-steps');
   await expect(trace.locator('[data-step-id="createWorktree"]')).toBeVisible();
+  await expect(trace.locator('[data-step-id="startSession"]')).toContainText(
+    spence.t({ en: 'Pending', es: 'Pendiente' }),
+  );
   await page.getByTestId('worktree-prep-details').click();
   await expect(trace.getByText('setup needs ready')).toBeVisible();
 
