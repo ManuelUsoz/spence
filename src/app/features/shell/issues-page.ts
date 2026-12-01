@@ -321,13 +321,13 @@ import { SettingsState } from './settings-state';
                   </button>
                 </header>
                 @if (detail(); as full) {
-                  <app-markdown-view class="mt-5 text-sm" [text]="full.body" />
+                  <app-markdown-view class="mt-5 text-sm" [text]="full.body" [richHtml]="true" />
                   @for (comment of full.comments; track $index) {
                     <article class="border-border mt-4 border-t pt-3 text-sm">
                       <p class="text-muted-foreground">
                         {{ comment.author }} · {{ comment.createdAt }}
                       </p>
-                      <app-markdown-view [text]="comment.body" />
+                      <app-markdown-view [text]="comment.body" [richHtml]="true" />
                     </article>
                   }
                 } @else if (detailLoading()) {

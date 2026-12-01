@@ -1053,4 +1053,71 @@ describe('PullRequestsPage', () => {
     fixture.detectChanges();
     expect(actionsCalled).toContain('review:comment:Summary note');
   });
+
+  it('shows approvers with avatars in the top bar and omits bodyless approvals from conversation', async () => {
+    const s1 = makeSummary(55, { title: 'Approval bar test' });
+    const baseDetail = makeDetail(s1);
+    const detail: PullRequestDetail = {
+      ...baseDetail,
+      reviews: [
+        {
+          id: ReviewId.make('rev-with-body'),
+          author: {
+            login: 'bob',
+            displayName: 'Bob',
+            avatarUrl: 'data:image/png;base64,iVBORw0KGgo=',
+          },
+          state: 'approved',
+          body: 'Looks good!',
+          submittedAt: 2_000,
+        },
+        {
+          id: ReviewId.make('rev-empty-approval'),
+          author: { login: 'carol', displayName: 'Carol', avatarUrl: null },
+          state: 'approved',
+          body: '   ',
+          submittedAt: 2_100,
+        },
+      ],
+    };
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(makeDiff(s1)),
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-55"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const bar = el.querySelector('[data-testid="pr-approvals-bar"]');
+    expect(bar).not.toBeNull();
+    const bobChip = bar?.querySelector('[data-testid="pr-approver-bob"]');
+    expect(bobChip?.querySelector('img')?.getAttribute('src')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+    const carolChip = bar?.querySelector('[data-testid="pr-approver-carol"]');
+    expect(carolChip?.querySelector('img')).toBeNull();
+    expect(carolChip?.textContent).toContain('Carol');
+
+    // Review with body remains in Conversation; bodyless approval is omitted
+    expect(el.querySelector('[data-testid="pr-review-rev-with-body"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-review-rev-empty-approval"]')).toBeNull();
+  });
 });

@@ -155,6 +155,24 @@ const rangeAt = (
             <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
           </del>
         }
+        @case ('sub') {
+          <sub class="text-muted-foreground text-xs" data-testid="markdown-sub">
+            <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
+          </sub>
+        }
+        @case ('sup') {
+          <sup class="text-xs" data-testid="markdown-sup">
+            <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
+          </sup>
+        }
+        @case ('kbd') {
+          <kbd
+            class="border-border bg-muted rounded border px-1 py-0.5 font-mono text-xs"
+            data-testid="markdown-kbd"
+          >
+            <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
+          </kbd>
+        }
         @case ('inlineCode') {
           <code class="bg-muted rounded px-1 py-0.5 font-mono text-xs">{{ n.value }}</code>
         }
@@ -218,6 +236,26 @@ const rangeAt = (
             <pre hlmCodeBlockContent [code]="n.value" [wrap]="true"></pre>
           </div>
         }
+        @case ('details') {
+          <details
+            class="border-border/60 bg-muted/20 my-2.5 rounded-md border px-3 py-2"
+            [attr.open]="n.open ? '' : null"
+            data-testid="markdown-details"
+          >
+            <summary class="cursor-pointer text-sm font-medium outline-none select-none">
+              @if (n.summary.length > 0) {
+                <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.summary }" />
+              } @else {
+                <span i18n>Details</span>
+              }
+            </summary>
+            <div class="mt-2 space-y-1.5">
+              @for (child of n.children; track $index) {
+                <ng-container *ngTemplateOutlet="node; context: { $implicit: child }" />
+              }
+            </div>
+          </details>
+        }
         @case ('blockquote') {
           <blockquote class="border-border text-muted-foreground my-3 border-s-2 ps-3">
             @for (child of n.children; track $index) {
@@ -252,6 +290,7 @@ const rangeAt = (
                   @for (cell of n.header; track $index; let column = $index) {
                     <th
                       hlmTh
+                      class="whitespace-normal"
                       [class.text-right]="n.align[column] === 'right'"
                       [class.text-center]="n.align[column] === 'center'"
                     >
@@ -266,6 +305,7 @@ const rangeAt = (
                     @for (cell of row; track $index; let column = $index) {
                       <td
                         hlmTd
+                        class="align-top whitespace-normal break-words [&_code]:break-all"
                         [class.text-right]="n.align[column] === 'right'"
                         [class.text-center]="n.align[column] === 'center'"
                       >
@@ -333,6 +373,8 @@ export class MarkdownView {
   readonly precomputedBlocks = input<ReadonlyArray<MarkdownBlock> | null>(null);
   /** A settled reply is parsed once and cached; a streaming one is reparsed as its accumulated text arrives. */
   readonly settled = input(true);
+  /** Enables safe GitHub-flavored HTML (`<details>`, `<summary>`, `<sub>`, `<sup>`, `<kbd>`, HTML comments). */
+  readonly richHtml = input(false);
   readonly openLink = output<string>();
   readonly isAllowedLink = input<(url: string) => boolean>(() => false);
 
@@ -351,7 +393,9 @@ export class MarkdownView {
   protected readonly blocks = computed<ReadonlyArray<MarkdownBlock>>(() => {
     const precomputed = this.precomputedBlocks();
     if (precomputed !== null) return precomputed;
-    return markdownBlocks(this.settled() ? this.text() : this.shownText(), this.settled());
+    return markdownBlocks(this.settled() ? this.text() : this.shownText(), this.settled(), {
+      richHtml: this.richHtml(),
+    });
   });
 
   constructor() {

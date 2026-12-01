@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,6 +24,7 @@ import type {
   CheckRun,
   CheckRunId,
   CommentId,
+  HostActor,
   HostCapabilities,
   LocalBaseUpdateResult,
   MergeMethod,
@@ -87,6 +89,7 @@ type ConfirmPrompt =
 @Component({
   selector: 'app-pr-detail-pane',
   imports: [
+    NgTemplateOutlet,
     HlmAlertDialogImports,
     HlmBadgeImports,
     HlmButtonImports,
@@ -101,6 +104,24 @@ type ConfirmPrompt =
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block space-y-4 px-4 py-5 sm:px-8', 'data-testid': 'pr-detail-pane' },
   template: `
+    <ng-template #actorAvatar let-actor let-size="size">
+      @if (hasSafeAvatar(actor)) {
+        <img
+          [src]="actor.avatarUrl"
+          [alt]="actor.displayName ?? actor.login"
+          class="shrink-0 rounded-full object-cover"
+          [class]="size === 'sm' ? 'size-4' : 'size-5'"
+        />
+      } @else {
+        <span
+          class="bg-muted text-muted-foreground inline-flex shrink-0 items-center justify-center rounded-full font-medium select-none"
+          [class]="size === 'sm' ? 'size-4 text-[9px]' : 'size-5 text-[10px]'"
+          aria-hidden="true"
+          >{{ actorInitials(actor) }}</span
+        >
+      }
+    </ng-template>
+
     <!-- Header & Metadata -->
     <header class="pb-1" data-testid="pr-detail-header">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -131,10 +152,45 @@ type ConfirmPrompt =
             <span aria-hidden="true">→</span>
             <span class="font-mono text-xs">{{ detail().baseRef }}</span>
             <span class="text-muted-foreground/70">·</span>
-            <span>{{ detail().author.displayName ?? detail().author.login }}</span>
+            <span class="inline-flex items-center gap-1.5">
+              <ng-container
+                *ngTemplateOutlet="actorAvatar; context: { $implicit: detail().author, size: 'sm' }"
+              />
+              <span>{{ detail().author.displayName ?? detail().author.login }}</span>
+            </span>
             <span class="text-muted-foreground/70">·</span>
             <span class="font-mono text-xs">{{ detail().headSha.slice(0, 7) }}</span>
           </div>
+          @if (approvers().length > 0 || changesRequestedBy().length > 0) {
+            <div class="flex flex-wrap items-center gap-2 pt-1" data-testid="pr-approvals-bar">
+              @for (approver of approvers(); track approver.login) {
+                <span
+                  class="border-chart-2/30 bg-chart-2/10 text-foreground inline-flex items-center gap-1.5 rounded-full border py-0.5 ps-1 pe-2.5 text-xs"
+                  [attr.data-testid]="'pr-approver-' + approver.login"
+                  [title]="approvedTooltip(approver)"
+                >
+                  <ng-container
+                    *ngTemplateOutlet="actorAvatar; context: { $implicit: approver, size: 'md' }"
+                  />
+                  <span class="font-medium">{{ approver.displayName ?? approver.login }}</span>
+                  <span class="text-chart-2 font-medium" aria-hidden="true">✓</span>
+                </span>
+              }
+              @for (reviewer of changesRequestedBy(); track reviewer.login) {
+                <span
+                  class="border-destructive/30 bg-destructive/10 text-foreground inline-flex items-center gap-1.5 rounded-full border py-0.5 ps-1 pe-2.5 text-xs"
+                  [attr.data-testid]="'pr-changes-requested-' + reviewer.login"
+                  [title]="changesRequestedTooltip(reviewer)"
+                >
+                  <ng-container
+                    *ngTemplateOutlet="actorAvatar; context: { $implicit: reviewer, size: 'md' }"
+                  />
+                  <span class="font-medium">{{ reviewer.displayName ?? reviewer.login }}</span>
+                  <span class="text-destructive font-medium" aria-hidden="true">!</span>
+                </span>
+              }
+            </div>
+          }
         </div>
 
         <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -558,6 +614,7 @@ type ConfirmPrompt =
             <div class="text-sm leading-relaxed">
               <app-markdown-view
                 [text]="detail().body"
+                [richHtml]="true"
                 [isAllowedLink]="isAllowedLink"
                 (openLink)="openLink.emit($event)"
               />
@@ -931,6 +988,7 @@ type ConfirmPrompt =
                       <div class="bg-muted/30 border-border/60 mt-2 rounded-md border p-3 text-sm">
                         <app-markdown-view
                           [text]="check.summary"
+                          [richHtml]="true"
                           [isAllowedLink]="isAllowedLink"
                           (openLink)="openLink.emit($event)"
                         />
@@ -946,19 +1004,27 @@ type ConfirmPrompt =
         <!-- Conversation: Top-level Reviews, Review Threads & General Comments -->
         <section class="space-y-4" data-testid="pr-conversation-section">
           @if (
-            detail().reviews.length || detail().comments.length || detail().reviewThreads.length
+            visibleConversationReviews().length ||
+            detail().comments.length ||
+            detail().reviewThreads.length
           ) {
             <h3 class="text-sm font-medium" i18n>Conversation</h3>
 
-            @if (detail().reviews.length > 0) {
+            @if (visibleConversationReviews().length > 0) {
               <div class="space-y-2" data-testid="pr-reviews-list">
-                @for (review of detail().reviews; track review.id) {
+                @for (review of visibleConversationReviews(); track review.id) {
                   <article
                     class="border-border/60 bg-card space-y-2 rounded-lg border p-3.5 text-sm"
                     [attr.data-testid]="'pr-review-' + review.id"
                   >
                     <div class="flex items-center justify-between gap-2 text-xs">
                       <div class="flex items-center gap-2">
+                        <ng-container
+                          *ngTemplateOutlet="
+                            actorAvatar;
+                            context: { $implicit: review.author, size: 'md' }
+                          "
+                        />
                         <span class="font-medium">{{
                           review.author.displayName ?? review.author.login
                         }}</span>
@@ -970,6 +1036,7 @@ type ConfirmPrompt =
                     @if (review.body.trim().length > 0) {
                       <app-markdown-view
                         [text]="review.body"
+                        [richHtml]="true"
                         [isAllowedLink]="isAllowedLink"
                         (openLink)="openLink.emit($event)"
                       />
@@ -1041,13 +1108,20 @@ type ConfirmPrompt =
                     <div class="space-y-2">
                       @for (comment of thread.comments; track comment.id) {
                         <div>
-                          <p class="text-muted-foreground mb-0.5 text-xs">
+                          <p class="text-muted-foreground mb-0.5 flex items-center gap-1.5 text-xs">
+                            <ng-container
+                              *ngTemplateOutlet="
+                                actorAvatar;
+                                context: { $implicit: comment.author, size: 'sm' }
+                              "
+                            />
                             <span class="text-foreground font-medium">{{
                               comment.author.displayName ?? comment.author.login
                             }}</span>
                           </p>
                           <app-markdown-view
                             [text]="comment.body"
+                            [richHtml]="true"
                             [isAllowedLink]="isAllowedLink"
                             (openLink)="openLink.emit($event)"
                           />
@@ -1069,9 +1143,15 @@ type ConfirmPrompt =
                     <div
                       class="text-muted-foreground flex items-center justify-between gap-2 text-xs"
                     >
-                      <span class="text-foreground font-medium">{{
-                        comment.author.displayName ?? comment.author.login
-                      }}</span>
+                      <span class="text-foreground flex items-center gap-2 font-medium">
+                        <ng-container
+                          *ngTemplateOutlet="
+                            actorAvatar;
+                            context: { $implicit: comment.author, size: 'md' }
+                          "
+                        />
+                        <span>{{ comment.author.displayName ?? comment.author.login }}</span>
+                      </span>
                       @if (isOwnComment(comment.author.login)) {
                         <div class="flex items-center gap-1">
                           <button
@@ -1139,6 +1219,7 @@ type ConfirmPrompt =
                     } @else {
                       <app-markdown-view
                         [text]="comment.body"
+                        [richHtml]="true"
                         [isAllowedLink]="isAllowedLink"
                         (openLink)="openLink.emit($event)"
                       />
@@ -1573,6 +1654,67 @@ export class PrDetailPane {
       (check) => this.isFailingCheck(check) || check.status !== 'completed',
     ),
   );
+
+  private readonly latestReviewVerdicts = computed(() => {
+    const verdicts = new Map<
+      string,
+      { readonly actor: HostActor; readonly state: 'approved' | 'changesRequested' }
+    >();
+    for (const review of this.detail().reviews) {
+      const key = review.author.login.toLowerCase();
+      if (review.state === 'approved' || review.state === 'changesRequested') {
+        verdicts.set(key, { actor: review.author, state: review.state });
+      } else if (review.state === 'dismissed') {
+        verdicts.delete(key);
+      }
+    }
+    return [...verdicts.values()];
+  });
+
+  protected readonly approvers = computed<ReadonlyArray<HostActor>>(() =>
+    this.latestReviewVerdicts()
+      .filter((v) => v.state === 'approved')
+      .map((v) => v.actor),
+  );
+
+  protected readonly changesRequestedBy = computed<ReadonlyArray<HostActor>>(() =>
+    this.latestReviewVerdicts()
+      .filter((v) => v.state === 'changesRequested')
+      .map((v) => v.actor),
+  );
+
+  protected readonly visibleConversationReviews = computed(() =>
+    this.detail().reviews.filter(
+      (review) =>
+        review.body.trim().length > 0 ||
+        review.state === 'changesRequested' ||
+        review.state === 'pending',
+    ),
+  );
+
+  protected hasSafeAvatar(actor: HostActor): boolean {
+    return actor.avatarUrl !== null && actor.avatarUrl.startsWith('data:image/');
+  }
+
+  protected actorInitials(actor: HostActor): string {
+    const source = (actor.displayName ?? actor.login).trim();
+    if (source.length === 0) return '?';
+    const parts = source.split(/[\s_-]+/).filter((part) => part.length > 0);
+    if (parts.length >= 2) {
+      return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
+    }
+    return source.slice(0, 2).toUpperCase();
+  }
+
+  protected approvedTooltip(actor: HostActor): string {
+    const name = actor.displayName ?? actor.login;
+    return $localize`${name} — Approved`;
+  }
+
+  protected changesRequestedTooltip(actor: HostActor): string {
+    const name = actor.displayName ?? actor.login;
+    return $localize`${name} — Changes requested`;
+  }
 
   constructor() {
     effect((onCleanup) => {

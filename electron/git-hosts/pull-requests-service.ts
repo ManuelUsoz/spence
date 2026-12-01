@@ -58,6 +58,7 @@ import {
   pushBranch,
 } from '../source-control/git-actions';
 import { WindowFocus } from '../sessions/window-focus';
+import { resolvePullRequestDetailAvatars } from './github-avatar';
 import { BranchOrigins } from '../worktrees/branch-origins';
 import {
   GitHostRegistry,
@@ -892,8 +893,9 @@ export const layerPullRequestsService = Layer.effect(
       const cached = yield* prStore.getDetail(projectId, number);
 
       if (!bypassEtag && cached !== null && !checkPending) {
-        recordSnapshot(projectId, cached);
-        return cached;
+        const withAvatars = yield* resolvePullRequestDetailAvatars(cached);
+        recordSnapshot(projectId, withAvatars);
+        return withAvatars;
       }
 
       const res = yield* host
@@ -918,7 +920,7 @@ export const layerPullRequestsService = Layer.effect(
         );
 
       if (res.notModified) {
-        if (cached !== null) return cached;
+        if (cached !== null) return yield* resolvePullRequestDetailAvatars(cached);
         const forced = yield* host.getDetail({
           repo: resolved.repo,
           number,
@@ -926,9 +928,10 @@ export const layerPullRequestsService = Layer.effect(
           checkPending,
         });
         if (!forced.notModified) {
-          yield* prStore.saveDetail(projectId, forced.detail);
-          recordSnapshot(projectId, forced.detail);
-          return forced.detail;
+          const withAvatars = yield* resolvePullRequestDetailAvatars(forced.detail);
+          yield* prStore.saveDetail(projectId, withAvatars);
+          recordSnapshot(projectId, withAvatars);
+          return withAvatars;
         }
         return yield* new GitHostError({
           reason: 'NotFound',
@@ -936,9 +939,10 @@ export const layerPullRequestsService = Layer.effect(
         });
       }
 
-      yield* prStore.saveDetail(projectId, res.detail);
-      recordSnapshot(projectId, res.detail);
-      return res.detail;
+      const withAvatars = yield* resolvePullRequestDetailAvatars(res.detail);
+      yield* prStore.saveDetail(projectId, withAvatars);
+      recordSnapshot(projectId, withAvatars);
+      return withAvatars;
     });
 
     // React to WindowFocus changes (pause on blur, 30s cooldown on focus)

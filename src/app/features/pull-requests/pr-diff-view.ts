@@ -147,6 +147,7 @@ export interface DiffCommentSelection {
                                   </div>
                                   <app-markdown-view
                                     [text]="comment.body"
+                                    [richHtml]="true"
                                     [isAllowedLink]="isAllowedLink()"
                                     (openLink)="openLink.emit($event)"
                                   />
@@ -448,6 +449,7 @@ export interface DiffCommentSelection {
                                           } @else {
                                             <app-markdown-view
                                               [text]="comment.body"
+                                              [richHtml]="true"
                                               [isAllowedLink]="isAllowedLink()"
                                               (openLink)="openLink.emit($event)"
                                             />
