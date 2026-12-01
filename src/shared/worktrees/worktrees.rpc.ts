@@ -2,7 +2,8 @@ import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { GitUnavailableReason } from '../source-control/source-control.rpc';
 import { PullRequestNumber } from '../pull-requests/pull-requests.rpc';
-import { SessionId } from '../sessions/sessions.rpc';
+import { ProjectId } from '../projects/projects.rpc';
+import { SessionId, SessionStatus, SessionTitle } from '../sessions/sessions.rpc';
 
 /** One Git Worktree of the Session's repository. */
 export const WorktreeEntry = Schema.Struct({
@@ -25,6 +26,38 @@ const Unavailable = Schema.TaggedStruct('Unavailable', {
   detail: Schema.String,
 });
 
+export const WorktreeSession = Schema.Struct({
+  id: SessionId,
+  title: SessionTitle,
+  projectId: Schema.optionalKey(ProjectId),
+  status: SessionStatus,
+  running: Schema.Boolean,
+  workerAncestors: Schema.optionalKey(Schema.Array(SessionId)),
+}).annotate({ identifier: 'WorktreeSession' });
+export type WorktreeSession = typeof WorktreeSession.Type;
+
+const { isCurrent: _isCurrent, ...registeredWorktreeFields } = WorktreeEntry.fields;
+
+export const WorktreeStatus = Schema.Struct({
+  dirty: Schema.Boolean,
+  upstream: Schema.NullOr(Schema.Struct({ ahead: Schema.Int, behind: Schema.Int })),
+}).annotate({ identifier: 'WorktreeStatus' });
+export type WorktreeStatus = typeof WorktreeStatus.Type;
+
+export const ProjectWorktreeEntry = Schema.Struct({
+  ...registeredWorktreeFields,
+  status: Schema.NullOr(WorktreeStatus),
+  createdFromBranch: Schema.NullOr(Schema.String),
+  sessions: Schema.Array(WorktreeSession),
+}).annotate({ identifier: 'ProjectWorktreeEntry' });
+export type ProjectWorktreeEntry = typeof ProjectWorktreeEntry.Type;
+
+export const ProjectWorktreesResult = Schema.Union([
+  Schema.TaggedStruct('Available', { entries: Schema.Array(ProjectWorktreeEntry) }),
+  Unavailable,
+]).annotate({ identifier: 'ProjectWorktreesResult' });
+export type ProjectWorktreesResult = typeof ProjectWorktreesResult.Type;
+
 export const WorktreesResult = Schema.Union([
   /** Primary Worktree first. */
   Schema.TaggedStruct('Available', {
@@ -33,6 +66,7 @@ export const WorktreesResult = Schema.Union([
     canSelect: Schema.Boolean,
     /** Auto-detected or project-configured setup command to run in a new Worktree, or `null` if none. */
     setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    hasProjectFiles: Schema.optionalKey(Schema.Boolean),
   }),
   Unavailable,
 ]).annotate({ identifier: 'WorktreesResult' });
@@ -63,6 +97,7 @@ export type PrepareDraftResult = typeof PrepareDraftResult.Type;
 
 export const WorktreePrepStepId = Schema.Literals([
   'createWorktree',
+  'copyProjectFiles',
   'setupProject',
   'startSession',
 ]).annotate({ identifier: 'WorktreePrepStepId' });
@@ -86,16 +121,70 @@ export const WorktreePrepStep = Schema.Struct({
 }).annotate({ identifier: 'WorktreePrepStep' });
 export type WorktreePrepStep = typeof WorktreePrepStep.Type;
 
+export const WorktreeSetupRecovery = Schema.Literals(['retrySetup', 'skipSetup']).annotate({
+  identifier: 'WorktreeSetupRecovery',
+});
+export type WorktreeSetupRecovery = typeof WorktreeSetupRecovery.Type;
+
+export const WorktreePrepResult = Schema.Union([
+  PrepareDraftResult,
+  Schema.TaggedStruct('CopyFailed', { detail: Schema.String }),
+  Schema.TaggedStruct('SetupFailed', { detail: Schema.String }),
+]).annotate({ identifier: 'WorktreePrepResult' });
+export type WorktreePrepResult = typeof WorktreePrepResult.Type;
+
 export const WorktreePrepEvent = Schema.Union([
   Schema.TaggedStruct('Step', { step: WorktreePrepStep }),
-  Schema.TaggedStruct('Done', { result: PrepareDraftResult }),
+  Schema.TaggedStruct('Done', { result: WorktreePrepResult }),
 ]).annotate({ identifier: 'WorktreePrepEvent' });
 export type WorktreePrepEvent = typeof WorktreePrepEvent.Type;
 
 export class WorktreesError extends Schema.TaggedError<WorktreesError>()('WorktreesError', {
-  reason: Schema.Literals(['SessionNotFound']),
+  reason: Schema.Literals([
+    'SessionNotFound',
+    'ProjectNotFound',
+    'CheckoutUnavailable',
+    'OpenFolderFailed',
+    'PruneFailed',
+    'RemovalFailed',
+  ]),
   detail: Schema.String,
 }) {}
+
+const RemovalRefusal = Schema.TaggedStruct('Refused', {
+  reason: Schema.Literals(['Primary', 'Locked', 'Missing', 'Active', 'Stale', 'Unavailable']),
+  detail: Schema.String,
+  sessions: Schema.Array(WorktreeSession),
+});
+
+const RemovalReview = Schema.TaggedStruct('Review', {
+  path: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+  changes: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      kind: Schema.Literals(['staged', 'unstaged', 'untracked', 'ignored']),
+    }),
+  ),
+  sessions: Schema.Array(WorktreeSession),
+  deleteInto: Schema.NullOr(Schema.String),
+  revision: Schema.String,
+});
+
+export const WorktreeRemovalReview = Schema.Union([RemovalReview, RemovalRefusal]).annotate({
+  identifier: 'WorktreeRemovalReview',
+});
+export type WorktreeRemovalReview = typeof WorktreeRemovalReview.Type;
+export const WorktreeRemovalResult = Schema.Union([
+  Schema.TaggedStruct('Removed', {
+    branch: Schema.Literals(['kept', 'deleted']),
+    branchWarning: Schema.optionalKey(Schema.String),
+  }),
+  RemovalRefusal,
+]).annotate({ identifier: 'WorktreeRemovalResult' });
+export type WorktreeRemovalResult = typeof WorktreeRemovalResult.Type;
+
+const RemovalCheckout = { projectId: ProjectId, path: Schema.String };
 
 const BySession = { sessionId: SessionId };
 
@@ -107,6 +196,38 @@ export const PullRequestWorktreeRef = Schema.Struct({
 export type PullRequestWorktreeRef = typeof PullRequestWorktreeRef.Type;
 
 export const WorktreesRpcs = RpcGroup.make(
+  Rpc.make('Worktrees.reviewRemoval', {
+    payload: RemovalCheckout,
+    success: WorktreeRemovalReview,
+    error: WorktreesError,
+  }),
+  Rpc.make('Worktrees.remove', {
+    payload: { ...RemovalCheckout, revision: Schema.String, deleteBranch: Schema.Boolean },
+    success: WorktreeRemovalResult,
+    error: WorktreesError,
+  }),
+  Rpc.make('Worktrees.listProject', {
+    payload: { projectId: ProjectId },
+    success: ProjectWorktreesResult,
+    error: WorktreesError,
+  }),
+  /** Removes stale Git registrations for this Project. */
+  Rpc.make('Worktrees.prune', {
+    payload: { projectId: ProjectId },
+    success: Schema.Void,
+    error: WorktreesError,
+  }),
+  /** Check the saved Session folder even after Git has forgotten the registration. */
+  Rpc.make('Worktrees.bindingMissing', {
+    payload: BySession,
+    success: Schema.Boolean,
+    error: WorktreesError,
+  }),
+  Rpc.make('Worktrees.openFolder', {
+    payload: { projectId: ProjectId, path: Schema.String },
+    success: Schema.Void,
+    error: WorktreesError,
+  }),
   /** The Worktrees of the Session's repository, and which one the Session works in. */
   Rpc.make('Worktrees.list', {
     payload: BySession,
@@ -136,6 +257,8 @@ export const WorktreesRpcs = RpcGroup.make(
       branch: Schema.String,
       base: Schema.optionalKey(Schema.String),
       setupCommand: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      copyProjectFiles: Schema.optionalKey(Schema.Boolean),
+      recovery: Schema.optionalKey(WorktreeSetupRecovery),
       prRef: Schema.optionalKey(PullRequestWorktreeRef),
     },
     success: WorktreePrepEvent,

@@ -138,6 +138,12 @@ const serve = (served: Served) =>
         },
       }),
       WorktreesRpcs.toLayer({
+        'Worktrees.openFolder': () => Effect.die('Worktrees.openFolder is not served in this test'),
+        'Worktrees.listProject': () => Effect.die('not served'),
+        'Worktrees.reviewRemoval': () => Effect.die('not served'),
+        'Worktrees.remove': () => Effect.die('not served'),
+        'Worktrees.prune': () => Effect.die('not served'),
+        'Worktrees.bindingMissing': () => Effect.succeed(false),
         'Worktrees.list': () =>
           Effect.succeed({ _tag: 'Unavailable', reason: 'NonGit', detail: 'not a repository' }),
         'Worktrees.prepareDraft': () => Effect.die('not served'),

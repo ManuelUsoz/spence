@@ -94,13 +94,87 @@ const base64Of = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
-/** Reads a file offered to the Composer. Files of other types are not read. */
+/** Long-edge pixel cap applied when pre-processing oversized Composer screenshots to reduce image tokens. */
+export const DEFAULT_IMAGE_MAX_EDGE_PX = 1568;
+
+/** Returns proportional integer dimensions when `size` exceeds `maxEdgePx`, or `null` if already within bounds. */
+export const computeScaledDimensions = (
+  size: { readonly width: number; readonly height: number },
+  maxEdgePx: number = DEFAULT_IMAGE_MAX_EDGE_PX,
+): { readonly width: number; readonly height: number } | null => {
+  if (size.width <= 0 || size.height <= 0 || maxEdgePx <= 0) return null;
+  const longest = Math.max(size.width, size.height);
+  if (longest <= maxEdgePx) return null;
+  const scale = maxEdgePx / longest;
+  return {
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(size.height * scale)),
+  };
+};
+
+/**
+ * Downscales oversized PNG/JPEG/WebP candidates in browser/Electron renderers to save image tokens.
+ * Leaves GIFs, within-bound images, and non-canvas test environments unchanged, and keeps the original
+ * if re-encoding is not smaller.
+ */
+export const downscaleCandidate = async (
+  candidate: Candidate,
+  maxEdgePx: number = DEFAULT_IMAGE_MAX_EDGE_PX,
+): Promise<Candidate> => {
+  if (
+    candidate.size === null ||
+    candidate.mimeType === 'image/gif' ||
+    !IMAGE_TYPES.includes(candidate.mimeType) ||
+    typeof createImageBitmap !== 'function' ||
+    typeof OffscreenCanvas === 'undefined'
+  ) {
+    return candidate;
+  }
+  const scaled = computeScaledDimensions(candidate.size, maxEdgePx);
+  if (scaled === null) return candidate;
+  try {
+    const raw = Uint8Array.from(atob(candidate.data), (ch) => ch.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([raw], { type: candidate.mimeType }));
+    try {
+      const canvas = new OffscreenCanvas(scaled.width, scaled.height);
+      const ctx = canvas.getContext('2d');
+      if (ctx === null) return candidate;
+      ctx.drawImage(bitmap, 0, 0, scaled.width, scaled.height);
+      const targetMime = candidate.mimeType === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+      const blob = await canvas.convertToBlob({
+        type: targetMime,
+        quality: 0.85,
+      });
+      const encodedBytes = new Uint8Array(await blob.arrayBuffer());
+      const encodedData = base64Of(encodedBytes);
+      if (encodedData.length >= candidate.data.length) return candidate;
+      return {
+        name: candidate.name,
+        mimeType: blob.type || targetMime,
+        data: encodedData,
+        size: scaled,
+      };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return candidate;
+  }
+};
+
+/** Reads a file offered to the Composer, downscaling oversized screenshots to reduce image tokens. */
 export const readCandidate = async (file: File): Promise<Candidate> => {
   if (!IMAGE_TYPES.includes(file.type)) {
     return { name: file.name, mimeType: file.type, data: '', size: null };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return { name: file.name, mimeType: file.type, data: base64Of(bytes), size: imageSize(bytes) };
+  const candidate: Candidate = {
+    name: file.name,
+    mimeType: file.type,
+    data: base64Of(bytes),
+    size: imageSize(bytes),
+  };
+  return downscaleCandidate(candidate);
 };
 
 /**

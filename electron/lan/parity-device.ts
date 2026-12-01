@@ -43,7 +43,7 @@ import { layerProjectsHandlersWith } from '../rpc/projects';
 import { layerSessionsHandlersWith } from '../rpc/sessions';
 import { layerExecutionSettingsHandlersWith } from '../rpc/settings';
 import { layerSourceControlHandlersWith } from '../rpc/source-control';
-import { layerWorktreesHandlersWith } from '../rpc/worktrees';
+import { CheckoutFolderOpener, layerWorktreesHandlersWith } from '../rpc/worktrees';
 import { AgentCatalog, makeAgentCatalog } from '../sessions/session-agent';
 import { layerSessionsWithFakeAgent } from '../sessions/sessions-fakes';
 import {
@@ -155,7 +155,10 @@ const makeParityDevice = Effect.fnUntraced(function* (agent: ParityAgent) {
     layerAssetsHandlers,
     layerFilesHandlersWith.pipe(Layer.provide(layerFiles)),
     layerSourceControlHandlersWith.pipe(Layer.provide(sourceControl)),
-    layerWorktreesHandlersWith.pipe(Layer.provide(layerWorktrees)),
+    layerWorktreesHandlersWith.pipe(
+      Layer.provide(layerWorktrees),
+      Layer.provide(Layer.succeed(CheckoutFolderOpener, () => Promise.resolve(''))),
+    ),
     layerAgentsHandlersWith.pipe(
       Layer.provide(layerAgentInstall.pipe(Layer.provideMerge(layerAgents))),
       Layer.provide(runtimeLayer),

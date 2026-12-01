@@ -175,6 +175,12 @@ export const layerSourceControlEditorUnused = SourceControlEditorRpcs.toLayer({
 /** Worktrees handlers that die: lets tests of other domains build `DesktopRpcs`. */
 export const layerWorktreesUnused = WorktreesRpcs.toLayer({
   // Every Session view asks for its worktrees, so this answers 'not a Git folder' instead of dying.
+  'Worktrees.openFolder': () => Effect.die('Worktrees.openFolder is not served in this test'),
+  'Worktrees.listProject': () => Effect.die('Worktrees.listProject is not served in this test'),
+  'Worktrees.reviewRemoval': () => Effect.die('not served'),
+  'Worktrees.remove': () => Effect.die('not served'),
+  'Worktrees.prune': () => Effect.die('Worktrees.prune is not served in this test'),
+  'Worktrees.bindingMissing': () => Effect.succeed(false),
   'Worktrees.list': () =>
     Effect.succeed({ _tag: 'Unavailable', reason: 'NonGit', detail: 'not served in this test' }),
   'Worktrees.prepareDraft': () => Effect.die('Worktrees.prepareDraft is not served in this test'),

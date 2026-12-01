@@ -22,6 +22,7 @@ import { capOutputTail, MAX_STEP_OUTPUT_BYTES } from '../../src/shared/sessions/
 import { system32, type Env } from '../agents/exec';
 import { killChildProcessTree } from '../agents/spawn';
 import { AcpSessionId } from './acpSession';
+import { condenseTerminalOutput } from './terminal-condenser';
 
 const TERMINAL_DELTA_THROTTLE_MS = 100;
 
@@ -444,7 +445,7 @@ export const makeTerminalRegistry = (
   ): Effect.fn.Return<TerminalOutputResponse, RequestError> {
     const terminal = yield* requireTerminal(params.sessionId, params.terminalId);
     return {
-      output: decodeTailBuffer(terminal.tailBuf),
+      output: condenseTerminalOutput(decodeTailBuffer(terminal.tailBuf)),
       truncated: terminal.tailTruncated,
       ...(terminal.exitStatus === undefined ? {} : { exitStatus: terminal.exitStatus }),
     };
