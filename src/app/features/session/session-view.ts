@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -251,21 +251,6 @@ const sendPrompt = Effect.fnUntraced(function* (
   });
 });
 
-const steerTurn = Effect.fnUntraced(function* (
-  sessionId: SessionId,
-  parts: ReadonlyArray<MessagePart>,
-  pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
-  issues?: ReadonlyArray<IssueRef>,
-) {
-  const api = yield* DesktopApi;
-  yield* api['Session.steer']({
-    sessionId,
-    parts,
-    ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
-    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
-  });
-});
-
 const enqueueMessage = Effect.fnUntraced(function* (
   sessionId: SessionId,
   parts: ReadonlyArray<MessagePart>,
@@ -460,6 +445,7 @@ function greetingFor(hour: number): string {
 @Component({
   selector: 'app-session-view',
   imports: [
+    NgTemplateOutlet,
     ComposerStatus,
     HlmAlertDialogImports,
     HlmBadgeImports,
@@ -633,7 +619,7 @@ function greetingFor(hour: number): string {
 
               @if (row.message.from; as sender) {
                 <div
-                  class="border-border text-muted-foreground max-w-[82%] self-end rounded-xl border px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                  class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
                   [class.ring-2]="activeFindMessageId() === row.message.id"
                   [class.ring-ring]="activeFindMessageId() === row.message.id"
                   data-testid="message-from"
@@ -662,29 +648,11 @@ function greetingFor(hour: number): string {
                           >
                         }
                       </span>
-                    } @else if (sender.projectId; as projectId) {
-                      <button
-                        hlmBtn
-                        variant="link"
-                        size="xs"
-                        type="button"
-                        (click)="openSession(sender.sessionId, sender.title, projectId)"
-                        i18n
-                      >
-                        From {{ sender.title }} in {{ sender.projectName ?? '' }}
-                      </button>
-                    } @else if (sender.projectName; as projectName) {
-                      <span i18n>From {{ sender.title }} in {{ projectName }}</span>
                     } @else {
-                      <span i18n>From {{ sender.title }}</span>
+                      <span class="italic" i18n>Message from {{ sender.title }}</span>
                     }
                     @if (sender.needsUser) {
-                      <span
-                        class="bg-accent text-accent-foreground ml-1.5 rounded-full px-2 py-0.5"
-                        i18n
-                      >
-                        needs your answer
-                      </span>
+                      <span class="ml-1.5 italic" i18n>needs your answer</span>
                     }
                   </div>
                   <div class="text-foreground">{{ row.message.text }}</div>
@@ -699,15 +667,6 @@ function greetingFor(hour: number): string {
                   [attr.data-turn-id]="row.message.turnId"
                   [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
                 >
-                  @if (row.message.steer) {
-                    <span
-                      class="bg-accent text-accent-foreground mb-1 inline-block rounded-full px-2 py-0.5 text-[11px]"
-                      data-testid="steered-badge"
-                      i18n
-                    >
-                      steered
-                    </span>
-                  }
                   @if (row.message.images.length > 0) {
                     <app-message-images
                       class="mb-2"
@@ -877,7 +836,8 @@ function greetingFor(hour: number): string {
                   />
                   @if (row.message.text.trim() !== '') {
                     <div
-                      class="mt-1 flex justify-end opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                      class="absolute -top-3 right-0 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                      data-testid="copy-overlay"
                     >
                       <button
                         type="button"
@@ -1072,42 +1032,21 @@ function greetingFor(hour: number): string {
                   [work]="work"
                   [permissions]="thread().permissions"
                   [attr.data-turn-id]="row.turnId"
-                />
+                >
+                  @if (workersForTurn(row.turnId); as turnWorkers) {
+                    @if (turnWorkers.length > 0) {
+                      <ng-container
+                        *ngTemplateOutlet="workersLine; context: { workers: turnWorkers }"
+                      />
+                    }
+                  }
+                </app-receipt>
               }
             }
             @case ('workers') {
-              <button
-                type="button"
-                class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-fit items-center gap-2.5 rounded-md text-[13px] outline-none focus-visible:ring-2"
-                data-testid="workers-line"
-                aria-haspopup="menu"
-                [hlmDropdownMenuTrigger]="workersMenu"
-                [hlmDropdownMenuTriggerData]="{ workers: row.workers }"
-                align="start"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="size-[13px] shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 8V4H8" />
-                  <rect width="16" height="12" x="4" y="8" rx="2" />
-                  <path d="M2 14h2" />
-                  <path d="M20 14h2" />
-                  <path d="M15 13v2" />
-                  <path d="M9 13v2" />
-                </svg>
-                <span i18n
-                  >Started {{ row.workers.length }}
-                  {row.workers.length, plural, =1 {worker} other {workers}} ·
-                  {{ finishedCount(row.workers) }} finished</span
-                >
-              </button>
+              @if (!workForTurn(row.turnId)?.endedAt) {
+                <ng-container *ngTemplateOutlet="workersLine; context: { workers: row.workers }" />
+              }
             }
             @case ('fork') {
               <div class="text-muted-foreground flex items-center gap-2 text-xs">
@@ -2037,7 +1976,6 @@ function greetingFor(hour: number): string {
                 @if (running()) {
                   <app-send-mode-chip
                     [mode]="effectiveSendMode()"
-                    [steeringSupported]="steeringSupported()"
                     (modeChange)="sendMode.set($event)"
                   />
                 }
@@ -2138,6 +2076,40 @@ function greetingFor(hour: number): string {
           <span i18n>{{ agentName() }} doesn't support Ask mode; Auto is required.</span>
         }
       </span>
+    </ng-template>
+
+    <ng-template #workersLine let-workers="workers">
+      <button
+        type="button"
+        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-fit items-center gap-2.5 rounded-md text-[13px] outline-none focus-visible:ring-2"
+        data-testid="workers-line"
+        aria-haspopup="menu"
+        [hlmDropdownMenuTrigger]="workersMenu"
+        [hlmDropdownMenuTriggerData]="{ workers: workers }"
+        align="start"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-[13px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 8V4H8" />
+          <rect width="16" height="12" x="4" y="8" rx="2" />
+          <path d="M2 14h2" />
+          <path d="M20 14h2" />
+          <path d="M15 13v2" />
+          <path d="M9 13v2" />
+        </svg>
+        <span i18n
+          >Started {{ workers.length }} {workers.length, plural, =1 {worker} other {workers}} ·
+          {{ finishedCount(workers) }} finished</span
+        >
+      </button>
     </ng-template>
 
     <ng-template #workersMenu let-workers="workers">
@@ -2997,7 +2969,6 @@ export class SessionView implements OnInit {
   });
   protected readonly memoryLost = computed(() => this.live()?.memoryLost === true);
   protected readonly queue = computed(() => this.live()?.queue ?? []);
-  protected readonly steeringSupported = computed(() => this.live()?.steeringSupported === true);
   /** The Composer holds something the Agent can take, and nothing blocks sending it. */
   protected readonly composerReady = computed(() => {
     if (
@@ -3101,7 +3072,7 @@ export class SessionView implements OnInit {
   /** What a send does while a Turn runs: Steer only where the Agent can be steered. */
   protected readonly effectiveSendMode = computed((): SendMode => {
     const mode = this.sendMode() ?? this.defaultSendMode();
-    return mode === 'steer' && this.steeringSupported() ? 'steer' : 'queue';
+    return mode === 'steer' ? 'steer' : 'queue';
   });
   /** The Composer can send: as a Turn when idle, in the send mode while one runs. */
   protected readonly canSubmit = computed(() =>
@@ -3721,6 +3692,10 @@ export class SessionView implements OnInit {
 
   protected finishedCount(workers: ReadonlyArray<WorkerInfo>): number {
     return workers.filter((worker) => worker.state === 'idle').length;
+  }
+
+  protected workersForTurn(turnId: TurnId): ReadonlyArray<WorkerInfo> {
+    return (this.thread().live?.workers ?? []).filter((worker) => worker.turnId === turnId);
   }
 
   protected workForTurn(turnId: TurnId) {
@@ -5601,9 +5576,9 @@ export class SessionView implements OnInit {
     }
   }
 
-  /** Steers the running Turn; when it settles first, the Message is sent as a normal Turn instead. */
+  /** Steer: cancels the running Turn, waits for it to settle, then sends the Message as the next Turn. */
   protected async steerDraft(): Promise<void> {
-    if (!this.running() || !this.steeringSupported() || !this.composerReady()) return;
+    if (!this.running() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
     this.fileMentionOpen.set(false);
@@ -5611,51 +5586,33 @@ export class SessionView implements OnInit {
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
     this.sending.set(true);
-    const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests, issues), {
-      signal: this.aborts.signal,
-    });
-    if (Exit.isSuccess(exit)) {
-      this.sending.set(false);
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
-      return;
+    await this.runtime.run(cancelTurn(this.sessionId()), { signal: this.aborts.signal });
+    for (let waited = 0; this.running() && waited < 15_000; waited += 25) {
+      if (this.aborts.signal.aborted) return;
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
     }
-    const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    if (
-      !this.aborts.signal.aborted &&
-      failure !== undefined &&
-      failure._tag === 'SessionError' &&
-      (failure.reason === 'PullRequestUnavailable' || failure.reason === 'IssueUnavailable')
-    ) {
-      this.sending.set(false);
-      if (failure.reason === 'IssueUnavailable')
-        toast.error(failure.detail, {
-          action: { label: $localize`Retry`, onClick: () => void this.steerDraft() },
-        });
-      else toast.error(failure.detail);
-      return;
-    }
-    if (
-      !this.aborts.signal.aborted &&
-      failure !== undefined &&
-      failure._tag === 'SessionError' &&
-      failure.reason === 'NotRunning'
-    ) {
-      const fallback = await this.runtime.run(
-        sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
-        { signal: this.aborts.signal },
-      );
-      this.sending.set(false);
-      if (Exit.isSuccess(fallback)) {
-        this.sentTurn = fallback.value;
-        this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
-        this.messageSent.emit(this.sessionId());
-        return;
-      }
-      if (!this.aborts.signal.aborted) toast.error($localize`Could not steer the Turn.`);
-      return;
-    }
+    const sent = await this.runtime.run(
+      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
+      { signal: this.aborts.signal },
+    );
     this.sending.set(false);
-    if (!this.aborts.signal.aborted) toast.error($localize`Could not steer the Turn.`);
+    if (Exit.isSuccess(sent)) {
+      this.sentTurn = sent.value;
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
+      this.messageSent.emit(this.sessionId());
+      return;
+    }
+    if (this.aborts.signal.aborted) return;
+    const failure = Option.getOrUndefined(Cause.findErrorOption(sent.cause));
+    if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+      toast.error(failure.detail, {
+        action: { label: $localize`Retry`, onClick: () => void this.steerDraft() },
+      });
+    } else if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+      toast.error(failure.detail);
+    } else {
+      toast.error($localize`Could not steer the Turn.`);
+    }
   }
 
   protected queuedText(item: QueuedMessage): string {

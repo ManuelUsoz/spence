@@ -32,23 +32,25 @@ const getAppInfo = Effect.gen(function* () {
   imports: [SettingsRow, HlmButtonImports, HlmAlertDialogImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <hlm-alert-dialog
-      [state]="confirming() ? 'open' : 'closed'"
-      (stateChanged)="onDialogState($event)"
-    >
-      <hlm-alert-dialog-content *hlmAlertDialogPortal="let ctx">
-        <hlm-alert-dialog-header>
-          <h2 hlmAlertDialogTitle i18n>Restart and update Spence?</h2>
-          <p hlmAlertDialogDescription i18n>Spence will close and install the downloaded update.</p>
-        </hlm-alert-dialog-header>
-        <hlm-alert-dialog-footer>
-          <button hlmAlertDialogCancel (click)="confirming.set(false)" i18n>Cancel</button>
-          <button hlmAlertDialogAction data-testid="update-confirm" (click)="install()" i18n>
-            Restart and update
-          </button>
-        </hlm-alert-dialog-footer>
-      </hlm-alert-dialog-content>
-    </hlm-alert-dialog>
+    @if (confirming()) {
+      <hlm-alert-dialog state="open" (stateChanged)="onDialogState($event)">
+        <hlm-alert-dialog-content *hlmAlertDialogPortal="let ctx">
+          <hlm-alert-dialog-header>
+            <h2 hlmAlertDialogTitle i18n>Restart and update Spence?</h2>
+            <p hlmAlertDialogDescription i18n>
+              Spence will close and install the downloaded update.
+            </p>
+          </hlm-alert-dialog-header>
+          <hlm-alert-dialog-footer>
+            <button hlmAlertDialogCancel (click)="confirming.set(false)" i18n>Cancel</button>
+            <button hlmAlertDialogAction data-testid="update-confirm" (click)="install()" i18n>
+              Restart and update
+            </button>
+          </hlm-alert-dialog-footer>
+        </hlm-alert-dialog-content>
+      </hlm-alert-dialog>
+    }
+    <h2 class="mt-9 mb-1.5 text-sm font-semibold" i18n>About</h2>
     @if (errorDetail(); as detail) {
       <section class="border-border/60 border-t py-3">
         <button hlmBtn variant="outline" size="sm" (click)="errorDetail.set(null)" i18n>
@@ -57,7 +59,6 @@ const getAppInfo = Effect.gen(function* () {
         <pre class="max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap">{{ detail }}</pre>
       </section>
     }
-    <h2 class="mt-9 mb-1.5 text-sm font-semibold" i18n>About</h2>
     @if (info(); as about) {
       <div data-testid="settings-about">
         <app-settings-row label="Version" i18n-label>

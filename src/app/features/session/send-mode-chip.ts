@@ -36,10 +36,10 @@ import type { SendMode } from '../../../shared/settings/settings.rpc';
         type="button"
         role="radio"
         data-testid="send-mode-steer"
-        [title]="steerTitle()"
+        title="Steer: sent now, into the running Turn"
+        i18n-title
         [class]="itemClass('steer')"
         [attr.aria-checked]="mode() === 'steer'"
-        [attr.aria-disabled]="steeringSupported() ? null : true"
         [tabindex]="mode() === 'steer' ? 0 : -1"
         (click)="pick('steer')"
         i18n
@@ -51,24 +51,16 @@ import type { SendMode } from '../../../shared/settings/settings.rpc';
 })
 export class SendModeChip {
   readonly mode = input.required<SendMode>();
-  readonly steeringSupported = input.required<boolean>();
   readonly modeChange = output<SendMode>();
-
-  protected readonly steerTitle = () =>
-    this.steeringSupported()
-      ? $localize`Steer: sent now, into the running Turn`
-      : $localize`This Agent cannot be steered`;
 
   protected itemClass(mode: SendMode): string {
     const base =
       'focus-visible:ring-ring flex h-[26px] items-center rounded-full px-2.5 outline-none focus-visible:ring-2';
     if (mode === this.mode()) return `${base} bg-card font-medium shadow-xs`;
-    const disabled = mode === 'steer' && !this.steeringSupported();
-    return `${base} text-muted-foreground ${disabled ? 'cursor-not-allowed opacity-50' : ''}`;
+    return `${base} text-muted-foreground`;
   }
 
   protected pick(mode: SendMode): void {
-    if (mode === 'steer' && !this.steeringSupported()) return;
     if (mode !== this.mode()) this.modeChange.emit(mode);
   }
 

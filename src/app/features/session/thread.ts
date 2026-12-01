@@ -78,6 +78,8 @@ export interface ThreadMessage {
   readonly quotes: ReadonlyArray<QuotePart>;
   /** The Message was injected into its Turn with Steer. */
   readonly steer: boolean;
+  /** Set on a merged row: the ids of every consecutive Agent Message it joins. */
+  readonly mergedIds?: ReadonlyArray<MessageId>;
   /** Another Session sent it: shown as from that Session, not as the user's own Message. */
   readonly from?: MessageSender;
 }
@@ -765,8 +767,33 @@ export const threadRows = (
     if (aside.afterMessage === null) rows.push({ type: 'aside', aside });
   }
   for (let i = 0; i < thread.messages.length; i++) {
-    const message = thread.messages[i];
+    let message = thread.messages[i];
     if (message === undefined) continue;
+    const turnOfMessage = message.turnId;
+    // Long Turns fold their older updates one by one instead, so they stay separate rows.
+    if (
+      message.role === 'agent' &&
+      thread.messages.filter((m) => m.role === 'agent' && m.turnId === turnOfMessage).length <= 5
+    ) {
+      const ids = [message.id];
+      let text = message.text;
+      let next = thread.messages[i + 1];
+      while (
+        next !== undefined &&
+        next.role === 'agent' &&
+        next.turnId === message.turnId &&
+        next.from === undefined &&
+        message.from === undefined &&
+        next.images.length === 0 &&
+        !thread.asides.some((aside) => aside.afterMessage === thread.messages[i]?.id)
+      ) {
+        ids.push(next.id);
+        text = text.trim() === '' ? next.text : `${text}\n\n${next.text}`;
+        i++;
+        next = thread.messages[i + 1];
+      }
+      if (ids.length > 1) message = { ...message, text, mergedIds: ids };
+    }
     emittedTurns.add(message.turnId);
     rows.push({ type: 'message', message });
     if (
@@ -776,7 +803,9 @@ export const threadRows = (
     ) {
       rows.push({ type: 'ticker', turnId: message.turnId });
     }
-    const afterMessageAsides = thread.asides.filter((aside) => aside.afterMessage === message.id);
+    const afterMessageAsides = thread.asides.filter(
+      (aside) => aside.afterMessage === thread.messages[i]?.id,
+    );
     for (const aside of afterMessageAsides) {
       if (aside.item._tag === 'Notice') rows.push({ type: 'aside', aside });
     }
