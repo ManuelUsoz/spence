@@ -25,6 +25,7 @@ import {
 import { WorktreesRpcs } from '../../shared/worktrees/worktrees.rpc';
 import { FilesRpcs } from '../../shared/files/files.rpc';
 import { FoldersRpcs } from '../../shared/folders/folders.rpc';
+import { TerminalsRpcs } from '../../shared/terminals/terminals.rpc';
 import { TabsRpcs } from '../../shared/tabs/tabs.rpc';
 import { layerClientProtocol } from '../../shared/rpc/message-port-protocol';
 import { DesktopApi } from './desktop-api';
@@ -336,6 +337,16 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
     Effect.die('PullRequests.unresolveThread is not served in this test'),
 });
 
+/** Terminals handlers that die: lets tests of other domains build `DesktopRpcs`. */
+export const layerTerminalsUnused = TerminalsRpcs.toLayer({
+  'Terminals.list': () => Effect.die('Terminals.list is not served in this test'),
+  'Terminals.create': () => Effect.die('Terminals.create is not served in this test'),
+  'Terminals.write': () => Effect.die('Terminals.write is not served in this test'),
+  'Terminals.resize': () => Effect.die('Terminals.resize is not served in this test'),
+  'Terminals.kill': () => Effect.die('Terminals.kill is not served in this test'),
+  'Terminals.output': () => Stream.die('Terminals.output is not served in this test'),
+});
+
 /** Every domain's `layerXUnused`; the handlers a test passes replace the ones it exercises. */
 const layerUnusedHandlers = Layer.mergeAll(
   DebugBundleRpcs.toLayer({
@@ -366,6 +377,7 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerMessagingUnused,
   layerNotificationsUnused,
   layerPullRequestsUnused,
+  layerTerminalsUnused,
   IssueTrackersRpcs.toLayer({
     'IssueTrackers.listIssues': () => Effect.die('unused'),
     'IssueTrackers.lookupByKey': () => Effect.die('unused'),

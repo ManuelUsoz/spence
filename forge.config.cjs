@@ -9,10 +9,13 @@ const config = {
     name: 'Spence',
     executableName: 'spence',
     icon: './build/icon',
-    asar: true,
+    // node-pty is native: it ships unpacked so the pty binary can load.
+    asar: { unpack: '**/node_modules/node-pty/**' },
     ignore: (file) =>
       file !== '' &&
       !/^\/(dist\/renderer|dist-electron|build\/icon|package\.json)(\/|\.|$)/.test(file) &&
+      !/^\/node_modules\/node-pty(\/|$)/.test(file) &&
+      file !== '/node_modules' &&
       file !== '/dist' &&
       file !== '/build',
   },

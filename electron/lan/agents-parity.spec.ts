@@ -86,7 +86,9 @@ beforeAll(async () => {
   await writeFile(join(npmDir, 'npm-cli.js'), stubNpmCli);
 
   archivePath = join(fixtures, spec.filename);
-  const tarCmd = isWindows ? 'tar.exe' : 'tar';
+  const tarCmd = isWindows
+    ? `${process.env['SystemRoot'] ?? 'C:/Windows'}/System32/tar.exe`
+    : 'tar';
   const tarArgs = isWindows
     ? [
         '--format=zip',

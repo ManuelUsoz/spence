@@ -5172,6 +5172,14 @@
         <source>Choose Model</source>
         <target state="translated">Elegir Modelo</target>
       </trans-unit>
+      <trans-unit id="6592052017133769925" datatype="html">
+        <source> Terminals are available for Local Projects only. </source>
+        <target state="translated"> Los terminales solo están disponibles para Projects locales. </target>
+      </trans-unit>
+      <trans-unit id="6641505535331344465" datatype="html">
+        <source> Select a Project to view Terminals. </source>
+        <target state="translated"> Selecciona un Project para ver los Terminals. </target>
+      </trans-unit>
       <trans-unit id="2883972582214501605" datatype="html">
         <source> Issues are available for Local Projects only. </source>
         <target state="translated"> Las incidencias solo están disponibles para proyectos locales. </target>
@@ -5219,6 +5227,90 @@
       <trans-unit id="4649711232397678200" datatype="html">
         <source>Jump</source>
         <target state="translated">Saltar</target>
+      </trans-unit>
+      <trans-unit id="237386858466187448" datatype="html">
+        <source> Loading terminals… </source>
+        <target state="translated"> Cargando terminales… </target>
+      </trans-unit>
+      <trans-unit id="7838213719881144218" datatype="html">
+        <source> Could not load the terminals. </source>
+        <target state="translated"> No se pudieron cargar los terminales. </target>
+      </trans-unit>
+      <trans-unit id="7107106839420141959" datatype="html">
+        <source>Open a terminal</source>
+        <target state="translated">Abrir una terminal</target>
+      </trans-unit>
+      <trans-unit id="7062161717425294098" datatype="html">
+        <source> A shell in this Project&apos;s folder. Run scripts, then send a selection to the Composer. </source>
+        <target state="translated"> Una shell en la carpeta de este Project. Ejecuta scripts y luego envía una selección al Composer. </target>
+      </trans-unit>
+      <trans-unit id="5848501149784858236" datatype="html">
+        <source>Shell</source>
+        <target state="translated">Shell</target>
+      </trans-unit>
+      <trans-unit id="6224145635731585379" datatype="html">
+        <source>Default shell</source>
+        <target state="translated">Shell predeterminada</target>
+      </trans-unit>
+      <trans-unit id="8135733579769533106" datatype="html">
+        <source> Open terminal </source>
+        <target state="translated"> Abrir terminal </target>
+      </trans-unit>
+      <trans-unit id="6034434991656550261" datatype="html">
+        <source>Terminals</source>
+        <target state="translated">Terminales</target>
+      </trans-unit>
+      <trans-unit id="7866333275616724169" datatype="html">
+        <source>New terminal</source>
+        <target state="translated">Nueva terminal</target>
+      </trans-unit>
+      <trans-unit id="8700121026680200191" datatype="html">
+        <source>Clear</source>
+        <target state="translated">Limpiar</target>
+      </trans-unit>
+      <trans-unit id="1236604279860679031" datatype="html">
+        <source>Restart</source>
+        <target state="translated">Reiniciar</target>
+      </trans-unit>
+      <trans-unit id="7528547747093973260" datatype="html">
+        <source>Close terminal</source>
+        <target state="translated">Cerrar terminal</target>
+      </trans-unit>
+      <trans-unit id="7414558966451141448" datatype="html">
+        <source> Ask in Session </source>
+        <target state="translated"> Preguntar en Session </target>
+      </trans-unit>
+      <trans-unit id="3765886400143289586" datatype="html">
+        <source> Copy </source>
+        <target state="translated"> Copiar </target>
+      </trans-unit>
+      <trans-unit id="5566550014793550930" datatype="html">
+        <source> Close <x id="INTERPOLATION" equiv-text="{{ closing()?.title }}"/>? </source>
+        <target state="translated"> ¿Cerrar <x id="INTERPOLATION" equiv-text="{{ closing()?.title }}"/>? </target>
+      </trans-unit>
+      <trans-unit id="7688154062282169817" datatype="html">
+        <source> The process running in this terminal and everything it started will be stopped. </source>
+        <target state="translated"> El proceso que se ejecuta en este terminal y todo lo que inició se detendrá. </target>
+      </trans-unit>
+      <trans-unit id="2907022875412685362" datatype="html">
+        <source> Close terminal </source>
+        <target state="translated"> Cerrar terminal </target>
+      </trans-unit>
+      <trans-unit id="3627484835452952111" datatype="html">
+        <source>Could not open a terminal.</source>
+        <target state="translated">No se pudo abrir un terminal.</target>
+      </trans-unit>
+      <trans-unit id="8820159144858535186" datatype="html">
+        <source>Could not close the terminal.</source>
+        <target state="translated">No se pudo cerrar el terminal.</target>
+      </trans-unit>
+      <trans-unit id="2255543138556530409" datatype="html">
+        <source>Could not copy the selection.</source>
+        <target state="translated">No se pudo copiar la selección.</target>
+      </trans-unit>
+      <trans-unit id="3130782849652929574" datatype="html">
+        <source>Select some terminal output first.</source>
+        <target state="translated">Seleccioná primero parte de la salida del terminal.</target>
       </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>

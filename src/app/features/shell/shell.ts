@@ -57,6 +57,8 @@ import { WorkspaceRail } from './workspace-rail';
 import { IssuesPage } from './issues-page';
 import { WorktreesPage } from './worktrees-page';
 import { WorktreesPageState } from './worktrees-page-state';
+import { TerminalsPage } from './terminals-page';
+import { TerminalsState } from '../../core/terminals-state';
 
 const clampPaneWidth = (container: HTMLElement, width: number): number => {
   const maxAllowed =
@@ -92,6 +94,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     WorkspaceRail,
     IssuesPage,
     WorktreesPage,
+    TerminalsPage,
     SessionConfirmDialog,
     SendToSessionDialog,
   ],
@@ -111,6 +114,20 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
             <div class="min-h-0 flex-1 overflow-y-auto p-6">
               <app-settings-page />
             </div>
+          } @else if (terminalsState.open()) {
+            @if (activeProject(); as project) {
+              @if (project.device === undefined) {
+                <app-terminals-page [projectId]="project.id" />
+              } @else {
+                <p class="text-muted-foreground p-6 text-sm" i18n>
+                  Terminals are available for Local Projects only.
+                </p>
+              }
+            } @else {
+              <p class="text-muted-foreground p-6 text-sm" i18n>
+                Select a Project to view Terminals.
+              </p>
+            }
           } @else if (worktreesPageState.open()) {
             @if (activeProject(); as project) {
               <app-worktrees-page [project]="project" [appDeviceScope]="project.device" />
@@ -294,6 +311,7 @@ export class Shell {
   protected readonly prState = inject(PullRequestsState);
   protected readonly issuesState = inject(IssuesState);
   protected readonly worktreesPageState = inject(WorktreesPageState);
+  protected readonly terminalsState = inject(TerminalsState);
   protected readonly prPageView = inject(PULL_REQUESTS_PAGE_VIEW);
   private readonly destroyRef = inject(DestroyRef);
   private stopActiveDrag: (() => void) | undefined;
@@ -423,6 +441,17 @@ export class Shell {
       const tab = this.tabs.newTab(issue.projectId);
       const panel = allTabPanels(tab)[0];
       if (panel !== undefined) this.issuesState.pendingDraft.set({ issue, panelId: panel.id });
+    });
+    effect(() => {
+      const quote = this.terminalsState.pendingQuote();
+      if (quote === null) return;
+      this.terminalsState.pendingQuote.set(null);
+      this.terminalsState.open.set(false);
+      const projectId = this.activeProject()?.id;
+      if (projectId === undefined) return;
+      const tab = this.tabs.newTab(projectId);
+      const panel = allTabPanels(tab)[0];
+      if (panel !== undefined) this.terminalsState.pendingDraft.set({ quote, panelId: panel.id });
     });
     effect(() => {
       const projectId = this.issuesState.configureProject();

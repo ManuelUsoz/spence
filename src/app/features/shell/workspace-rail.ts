@@ -7,6 +7,7 @@ import { Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import { IssuesState } from '../../core/issues-state';
 import { Tabs } from '../../core/tabs';
+import { TerminalsState } from '../../core/terminals-state';
 import { ProjectsState } from './projects-state';
 import { WorktreesPageState } from './worktrees-page-state';
 import { SettingsState } from './settings-state';
@@ -68,6 +69,21 @@ export interface RailNavItem {
             }
             @case ('worktrees') {
               <ng-icon name="lucideGitBranch" size="16" aria-hidden="true" />
+            }
+            @case ('terminals') {
+              <svg
+                class="size-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+              </svg>
             }
             @case ('issues') {
               <ng-icon name="lucideCircleDot" size="16" aria-hidden="true" />
@@ -152,6 +168,7 @@ export class WorkspaceRail {
   private readonly prState = inject(PullRequestsState);
   private readonly issuesState = inject(IssuesState);
   private readonly worktreesPageState = inject(WorktreesPageState);
+  private readonly terminalsState = inject(TerminalsState);
 
   protected readonly activeProject = computed(() => {
     const ordered = this.projects.ordered();
@@ -165,6 +182,7 @@ export class WorkspaceRail {
   );
 
   protected openSessions(): void {
+    this.terminalsState.open.set(false);
     this.issuesState.open.set(false);
     this.worktreesPageState.open.set(false);
     this.settings.set(false);
@@ -175,6 +193,7 @@ export class WorkspaceRail {
   }
 
   protected openPullRequests(): void {
+    this.terminalsState.open.set(false);
     this.issuesState.open.set(false);
     this.worktreesPageState.open.set(false);
     this.settings.set(false);
@@ -182,6 +201,11 @@ export class WorkspaceRail {
       this.tabs.closeTabOverlay();
     }
     this.prState.openPrPage(this.activeProject()?.id ?? null);
+  }
+
+  protected openTerminals(): void {
+    this.openSessions();
+    this.terminalsState.open.set(true);
   }
 
   protected openIssues(): void {
@@ -197,20 +221,25 @@ export class WorkspaceRail {
         !this.settings.open() &&
         !this.prState.prPageOpen() &&
         !this.issuesState.open() &&
-        !this.worktreesPageState.open(),
+        !this.worktreesPageState.open() &&
+        !this.terminalsState.open(),
       select: () => this.openSessions(),
     },
     {
       id: 'pull-requests',
       label: $localize`Pull requests`,
-      active: !this.settings.open() && this.prState.prPageOpen() && !this.issuesState.open(),
+      active:
+        !this.settings.open() &&
+        this.prState.prPageOpen() &&
+        !this.issuesState.open() &&
+        !this.terminalsState.open(),
       ...(this.openPrCount() > 0 ? { badge: this.openPrCount() } : {}),
       select: () => this.openPullRequests(),
     },
     {
       id: 'issues',
       label: $localize`Issues`,
-      active: !this.settings.open() && this.issuesState.open(),
+      active: !this.settings.open() && this.issuesState.open() && !this.terminalsState.open(),
       select: () => this.openIssues(),
     },
     ...(this.activeProject() === null
@@ -226,5 +255,11 @@ export class WorkspaceRail {
             },
           },
         ]),
+    {
+      id: 'terminals',
+      label: $localize`Terminals`,
+      active: !this.settings.open() && this.terminalsState.open(),
+      select: () => this.openTerminals(),
+    },
   ]);
 }

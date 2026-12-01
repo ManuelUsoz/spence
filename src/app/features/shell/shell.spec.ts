@@ -1622,6 +1622,7 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
       'rail-nav-pull-requests',
       'rail-nav-issues',
       'rail-nav-worktrees',
+      'rail-nav-terminals',
     ]);
     expect(sessionsBtn.getAttribute('aria-current')).toBe('page');
     expect(settingsBtn.getAttribute('aria-current')).toBeNull();
