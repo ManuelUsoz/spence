@@ -178,8 +178,10 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     PullRequestsService.use((svc) => svc.getProjectState(projectId)),
   'PullRequests.refreshProject': ({ projectId }) =>
     PullRequestsService.use((svc) => svc.refreshProject(projectId)),
-  'PullRequests.lookupByNumber': ({ projectId, number }) =>
-    PullRequestsService.use((svc) => svc.lookupByNumber(projectId, number)),
+  'PullRequests.lookupByNumber': ({ projectId, number, pin }) =>
+    PullRequestsService.use((svc) =>
+      svc.lookupByNumber(projectId, number, pin === undefined ? undefined : { pin }),
+    ),
   'PullRequests.unpinNumber': ({ projectId, number }) =>
     PullRequestsService.use((svc) => svc.unpinNumber(projectId, number)),
   'PullRequests.getDetail': ({ projectId, number, bypassEtag }) =>

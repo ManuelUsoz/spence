@@ -66,6 +66,8 @@ export class PullRequestsState {
   private readonly statesByProject = signal<ReadonlyMap<ProjectId, ProjectPullRequestsState>>(
     new Map(),
   );
+  private readonly resolvedSummaries = signal<ReadonlyMap<string, PullRequestSummary>>(new Map());
+  private readonly attemptedLookups = new Set<string>();
   readonly activeProjectId = signal<ProjectId | null>(null);
   readonly prPageOpen = signal(false);
   readonly selectedPrNumber = signal<PullRequestNumber | null>(null);
@@ -96,6 +98,9 @@ export class PullRequestsState {
               next.set(state.projectId, state);
               return next;
             });
+            if (state._tag !== 'Available' || state.accountStatus !== 'connected') {
+              this.clearResolvedSummariesForProject(state.projectId);
+            }
           }),
         ),
         Effect.ignore,
@@ -108,6 +113,60 @@ export class PullRequestsState {
   stateForProject(projectId: ProjectId | null): ProjectPullRequestsState | null {
     if (projectId === null) return null;
     return this.statesByProject().get(projectId) ?? null;
+  }
+
+  summaryForProject(
+    projectId: ProjectId | null,
+    number: PullRequestNumber,
+  ): PullRequestSummary | null {
+    if (projectId === null) return null;
+    const state = this.stateForProject(projectId);
+    if (state?._tag === 'Available') {
+      const fromState = state.summaries.find((s) => s.ref.number === number);
+      if (fromState !== undefined) return fromState;
+    }
+    return this.resolvedSummaries().get(`${projectId}:${number}`) ?? null;
+  }
+
+  resolveSummary(projectId: ProjectId, number: PullRequestNumber): void {
+    if (this.summaryForProject(projectId, number) !== null) return;
+    const key = `${projectId}:${number}`;
+    if (this.attemptedLookups.has(key)) return;
+    this.attemptedLookups.add(key);
+    void this.runtime.run(
+      DesktopApi.use((api) =>
+        api['PullRequests.lookupByNumber']({ projectId, number, pin: false }),
+      ).pipe(
+        Effect.tap((summary) =>
+          Effect.sync(() => {
+            this.resolvedSummaries.update((prev) => {
+              const next = new Map(prev);
+              next.set(key, summary);
+              return next;
+            });
+          }),
+        ),
+        Effect.ignore,
+      ),
+    );
+  }
+
+  private clearResolvedSummariesForProject(projectId: ProjectId): void {
+    const prefix = `${projectId}:`;
+    for (const key of this.attemptedLookups) {
+      if (key.startsWith(prefix)) this.attemptedLookups.delete(key);
+    }
+    this.resolvedSummaries.update((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const key of next.keys()) {
+        if (key.startsWith(prefix)) {
+          next.delete(key);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
   }
 
   openCountForProject(projectId: ProjectId | null): number {

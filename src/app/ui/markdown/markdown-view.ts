@@ -11,10 +11,17 @@ import {
   input,
   output,
   signal,
+  type TemplateRef,
 } from '@angular/core';
 import { HlmCodeBlockImports } from '@ui/code-block';
 import { HlmTableImports } from '@ui/table';
-import { markdownBlocks, type MarkdownBlock } from './markdown';
+import { markdownBlocks, type MarkdownBlock, type MarkdownInline } from './markdown';
+
+export interface MarkdownLinkContext {
+  readonly $implicit: string;
+  readonly url: string;
+  readonly label: string;
+}
 
 /**
  * Renders one accumulated Agent reply as static Angular templates. Nothing here compiles Agent text or injects HTML:
@@ -163,17 +170,26 @@ const rangeAt = (
         }
         @case ('link') {
           @if (actionable(n.url)) {
-            <a
-              class="underline underline-offset-2"
-              [href]="n.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="markdown-link"
-              (click)="onLink($event, n.url)"
-              (auxclick)="onLink($event, n.url)"
-            >
-              <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
-            </a>
+            @if (useLinkTemplate(n.url)) {
+              <ng-container
+                *ngTemplateOutlet="
+                  linkTemplate();
+                  context: { $implicit: n.url, url: n.url, label: inlineText(n.children) }
+                "
+              />
+            } @else {
+              <a
+                class="underline underline-offset-2"
+                [href]="n.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="markdown-link"
+                (click)="onLink($event, n.url)"
+                (auxclick)="onLink($event, n.url)"
+              >
+                <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
+              </a>
+            }
           } @else {
             <span data-testid="markdown-link-text">
               <ng-container *ngTemplateOutlet="inlineNodes; context: { $implicit: n.children }" />
@@ -335,6 +351,8 @@ export class MarkdownView {
   readonly settled = input(true);
   readonly openLink = output<string>();
   readonly isAllowedLink = input<(url: string) => boolean>(() => false);
+  readonly linkTemplate = input<TemplateRef<MarkdownLinkContext> | null>(null);
+  readonly matchLink = input<(url: string) => boolean>(() => false);
 
   protected readonly plainText = $localize`Plain text`;
   protected readonly imageFallback = $localize`Image`;
@@ -487,6 +505,33 @@ export class MarkdownView {
 
   protected actionable(url: string): boolean {
     return this.isAllowedLink()(url);
+  }
+
+  protected useLinkTemplate(url: string): boolean {
+    return this.linkTemplate() !== null && this.matchLink()(url);
+  }
+
+  protected inlineText(nodes: ReadonlyArray<MarkdownInline>): string {
+    return nodes
+      .map((node) => {
+        switch (node.type) {
+          case 'text':
+          case 'inlineCode':
+          case 'html':
+            return node.value;
+          case 'break':
+            return ' ';
+          case 'image':
+            return node.alt;
+          case 'emphasis':
+          case 'strong':
+          case 'delete':
+          case 'link':
+          case 'unknown':
+            return this.inlineText(node.children);
+        }
+      })
+      .join('');
   }
 
   protected onLink(event: MouseEvent, url: string): void {

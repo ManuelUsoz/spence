@@ -111,6 +111,7 @@ import { Dock, type DockPermission } from './dock';
 import { MessageImages } from './message-images';
 import { MarkdownView } from '@ui/markdown';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
+import { isPullRequestUrl } from '../../../shared/pull-requests/pr-url';
 import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import { Receipt } from './receipt';
 import { Ticker } from './ticker';
@@ -164,6 +165,7 @@ import { ComposerStatus, type WorktreeRecovery } from './composer-status';
 import { WorktreePreparation, type ComposerSubmission } from './worktree-preparation';
 import { ContextRing } from './context-ring';
 import { ModelPalette } from './model-palette';
+import { PrLinkChip } from './pr-link-chip';
 import { SendModeChip } from './send-mode-chip';
 import { DeviceOfflineBar, type DeviceAway } from './device-offline-bar';
 import { ImageStrip } from './image-strip';
@@ -458,6 +460,7 @@ function greetingFor(hour: number): string {
     HlmTooltipImports,
     ContextRing,
     ModelPalette,
+    PrLinkChip,
     SendModeChip,
     ImageStrip,
     MessageImages,
@@ -828,10 +831,21 @@ function greetingFor(hour: number): string {
                       data-testid="message-images"
                     />
                   }
+                  <ng-template #prLinkChip let-url let-label="label">
+                    <app-pr-link-chip
+                      [url]="url"
+                      [label]="label"
+                      [projectId]="projectId()"
+                      [settled]="settled(row.message)"
+                      (openExternal)="onOpenLink($event)"
+                    />
+                  </ng-template>
                   <app-markdown-view
                     [text]="row.message.text"
                     [settled]="settled(row.message)"
                     [isAllowedLink]="isAllowedExternalUrl"
+                    [matchLink]="isPrLinkUrl"
+                    [linkTemplate]="prLinkChip"
                     (openLink)="onOpenLink($event)"
                   />
                   @if (row.message.text.trim() !== '') {
@@ -2310,6 +2324,7 @@ function greetingFor(hour: number): string {
 })
 export class SessionView implements OnInit {
   protected readonly isAllowedExternalUrl = isAllowedExternalUrl;
+  protected readonly isPrLinkUrl = isPullRequestUrl;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly document = inject(DOCUMENT);
   protected readonly keymap = inject(Keymap);

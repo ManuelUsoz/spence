@@ -1,4 +1,4 @@
-export { MarkdownView } from './markdown-view';
+export { MarkdownView, type MarkdownLinkContext } from './markdown-view';
 export {
   clearMarkdownCache,
   markdownBlocks,
