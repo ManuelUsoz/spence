@@ -5064,9 +5064,9 @@
         <source> No Remote device is connected. </source>
         <target state="translated"> No hay ningún Dispositivo remoto conectado. </target>
       </trans-unit>
-      <trans-unit id="1503772922132774058" datatype="html">
-        <source><x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-xs&quot;&gt;"/>/coordinate<x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code&gt;"/> uses the current Session as orchestrator, assigns implementation to a Worker, and runs a fresh Verifier to review the changes and checks. </source>
-        <target state="translated"><x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-xs&quot;&gt;"/>/coordinate<x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code&gt;"/> usa la Sesión actual como orquestadora, asigna la implementación a un Trabajador y ejecuta un Verificador nuevo para revisar los cambios y las comprobaciones. </target>
+      <trans-unit id="2029674756491964288" datatype="html">
+        <source> New Sessions act as a Coordinator by default: the main Session delegates all work to Workers using the Agent, Model, and Effort below, with no separate Verifier review. </source>
+        <target state="translated"> Las nuevas sesiones actúan como Coordinador de forma predeterminada: la sesión principal delega todo el trabajo a Workers usando el Agente, Modelo y Esfuerzo de abajo, sin una revisión separada de Verifier. </target>
       </trans-unit>
       <trans-unit id="8481197766060372757" datatype="html">
         <source><x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-xs&quot;&gt;"/>/divide-and-conquer<x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code&gt;"/> plans the work, breaks it into tasks, implements it, and verifies the result in fresh Sessions. </source>
@@ -5076,9 +5076,9 @@
         <source> Open a Session with this Agent to discover its Models. </source>
         <target state="translated"> Abre una Sesión con este Agente para descubrir sus Modelos. </target>
       </trans-unit>
-      <trans-unit id="8705895863343413938" datatype="html">
-        <source>Implementation Worker</source>
-        <target state="translated">Trabajador de implementación</target>
+      <trans-unit id="7688469227931506204" datatype="html">
+        <source>Default effort</source>
+        <target state="translated">Esfuerzo predeterminado</target>
       </trans-unit>
       <trans-unit id="403625245816218307" datatype="html">
         <source>Choose Agent</source>
@@ -5240,46 +5240,6 @@
         <source>Could not prune stale Worktrees.</source>
         <target state="translated">No se pudieron purgar los Worktrees obsoletos.</target>
       </trans-unit>
-      <trans-unit id="5075064749113844855" datatype="html">
-        <source>Untitled Session</source>
-        <target state="translated">Sesión sin título</target>
-      </trans-unit>
-      <trans-unit id="6345600844111424" datatype="html">
-        <source>Could not open the Worktree folder.</source>
-        <target>No se pudo abrir la carpeta del Worktree.</target>
-      </trans-unit>
-      <trans-unit id="6357866423106114276" datatype="html">
-        <source>Needs an answer</source>
-        <target>Necesita una respuesta</target>
-      </trans-unit>
-      <trans-unit id="1519954996184640001" datatype="html">
-        <source>Error</source>
-        <target>Error</target>
-      </trans-unit>
-      <trans-unit id="2354817630223808522" datatype="html">
-        <source>Move</source>
-        <target state="translated">Mover</target>
-      </trans-unit>
-      <trans-unit id="8698515801873408462" datatype="html">
-        <source>Pick</source>
-        <target state="translated">Elegir</target>
-      </trans-unit>
-      <trans-unit id="84160718622756632" datatype="html">
-        <source> This diff is long; only the start is shown. </source>
-        <target state="translated"> Este diff es largo; solo se muestra el principio. </target>
-      </trans-unit>
-      <trans-unit id="8829497237648100098" datatype="html">
-        <source>Filter</source>
-        <target state="translated">Filtrar</target>
-      </trans-unit>
-      <trans-unit id="5478121364779850827" datatype="html">
-        <source> Reset </source>
-        <target state="translated"> Restablecer </target>
-      </trans-unit>
-      <trans-unit id="4575548601191287684" datatype="html">
-        <source>Plain text</source>
-        <target>Texto sin formato</target>
-      </trans-unit>
       <trans-unit id="6167040702397216509" datatype="html">
         <source>Staged</source>
         <target state="translated">Preparado</target>
@@ -5321,7 +5281,7 @@
         <target state="translated">Sin Sesiones vinculadas</target>
       </trans-unit>
       <trans-unit id="6828894533447999019" datatype="html">
-        <source>Also delete local branch <x id="branch" equiv-text="branch"/> (merged into <x id="target" equiv-text="target"/>)</source>
+        <source>Also delete local branch <x id="branch" equiv-text="review.branch"/> (merged into <x id="target" equiv-text="review.deleteInto"/>)</source>
         <target state="translated">Eliminar también la rama local <x id="branch" equiv-text="branch"/> (integrada en <x id="target" equiv-text="target"/>)</target>
       </trans-unit>
       <trans-unit id="3159110524647994637" datatype="html">
@@ -5340,13 +5300,45 @@
         <source>Review again</source>
         <target state="translated">Revisar de nuevo</target>
       </trans-unit>
-      <trans-unit id="7688469227931506204" datatype="html">
-        <source>Default effort</source>
-        <target state="translated">Esfuerzo predeterminado</target>
+      <trans-unit id="5075064749113844855" datatype="html">
+        <source>Untitled Session</source>
+        <target state="translated">Sesión sin título</target>
       </trans-unit>
-      <trans-unit id="2029674756491964288" datatype="html">
-        <source> New Sessions act as a Coordinator by default: the main Session delegates all work to Workers using the Agent, Model, and Effort below, with no separate Verifier review. </source>
-        <target state="translated"> Las nuevas sesiones actúan como Coordinador de forma predeterminada: la sesión principal delega todo el trabajo a Workers usando el Agente, Modelo y Esfuerzo de abajo, sin una revisión separada de Verifier. </target>
+      <trans-unit id="6345600844111424" datatype="html">
+        <source>Could not open the Worktree folder.</source>
+        <target>No se pudo abrir la carpeta del Worktree.</target>
+      </trans-unit>
+      <trans-unit id="6357866423106114276" datatype="html">
+        <source>Needs an answer</source>
+        <target>Necesita una respuesta</target>
+      </trans-unit>
+      <trans-unit id="1519954996184640001" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+      </trans-unit>
+      <trans-unit id="2354817630223808522" datatype="html">
+        <source>Move</source>
+        <target state="translated">Mover</target>
+      </trans-unit>
+      <trans-unit id="8698515801873408462" datatype="html">
+        <source>Pick</source>
+        <target state="translated">Elegir</target>
+      </trans-unit>
+      <trans-unit id="84160718622756632" datatype="html">
+        <source> This diff is long; only the start is shown. </source>
+        <target state="translated"> Este diff es largo; solo se muestra el principio. </target>
+      </trans-unit>
+      <trans-unit id="8829497237648100098" datatype="html">
+        <source>Filter</source>
+        <target state="translated">Filtrar</target>
+      </trans-unit>
+      <trans-unit id="5478121364779850827" datatype="html">
+        <source> Reset </source>
+        <target state="translated"> Restablecer </target>
+      </trans-unit>
+      <trans-unit id="4575548601191287684" datatype="html">
+        <source>Plain text</source>
+        <target>Texto sin formato</target>
       </trans-unit>
     </body>
   </file>
