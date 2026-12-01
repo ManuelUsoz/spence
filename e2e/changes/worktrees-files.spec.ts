@@ -354,6 +354,9 @@ test('Worktree removal guards linked Turns, reviews dirty edits, and keeps the T
   await expect(dialog).toContainText('untracked.txt');
   await expect(dialog).toContainText(/permit/i);
   await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+  await spence.shot('worktree-removal-review', {
+    mask: [dialog.getByText(checkout, { exact: true })],
+  });
   writeFileSync(untracked, 'edited');
   await dialog.getByTestId('confirm-action').click();
   const reviewAgain = page.getByRole('button', {
@@ -364,7 +367,8 @@ test('Worktree removal guards linked Turns, reviews dirty edits, and keeps the T
   await expect(linked).toBeVisible();
   await reviewAgain.click();
   await expect(dialog).toContainText('untracked.txt');
-  await dialog.getByRole('checkbox').check();
+  await dialog.locator('label[for="confirm-option"]').click();
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
   await dialog.getByTestId('confirm-action').click();
   await expect(linked).toHaveCount(0);
   expect(() => git(repo, 'show-ref', '--verify', 'refs/heads/feature/remove')).toThrow();
@@ -372,4 +376,46 @@ test('Worktree removal guards linked Turns, reviews dirty edits, and keeps the T
   await page.getByTestId('rail-nav-sessions').click();
   await expect(page.getByTestId('message-agent').last()).toHaveText('Saved before removal');
   await expect(page.getByTestId('missing-worktree-recovery')).toBeVisible();
+  await spence.shot('missing-worktree-recovery', { mask: [page.getByTestId('project-path')] });
+});
+
+test('recovers on the primary checkout when the removed Worktree contained the Project', async ({
+  spence,
+}) => {
+  const { page, pickFolder: checkout } = spence;
+  const repo = path.join(path.dirname(checkout), 'primary-checkout');
+  mkdirSync(repo);
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'e2e@spence.local');
+  git(repo, 'config', 'user.name', 'Spence E2E');
+  git(repo, 'commit', '--allow-empty', '-m', 'Initial commit');
+  git(repo, 'worktree', 'add', '-b', 'project-checkout', checkout);
+
+  await page.getByTestId('add-project').click();
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('composer-input').fill('echo:Original Transcript');
+  await expect(page.getByTestId('send')).toBeEnabled();
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('message-agent')).toHaveText('Original Transcript');
+  await expect(page.getByTestId('stop')).toBeHidden();
+
+  await page.getByTestId('rail-nav-worktrees').click();
+  const removed = page.getByTestId('project-worktree').filter({ hasText: 'project-checkout' });
+  await removed.getByTestId('worktree-remove').click();
+  await page.getByTestId('confirm-action').click();
+  await expect(removed).toHaveCount(0);
+  await expect(page.getByTestId('worktree-primary')).toBeVisible();
+
+  await page.getByTestId('rail-nav-sessions').click();
+  await expect(page.getByTestId('message-agent')).toHaveText('Original Transcript');
+  await page.getByTestId('missing-worktree-recovery').getByRole('button').click();
+  await page.getByTestId('composer-input').fill('echo:Replacement Transcript');
+  await expect(page.getByTestId('send')).toBeEnabled();
+  await page.getByTestId('composer-input').press('Enter');
+  await expect(page.getByTestId('message-agent')).toHaveText('Replacement Transcript');
+  await page.getByTestId('rail-nav-worktrees').click();
+  const primary = page
+    .getByTestId('project-worktree')
+    .filter({ has: page.getByTestId('worktree-primary') });
+  await expect(primary.getByTestId('worktree-see-session')).toBeVisible();
 });

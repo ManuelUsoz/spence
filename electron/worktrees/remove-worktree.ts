@@ -10,7 +10,7 @@ import {
 } from '../../src/shared/worktrees/worktrees.rpc';
 import { resolveProjectRemote } from '../git-hosts/git-host';
 import { dirIdentityOrNull, resolveWorktreeContext, runGit } from '../source-control/git-exec';
-import type { WorktreeEntry } from './worktrees-core';
+import { listWorktrees, type WorktreeEntry } from './worktrees-core';
 
 type Review = Extract<WorktreeRemovalReview, { _tag: 'Review' }>;
 type Change = Review['changes'][number];
@@ -62,15 +62,15 @@ const fingerprint = Effect.fnUntraced(function* (
 type Target = { readonly ref: string; readonly oid: string; readonly name: string };
 type Git = (args: ReadonlyArray<string>, cwd?: string) => ReturnType<typeof runGit>;
 
-const mergedTarget = async (
+const mergedTarget = Effect.fnUntraced(function* (
   git: Git,
   branch: string | null,
   head: string,
   primary: WorktreeEntry,
   override?: string,
-): Promise<Target | null> => {
+): Effect.fn.Return<Target | null> {
   if (branch === null || !head) return null;
-  const remotes = await git(['remote', '-v']);
+  const remotes = yield* Effect.promise(() => git(['remote', '-v']));
   if (!remotes.ok) return null;
   let ref: string;
   let name: string;
@@ -82,17 +82,17 @@ const mergedTarget = async (
     const remote = override || resolveProjectRemote(remotes.stdout)?.targetRemoteName;
     if (!remote) return null;
     const prefix = 'refs/remotes/' + remote + '/';
-    const symbolic = await git(['symbolic-ref', '--quiet', prefix + 'HEAD']);
+    const symbolic = yield* Effect.promise(() => git(['symbolic-ref', '--quiet', prefix + 'HEAD']));
     ref = symbolic.stdout.trim();
     if (!symbolic.ok || !ref.startsWith(prefix) || ref === prefix + branch) return null;
     name = remote + '/' + ref.slice(prefix.length);
   }
-  const oid = await git(['rev-parse', '--verify', ref + '^{commit}']);
+  const oid = yield* Effect.promise(() => git(['rev-parse', '--verify', ref + '^{commit}']));
   const tip = oid.stdout.trim();
   if (!oid.ok || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(tip)) return null;
-  const merged = await git(['merge-base', '--is-ancestor', head, tip]);
+  const merged = yield* Effect.promise(() => git(['merge-base', '--is-ancestor', head, tip]));
   return merged.ok ? { ref, oid: tip, name } : null;
-};
+});
 
 export const reviewCheckout = Effect.fnUntraced(function* (
   entry: WorktreeEntry,
@@ -117,25 +117,28 @@ export const reviewCheckout = Effect.fnUntraced(function* (
     );
   }
   const git: Git = (args, cwd = primary.path) => runGit('git', args, cwd, pathEnv);
-  const [status, target, identity, metadata] = yield* Effect.promise(() =>
-    Promise.all([
-      git(
-        [
-          '--no-optional-locks',
-          'status',
-          '--porcelain=v2',
-          '-z',
-          '--no-renames',
-          '-uall',
-          '--ignored=matching',
-          '--ignore-submodules=none',
-        ],
-        entry.path,
+  const [status, target, identity, metadata] = yield* Effect.all(
+    [
+      Effect.promise(() =>
+        git(
+          [
+            '--no-optional-locks',
+            'status',
+            '--porcelain=v2',
+            '-z',
+            '--no-renames',
+            '-uall',
+            '--ignored=matching',
+            '--ignore-submodules=none',
+          ],
+          entry.path,
+        ),
       ),
       mergedTarget(git, entry.branch, entry.head, primary, remote),
-      dirIdentityOrNull(entry.path),
-      dirIdentityOrNull(checkout.gitDirRealPath),
-    ]),
+      Effect.promise(() => dirIdentityOrNull(entry.path)),
+      Effect.promise(() => dirIdentityOrNull(checkout.gitDirRealPath)),
+    ],
+    { concurrency: 'unbounded' },
   );
   if (!status.ok)
     return yield* removalFailed(status.stderr.trim() || 'Git could not review the Worktree.');
@@ -227,16 +230,26 @@ export const removeCheckout = Effect.fnUntraced(function* (
       branch: 'kept',
       branchWarning: detail,
     }) as const;
-  const target = yield* Effect.promise(() =>
-    mergedTarget(git, branch, entry.head, primary, remote),
-  );
-  const current = yield* Effect.promise(() =>
-    git(['rev-parse', '--verify', 'refs/heads/' + branch]),
-  );
-  if (!current.ok || current.stdout.trim() !== entry.head || target?.name !== review.deleteInto) {
-    return kept('The branch or its merge target changed. The local branch was kept.');
+  const target = yield* mergedTarget(git, branch, entry.head, primary, remote);
+  if (target === null || target.name !== review.deleteInto) {
+    return kept('The merge target changed. The local branch was kept.');
   }
-  const deleted = yield* Effect.promise(() => git(['branch', '-d', '--', branch]));
+
+  const listed = yield* Effect.promise(() => listWorktrees(primary.path, 'git', pathEnv));
+  if (
+    listed._tag !== 'Available' ||
+    listed.entries.some((checkout) => checkout.branch === branch)
+  ) {
+    return kept('Git could not confirm that the branch is unused. The local branch was kept.');
+  }
+
+  // Verify that both refs still point to the commits we checked when Git deletes the branch.
+  const ref = 'refs/heads/' + branch;
+  const transaction =
+    'verify ' + target.ref + ' ' + target.oid + '\ndelete ' + ref + ' ' + entry.head + '\n';
+  const deleted = yield* Effect.promise(() =>
+    runGit('git', ['update-ref', '--no-deref', '--stdin'], primary.path, pathEnv, transaction),
+  );
   return deleted.ok
     ? ({ _tag: 'Removed', branch: 'deleted' } as const)
     : kept(deleted.stderr.trim() || 'Git kept the local branch.');

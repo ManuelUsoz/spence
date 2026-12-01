@@ -387,9 +387,22 @@ export class SettingsProjects {
         const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
         const title = $localize`Could not save the Project files.`;
         if (failure?._tag === 'ProjectsError' && failure.reason === 'InvalidWorktreeFile') {
-          toast.error(title, { description: failure.detail });
+          toast.error(title, {
+            description: failure.detail,
+            action: {
+              label: $localize`Edit Project files`,
+              onClick: () => input.focus(),
+            },
+          });
         } else {
-          toast.error(title);
+          toast.error(title, {
+            action: {
+              label: $localize`Retry`,
+              onClick: () => {
+                if (input.isConnected) void this.changeWorktreeFiles(id, device, current, input);
+              },
+            },
+          });
         }
       }
     } finally {

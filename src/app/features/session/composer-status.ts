@@ -293,7 +293,12 @@ type Mode = 'current' | 'new';
         <div hlmTrace class="px-3.5 pb-2" data-testid="worktree-prep-steps">
           @for (step of prepSteps(); track step.id) {
             @if (step.output) {
-              <div hlmTraceCollapsible [attr.data-step-id]="step.id">
+              <div
+                hlmTraceCollapsible
+                [attr.data-step-id]="step.id"
+                [expanded]="expandedSteps().has(step.id)"
+                (expandedChange)="setStepExpanded(step.id, $event)"
+              >
                 <button
                   hlmTraceCollapsibleTrigger
                   hlmTraceLine
@@ -486,6 +491,17 @@ export class ComposerStatus {
   private readonly draftText = signal('');
   protected readonly preparing = signal(false);
   readonly requiresPreparation = computed(() => this.canSelect() && this.mode() === 'new');
+  protected readonly expandedSteps = signal(new Set<WorktreePrepStep['id']>());
+
+  protected setStepExpanded(id: WorktreePrepStep['id'], open: boolean): void {
+    this.expandedSteps.update((steps) => {
+      const next = new Set(steps);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   protected readonly failure = signal<'checkout' | 'setup' | null>(null);
   readonly recover = output<WorktreeRecovery>();
   protected readonly message = signal<string | null>(null);
@@ -559,8 +575,8 @@ export class ComposerStatus {
     effect(() => {
       const id = this.sessionId();
       untracked(() => {
-        const saved = this.preparation.traces.get(id);
-        const pending = this.preparation.messages().has(id);
+        const saved = this.preparation.trace(id);
+        const pending = this.preparation.submission(id) !== undefined;
         this.result.set('loading');
         this.canSelect.set(false);
         this.mode.set(pending ? 'new' : 'current');
@@ -832,11 +848,22 @@ export class ComposerStatus {
       );
     }
     this.saveTrace(kind);
-    toast.error(message);
+    const failed = this.prepSteps().find((step) => step.status === 'failed');
+    if (failed !== undefined) {
+      toast.error(message, {
+        action: {
+          label: $localize`View details`,
+          onClick: () => {
+            if (this.destroyRef.destroyed) return;
+            this.setStepExpanded(failed.id, true);
+          },
+        },
+      });
+    }
   }
 
   private saveTrace(failure: WorktreePreparationSnapshot['failure']): void {
-    this.preparation.traces.set(this.sessionId(), {
+    this.preparation.saveTrace(this.sessionId(), {
       steps: this.prepSteps(),
       failure,
       message: this.message(),

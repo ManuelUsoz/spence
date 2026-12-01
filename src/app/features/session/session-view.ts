@@ -1374,7 +1374,11 @@ function greetingFor(hour: number): string {
             (startEmptyContext)="onStartEmptyContext()"
           />
         }
-        @if (worktreeMissing() && !folderMissing() && projectId() !== null) {
+        @if (
+          worktreeMissing() &&
+          projectId() !== null &&
+          (!projectFolderMissing() || replacementAvailable())
+        ) {
           <div
             class="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
             data-testid="missing-worktree-recovery"
@@ -2314,8 +2318,13 @@ export class SessionView implements OnInit {
   protected readonly thread = signal<Thread>(emptyThread);
   /** Whether the Session's events arrive: before the first one, while they do, or never (the Session is gone). */
   protected readonly following = signal<'loading' | 'following' | 'failed'>('loading');
-  protected readonly folderMissing = signal(false);
+  protected readonly projectFolderMissing = signal(false);
+  private readonly survivingCheckout = signal(false);
+  protected readonly folderMissing = computed(
+    () => this.projectFolderMissing() && !this.survivingCheckout(),
+  );
   protected readonly worktreeMissing = signal(false);
+  protected readonly replacementAvailable = signal(false);
   protected readonly loggingIn = signal(false);
   private loginAborts: AbortController | null = null;
   protected readonly draft = signal('');
@@ -2341,7 +2350,7 @@ export class SessionView implements OnInit {
   private readonly sending = signal(false);
   private readonly worktreePreparation = inject(WorktreePreparation);
   protected readonly pendingWorktreeSend = computed(
-    () => this.worktreePreparation.messages().get(this.sessionId()) ?? null,
+    () => this.worktreePreparation.submission(this.sessionId()) ?? null,
   );
   protected readonly stopAgentInterruptedDetail = STOP_AGENT_INTERRUPTED_DETAIL;
   /** `Session.clearContext` is running. */
@@ -3071,15 +3080,28 @@ export class SessionView implements OnInit {
     effect((onCleanup) => {
       const sessionId = this.sessionId();
       const cwd = this.live()?.cwd;
+      const projectId = this.projectId();
+      const projectFolderMissing = this.projectFolderMissing();
+      this.survivingCheckout.set(false);
+      this.replacementAvailable.set(false);
       if (cwd === undefined || this.deviceAway() !== null) return;
       const abort = new AbortController();
       onCleanup(() => abort.abort());
+      const checkBinding = Effect.fnUntraced({ self: this }, function* () {
+        const api = yield* DesktopApi;
+        const missing = yield* api['Worktrees.bindingMissing']({ sessionId });
+        this.worktreeMissing.set(missing);
+        if (!projectFolderMissing || projectId === null) return;
+        const result = yield* api['Worktrees.listProject']({ projectId });
+        const usable =
+          result._tag === 'Available'
+            ? result.entries.filter((entry) => !entry.missing && entry.status !== null)
+            : [];
+        this.replacementAvailable.set(usable.some((entry) => entry.isPrimary));
+        this.survivingCheckout.set(!missing && usable.some((entry) => entry.path === cwd));
+      });
       void this.runtime.run(
-        DesktopApi.use((api) => api['Worktrees.bindingMissing']({ sessionId })).pipe(
-          Effect.tap((missing) => Effect.sync(() => this.worktreeMissing.set(missing))),
-          Effect.ignore,
-          Effect.repeat(Schedule.spaced('2 seconds')),
-        ),
+        checkBinding().pipe(Effect.ignore, Effect.repeat(Schedule.spaced('2 seconds'))),
         { signal: abort.signal },
       );
     });
@@ -5153,7 +5175,7 @@ export class SessionView implements OnInit {
   ): Promise<void> {
     const sessionId = this.sessionId();
     const preparation = this.worktreePreparation;
-    if (this.sending() || preparation.active.has(sessionId)) return;
+    if (this.sending() || preparation.isActive(sessionId)) return;
     const { text, trimmed, images, quotes, pastes, parts, workflow, pullRequests, issues } =
       submission;
     const status = this.composerStatus();
@@ -5161,10 +5183,9 @@ export class SessionView implements OnInit {
 
     this.sending.set(true);
     if (status !== undefined && (status.requiresPreparation() || recovery !== undefined)) {
-      preparation.keep(sessionId, submission);
-      preparation.active.add(sessionId);
-      const prepared = await status.prepare(trimmed, recovery, this.aborts.signal);
-      preparation.active.delete(sessionId);
+      const prepared = await preparation.run(sessionId, submission, () =>
+        status.prepare(trimmed, recovery, this.aborts.signal),
+      );
       if (this.aborts.signal.aborted || this.sessionId() !== sessionId) return;
       if (prepared !== true) {
         this.sending.set(false);
@@ -5598,7 +5619,7 @@ export class SessionView implements OnInit {
 
   protected startReplacementSession(): void {
     const projectId = this.projectId();
-    if (projectId !== null) this.tabs.startDraft(projectId, this.deviceScope?.device());
+    if (projectId !== null) this.tabs.newTab(projectId, this.deviceScope?.device());
   }
 
   protected async onLocateProject(): Promise<void> {
@@ -5606,7 +5627,7 @@ export class SessionView implements OnInit {
     if (projectId === null) return;
     const exit = await this.runtime.run(locateProject(projectId), { signal: this.aborts.signal });
     if (Exit.isSuccess(exit) && exit.value !== null) {
-      this.folderMissing.set(exit.value.folderMissing);
+      this.projectFolderMissing.set(exit.value.folderMissing);
     }
   }
 
@@ -5615,7 +5636,7 @@ export class SessionView implements OnInit {
     if (projectId === null) return;
     const exit = await this.runtime.run(checkProject(projectId), { signal: this.aborts.signal });
     if (Exit.isSuccess(exit)) {
-      this.folderMissing.set(exit.value.folderMissing);
+      this.projectFolderMissing.set(exit.value.folderMissing);
     }
   }
 

@@ -163,6 +163,15 @@ test('pauses the first Message after setup fails and retries the command in the 
   await expect(composer).toHaveValue('echo:Recovered');
   await expect(page.getByTestId('message-user')).toHaveCount(0);
   await expect(page.getByTestId('message-agent')).toHaveCount(0);
+  await page
+    .getByRole('button', {
+      name: spence.t({ en: 'View details', es: 'Ver detalles' }),
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByTestId('worktree-prep-steps').getByText('setup needs ready'),
+  ).toBeVisible();
   const originalTab = page.getByTestId('tab-item').first();
   await page.getByTestId('new-tab').click();
   await expect(retry).toHaveCount(0);
@@ -177,6 +186,9 @@ test('pauses the first Message after setup fails and retries the command in the 
   );
   await page.getByTestId('worktree-prep-details').click();
   await expect(trace.getByText('setup needs ready')).toBeVisible();
+  await spence.shot('worktree-setup-recovery', {
+    mask: [page.getByTestId('project-path'), page.getByTestId('greeting').locator('h2')],
+  });
 
   const checkout = path.join(repo + '.worktrees', 'setup-recovery');
   writeFileSync(path.join(checkout, 'ready'), '');
@@ -211,6 +223,9 @@ test('retries a checkout failure without starting the Agent or offering a skip',
   const retry = page.getByTestId('worktree-prep-retry');
   await expect(retry).toBeVisible();
   await expect(page.getByTestId('worktree-prep-skip')).toHaveCount(0);
+  await spence.shot('worktree-checkout-recovery', {
+    mask: [page.getByTestId('project-path'), page.getByTestId('greeting').locator('h2')],
+  });
   await expect(composer).toHaveValue('echo:Checkout ready');
   await expect(page.getByTestId('message-user')).toHaveCount(0);
   await expect(page.getByTestId('message-agent')).toHaveCount(0);

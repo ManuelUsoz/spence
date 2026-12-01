@@ -171,7 +171,9 @@ const RemovalReview = Schema.TaggedStruct('Review', {
   revision: Schema.String,
 });
 
-export const WorktreeRemovalReview = Schema.Union([RemovalReview, RemovalRefusal]);
+export const WorktreeRemovalReview = Schema.Union([RemovalReview, RemovalRefusal]).annotate({
+  identifier: 'WorktreeRemovalReview',
+});
 export type WorktreeRemovalReview = typeof WorktreeRemovalReview.Type;
 export const WorktreeRemovalResult = Schema.Union([
   Schema.TaggedStruct('Removed', {
@@ -179,7 +181,7 @@ export const WorktreeRemovalResult = Schema.Union([
     branchWarning: Schema.optionalKey(Schema.String),
   }),
   RemovalRefusal,
-]);
+]).annotate({ identifier: 'WorktreeRemovalResult' });
 export type WorktreeRemovalResult = typeof WorktreeRemovalResult.Type;
 
 const RemovalCheckout = { projectId: ProjectId, path: Schema.String };

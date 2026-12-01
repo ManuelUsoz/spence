@@ -1,12 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+} from '@angular/core';
 import { HlmAlertDialogImports } from '@ui/alert-dialog';
+import { HlmCheckboxImports } from '@ui/checkbox';
 import { Keymap } from '../../core/keymap';
 import { SessionsState } from './sessions-state';
 
 /** Shared confirmation dialog for archiving running Turns, deleting Sessions, and removing Projects. */
 @Component({
   selector: 'app-session-confirm-dialog',
-  imports: [HlmAlertDialogImports],
+  imports: [HlmAlertDialogImports, HlmCheckboxImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <hlm-alert-dialog
@@ -52,15 +60,16 @@ import { SessionsState } from './sessions-state';
             </div>
           }
           @if (prompt.optionLabel) {
-            <label class="flex items-start gap-2 text-sm">
-              <input
-                class="accent-current mt-1"
-                type="checkbox"
-                #option
-                (change)="optionChecked = option.checked"
+            <div class="flex items-start gap-2 text-sm">
+              <hlm-checkbox
+                class="mt-0.5"
+                inputId="confirm-option"
+                [checked]="optionChecked()"
+                (checkedChange)="optionChecked.set($event)"
+                aria-labelledby="confirm-option-label"
               />
-              {{ prompt.optionLabel }}
-            </label>
+              <label id="confirm-option-label" for="confirm-option">{{ prompt.optionLabel }}</label>
+            </div>
           }
           <hlm-alert-dialog-footer>
             <button
@@ -75,7 +84,7 @@ import { SessionsState } from './sessions-state';
               hlmAlertDialogAction
               [variant]="prompt.destructive ? 'destructive' : 'default'"
               data-testid="confirm-action"
-              (click)="state.runConfirm(optionChecked)"
+              (click)="state.runConfirm(optionChecked())"
             >
               {{ prompt.confirmLabel }}
             </button>
@@ -87,13 +96,15 @@ import { SessionsState } from './sessions-state';
 })
 export class SessionConfirmDialog {
   protected readonly state = inject(SessionsState);
-  protected optionChecked = false;
+  protected readonly optionChecked = linkedSignal({
+    source: this.state.confirm,
+    computation: () => false,
+  });
   private readonly keymap = inject(Keymap);
   private readonly open = computed(() => this.state.confirm() !== null);
 
   constructor() {
     effect((onCleanup) => {
-      this.optionChecked = false;
       if (!this.open()) return;
       const opener = this.state.confirm()?.opener;
       const release = this.keymap.pushModal({

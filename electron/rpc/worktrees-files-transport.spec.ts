@@ -11,7 +11,7 @@ import { MessageChannel } from 'node:worker_threads';
 import { promisify } from 'node:util';
 import { describe, expect, it } from '@effect/vitest';
 import { vi } from 'vitest';
-import { Context, Effect, Layer, Option, Stream } from 'effect';
+import { Context, Deferred, Effect, Fiber, Layer, Option, Schedule, Stream } from 'effect';
 import { RpcClient, RpcServer } from 'effect/rpc';
 import { FilesRpcs } from '../../src/shared/files/files.rpc';
 import { layerClientProtocol } from '../../src/shared/rpc/message-port-protocol';
@@ -23,6 +23,7 @@ import { layerProjects, Projects } from '../projects/projects';
 import { layerSessionStore } from '../sessions/session-store';
 import { Sessions, type SessionsShape } from '../sessions/sessions';
 import { layerStore } from '../store/store';
+import { BranchOrigins, type BranchOriginsShape } from '../worktrees/branch-origins';
 import { layerWorktrees } from '../worktrees/worktrees';
 import { clientPort, serverPort } from './ipc-fakes';
 import { CheckoutFolderOpener, layerWorktreesHandlersWith } from './worktrees';
@@ -69,6 +70,7 @@ interface Served {
   linkedFolder?: string;
   linkedRunning?: boolean;
   openFolder?: (folder: string) => Promise<string>;
+  recordBranchOrigin?: BranchOriginsShape['record'];
 }
 
 const startServer = Effect.fnUntraced(function* (
@@ -127,7 +129,18 @@ const startServer = Effect.fnUntraced(function* (
   if (worktreeFiles !== undefined) yield* setWorktreeFiles(worktreeFiles);
   const layerHandlers = Layer.mergeAll(
     layerWorktreesHandlersWith.pipe(
-      Layer.provide(layerWorktrees),
+      Layer.provide(
+        served.recordBranchOrigin === undefined
+          ? layerWorktrees
+          : layerWorktrees.pipe(
+              Layer.provide(
+                Layer.succeed(BranchOrigins, {
+                  record: served.recordBranchOrigin,
+                  get: () => Effect.succeed(null),
+                }),
+              ),
+            ),
+      ),
       Layer.provide(
         Layer.succeed(CheckoutFolderOpener, served.openFolder ?? (() => Promise.resolve(''))),
       ),
@@ -267,7 +280,7 @@ describe('Worktrees over the MessagePort transport', () => {
   );
 
   it.live(
-    'reports partial success when Git keeps a branch merged into the target',
+    'deletes a branch merged into the Project target even if its upstream lacks the commit',
     () =>
       Effect.gen(function* () {
         const parent = yield* makeRepo;
@@ -291,8 +304,10 @@ describe('Worktrees over the MessagePort transport', () => {
             revision: review.revision,
             deleteBranch: true,
           }),
-        ).toMatchObject({ _tag: 'Removed', branch: 'kept', branchWarning: expect.any(String) });
-        yield* Effect.promise(() => git(repo, 'show-ref', '--verify', 'refs/heads/linked'));
+        ).toEqual({ _tag: 'Removed', branch: 'deleted' });
+        yield* Effect.promise(() =>
+          expect(git(repo, 'rev-parse', '--verify', 'refs/heads/linked')).rejects.toThrow(),
+        );
         expect(yield* client['Worktrees.listProject']({ projectId })).toMatchObject({
           _tag: 'Available',
           entries: [{ branch: 'main' }],
@@ -379,6 +394,80 @@ describe('Worktrees over the MessagePort transport', () => {
         }).pipe(Stream.runCollect);
         expect([...events].at(-1)).toMatchObject({ _tag: 'Done', result: { _tag: 'Prepared' } });
       }).pipe(Effect.scoped),
+  );
+
+  it.live('resumes a checkout after the preparation stream is interrupted during creation', () =>
+    Effect.gen(function* () {
+      const parent = yield* makeRepo;
+      const repo = path.join(parent, 'app');
+      const recording = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const served: Served = {
+        folder: repo,
+        prompted: false,
+        recordBranchOrigin: () =>
+          Deferred.succeed(recording, undefined).pipe(Effect.andThen(Deferred.await(release))),
+      };
+      const { client } = yield* startServer(served);
+      yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+      const prepare = () =>
+        client['Worktrees.prepareDraftStream']({
+          sessionId,
+          branch: 'resumable',
+          setupCommand: null,
+        }).pipe(Stream.runCollect);
+      const fiber = yield* prepare().pipe(Effect.forkChild);
+      yield* Deferred.await(recording);
+      yield* Fiber.interrupt(fiber);
+      // The next RPC uses the same port after cancellation while the checkout exists.
+      yield* client['Worktrees.list']({ sessionId });
+      yield* Deferred.succeed(release, undefined);
+      const result = yield* Effect.gen(function* () {
+        const event = [...(yield* prepare())].at(-1);
+        if (
+          event?._tag === 'Done' &&
+          event.result._tag === 'Rejected' &&
+          event.result.reason === 'Busy'
+        ) {
+          return yield* Effect.fail('Preparation is still finishing');
+        }
+        return event;
+      }).pipe(Effect.retry({ schedule: Schedule.spaced('50 millis'), times: 40 }));
+      expect(result).toMatchObject({ _tag: 'Done', result: { _tag: 'Prepared' } });
+      expect(served.folder).toBe(path.join(parent, 'app.worktrees', 'resumable'));
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('returns the prepared checkout again when the draft missed the final result', () =>
+    Effect.gen(function* () {
+      const parent = yield* makeRepo;
+      const served: Served = { folder: path.join(parent, 'app'), prompted: false };
+      const { client } = yield* startServer(served);
+      const prepare = () =>
+        client['Worktrees.prepareDraftStream']({
+          sessionId,
+          branch: 'prepared',
+          setupCommand: null,
+        });
+      const steps = [
+        ...(yield* prepare().pipe(
+          Stream.takeUntil(
+            (event) =>
+              event._tag === 'Step' &&
+              event.step.id === 'startSession' &&
+              event.step.status === 'done',
+          ),
+          Stream.runCollect,
+        )),
+      ];
+      expect(steps.at(-1)).toMatchObject({
+        _tag: 'Step',
+        step: { id: 'startSession', status: 'done' },
+      });
+      expect(served.folder).toBe(path.join(parent, 'app.worktrees', 'prepared'));
+      const replay = [...(yield* prepare().pipe(Stream.runCollect))];
+      expect(replay.at(-1)).toMatchObject({ _tag: 'Done', result: { _tag: 'Prepared' } });
+    }).pipe(Effect.scoped),
   );
 
   it.live('pauses on a directory conflict and retries the copy in the same checkout', () =>

@@ -4948,6 +4948,10 @@
         <source>Could not save the Project files.</source>
         <target>No se pudieron guardar los archivos del Proyecto.</target>
       </trans-unit>
+      <trans-unit id="5803823255378033552" datatype="html">
+        <source>Edit Project files</source>
+        <target state="translated">Editar los archivos del Proyecto</target>
+      </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>
         <target state="translated"> Configura la redacción efímera con IA al abrir el formulario de crear Pull request. </target>

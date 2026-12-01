@@ -492,8 +492,16 @@ export const layerWorktrees = Layer.effect(
           let releaseCheckout: (() => void) | undefined;
           let releaseSource: (() => void) | undefined;
           yield* Effect.gen(function* () {
-            const draft = yield* sessions.isDraft(id).pipe(Effect.mapError(() => notFound(id)));
+            const draft = yield* sessions.isDraft(id).pipe(
+              Effect.tapError(() =>
+                Effect.sync(() => {
+                  unfinished.delete(id);
+                }),
+              ),
+              Effect.mapError(() => notFound(id)),
+            );
             if (!draft) {
+              unfinished.delete(id);
               yield* finish({
                 _tag: 'Rejected',
                 reason: 'Busy',
@@ -538,18 +546,52 @@ export const layerWorktrees = Layer.effect(
                 status: 'running',
               });
 
-              const created = yield* run(() =>
-                prRef !== undefined
-                  ? createWorktreeFromPullRequest(
-                      folder,
-                      branch,
-                      prRef.remoteName,
-                      prRef.number,
-                      GIT,
-                      pathEnv(),
-                    )
-                  : createWorktree(folder, branch, GIT, pathEnv(), base),
-              );
+              // Git may finish after cancellation. Record ownership before honoring interruption.
+              const created = yield* Effect.gen(function* () {
+                const created = yield* run(() =>
+                  prRef !== undefined
+                    ? createWorktreeFromPullRequest(
+                        folder,
+                        branch,
+                        prRef.remoteName,
+                        prRef.number,
+                        GIT,
+                        pathEnv(),
+                      )
+                    : createWorktree(folder, branch, GIT, pathEnv(), base),
+                );
+                if (created._tag !== 'Created') return created;
+                const { head: _head, ...entry } = created.entry;
+                if (
+                  branchOrigins !== undefined &&
+                  created.createdFromBranch !== null &&
+                  entry.branch !== null
+                ) {
+                  yield* branchOrigins.record({
+                    worktreePath: entry.path,
+                    branch: entry.branch,
+                    createdFromBranch: created.createdFromBranch,
+                  });
+                }
+                const command =
+                  setupCommandOverride === null
+                    ? null
+                    : setupCommandOverride !== undefined
+                      ? setupCommandOverride.trim() || null
+                      : ((yield* configuredProject(folder, created.primaryPath))?.settings
+                          .worktreeSetupCommand ??
+                        (yield* Effect.promise(() => detectProjectSetupCommand(entry.path))));
+
+                const staged = {
+                  entry,
+                  primaryPath: created.primaryPath,
+                  command,
+                  setupFailure: null,
+                  copyPending: options?.copyProjectFiles !== false,
+                };
+                unfinished.set(id, staged);
+                return { ...created, staged };
+              }).pipe(Effect.uninterruptible);
               if (created._tag === 'Rejected') {
                 yield* emitStep({
                   id: 'createWorktree',
@@ -574,43 +616,14 @@ export const layerWorktrees = Layer.effect(
                 return undefined;
               }
 
-              const { head: _head, ...entry } = created.entry;
-              if (
-                branchOrigins !== undefined &&
-                created.createdFromBranch !== null &&
-                entry.branch !== null
-              ) {
-                yield* branchOrigins.record({
-                  worktreePath: entry.path,
-                  branch: entry.branch,
-                  createdFromBranch: created.createdFromBranch,
-                });
-              }
               yield* emitStep({
                 id: 'createWorktree',
                 title: 'Create worktree',
-                detail: entry.folderName,
+                detail: created.staged.entry.folderName,
                 status: 'done',
               });
 
-              const command =
-                setupCommandOverride === null
-                  ? null
-                  : setupCommandOverride !== undefined
-                    ? setupCommandOverride.trim() || null
-                    : ((yield* configuredProject(folder, created.primaryPath))?.settings
-                        .worktreeSetupCommand ??
-                      (yield* Effect.promise(() => detectProjectSetupCommand(entry.path))));
-
-              const staged = {
-                entry,
-                primaryPath: created.primaryPath,
-                command,
-                setupFailure: null,
-                copyPending: options?.copyProjectFiles !== false,
-              };
-              unfinished.set(id, staged);
-              return staged;
+              return created.staged;
             });
 
             const worktree = pending ?? (yield* create);
@@ -745,6 +758,7 @@ export const layerWorktrees = Layer.effect(
             });
 
             const started = yield* sessions.setDraftFolder(id, entry.path).pipe(
+              Effect.uninterruptible,
               Effect.as<PrepareDraftResult>({ _tag: 'Prepared', entry }),
               Effect.catchTag('SessionError', (error) =>
                 Effect.succeed<PrepareDraftResult>({
@@ -756,7 +770,8 @@ export const layerWorktrees = Layer.effect(
             );
 
             if (started._tag === 'Prepared') {
-              unfinished.delete(id);
+              // Keep the completed checkout until the draft advances. A disconnected
+              // caller may need confirmation again before sending its pending Message.
               yield* emitStep({
                 id: 'startSession',
                 title: 'Start session in worktree',

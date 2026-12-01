@@ -1,3 +1,4 @@
+import { listWorktrees } from '../worktrees/worktrees-core';
 import { checkoutDirectoryMissing } from '../worktrees/checkout-directory';
 import { checkoutRemoving, reservePreparation } from '../worktrees/checkout-reservation';
 import { IssueSnapshots, type IssueRef } from '../issue-trackers/issue-snapshots';
@@ -2840,6 +2841,22 @@ export const layerSessions = Layer.effect(
             (error) => new SessionError({ reason: 'NotFound', detail: error.detail }),
           ),
         );
+      let cwd = parent?.meta.cwd ?? project.path;
+      if (parent === undefined && project.folderMissing) {
+        const anchor = yield* projects.worktreeAnchor(projectId).pipe(Effect.option);
+        if (Option.isSome(anchor) && anchor.value !== undefined) {
+          const folder = anchor.value;
+          const inventory = yield* Effect.promise(() =>
+            listWorktrees(folder, 'git', process.env['PATH'] ?? process.env['Path'] ?? ''),
+          );
+          if (inventory._tag === 'Available') {
+            const primary = inventory.entries.find(
+              (entry) => entry.isCurrent && entry.isPrimary && !entry.missing,
+            );
+            if (primary !== undefined) cwd = primary.path;
+          }
+        }
+      }
       const agent =
         agentId === undefined
           ? yield* resolveDefaultAgent
@@ -2866,7 +2883,7 @@ export const layerSessions = Layer.effect(
         {
           id,
           projectId,
-          cwd: parent?.meta.cwd ?? project.path,
+          cwd,
           agentId: agent.id,
           autoTitleIsPlaceholder: false,
           createdAt: now,

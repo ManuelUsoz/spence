@@ -40,16 +40,42 @@ export interface WorktreePreparationSnapshot {
 /** A SessionView can unmount while its first Message is waiting on the checkout. */
 @Injectable({ providedIn: 'root' })
 export class WorktreePreparation {
-  readonly messages = signal(new Map<SessionId, ComposerSubmission>());
-  readonly traces = new Map<SessionId, WorktreePreparationSnapshot>();
-  readonly active = new Set<SessionId>();
+  private readonly pending = signal(new Map<SessionId, ComposerSubmission>());
+  private readonly traces = new Map<SessionId, WorktreePreparationSnapshot>();
+  private readonly active = new Set<SessionId>();
 
-  keep(id: SessionId, message: ComposerSubmission): void {
-    this.messages.update((messages) => new Map(messages).set(id, message));
+  submission(id: SessionId): ComposerSubmission | undefined {
+    return this.pending().get(id);
+  }
+
+  trace(id: SessionId): WorktreePreparationSnapshot | undefined {
+    return this.traces.get(id);
+  }
+
+  saveTrace(id: SessionId, trace: WorktreePreparationSnapshot): void {
+    this.traces.set(id, trace);
+  }
+
+  isActive(id: SessionId): boolean {
+    return this.active.has(id);
+  }
+
+  async run(
+    id: SessionId,
+    submission: ComposerSubmission,
+    prepare: () => Promise<boolean>,
+  ): Promise<boolean> {
+    this.pending.update((messages) => new Map(messages).set(id, submission));
+    this.active.add(id);
+    try {
+      return await prepare();
+    } finally {
+      this.active.delete(id);
+    }
   }
 
   consume(id: SessionId): void {
-    this.messages.update((messages) => {
+    this.pending.update((messages) => {
       const copy = new Map(messages);
       copy.delete(id);
       return copy;
