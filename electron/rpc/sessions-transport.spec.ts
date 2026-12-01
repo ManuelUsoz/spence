@@ -237,7 +237,12 @@ const layerHandlers = SessionsRpcs.toLayer({
   'Session.events': ({ afterSeq }) => {
     asked.push(afterSeq);
     return Stream.fromIterable(
-      served.filter((item) => item._tag === 'Live' || item.event.seq > (afterSeq ?? 0)),
+      served.filter(
+        (item) =>
+          item._tag === 'Live' ||
+          item._tag === 'TranscriptReset' ||
+          item.event.seq > (afterSeq ?? 0),
+      ),
     );
   },
   'Session.getComposer': die,

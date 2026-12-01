@@ -25,6 +25,7 @@ import {
 } from 'effect';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { agentCopy } from '../i18n/agent-copy';
 import { resolveLocale, type Locale } from '../i18n/locale';
@@ -61,6 +62,7 @@ import {
   type LiveState,
   MAX_COMPOSER_PULL_REQUESTS,
   type MessagePart,
+  type Message,
   MessageId,
   type MessageSender,
   type OptionName,
@@ -83,6 +85,7 @@ import {
   type StopAgentResult,
   StepId,
   type ComposerDraft,
+  type TranscriptEvent,
   type TranscriptItem,
   type TurnCost,
   TurnId,
@@ -166,6 +169,17 @@ import {
   visibleSessionIds,
 } from '../../src/shared/tabs/workspace-layout';
 import type { WorkflowKind, WorkflowTarget } from '../../src/shared/settings/settings.rpc';
+import type {
+  PrepareRewindResult,
+  RewindCheckpointSummary,
+  RewindResult,
+} from '../../src/shared/sessions/rewind.rpc';
+import {
+  captureRewindCheckpoint,
+  executeRewindPlan,
+  listRewindCheckpoints,
+  prepareRewindPlan,
+} from './rewind-checkpoints';
 import {
   openWorkflowWorktree,
   releaseWorkflowBaseline,
@@ -348,6 +362,21 @@ export interface SessionsShape {
   readonly issueDraftRefs: Effect.Effect<
     ReadonlyArray<NonNullable<ComposerDraft['issues']>[number]>
   >;
+  /** Lists saved Rewind checkpoints for a Session. */
+  readonly listCheckpoints: (
+    id: SessionId,
+  ) => Effect.Effect<ReadonlyArray<RewindCheckpointSummary>, SessionError>;
+  /** Prepares a Session rewind to `turnId`, returning affected files, commits, and a staleness token. */
+  readonly prepareRewind: (
+    id: SessionId,
+    turnId: TurnId,
+  ) => Effect.Effect<PrepareRewindResult, SessionError>;
+  /** Executes a confirmed Session rewind to `turnId`. */
+  readonly rewind: (
+    id: SessionId,
+    turnId: TurnId,
+    token: string,
+  ) => Effect.Effect<RewindResult, SessionError>;
   /** Prepares a reviewed Summary handoff for Switch Agent, Model change, or `memoryLost` recovery. */
   readonly prepareHandoff: (input: {
     readonly sessionId: SessionId;
@@ -3116,6 +3145,30 @@ export const layerSessions = Layer.effect(
       yield* store
         .updateMeta(id, ({ archivedAt: _archivedAt, ...rest }) => rest)
         .pipe(Effect.orDie);
+      // Capture a before-Turn Rewind checkpoint for normal local Sessions without blocking prompting on failure.
+      if (workflow === undefined && !isOwnedWorker(session.meta)) {
+        const checkpointsDir = store.checkpointsDir(id);
+        if (checkpointsDir !== undefined) {
+          const priorSeq = wasDraft
+            ? 0
+            : ((yield* store.replay(id).pipe(Effect.orDie)).at(-1)?.seq ?? 0);
+          const capturedAt = yield* Clock.currentTimeMillis;
+          yield* Effect.tryPromise(() =>
+            captureRewindCheckpoint({
+              checkpointsDir,
+              turnId,
+              transcriptSeq: priorSeq,
+              cwd: session.meta.cwd,
+              now: capturedAt,
+            }),
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning(`Rewind checkpoint capture skipped for ${id}/${turnId}`, error),
+            ),
+            Effect.asVoid,
+          );
+        }
+      }
       yield* append(session, [
         {
           ...turnStarted(turnId, session.agent.id, session.state.options),
@@ -6292,6 +6345,10 @@ export const layerSessions = Layer.effect(
             Stream.fromSubscription(live).pipe(
               Stream.filter((item) => {
                 if (item._tag === 'Live') return true;
+                if (item._tag === 'TranscriptReset') {
+                  lastSeq = item.events.at(-1)?.seq ?? 0;
+                  return true;
+                }
                 if (item.event.seq <= lastSeq) return false;
                 lastSeq = item.event.seq;
                 return true;
@@ -6951,6 +7008,254 @@ export const layerSessions = Layer.effect(
       Effect.forkIn(scope),
     );
 
+    const listCheckpoints = Effect.fn('Sessions.listCheckpoints')(function* (
+      id: SessionId,
+    ): Effect.fn.Return<ReadonlyArray<RewindCheckpointSummary>, SessionError> {
+      const session = yield* lookup(id);
+      if (isNativeWorker(session.meta) || isOwnedWorker(session.meta)) return [];
+      const checkpointsDir = store.checkpointsDir(id);
+      if (checkpointsDir === undefined) return [];
+      return yield* Effect.promise(() => listRewindCheckpoints(checkpointsDir));
+    });
+
+    const sharedWorktreeSessions = (session: LiveSession): ReadonlyArray<LiveSession> => {
+      const norm = (folder: string) =>
+        process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder);
+      const targetCwd = norm(session.meta.cwd);
+      const shared: Array<LiveSession> = [];
+      for (const candidate of open.values()) {
+        if (candidate.meta.id === session.meta.id || candidate.deleted) continue;
+        if (isNativeWorker(candidate.meta) || isOwnedWorker(candidate.meta)) continue;
+        if (norm(candidate.meta.cwd) === targetCwd) shared.push(candidate);
+      }
+      return shared;
+    };
+
+    const sessionDisplayTitle = (session: LiveSession): string =>
+      session.meta.userTitle ?? session.meta.autoTitle ?? 'New Session';
+
+    const transcriptRewindDetails = (
+      transcript: ReadonlyArray<TranscriptEvent>,
+      checkpointSeq: number,
+      targetTurnId: TurnId,
+    ): {
+      readonly currentLastSeq: number;
+      readonly turnsRemoved: number;
+      readonly targetMessageParts: ReadonlyArray<MessagePart>;
+    } => {
+      const currentLastSeq = transcript.at(-1)?.seq ?? 0;
+      const turnsRemoved = transcript.filter(
+        (event) => event.seq > checkpointSeq && event.item._tag === 'TurnStarted',
+      ).length;
+      const targetMessage = transcript.find(
+        (event): event is TranscriptEvent & { readonly item: Message } =>
+          event.item._tag === 'Message' &&
+          event.item.turnId === targetTurnId &&
+          event.item.role === 'user' &&
+          event.item.steer !== true,
+      );
+      return {
+        currentLastSeq,
+        turnsRemoved,
+        targetMessageParts: targetMessage?.item.parts ?? [],
+      };
+    };
+
+    const prepareRewind = Effect.fn('Sessions.prepareRewind')(function* (
+      id: SessionId,
+      turnId: TurnId,
+    ): Effect.fn.Return<PrepareRewindResult, SessionError> {
+      const session = yield* lookup(id);
+      if (isNativeWorker(session.meta) || isOwnedWorker(session.meta)) {
+        return {
+          _tag: 'Rejected',
+          reason: 'Unsupported',
+          detail: 'Rewind is not supported for Worker Sessions.',
+        };
+      }
+      if (
+        workflowRoles.has(id) ||
+        session.running !== undefined ||
+        session.clearing ||
+        session.compacting !== undefined
+      ) {
+        return {
+          _tag: 'Rejected',
+          reason: 'Busy',
+          detail: 'Wait for the current Turn, Clear, or Compaction to finish before rewinding.',
+        };
+      }
+      const shared = sharedWorktreeSessions(session);
+      const busyShared = shared.filter(
+        (other) => other.running !== undefined || other.clearing || other.compacting !== undefined,
+      );
+      if (busyShared.length > 0) {
+        const names = busyShared.map(sessionDisplayTitle).join(', ');
+        return {
+          _tag: 'Rejected',
+          reason: 'SharedSessionBusy',
+          detail: `Another Session sharing this folder is currently busy: ${names}.`,
+        };
+      }
+      const checkpointsDir = store.checkpointsDir(id);
+      if (checkpointsDir === undefined) {
+        return {
+          _tag: 'Rejected',
+          reason: 'NoCheckpoint',
+          detail: 'No rewind checkpoint was recorded for this Turn.',
+        };
+      }
+      const transcript = session.prompted ? yield* store.replay(id).pipe(Effect.orDie) : [];
+      const currentLastSeq = transcript.at(-1)?.seq ?? 0;
+      const plan = yield* Effect.promise(() =>
+        prepareRewindPlan({
+          checkpointsDir,
+          turnId,
+          cwd: session.meta.cwd,
+          currentTranscriptLastSeq: currentLastSeq,
+        }),
+      );
+      if (plan._tag === 'Rejected') return plan;
+      const details = transcriptRewindDetails(transcript, plan.checkpoint.transcriptSeq, turnId);
+      return {
+        _tag: 'Ready',
+        checkpointId: plan.checkpoint.id,
+        turnId,
+        token: plan.token,
+        turnsRemoved: details.turnsRemoved,
+        files: plan.files,
+        commits: plan.commits,
+        ...(plan.branchChange === undefined ? {} : { branchChange: plan.branchChange }),
+        sharedSessionTitles: shared.map(sessionDisplayTitle),
+        targetMessageParts: details.targetMessageParts,
+      };
+    });
+
+    const rewind = Effect.fn('Sessions.rewind')(function* (
+      id: SessionId,
+      turnId: TurnId,
+      token: string,
+    ): Effect.fn.Return<RewindResult, SessionError> {
+      const session = yield* lookup(id);
+      if (isNativeWorker(session.meta) || isOwnedWorker(session.meta)) {
+        return {
+          _tag: 'Rejected',
+          reason: 'Unsupported',
+          detail: 'Rewind is not supported for Worker Sessions.',
+        };
+      }
+      const busy = yield* Effect.sync(() => {
+        if (
+          workflowRoles.has(id) ||
+          session.running !== undefined ||
+          session.clearing ||
+          session.compacting !== undefined
+        ) {
+          return true;
+        }
+        session.clearing = true;
+        return false;
+      });
+      if (busy) {
+        return {
+          _tag: 'Rejected',
+          reason: 'Busy',
+          detail: 'Wait for the current Turn, Clear, or Compaction to finish before rewinding.',
+        };
+      }
+      return yield* Effect.gen(function* () {
+        const shared = sharedWorktreeSessions(session);
+        const busyShared = shared.filter(
+          (other) =>
+            other.running !== undefined || other.clearing || other.compacting !== undefined,
+        );
+        if (busyShared.length > 0) {
+          const names = busyShared.map(sessionDisplayTitle).join(', ');
+          return {
+            _tag: 'Rejected' as const,
+            reason: 'SharedSessionBusy' as const,
+            detail: `Another Session sharing this folder is currently busy: ${names}.`,
+          };
+        }
+        const checkpointsDir = store.checkpointsDir(id);
+        if (checkpointsDir === undefined) {
+          return {
+            _tag: 'Rejected' as const,
+            reason: 'NoCheckpoint' as const,
+            detail: 'No rewind checkpoint was recorded for this Turn.',
+          };
+        }
+        const transcript = session.prompted ? yield* store.replay(id).pipe(Effect.orDie) : [];
+        const currentLastSeq = transcript.at(-1)?.seq ?? 0;
+        const executed = yield* Effect.promise(() =>
+          executeRewindPlan({
+            checkpointsDir,
+            turnId,
+            token,
+            cwd: session.meta.cwd,
+            currentTranscriptLastSeq: currentLastSeq,
+          }),
+        );
+        if (executed._tag !== 'Restored') return executed;
+
+        const details = transcriptRewindDetails(
+          transcript,
+          executed.checkpoint.transcriptSeq,
+          turnId,
+        );
+        const truncated = yield* store
+          .truncateTranscript(id, executed.checkpoint.transcriptSeq)
+          .pipe(Effect.orDie);
+        yield* store.startContext(id, session.agent.id).pipe(Effect.orDie);
+        yield* store.flush(id).pipe(Effect.orDie);
+        session.meta = yield* store.get(id).pipe(Effect.orDie);
+        session.prompted = truncated.events.length > 0;
+        session.lastReportedCost = undefined;
+        session.turnStartCost = undefined;
+
+        const fold = yield* store.statusFold(id).pipe(Effect.orDie);
+        const { lastTurn: _dropLastTurn, ...restState } = session.state;
+        session.state = {
+          ...restState,
+          ...(fold.lastTurn === undefined ? {} : { lastTurn: fold.lastTurn }),
+          contextUsage: { _tag: 'unavailable' },
+          memoryLost: false,
+          status: 'idle',
+        };
+        yield* PubSub.publish(session.hub, {
+          _tag: 'TranscriptReset',
+          generation: truncated.generation,
+          events: truncated.events,
+        });
+        yield* setState(session, {});
+        yield* lifetime.replace(id, openAcp(session)).pipe(Effect.ignore);
+
+        // Invalidate idle shared Sessions' Agent contexts so they start fresh with the rewound files.
+        for (const other of shared) {
+          if (other.deleted || other.running !== undefined || other.clearing) continue;
+          yield* store.startContext(other.meta.id, other.agent.id).pipe(Effect.orDie);
+          other.meta = yield* store.get(other.meta.id).pipe(Effect.orDie);
+          yield* append(other, [{ _tag: 'ContextCleared', reason: 'cleared' }]);
+          yield* store.flush(other.meta.id).pipe(Effect.orDie);
+          yield* lifetime.replace(other.meta.id, openAcp(other)).pipe(Effect.ignore);
+        }
+
+        return {
+          _tag: 'Rewound' as const,
+          turnsRemoved: details.turnsRemoved,
+          filesRestored: executed.filesRestored,
+          commitsRewound: executed.commitsRewound,
+          targetMessageParts: details.targetMessageParts,
+        };
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            session.clearing = false;
+          }),
+        ),
+      );
+    });
+
     return Sessions.of({
       changes,
       backgroundTabs: coordinator.backgroundTabs,
@@ -6998,6 +7303,9 @@ export const layerSessions = Layer.effect(
       revalidateHandoff,
       executeHandoff,
       listHandoffAttempts,
+      listCheckpoints,
+      prepareRewind,
+      rewind,
       attachCrossDeviceTools,
     });
   }),
