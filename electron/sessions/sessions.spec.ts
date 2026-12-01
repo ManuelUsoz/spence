@@ -33,6 +33,8 @@ import {
   agentStatus,
   liveState,
   permissionRequest,
+  holdingServer,
+  callTool,
 } from './sessions-spec-fakes';
 
 const realAgentBin = process.env['SPENCE_CODEX_ACP_BIN'];
