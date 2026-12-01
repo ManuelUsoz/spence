@@ -4988,13 +4988,13 @@
         <source>Auto-detect (e.g. npm ci, mvn test-compile)</source>
         <target state="translated">Detectar automáticamente (p. ej., npm ci, mvn test-compile)</target>
       </trans-unit>
-      <trans-unit id="6889555743767413858" datatype="html">
-        <source> Copy local untracked files on creation </source>
-        <target state="translated"> Copiar archivos locales sin seguimiento al crear </target>
+      <trans-unit id="4474272030538394301" datatype="html">
+        <source> Files to copy into new Worktrees </source>
+        <target> Archivos para copiar a los Worktrees nuevos </target>
       </trans-unit>
-      <trans-unit id="3789821408569949847" datatype="html">
-        <source>One Project-relative file per line (e.g. .env, .env.local)</source>
-        <target state="translated">Una ruta de archivo relativa al Proyecto por línea (p. ej., .env, .env.local)</target>
+      <trans-unit id="5557844599671582046" datatype="html">
+        <source>One Project-relative file per line (e.g. .env.local)</source>
+        <target>Una ruta de archivo relativa al Proyecto por línea (p. ej., .env.local)</target>
       </trans-unit>
       <trans-unit id="8089516367159666560" datatype="html">
         <source> Pull request target remote </source>
