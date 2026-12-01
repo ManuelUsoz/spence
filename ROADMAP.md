@@ -71,7 +71,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
   - **"Review in a new Session"** button on Pull requests (opens a fresh Session on the PR's Worktree pre-loaded with PR context, unresolved review threads, or failing checks).
   - **"Review how change and possible impact"** on each git diff, not what change, if not why change.
   - **"Start in a Session"** button on Issues (creates a Session—optionally on a fresh Worktree—pre-seeded with the Issue snapshot).
-- **Integrated Terminal**
+- ~~**Integrated Terminal**~~ — **DONE**
   - A lightweight per-Worktree terminal drawer / Panel for running commands, watching dev servers, and sending selected terminal output directly into the Composer.
 - **Agent visibility v2 (multi-Agent & live workspace)**
   - **Live Activity / Fleet view**: unified overlay showing all active Sessions and spawned Workers in a **Parent → Worker** tree with each one's live Ticker line, elapsed time, files touched, and `blocked` / `error` status.
