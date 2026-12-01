@@ -19,8 +19,8 @@ env:
   NODE_VERSION: 24
 
 jobs:
-  # Gates run as parallel jobs; each one is `scripts/verify.mjs` over a group of steps (which itself runs
-  # them concurrently), so the wall time is the slowest group instead of the sum.
+  # Gates run as parallel jobs, so the wall time is the slowest job instead of the sum. The static group is
+  # `scripts/verify.mjs` over its steps (concurrently); the Electron suite is split into shards.
   verify:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -30,11 +30,17 @@ jobs:
       matrix:
         include:
           - name: Static (format, types, lint, i18n)
-            steps: format typecheck-electron typecheck-app typecheck-spec lint oxlint i18n
+            id: static
+            run: node scripts/verify.mjs --all --jobs=4 format typecheck-electron typecheck-app typecheck-spec lint oxlint i18n
           - name: Renderer tests
-            steps: test-renderer
-          - name: Electron tests
-            steps: test-electron
+            id: renderer
+            run: node scripts/verify.mjs --all test-renderer
+          - name: Electron tests (1/2)
+            id: electron-1
+            run: npm run --silent test:electron -- --shard=1/2
+          - name: Electron tests (2/2)
+            id: electron-2
+            run: npm run --silent test:electron -- --shard=2/2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,15 +55,16 @@ jobs:
           key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
-      # tsc/eslint/prettier/Angular caches: a PR rechecks only what it touched.
+      # tsc/eslint/prettier/Angular caches, one per job so they do not overwrite each other: a PR rechecks
+      # only what it touched.
       - uses: actions/cache@v4
         with:
           path: |
             node_modules/.cache
             .angular/cache
-          key: gates-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
-          restore-keys: gates-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
-      - run: node scripts/verify.mjs --all ${{ matrix.steps }}
+          key: gates-${{ matrix.id }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: gates-${{ matrix.id }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - run: ${{ matrix.run }}
 
   build:
     name: Build
@@ -83,14 +90,6 @@ jobs:
           key: ng-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: ng-${{ hashFiles('package-lock.json') }}-
       - run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-build
-          path: |
-            dist/renderer
-            dist-electron
-          retention-days: 1
-          if-no-files-found: error
 
   test-ui:
     name: UI browser tests
@@ -121,9 +120,9 @@ jobs:
           restore-keys: ui-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - run: npm run test:ui
 
+  # Builds its own en-only dev bundle (`build:e2e`) instead of waiting for the Build job's artifact.
   e2e-smoke:
     name: E2E smoke
-    needs: [build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -144,11 +143,13 @@ jobs:
           key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache@v4
         with:
-          name: app-build
+          path: .angular/cache
+          key: e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - name: Run smoke e2e
-        run: xvfb-run -a npm run e2e -- --no-build
+        run: xvfb-run -a npm run e2e
       - name: Upload report
         if: failure()
         uses: actions/upload-artifact@v4

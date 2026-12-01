@@ -165,7 +165,8 @@ Specs live in `e2e/<area>/<name>.spec.ts`; baselines in `__screenshots__/` next 
 - `npm run dev`: renderer (ng serve :4200) + electron
 - `npm run build`: renderer + electron; `build:renderer`, `build:electron`, `build:e2e` (`en`-only dev renderer + electron) separately
 - `npm run lint` / `lint:fix`: Oxlint (type-aware, `.oxlintrc.json`) then ESLint (project guardrails, `eslint.config.js`); `npm run format` / `format:check`
-- `npm run typecheck` (all three) or `typecheck:electron|app|spec`
+- `npm run typecheck` (all three) or `typecheck:electron|app|spec`: TypeScript 7 (`typescript-7`, the native
+  compiler) for speed; Angular still builds with `typescript` 6, which it requires
 - `npm test` (renderer jsdom), `npm run test:ui` (renderer headless Chromium `*.browser.spec.ts`), `npm run test:electron` (fast suite), `npm run test:electron:full` (all specs, incl. slow subprocess/git/LAN integration)
 - `npm run e2e` (fast off-screen smoke), `e2e:affected`, `e2e:fast`, `e2e:visible`, `e2e:full`, `e2e:update`
 - `npm run dev:es`: like `dev`, with the renderer in Spanish (the dev server serves one locale)
