@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Timestamp } from '../../../shared/projects/projects.rpc';
 import {
   CompactionId,
   MessageId,
@@ -9,6 +10,7 @@ import {
   type LiveState,
   type SessionStreamItem,
   type WorkerInfo,
+  type TranscriptEvent,
   type TranscriptItem,
   type TurnOutcome,
 } from '../../../shared/sessions/sessions.rpc';
@@ -612,5 +614,76 @@ describe('threadRows asides before messages', () => {
       turnId,
       fork: { forkSessionId: forkId, sourceTurnId: turnId, forkTitle: 'Fork 1' },
     });
+  });
+});
+
+describe('foldThread TranscriptReset', () => {
+  it('resets messages, outcomes, work, and lastSeq to the retained prefix while preserving live state', () => {
+    const turn2 = TurnId.make('turn-2');
+    const keptStart: TranscriptEvent = {
+      seq: 1,
+      at: Timestamp.make(1),
+      item: { _tag: 'TurnStarted', turnId, permissionMode: 'auto' },
+    };
+    const keptUser: TranscriptEvent = {
+      seq: 2,
+      at: Timestamp.make(2),
+      item: {
+        _tag: 'Message',
+        id: MessageId.make('m-1'),
+        turnId,
+        role: 'user',
+        parts: [{ _tag: 'text', text: 'First turn' }],
+      },
+    };
+    const keptEnd: TranscriptEvent = {
+      seq: 3,
+      at: Timestamp.make(3),
+      item: { _tag: 'TurnEnded', turnId, outcome: { _tag: 'done' } },
+    };
+
+    const initial = foldAll([
+      liveWithWorkers([]),
+      { _tag: 'Transcript', event: keptStart },
+      { _tag: 'Transcript', event: keptUser },
+      { _tag: 'Transcript', event: keptEnd },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 4,
+          at: Timestamp.make(4),
+          item: { _tag: 'TurnStarted', turnId: turn2, permissionMode: 'auto' },
+        },
+      },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 5,
+          at: Timestamp.make(5),
+          item: {
+            _tag: 'Message',
+            id: MessageId.make('m-2'),
+            turnId: turn2,
+            role: 'user',
+            parts: [{ _tag: 'text', text: 'Second turn to rewind' }],
+          },
+        },
+      },
+    ]);
+    expect(initial.messages).toHaveLength(2);
+    expect(initial.lastSeq).toBe(5);
+
+    const reset = foldThread(initial, {
+      _tag: 'TranscriptReset',
+      generation: 1,
+      events: [keptStart, keptUser, keptEnd],
+    });
+    expect(reset.generation).toBe(1);
+    expect(reset.lastSeq).toBe(3);
+    expect(reset.messages.map((m) => m.text)).toEqual(['First turn']);
+    expect(reset.running).toBeNull();
+    expect(reset.live).toBe(initial.live);
+    expect(reset.outcomes.has(turnId)).toBe(true);
+    expect(reset.outcomes.has(turn2)).toBe(false);
   });
 });

@@ -110,6 +110,8 @@ export const SessionMeta = Schema.Struct({
   forks: Schema.optionalKey(Schema.Array(ForkTarget)),
   /** Owning Device id for a Paired remote Session; absent or `'local'` on the Local device. */
   deviceId: Schema.optionalKey(Schema.String),
+  /** Incremented whenever a Session rewind replaces the Transcript with an earlier prefix. */
+  transcriptGeneration: Schema.optionalKey(Schema.Number),
 });
 export type SessionMeta = typeof SessionMeta.Type;
 
@@ -140,6 +142,19 @@ export interface SessionStoreShape {
     parentContextId: AgentContextId,
   ) => Effect.Effect<SessionMeta, SessionError>;
   readonly workflowBaselinePath: (id: SessionId, turn: TurnId) => string | undefined;
+  /** Directory under the Store where Rewind checkpoints for a Session live, or undefined for an unsafe id. */
+  readonly checkpointsDir: (id: SessionId) => string | undefined;
+  /**
+   * Flushes pending writes, atomically truncates the Transcript to events with `seq <= keepUpToSeq`,
+   * rebuilds the status fold, increments `transcriptGeneration`, and returns the retained events (inlined).
+   */
+  readonly truncateTranscript: (
+    id: SessionId,
+    keepUpToSeq: number,
+  ) => Effect.Effect<
+    { readonly generation: number; readonly events: ReadonlyArray<TranscriptEvent> },
+    SessionError
+  >;
   /** Starts a draft Session: kept in memory only, and written with its first appended event. */
   readonly createDraft: (meta: SessionMeta) => Effect.Effect<void>;
   readonly keepDraft: (id: SessionId) => Effect.Effect<void, SessionError>;
@@ -469,6 +484,34 @@ export const layerSessionStore = Layer.effect(
     const flush = (id: SessionId) =>
       lock(loadOrDie(id).pipe(Effect.flatMap((entry) => write(id, entry))));
 
+    const truncateTranscript = (id: SessionId, keepUpToSeq: number) =>
+      lock(
+        Effect.gen(function* () {
+          const entry = yield* loadOrDie(id);
+          // Flush any pending events first so stored transcript is complete before truncation.
+          yield* write(id, entry);
+          const written = yield* readStored(id);
+          const kept = written.filter((event) => event.seq <= keepUpToSeq);
+          const generation = (entry.meta.transcriptGeneration ?? 0) + 1;
+          const now = Timestamp.make(yield* Clock.currentTimeMillis);
+          const { contextUsage: _dropUsage, memoryLost: _dropLost, ...restMeta } = entry.meta;
+          entry.meta = {
+            ...restMeta,
+            transcriptGeneration: generation,
+            lastActivityAt: now,
+          };
+          entry.pending = [];
+          entry.lastSeq = kept.at(-1)?.seq ?? 0;
+          entry.fold = createMutableStatusFold();
+          for (const event of kept) applyStatusFold(entry.fold, event.item);
+          entry.metaDirty = false;
+          yield* store.writeLines(transcriptFile(id), StoredEvent, kept);
+          yield* store.writeVersioned(metaFile(id), entry.meta);
+          const inlined = yield* Effect.forEach(kept, inlineEvent(blobs(id)));
+          return { generation, events: inlined };
+        }).pipe(Effect.uninterruptible),
+      );
+
     const replay = (id: SessionId, afterSeq = 0) =>
       lock(
         Effect.gen(function* () {
@@ -762,6 +805,9 @@ export const layerSessionStore = Layer.effect(
         SAFE_ID.test(id) && SAFE_ID.test(turn)
           ? path.join(store.root, sessionDir(id), 'workflow-baselines', turn)
           : undefined,
+      checkpointsDir: (id) =>
+        SAFE_ID.test(id) ? path.join(store.root, sessionDir(id), 'checkpoints') : undefined,
+      truncateTranscript,
       createDraft,
       keepDraft,
       hasCoordinationEvent,

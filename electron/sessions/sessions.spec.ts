@@ -33,6 +33,8 @@ import {
   agentStatus,
   liveState,
   permissionRequest,
+  holdingServer,
+  callTool,
 } from './sessions-spec-fakes';
 
 const realAgentBin = process.env['SPENCE_CODEX_ACP_BIN'];
@@ -376,7 +378,7 @@ describe('Sessions with the fake Agent', () => {
     TIMEOUT,
   );
   it.live(
-    'coordinates with a different Agent and gates success on a fresh Verifier',
+    'coordinates with a different Agent Worker without running a Verifier',
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -398,9 +400,7 @@ describe('Sessions with the fake Agent', () => {
                 const settings = yield* Settings;
                 yield* settings.update({
                   coordinator: {
-                    coordinator: { agentId: primary.id, model: 'large' },
-                    worker: { agentId: secondary.id, model: 'small' },
-                    verifier: { agentId: primary.id, model: 'small' },
+                    worker: { agentId: secondary.id, model: 'small', effort: 'low' },
                   },
                 });
                 const parent = yield* sessions.create(project);
@@ -408,7 +408,11 @@ describe('Sessions with the fake Agent', () => {
                 const items = transcript(yield* untilTurnEnd(events(parent)));
                 expect(items).toEqual(
                   expect.arrayContaining([
-                    expect.objectContaining({ _tag: 'Notice', title: 'Verification passed' }),
+                    expect.objectContaining({
+                      _tag: 'Step',
+                      title: 'Coordinator complete',
+                      status: 'done',
+                    }),
                     expect.objectContaining({ _tag: 'TurnEnded', outcome: { _tag: 'done' } }),
                   ]),
                 );
@@ -416,14 +420,9 @@ describe('Sessions with the fake Agent', () => {
                 const roles = (yield* store.listAll)
                   .filter((meta) => meta.parentSessionId === parent)
                   .map(({ autoTitle, agentId, model }) => ({ autoTitle, agentId, model }));
-                expect(roles).toEqual(
-                  expect.arrayContaining([
-                    { autoTitle: 'Coordinator', agentId: primary.id, model: 'large' },
-                    { autoTitle: 'Worker', agentId: secondary.id, model: 'small' },
-                    { autoTitle: 'Verifier', agentId: primary.id, model: 'small' },
-                  ]),
-                );
-                expect(roles).toHaveLength(3);
+                expect(roles).toEqual([
+                  { autoTitle: 'Worker', agentId: secondary.id, model: 'small' },
+                ]);
               }),
           );
         }),
@@ -2407,6 +2406,24 @@ const isPidRunning = (pid: number): boolean => {
 };
 
 describe('Sessions ACP terminal hosting', () => {
+  const spawnTerminalWorker = (project: ProjectId) =>
+    Effect.gen(function* () {
+      const sessions = yield* Sessions;
+      const store = yield* SessionStore;
+      const parent = yield* sessions.create(project);
+      const parentServer = yield* holdingServer(parent);
+      const before = new Set((yield* store.listAll).map((meta) => meta.id));
+      yield* callTool(parentServer, 'delegate', { task: 'echo:terminal-worker' });
+      const created = (yield* store.listAll).find((meta) => !before.has(meta.id));
+      if (created === undefined) return yield* Effect.die('Worker missing');
+      yield* liveState(created.id, (state) => state.runningTurn === undefined);
+      yield* sessions.cancel(parent);
+      yield* liveState(parent, (state) => state.runningTurn === undefined);
+      yield* sessions.setTabs(workspaceFor(project, [created.id], created.id));
+      const after = (yield* store.replay(created.id)).at(-1)?.seq;
+      return { id: created.id, after };
+    });
+
   it.live(
     'streams live StepDelta tails, sets exitCode without wiping on later updates, and survives reopen',
     () =>
@@ -2419,9 +2436,9 @@ describe('Sessions ACP terminal hosting', () => {
         const sessionId = yield* withSessionsCustom(setup, (project) =>
           Effect.gen(function* () {
             const sessions = yield* Sessions;
-            const id = yield* sessions.create(project);
+            const { id, after } = yield* spawnTerminalWorker(project);
             yield* sessions.prompt(id, text('terminal-stream-fail'));
-            const kept = transcript(yield* untilTurnEnd(events(id)));
+            const kept = transcript(yield* untilTurnEnd(events(id, after)));
 
             const deltas = kept.filter(
               (item): item is Extract<TranscriptItem, { _tag: 'StepDelta' }> =>
@@ -2475,10 +2492,10 @@ describe('Sessions ACP terminal hosting', () => {
       withSessions((project) =>
         Effect.gen(function* () {
           const sessions = yield* Sessions;
-          const id = yield* sessions.create(project);
+          const { id, after } = yield* spawnTerminalWorker(project);
 
           yield* sessions.prompt(id, text('terminal-truncate'));
-          const turn1Stream = yield* untilTurnEnd(events(id));
+          const turn1Stream = yield* untilTurnEnd(events(id, after));
           const truncatedKept = transcript(turn1Stream);
           const deltas = truncatedKept.filter(
             (item): item is Extract<TranscriptItem, { _tag: 'StepDelta' }> =>
@@ -2517,10 +2534,10 @@ describe('Sessions ACP terminal hosting', () => {
           );
 
           // 1. Turn cancel cleans up unreleased terminal process tree
-          const id1 = yield* sessions.create(project);
+          const { id: id1, after: after1 } = yield* spawnTerminalWorker(project);
           const pidFile1 = path.join(tempDir, 'pid1.txt');
           yield* sessions.prompt(id1, text(`terminal-hold:${pidFile1}`));
-          yield* events(id1).pipe(
+          yield* events(id1, after1).pipe(
             Stream.filter(
               (item) =>
                 item._tag === 'Transcript' &&
@@ -2532,14 +2549,14 @@ describe('Sessions ACP terminal hosting', () => {
           const pid1 = Number.parseInt(yield* Effect.promise(() => readFile(pidFile1, 'utf8')), 10);
           expect(isPidRunning(pid1)).toBe(true);
           yield* sessions.cancel(id1);
-          yield* untilTurnEnd(events(id1));
+          yield* untilTurnEnd(events(id1, after1));
           expect(isPidRunning(pid1)).toBe(false);
 
           // 2. Stop Agent cleans up unreleased terminal process tree
-          const id2 = yield* sessions.create(project);
+          const { id: id2, after: after2 } = yield* spawnTerminalWorker(project);
           const pidFile2 = path.join(tempDir, 'pid2.txt');
           yield* sessions.prompt(id2, text(`terminal-hold:${pidFile2}`));
-          yield* events(id2).pipe(
+          yield* events(id2, after2).pipe(
             Stream.filter(
               (item) =>
                 item._tag === 'Transcript' &&
@@ -2551,14 +2568,14 @@ describe('Sessions ACP terminal hosting', () => {
           const pid2 = Number.parseInt(yield* Effect.promise(() => readFile(pidFile2, 'utf8')), 10);
           expect(isPidRunning(pid2)).toBe(true);
           yield* sessions.stopAgent(id2, true);
-          yield* untilTurnEnd(events(id2));
+          yield* untilTurnEnd(events(id2, after2));
           expect(isPidRunning(pid2)).toBe(false);
 
           // 3. App quit (`AgentLifetime.quit`) cleans up unreleased terminal process tree
-          const id3 = yield* sessions.create(project);
+          const { id: id3, after: after3 } = yield* spawnTerminalWorker(project);
           const pidFile3 = path.join(tempDir, 'pid3.txt');
           yield* sessions.prompt(id3, text(`terminal-hold:${pidFile3}`));
-          yield* events(id3).pipe(
+          yield* events(id3, after3).pipe(
             Stream.filter(
               (item) =>
                 item._tag === 'Transcript' &&

@@ -858,10 +858,14 @@ export const SessionChange = Schema.Struct({
 }).annotate({ identifier: 'SessionChange' });
 export type SessionChange = typeof SessionChange.Type;
 
-/** What `Session.events` streams: the live state, replaced whole, or the next Transcript event. */
+/** What `Session.events` streams: the live state, replaced whole, the next Transcript event, or a rewind reset. */
 export const SessionStreamItem = Schema.Union([
   Schema.TaggedStruct('Live', { state: LiveState }),
   Schema.TaggedStruct('Transcript', { event: TranscriptEvent }),
+  Schema.TaggedStruct('TranscriptReset', {
+    generation: Schema.Number,
+    events: Schema.Array(TranscriptEvent),
+  }),
 ]).annotate({ identifier: 'SessionStreamItem' });
 export type SessionStreamItem = typeof SessionStreamItem.Type;
 
@@ -909,6 +913,7 @@ export class SessionError extends Schema.TaggedError<SessionError>()('SessionErr
     'NotRunning',
     'Unsupported',
     'MemoryLost',
+    'MissingWorktree',
     'AgentNotInstalled',
     'AgentNeedsLogin',
     'AgentCantStart',

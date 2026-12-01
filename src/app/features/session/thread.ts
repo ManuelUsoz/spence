@@ -122,6 +122,8 @@ export interface Thread {
   readonly permissions: ReadonlyArray<ThreadPermission>;
   /** The last Transcript `seq` folded in: a resubscription asks for what came after it. */
   readonly lastSeq: number;
+  /** Transcript generation incremented on Session rewind. */
+  readonly generation: number;
   /** Each Turn's Steps, Thought and Plan. */
   readonly work: ReadonlyMap<TurnId, TurnWork>;
   /** Notices and Compactions, in order. */
@@ -138,6 +140,7 @@ export const emptyThread: Thread = {
   steps: [],
   permissions: [],
   lastSeq: 0,
+  generation: 0,
   work: new Map(),
   asides: [],
 };
@@ -319,6 +322,18 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
       live: streamed.state,
       permissionMode: streamed.state.options.permissionMode,
     };
+  }
+  if (streamed._tag === 'TranscriptReset') {
+    const base: Thread = {
+      ...emptyThread,
+      live: thread.live,
+      permissionMode: thread.permissionMode,
+      generation: streamed.generation,
+    };
+    return streamed.events.reduce(
+      (acc, event) => foldThread(acc, { _tag: 'Transcript', event }),
+      base,
+    );
   }
   const { seq, at, item } = streamed.event;
   if (seq <= thread.lastSeq) return thread;

@@ -82,7 +82,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 - **Embedded Browser v2 (100% loop)**
   - **Network / failed XHR capture** in the Human-to-Session Composer bridge alongside Screenshot, Element picker, and Console errors.
   - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.
-- **Session rewind & Rewind checkpoints**
+- ~~**Session rewind & Rewind checkpoints**~~ — **DONE**
   - Snapshot Worktree state at Turn boundaries so users can **Edit & rewind** to any earlier Turn, with a confirmation modal listing the exact files and commits affected.
 - **Custom Workflows**
   - Generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
