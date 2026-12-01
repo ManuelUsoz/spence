@@ -2,6 +2,7 @@ import { layerIssueSnapshots } from '../issue-trackers/issue-snapshots';
 import { layerTrackerAuthMain } from '../issue-trackers/tracker-auth-main';
 import { layerStoreUserData } from '../store/store';
 import { Effect, Layer, Stream } from 'effect';
+import { SessionRewindRpcs } from '../../src/shared/sessions/rewind.rpc';
 import { SessionsRpcs } from '../../src/shared/sessions/sessions.rpc';
 import { openAgentLog } from '../acp/acpAgentLog';
 import { layerAgentLifetimeMain } from '../acp/acpMain';
@@ -117,4 +118,17 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
 
 export const layerSessionsHandlers = layerSessionsHandlersWith.pipe(
   Layer.provide(Layer.mergeAll(layerSessionStoreLive, layerSessionsLive, layerAgentCatalogLive)),
+);
+
+export const layerSessionRewindHandlersWith = SessionRewindRpcs.toLayer({
+  'Session.listCheckpoints': ({ sessionId }) =>
+    Sessions.use((sessions) => sessions.listCheckpoints(sessionId)),
+  'Session.prepareRewind': ({ sessionId, turnId }) =>
+    Sessions.use((sessions) => sessions.prepareRewind(sessionId, turnId)),
+  'Session.rewind': ({ sessionId, turnId, token }) =>
+    Sessions.use((sessions) => sessions.rewind(sessionId, turnId, token)),
+});
+
+export const layerSessionRewindHandlers = layerSessionRewindHandlersWith.pipe(
+  Layer.provide(layerSessionsLive),
 );

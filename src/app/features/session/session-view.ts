@@ -93,7 +93,9 @@ import {
 import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
 import { AgentBar } from './agent-bar';
+import type { RewindCheckpointSummary } from '../../../shared/sessions/rewind.rpc';
 import { HandoffDialog } from './handoff-dialog';
+import { RewindDialog, type RewindReview } from './rewind-dialog';
 import { MemoryLostBar } from './memory-lost-bar';
 import { ComposerCarets } from './composer-carets';
 import {
@@ -209,6 +211,25 @@ const follow = Effect.fnUntraced(function* (
     }),
     Effect.catch((cause) => Effect.failCause(cause)),
   );
+});
+
+const listSessionCheckpoints = Effect.fnUntraced(function* (sessionId: SessionId) {
+  const api = yield* DesktopApi;
+  return yield* api['Session.listCheckpoints']({ sessionId });
+});
+
+const prepareSessionRewind = Effect.fnUntraced(function* (sessionId: SessionId, turnId: TurnId) {
+  const api = yield* DesktopApi;
+  return yield* api['Session.prepareRewind']({ sessionId, turnId });
+});
+
+const executeSessionRewind = Effect.fnUntraced(function* (
+  sessionId: SessionId,
+  turnId: TurnId,
+  token: string,
+) {
+  const api = yield* DesktopApi;
+  return yield* api['Session.rewind']({ sessionId, turnId, token });
 });
 
 const sendPrompt = Effect.fnUntraced(function* (
@@ -458,6 +479,7 @@ function greetingFor(hour: number): string {
     HlmKbdImports,
     AgentBar,
     HandoffDialog,
+    RewindDialog,
     MemoryLostBar,
     DeviceOfflineBar,
     Dock,
@@ -754,48 +776,79 @@ function greetingFor(hour: number): string {
                       }
                     </button>
                   }
-                  @if (row.message.text.trim() !== '') {
-                    <button
-                      type="button"
-                      class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 absolute -bottom-2.5 left-2 inline-flex size-6 items-center justify-center rounded-full border opacity-0 shadow-xs transition-opacity group-hover/msg:opacity-100 focus-visible:opacity-100"
-                      data-testid="copy-message"
-                      [attr.aria-label]="
-                        copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
-                      "
-                      [title]="
-                        copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
-                      "
-                      (click)="copyMessage(row.message)"
+                  @if (row.message.text.trim() !== '' || canRewindTurn(row.message)) {
+                    <div
+                      class="absolute -bottom-2.5 left-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
                     >
-                      @if (copiedMessageId() === row.message.id) {
-                        <svg
-                          aria-hidden="true"
-                          class="size-3"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
+                      @if (row.message.text.trim() !== '') {
+                        <button
+                          type="button"
+                          class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                          data-testid="copy-message"
+                          [attr.aria-label]="
+                            copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                          "
+                          [title]="
+                            copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                          "
+                          (click)="copyMessage(row.message)"
                         >
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      } @else {
-                        <svg
-                          aria-hidden="true"
-                          class="size-3"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                        </svg>
+                          @if (copiedMessageId() === row.message.id) {
+                            <svg
+                              aria-hidden="true"
+                              class="size-3"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          } @else {
+                            <svg
+                              aria-hidden="true"
+                              class="size-3"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                            </svg>
+                          }
+                        </button>
                       }
-                    </button>
+                      @if (canRewindTurn(row.message)) {
+                        <button
+                          type="button"
+                          class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                          data-testid="rewind-turn"
+                          [attr.aria-label]="editAndRewindLabel"
+                          [title]="editAndRewindLabel"
+                          [disabled]="rewindBusy()"
+                          (click)="startRewind(row.message.turnId)"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            class="size-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M3 7v6h6" />
+                            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                          </svg>
+                        </button>
+                      }
+                    </div>
                   }
                 </div>
               } @else {
@@ -2230,6 +2283,13 @@ function greetingFor(hour: number): string {
       />
     }
 
+    <app-rewind-dialog
+      [review]="rewindReview()"
+      [busy]="rewindBusy()"
+      (cancelled)="cancelRewind()"
+      (confirmed)="confirmRewind()"
+    />
+
     <hlm-alert-dialog
       [state]="stopAgentConfirm() === null ? 'closed' : 'open'"
       (stateChanged)="onStopAgentConfirmStateChange($event)"
@@ -2337,6 +2397,13 @@ export class SessionView implements OnInit {
   private pasteSeq = 0;
   protected readonly copyMessageLabel = $localize`Copy message`;
   protected readonly copiedLabel = $localize`Copied`;
+  protected readonly editAndRewindLabel = $localize`Edit & rewind`;
+  protected readonly checkpoints = signal<ReadonlyArray<RewindCheckpointSummary>>([]);
+  protected readonly checkpointByTurn = computed(
+    () => new Map(this.checkpoints().map((checkpoint) => [checkpoint.turnId, checkpoint])),
+  );
+  protected readonly rewindReview = signal<RewindReview | null>(null);
+  protected readonly rewindBusy = signal(false);
   protected readonly findOpen = signal(false);
   protected readonly findQuery = signal('');
   protected readonly findMatchIndex = signal(0);
@@ -5348,6 +5415,131 @@ export class SessionView implements OnInit {
     this.composerInput()?.nativeElement.focus({ preventScroll: true });
   }
 
+  protected canRewindTurn(message: ThreadMessage): boolean {
+    if (message.role !== 'user' || message.steer) return false;
+    const live = this.live();
+    if (live === null) return false;
+    if (live.deviceId !== undefined && live.deviceId !== 'local') return false;
+    if (live.parentSessionId !== undefined) return false;
+    if (
+      this.running() ||
+      this.sending() ||
+      this.clearing() ||
+      live.compacting === true ||
+      live.handoffRunning === true
+    ) {
+      return false;
+    }
+    return this.checkpointByTurn().get(message.turnId)?.available === true;
+  }
+
+  protected async refreshCheckpoints(id: SessionId = this.sessionId()): Promise<void> {
+    const live = this.live();
+    if (live?.deviceId !== undefined && live.deviceId !== 'local') {
+      this.checkpoints.set([]);
+      return;
+    }
+    const exit = await this.runtime.run(listSessionCheckpoints(id), {
+      signal: this.aborts.signal,
+    });
+    if (this.sessionId() !== id || this.aborts.signal.aborted) return;
+    if (Exit.isSuccess(exit)) {
+      this.checkpoints.set(exit.value);
+    }
+  }
+
+  protected async startRewind(turnId: TurnId): Promise<void> {
+    if (this.rewindBusy()) return;
+    const id = this.sessionId();
+    this.rewindBusy.set(true);
+    const exit = await this.runtime.run(prepareSessionRewind(id, turnId), {
+      signal: this.aborts.signal,
+    });
+    this.rewindBusy.set(false);
+    if (this.aborts.signal.aborted || this.sessionId() !== id) return;
+    if (Exit.isFailure(exit)) {
+      toast.error($localize`Could not prepare rewind.`);
+      return;
+    }
+    const result = exit.value;
+    if (result._tag === 'Rejected') {
+      toast.error(result.detail);
+      return;
+    }
+    this.rewindReview.set({
+      turnId: result.turnId,
+      token: result.token,
+      turnsRemoved: result.turnsRemoved,
+      files: result.files,
+      commits: result.commits,
+      ...(result.branchChange === undefined ? {} : { branchChange: result.branchChange }),
+      sharedSessionTitles: result.sharedSessionTitles,
+    });
+  }
+
+  protected cancelRewind(): void {
+    if (this.rewindBusy()) return;
+    this.rewindReview.set(null);
+  }
+
+  protected async confirmRewind(): Promise<void> {
+    const pending = this.rewindReview();
+    if (pending === null || this.rewindBusy()) return;
+    const id = this.sessionId();
+    this.rewindBusy.set(true);
+    const exit = await this.runtime.run(executeSessionRewind(id, pending.turnId, pending.token), {
+      signal: this.aborts.signal,
+    });
+    this.rewindBusy.set(false);
+    if (this.aborts.signal.aborted || this.sessionId() !== id) return;
+    if (Exit.isFailure(exit)) {
+      toast.error($localize`Could not rewind this Session.`);
+      return;
+    }
+    const result = exit.value;
+    if (result._tag === 'Rejected' || result._tag === 'Failed') {
+      toast.error(result.detail);
+      this.rewindReview.set(null);
+      return;
+    }
+    this.rewindReview.set(null);
+    this.applyRewoundMessageToComposer(result.targetMessageParts);
+    void this.refreshCheckpoints(id);
+    toast.success($localize`Rewound to earlier Turn`);
+  }
+
+  private applyRewoundMessageToComposer(parts: ReadonlyArray<MessagePart>): void {
+    this.historyIndex = null;
+    this.historyStash = '';
+    const text = parts
+      .filter(
+        (part): part is Extract<MessagePart, { readonly _tag: 'text' }> => part._tag === 'text',
+      )
+      .map((part) => part.text)
+      .join('');
+    const images = parts
+      .filter(
+        (part): part is Extract<MessagePart, { readonly _tag: 'image' }> => part._tag === 'image',
+      )
+      .map((image) => ({ name: '', mimeType: image.mimeType, data: image.data }));
+    const quotes = parts
+      .filter(
+        (part): part is Extract<MessagePart, { readonly _tag: 'quote' }> => part._tag === 'quote',
+      )
+      .map((quote) => ({
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      }));
+    const pullRequests = parts.filter(
+      (part): part is PullRequestPart => part._tag === 'pullRequest',
+    );
+    this.images.set(images);
+    this.attachedQuotes.set(quotes);
+    this.attachedPullRequests.set(this.pullRequestsFromParts(pullRequests));
+    this.applyComposerText(text);
+    this.composerInput()?.nativeElement.focus({ preventScroll: true });
+  }
+
   private pullRequestsFromParts(
     parts: ReadonlyArray<PullRequestPart>,
   ): ReadonlyArray<ComposerPullRequestAttachment> {
@@ -5767,6 +5959,9 @@ export class SessionView implements OnInit {
   }
 
   private async subscribe(): Promise<void> {
+    this.rewindReview.set(null);
+    this.checkpoints.set([]);
+    void this.refreshCheckpoints(this.sessionId());
     const exit = await this.runtime.run(
       follow(
         this.sessionId(),
@@ -5781,11 +5976,22 @@ export class SessionView implements OnInit {
           }
           const previousSeq = this.thread().lastSeq;
           this.thread.update((thread) => foldThread(thread, item));
+          if (item._tag === 'TranscriptReset') {
+            void this.refreshCheckpoints(this.sessionId());
+          }
+          if (
+            item._tag === 'Transcript' &&
+            item.event.seq > previousSeq &&
+            item.event.item._tag === 'TurnStarted'
+          ) {
+            void this.refreshCheckpoints(this.sessionId());
+          }
           if (
             item._tag === 'Transcript' &&
             item.event.seq > previousSeq &&
             item.event.item._tag === 'TurnEnded'
           ) {
+            void this.refreshCheckpoints(this.sessionId());
             const outcome = item.event.item.outcome;
             if (this.sentTurn === item.event.item.turnId) {
               if (outcome._tag === 'failed') this.restoreFailedTurn(item.event.item.turnId);

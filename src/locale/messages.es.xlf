@@ -2338,6 +2338,66 @@
         <source>Thought <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</source>
         <target>Razonamiento <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</target>
       </trans-unit>
+      <trans-unit id="3638874745936832136" datatype="html">
+        <source> Rewind to this Turn? </source>
+        <target state="translated"> ¿Rebobinar a este Turno? </target>
+      </trans-unit>
+      <trans-unit id="687604279683913913" datatype="html">
+        <source> This removes later Messages and restores your files. It cannot be undone. </source>
+        <target state="translated"> Esto elimina los Mensajes posteriores y restaura tus archivos. No se puede deshacer. </target>
+      </trans-unit>
+      <trans-unit id="2328900025522581384" datatype="html">
+        <source>Branch: </source>
+        <target state="translated">Rama: </target>
+      </trans-unit>
+      <trans-unit id="1234051668509153027" datatype="html">
+        <source> No file or commit changes to revert — only the conversation will rewind. </source>
+        <target state="translated"> No hay cambios de archivos ni commits por revertir — solo se rebobinará la conversación. </target>
+      </trans-unit>
+      <trans-unit id="3260706775470642638" datatype="html">
+        <source> Rewind </source>
+        <target state="translated"> Rebobinar </target>
+      </trans-unit>
+      <trans-unit id="3475472381688931249" datatype="html">
+        <source>Removes 1 Turn from this Session.</source>
+        <target state="translated">Elimina 1 Turno de esta Sesión.</target>
+      </trans-unit>
+      <trans-unit id="21318969679355626" datatype="html">
+        <source>Removes <x id="count" equiv-text="count"/> Turns from this Session.</source>
+        <target state="translated">Elimina <x id="count" equiv-text="count"/> Turnos de esta Sesión.</target>
+      </trans-unit>
+      <trans-unit id="2344586964081369169" datatype="html">
+        <source>Commits to rewind (1)</source>
+        <target state="translated">Commits a rebobinar (1)</target>
+      </trans-unit>
+      <trans-unit id="536598133170611105" datatype="html">
+        <source>Commits to rewind (<x id="count" equiv-text="count"/>)</source>
+        <target state="translated">Commits a rebobinar (<x id="count" equiv-text="count"/>)</target>
+      </trans-unit>
+      <trans-unit id="6363009057560827022" datatype="html">
+        <source>Files affected (1)</source>
+        <target state="translated">Archivos afectados (1)</target>
+      </trans-unit>
+      <trans-unit id="1504940770187957420" datatype="html">
+        <source>Files affected (<x id="count" equiv-text="count"/>)</source>
+        <target state="translated">Archivos afectados (<x id="count" equiv-text="count"/>)</target>
+      </trans-unit>
+      <trans-unit id="6770769801335635194" datatype="html">
+        <source>Restore</source>
+        <target state="translated">Restaurar</target>
+      </trans-unit>
+      <trans-unit id="5528551262937858942" datatype="html">
+        <source>Recreate</source>
+        <target state="translated">Recrear</target>
+      </trans-unit>
+      <trans-unit id="828183191096015942" datatype="html">
+        <source>Shared Session will start a fresh Agent context: <x id="names" equiv-text="names"/>.</source>
+        <target state="translated">La Sesión compartida iniciará un contexto de Agente nuevo: <x id="names" equiv-text="names"/>.</target>
+      </trans-unit>
+      <trans-unit id="2461714519740699675" datatype="html">
+        <source>Shared Sessions will start fresh Agent contexts: <x id="names" equiv-text="names"/>.</source>
+        <target state="translated">Las Sesiones compartidas iniciarán contextos de Agente nuevos: <x id="names" equiv-text="names"/>.</target>
+      </trans-unit>
       <trans-unit id="9079711644123023323" datatype="html">
         <source>Send mode</source>
         <target>Modo de envío</target>
@@ -2798,6 +2858,10 @@
         <source>Copy message</source>
         <target state="translated">Copiar mensaje</target>
       </trans-unit>
+      <trans-unit id="6840297638375571593" datatype="html">
+        <source>Edit &amp; rewind</source>
+        <target state="translated">Editar y rebobinar</target>
+      </trans-unit>
       <trans-unit id="8785665442726330212" datatype="html">
         <source>Only this Worker sees your message. The parent Turn keeps running.</source>
         <target>Solo este Worker ve tu mensaje. El turno principal sigue en curso.</target>
@@ -2913,6 +2977,18 @@
       <trans-unit id="5297618974215229304" datatype="html">
         <source>Could not send the Message.</source>
         <target>No se pudo enviar el Mensaje.</target>
+      </trans-unit>
+      <trans-unit id="1586937051633230673" datatype="html">
+        <source>Could not prepare rewind.</source>
+        <target state="translated">No se pudo preparar el rebobinado.</target>
+      </trans-unit>
+      <trans-unit id="1896928606227523728" datatype="html">
+        <source>Could not rewind this Session.</source>
+        <target state="translated">No se pudo rebobinar esta Sesión.</target>
+      </trans-unit>
+      <trans-unit id="8107232318005758269" datatype="html">
+        <source>Rewound to earlier Turn</source>
+        <target state="translated">Rebobinado a un Turno anterior</target>
       </trans-unit>
       <trans-unit id="1636936056827433664" datatype="html">
         <source>Could not queue the Message.</source>

@@ -78,10 +78,18 @@ const swapItem = (assets: ConnectionAssets, item: TranscriptItem): TranscriptIte
     ? { ...item, parts: item.parts.map((part) => swapPart(assets, part)) }
     : item;
 
-const swapStreamItem = (assets: ConnectionAssets, item: SessionStreamItem): SessionStreamItem =>
-  item._tag === 'Transcript'
-    ? { ...item, event: { ...item.event, item: swapItem(assets, item.event.item) } }
-    : item;
+const swapStreamItem = (assets: ConnectionAssets, item: SessionStreamItem): SessionStreamItem => {
+  if (item._tag === 'Transcript') {
+    return { ...item, event: { ...item.event, item: swapItem(assets, item.event.item) } };
+  }
+  if (item._tag === 'TranscriptReset') {
+    return {
+      ...item,
+      events: item.events.map((event) => ({ ...event, item: swapItem(assets, event.item) })),
+    };
+  }
+  return item;
+};
 
 /** The references of a Message's parts, in order: what a viewer relocates a handle by. */
 export const assetRefsOf = (parts: ReadonlyArray<MessagePart>): ReadonlyArray<AssetRef> =>

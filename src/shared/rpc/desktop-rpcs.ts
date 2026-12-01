@@ -14,6 +14,7 @@ import { NotificationsRpcs } from '../notifications/notifications.rpc';
 import { ProjectsRpcs } from '../projects/projects.rpc';
 import { PullRequestsRpcs } from '../pull-requests/pull-requests.rpc';
 import { RemoteInfoRpcs } from '../remote/remote.rpc';
+import { SessionRewindRpcs } from '../sessions/rewind.rpc';
 import { SessionsRpcs } from '../sessions/sessions.rpc';
 import { ExecutionSettingsRpcs, SettingsRpcs } from '../settings/settings.rpc';
 import { SourceControlEditorRpcs, SourceControlRpcs } from '../source-control/source-control.rpc';
@@ -25,6 +26,7 @@ export const DesktopRpcs = AppInfoRpcs.merge(AgentsRpcs)
   .merge(BrowserRpcs)
   .merge(ProjectsRpcs)
   .merge(SessionsRpcs)
+  .merge(SessionRewindRpcs)
   .merge(SettingsRpcs)
   .merge(TabsRpcs)
   .merge(LinksRpcs)
