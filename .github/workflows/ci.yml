@@ -96,6 +96,10 @@ jobs:
     name: UI browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Chromium and its system libraries come preinstalled, so there is no `playwright install --with-deps`
+    # (its apt step took 11-180 s). The tag must match the `playwright` version in package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -112,12 +116,9 @@ jobs:
         run: npm ci
       - uses: actions/cache@v4
         with:
-          path: |
-            .angular/cache
-            ~/.cache/ms-playwright
+          path: .angular/cache
           key: ui-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: ui-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
 
   e2e-smoke:
