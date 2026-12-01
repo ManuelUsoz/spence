@@ -1,5 +1,6 @@
 ﻿import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { HlmSelectImports } from '@ui/select';
+import type { Effort } from '../../../../shared/agents/agents.rpc';
 import type {
   CoordinatorSettings,
   DivideAndConquerSettings,
@@ -12,6 +13,9 @@ type WorkflowSettingsKey = 'coordinator' | 'divideAndConquer';
 type WorkflowRoleId = keyof CoordinatorSettings | keyof DivideAndConquerSettings;
 type RoleSelections = Partial<Record<WorkflowRoleId, WorkflowTarget>>;
 
+const isEffort = (value: unknown): value is Effort =>
+  value === 'low' || value === 'medium' || value === 'high' || value === 'max';
+
 @Component({
   selector: 'app-settings-workflows',
   imports: [SettingsRow, HlmSelectImports],
@@ -22,9 +26,8 @@ type RoleSelections = Partial<Record<WorkflowRoleId, WorkflowTarget>>;
       @for (workflow of workflows; track workflow.key) {
         @if (workflow.key === 'coordinator') {
           <p class="text-muted-foreground mb-3 text-sm" i18n>
-            <code class="font-mono text-xs">/coordinate</code> uses the current Session as
-            orchestrator, assigns implementation to a Worker, and runs a fresh Verifier to review
-            the changes and checks.
+            New Sessions act as a Coordinator by default: the main Session delegates all work to
+            Workers using the Agent, Model, and Effort below, with no separate Verifier review.
           </p>
         } @else {
           <p class="text-muted-foreground mt-5 mb-3 text-sm" i18n>
@@ -77,6 +80,24 @@ type RoleSelections = Partial<Record<WorkflowRoleId, WorkflowTarget>>;
                   }
                 </hlm-select-content>
               </hlm-select>
+              <hlm-select
+                [attr.data-testid]="'workflow-effort-' + workflow.prefix + role.id"
+                [value]="target?.effort ?? ''"
+                (valueChange)="selectEffort(workflow.key, role.id, $event)"
+              >
+                <hlm-select-trigger
+                  [buttonId]="'workflow-effort-button-' + workflow.prefix + role.id"
+                >
+                  {{ effortLabel(target?.effort) }}
+                </hlm-select-trigger>
+                <hlm-select-content *hlmSelectPortal>
+                  @for (option of effortOptions; track option.value) {
+                    <hlm-select-item [value]="option.value" [attr.data-value]="option.value">{{
+                      option.label
+                    }}</hlm-select-item>
+                  }
+                </hlm-select-content>
+              </hlm-select>
             </div>
           </app-settings-row>
         }
@@ -86,6 +107,13 @@ type RoleSelections = Partial<Record<WorkflowRoleId, WorkflowTarget>>;
 })
 export class SettingsWorkflows {
   protected readonly store = inject(SettingsStore);
+  protected readonly effortOptions: ReadonlyArray<{ value: '' | Effort; label: string }> = [
+    { value: '', label: $localize`Default effort` },
+    { value: 'low', label: $localize`Low` },
+    { value: 'medium', label: $localize`Medium` },
+    { value: 'high', label: $localize`High` },
+    { value: 'max', label: $localize`Max` },
+  ];
   protected readonly workflows: ReadonlyArray<{
     key: WorkflowSettingsKey;
     prefix: string;
@@ -94,10 +122,7 @@ export class SettingsWorkflows {
     {
       key: 'coordinator',
       prefix: '',
-      roles: [
-        { id: 'worker', label: $localize`Implementation Worker` },
-        { id: 'verifier', label: $localize`Verifier` },
-      ],
+      roles: [{ id: 'worker', label: $localize`Worker` }],
     },
     {
       key: 'divideAndConquer',
@@ -139,6 +164,13 @@ export class SettingsWorkflows {
     );
   }
 
+  protected effortLabel(effort: Effort | undefined): string {
+    return (
+      this.effortOptions.find((option) => option.value === (effort ?? ''))?.label ??
+      $localize`Default effort`
+    );
+  }
+
   protected selectAgent(workflow: WorkflowSettingsKey, role: WorkflowRoleId, id: unknown): void {
     const current = this.store.loaded();
     const agent = current?.agents.find((candidate) => candidate.id === id);
@@ -148,7 +180,16 @@ export class SettingsWorkflows {
       this.selection(workflow, role)?.agentId === agent.id
     )
       return;
-    void this.store.change({ [workflow]: { [role]: { agentId: agent.id, model: '' } } });
+    const effort = this.selection(workflow, role)?.effort;
+    void this.store.change({
+      [workflow]: {
+        [role]: {
+          agentId: agent.id,
+          model: '',
+          ...(effort === undefined ? {} : { effort }),
+        },
+      },
+    });
   }
 
   protected selectModel(workflow: WorkflowSettingsKey, role: WorkflowRoleId, id: unknown): void {
@@ -160,6 +201,34 @@ export class SettingsWorkflows {
       settings?.agents[target.agentId]?.models.some((model) => model.id === id) !== true
     )
       return;
-    void this.store.change({ [workflow]: { [role]: { ...target, model: id } } });
+    void this.store.change({
+      [workflow]: {
+        [role]: {
+          agentId: target.agentId,
+          model: id,
+          ...(target.effort === undefined ? {} : { effort: target.effort }),
+        },
+      },
+    });
+  }
+
+  protected selectEffort(
+    workflow: WorkflowSettingsKey,
+    role: WorkflowRoleId,
+    value: unknown,
+  ): void {
+    const target = this.selection(workflow, role);
+    if (target === undefined) return;
+    if (value === '') {
+      if (target.effort === undefined) return;
+      void this.store.change({
+        [workflow]: { [role]: { agentId: target.agentId, model: target.model } },
+      });
+      return;
+    }
+    if (!isEffort(value) || target.effort === value) return;
+    void this.store.change({
+      [workflow]: { [role]: { agentId: target.agentId, model: target.model, effort: value } },
+    });
   }
 }

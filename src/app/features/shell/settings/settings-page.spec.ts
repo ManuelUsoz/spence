@@ -340,22 +340,28 @@ describe('SettingsPage', () => {
     expect(get('settings-general').closest('[hidden]')).toBeNull();
   });
 
-  it('describes /coordinate and saves the Verifier Model for its selected Agent', async () => {
+  it('describes Coordinator mode and saves the Worker Model and Effort for its selected Agent', async () => {
     const fixture = await open({
       ...defaults,
-      coordinator: { verifier: { agentId: claude, model: 'sonnet' } },
+      coordinator: { worker: { agentId: claude, model: 'sonnet' } },
     });
     expect(document.querySelector('[data-section="workflows"]')?.textContent).toContain(
-      '/coordinate',
+      'Coordinator',
     );
-    await choose(fixture, 'workflow-model-verifier', 'opus');
-    await expectPatch({ coordinator: { verifier: { agentId: claude, model: 'opus' } } });
+    expect(document.querySelector('[data-testid="workflow-model-verifier"]')).toBeNull();
+    await choose(fixture, 'workflow-model-worker', 'opus');
+    await expectPatch({ coordinator: { worker: { agentId: claude, model: 'opus' } } });
+    patches.length = 0;
+    await choose(fixture, 'workflow-effort-worker', 'low');
+    await expectPatch({
+      coordinator: { worker: { agentId: claude, model: 'opus', effort: 'low' } },
+    });
   });
 
   it('describes Divide and Conquer and saves its Planner independently of Coordinator', async () => {
     const fixture = await open({
       ...defaults,
-      coordinator: { verifier: { agentId: claude, model: 'sonnet' } },
+      coordinator: { worker: { agentId: claude, model: 'sonnet' } },
       divideAndConquer: { planner: { agentId: claude, model: 'sonnet' } },
     });
     expect(document.querySelector('[data-section="workflows"]')?.textContent).toContain(

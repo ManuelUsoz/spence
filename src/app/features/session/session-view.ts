@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -93,7 +93,9 @@ import {
 import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
 import { AgentBar } from './agent-bar';
+import type { RewindCheckpointSummary } from '../../../shared/sessions/rewind.rpc';
 import { HandoffDialog } from './handoff-dialog';
+import { RewindDialog, type RewindReview } from './rewind-dialog';
 import { MemoryLostBar } from './memory-lost-bar';
 import { ComposerCarets } from './composer-carets';
 import {
@@ -109,6 +111,7 @@ import { Dock, type DockPermission } from './dock';
 import { MessageImages } from './message-images';
 import { MarkdownView } from '@ui/markdown';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
+import { isPullRequestUrl } from '../../../shared/pull-requests/pr-url';
 import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import { Receipt } from './receipt';
 import { Ticker } from './ticker';
@@ -158,9 +161,11 @@ import {
   removeComposerQuote,
   type AgentSelection,
 } from './composer-quotes';
-import { ComposerStatus } from './composer-status';
+import { ComposerStatus, type WorktreeRecovery } from './composer-status';
+import { WorktreePreparation, type ComposerSubmission } from './worktree-preparation';
 import { ContextRing } from './context-ring';
 import { ModelPalette } from './model-palette';
+import { PrLinkChip } from './pr-link-chip';
 import { SendModeChip } from './send-mode-chip';
 import { DeviceOfflineBar, type DeviceAway } from './device-offline-bar';
 import { ImageStrip } from './image-strip';
@@ -210,6 +215,25 @@ const follow = Effect.fnUntraced(function* (
   );
 });
 
+const listSessionCheckpoints = Effect.fnUntraced(function* (sessionId: SessionId) {
+  const api = yield* DesktopApi;
+  return yield* api['Session.listCheckpoints']({ sessionId });
+});
+
+const prepareSessionRewind = Effect.fnUntraced(function* (sessionId: SessionId, turnId: TurnId) {
+  const api = yield* DesktopApi;
+  return yield* api['Session.prepareRewind']({ sessionId, turnId });
+});
+
+const executeSessionRewind = Effect.fnUntraced(function* (
+  sessionId: SessionId,
+  turnId: TurnId,
+  token: string,
+) {
+  const api = yield* DesktopApi;
+  return yield* api['Session.rewind']({ sessionId, turnId, token });
+});
+
 const sendPrompt = Effect.fnUntraced(function* (
   sessionId: SessionId,
   parts: ReadonlyArray<MessagePart>,
@@ -226,21 +250,6 @@ const sendPrompt = Effect.fnUntraced(function* (
     ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
     ...(workflow === undefined ? {} : { workflow }),
     ...(verificationOf === undefined ? {} : { verificationOf }),
-  });
-});
-
-const steerTurn = Effect.fnUntraced(function* (
-  sessionId: SessionId,
-  parts: ReadonlyArray<MessagePart>,
-  pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
-  issues?: ReadonlyArray<IssueRef>,
-) {
-  const api = yield* DesktopApi;
-  yield* api['Session.steer']({
-    sessionId,
-    parts,
-    ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
-    ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
   });
 });
 
@@ -438,6 +447,7 @@ function greetingFor(hour: number): string {
 @Component({
   selector: 'app-session-view',
   imports: [
+    NgTemplateOutlet,
     ComposerStatus,
     HlmAlertDialogImports,
     HlmBadgeImports,
@@ -450,6 +460,7 @@ function greetingFor(hour: number): string {
     HlmTooltipImports,
     ContextRing,
     ModelPalette,
+    PrLinkChip,
     SendModeChip,
     ImageStrip,
     MessageImages,
@@ -457,6 +468,7 @@ function greetingFor(hour: number): string {
     HlmKbdImports,
     AgentBar,
     HandoffDialog,
+    RewindDialog,
     MemoryLostBar,
     DeviceOfflineBar,
     Dock,
@@ -610,7 +622,7 @@ function greetingFor(hour: number): string {
 
               @if (row.message.from; as sender) {
                 <div
-                  class="border-border text-muted-foreground max-w-[82%] self-end rounded-xl border px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                  class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
                   [class.ring-2]="activeFindMessageId() === row.message.id"
                   [class.ring-ring]="activeFindMessageId() === row.message.id"
                   data-testid="message-from"
@@ -639,29 +651,11 @@ function greetingFor(hour: number): string {
                           >
                         }
                       </span>
-                    } @else if (sender.projectId; as projectId) {
-                      <button
-                        hlmBtn
-                        variant="link"
-                        size="xs"
-                        type="button"
-                        (click)="openSession(sender.sessionId, sender.title, projectId)"
-                        i18n
-                      >
-                        From {{ sender.title }} in {{ sender.projectName ?? '' }}
-                      </button>
-                    } @else if (sender.projectName; as projectName) {
-                      <span i18n>From {{ sender.title }} in {{ projectName }}</span>
                     } @else {
-                      <span i18n>From {{ sender.title }}</span>
+                      <span class="italic" i18n>Message from {{ sender.title }}</span>
                     }
                     @if (sender.needsUser) {
-                      <span
-                        class="bg-accent text-accent-foreground ml-1.5 rounded-full px-2 py-0.5"
-                        i18n
-                      >
-                        needs your answer
-                      </span>
+                      <span class="ml-1.5 italic" i18n>needs your answer</span>
                     }
                   </div>
                   <div class="text-foreground">{{ row.message.text }}</div>
@@ -676,15 +670,6 @@ function greetingFor(hour: number): string {
                   [attr.data-turn-id]="row.message.turnId"
                   [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
                 >
-                  @if (row.message.steer) {
-                    <span
-                      class="bg-accent text-accent-foreground mb-1 inline-block rounded-full px-2 py-0.5 text-[11px]"
-                      data-testid="steered-badge"
-                      i18n
-                    >
-                      steered
-                    </span>
-                  }
                   @if (row.message.images.length > 0) {
                     <app-message-images
                       class="mb-2"
@@ -753,48 +738,79 @@ function greetingFor(hour: number): string {
                       }
                     </button>
                   }
-                  @if (row.message.text.trim() !== '') {
-                    <button
-                      type="button"
-                      class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 absolute -bottom-2.5 left-2 inline-flex size-6 items-center justify-center rounded-full border opacity-0 shadow-xs transition-opacity group-hover/msg:opacity-100 focus-visible:opacity-100"
-                      data-testid="copy-message"
-                      [attr.aria-label]="
-                        copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
-                      "
-                      [title]="
-                        copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
-                      "
-                      (click)="copyMessage(row.message)"
+                  @if (row.message.text.trim() !== '' || canRewindTurn(row.message)) {
+                    <div
+                      class="absolute -bottom-2.5 left-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
                     >
-                      @if (copiedMessageId() === row.message.id) {
-                        <svg
-                          aria-hidden="true"
-                          class="size-3"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
+                      @if (row.message.text.trim() !== '') {
+                        <button
+                          type="button"
+                          class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                          data-testid="copy-message"
+                          [attr.aria-label]="
+                            copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                          "
+                          [title]="
+                            copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                          "
+                          (click)="copyMessage(row.message)"
                         >
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      } @else {
-                        <svg
-                          aria-hidden="true"
-                          class="size-3"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                        </svg>
+                          @if (copiedMessageId() === row.message.id) {
+                            <svg
+                              aria-hidden="true"
+                              class="size-3"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          } @else {
+                            <svg
+                              aria-hidden="true"
+                              class="size-3"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                            </svg>
+                          }
+                        </button>
                       }
-                    </button>
+                      @if (canRewindTurn(row.message)) {
+                        <button
+                          type="button"
+                          class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                          data-testid="rewind-turn"
+                          [attr.aria-label]="editAndRewindLabel"
+                          [title]="editAndRewindLabel"
+                          [disabled]="rewindBusy()"
+                          (click)="startRewind(row.message.turnId)"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            class="size-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M3 7v6h6" />
+                            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                          </svg>
+                        </button>
+                      }
+                    </div>
                   }
                 </div>
               } @else {
@@ -815,15 +831,27 @@ function greetingFor(hour: number): string {
                       data-testid="message-images"
                     />
                   }
+                  <ng-template #prLinkChip let-url let-label="label">
+                    <app-pr-link-chip
+                      [url]="url"
+                      [label]="label"
+                      [projectId]="projectId()"
+                      [settled]="settled(row.message)"
+                      (openExternal)="onOpenLink($event)"
+                    />
+                  </ng-template>
                   <app-markdown-view
                     [text]="row.message.text"
                     [settled]="settled(row.message)"
                     [isAllowedLink]="isAllowedExternalUrl"
+                    [matchLink]="isPrLinkUrl"
+                    [linkTemplate]="prLinkChip"
                     (openLink)="onOpenLink($event)"
                   />
                   @if (row.message.text.trim() !== '') {
                     <div
-                      class="mt-1 flex justify-end opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                      class="absolute -top-3 right-0 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                      data-testid="copy-overlay"
                     >
                       <button
                         type="button"
@@ -1018,42 +1046,21 @@ function greetingFor(hour: number): string {
                   [work]="work"
                   [permissions]="thread().permissions"
                   [attr.data-turn-id]="row.turnId"
-                />
+                >
+                  @if (workersForTurn(row.turnId); as turnWorkers) {
+                    @if (turnWorkers.length > 0) {
+                      <ng-container
+                        *ngTemplateOutlet="workersLine; context: { workers: turnWorkers }"
+                      />
+                    }
+                  }
+                </app-receipt>
               }
             }
             @case ('workers') {
-              <button
-                type="button"
-                class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-fit items-center gap-2.5 rounded-md text-[13px] outline-none focus-visible:ring-2"
-                data-testid="workers-line"
-                aria-haspopup="menu"
-                [hlmDropdownMenuTrigger]="workersMenu"
-                [hlmDropdownMenuTriggerData]="{ workers: row.workers }"
-                align="start"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="size-[13px] shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 8V4H8" />
-                  <rect width="16" height="12" x="4" y="8" rx="2" />
-                  <path d="M2 14h2" />
-                  <path d="M20 14h2" />
-                  <path d="M15 13v2" />
-                  <path d="M9 13v2" />
-                </svg>
-                <span i18n
-                  >Started {{ row.workers.length }}
-                  {row.workers.length, plural, =1 {worker} other {workers}} ·
-                  {{ finishedCount(row.workers) }} finished</span
-                >
-              </button>
+              @if (!workForTurn(row.turnId)?.endedAt) {
+                <ng-container *ngTemplateOutlet="workersLine; context: { workers: row.workers }" />
+              }
             }
             @case ('fork') {
               <div class="text-muted-foreground flex items-center gap-2 text-xs">
@@ -1232,17 +1239,44 @@ function greetingFor(hour: number): string {
             (startEmptyContext)="onStartEmptyContext()"
           />
         }
-        <app-agent-bar
-          [live]="live()"
-          [folderMissing]="folderMissing()"
-          [loggingIn]="loggingIn()"
-          (retry)="onRetryAgent()"
-          (openLog)="onOpenAgentLog()"
-          (login)="onLoginAgent()"
-          (cancelLogin)="onCancelLogin()"
-          (installed)="onRetryAgent()"
-          (locate)="onLocateProject()"
-        />
+        @if (
+          worktreeMissing() &&
+          projectId() !== null &&
+          (!projectFolderMissing() || replacementAvailable())
+        ) {
+          <div
+            class="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
+            data-testid="missing-worktree-recovery"
+            role="status"
+          >
+            <p i18n>
+              This Session’s Worktree is missing. Start a new Session on another checkout to
+              continue.
+            </p>
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="sm"
+              (click)="startReplacementSession()"
+              i18n
+            >
+              New Session
+            </button>
+          </div>
+        } @else {
+          <app-agent-bar
+            [live]="live()"
+            [folderMissing]="folderMissing()"
+            [loggingIn]="loggingIn()"
+            (retry)="onRetryAgent()"
+            (openLog)="onOpenAgentLog()"
+            (login)="onLoginAgent()"
+            (cancelLogin)="onCancelLogin()"
+            (installed)="onRetryAgent()"
+            (locate)="onLocateProject()"
+          />
+        }
         <app-dock
           [permission]="running() ? pendingPermission() : null"
           [plan]="runningPlan()"
@@ -1694,6 +1728,7 @@ function greetingFor(hour: number): string {
                   [class]="composerTextareaClass()"
                   data-testid="composer-input"
                   [disabled]="deviceAway() !== null"
+                  [readOnly]="pendingWorktreeSend() !== null"
                   [placeholder]="composerPlaceholder()"
                   aria-label="Message"
                   i18n-aria-label
@@ -2014,7 +2049,6 @@ function greetingFor(hour: number): string {
                 @if (running()) {
                   <app-send-mode-chip
                     [mode]="effectiveSendMode()"
-                    [steeringSupported]="steeringSupported()"
                     (modeChange)="sendMode.set($event)"
                   />
                 }
@@ -2098,6 +2132,7 @@ function greetingFor(hour: number): string {
             [running]="running()"
             [preferUpward]="!fresh()"
             (openChanges)="openChanges()"
+            (recover)="recoverWorktree($event)"
           />
         </form>
       </div>
@@ -2114,6 +2149,40 @@ function greetingFor(hour: number): string {
           <span i18n>{{ agentName() }} doesn't support Ask mode; Auto is required.</span>
         }
       </span>
+    </ng-template>
+
+    <ng-template #workersLine let-workers="workers">
+      <button
+        type="button"
+        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-fit items-center gap-2.5 rounded-md text-[13px] outline-none focus-visible:ring-2"
+        data-testid="workers-line"
+        aria-haspopup="menu"
+        [hlmDropdownMenuTrigger]="workersMenu"
+        [hlmDropdownMenuTriggerData]="{ workers: workers }"
+        align="start"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-[13px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 8V4H8" />
+          <rect width="16" height="12" x="4" y="8" rx="2" />
+          <path d="M2 14h2" />
+          <path d="M20 14h2" />
+          <path d="M15 13v2" />
+          <path d="M9 13v2" />
+        </svg>
+        <span i18n
+          >Started {{ workers.length }} {workers.length, plural, =1 {worker} other {workers}} ·
+          {{ finishedCount(workers) }} finished</span
+        >
+      </button>
     </ng-template>
 
     <ng-template #workersMenu let-workers="workers">
@@ -2259,6 +2328,13 @@ function greetingFor(hour: number): string {
       />
     }
 
+    <app-rewind-dialog
+      [review]="rewindReview()"
+      [busy]="rewindBusy()"
+      (cancelled)="cancelRewind()"
+      (confirmed)="confirmRewind()"
+    />
+
     <hlm-alert-dialog
       [state]="stopAgentConfirm() === null ? 'closed' : 'open'"
       (stateChanged)="onStopAgentConfirmStateChange($event)"
@@ -2307,6 +2383,7 @@ function greetingFor(hour: number): string {
 })
 export class SessionView implements OnInit {
   protected readonly isAllowedExternalUrl = isAllowedExternalUrl;
+  protected readonly isPrLinkUrl = isPullRequestUrl;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly document = inject(DOCUMENT);
   protected readonly keymap = inject(Keymap);
@@ -2347,7 +2424,13 @@ export class SessionView implements OnInit {
   protected readonly thread = signal<Thread>(emptyThread);
   /** Whether the Session's events arrive: before the first one, while they do, or never (the Session is gone). */
   protected readonly following = signal<'loading' | 'following' | 'failed'>('loading');
-  protected readonly folderMissing = signal(false);
+  protected readonly projectFolderMissing = signal(false);
+  private readonly survivingCheckout = signal(false);
+  protected readonly folderMissing = computed(
+    () => this.projectFolderMissing() && !this.survivingCheckout(),
+  );
+  protected readonly worktreeMissing = signal(false);
+  protected readonly replacementAvailable = signal(false);
   protected readonly loggingIn = signal(false);
   private loginAborts: AbortController | null = null;
   protected readonly draft = signal('');
@@ -2360,6 +2443,13 @@ export class SessionView implements OnInit {
   private pasteSeq = 0;
   protected readonly copyMessageLabel = $localize`Copy message`;
   protected readonly copiedLabel = $localize`Copied`;
+  protected readonly editAndRewindLabel = $localize`Edit & rewind`;
+  protected readonly checkpoints = signal<ReadonlyArray<RewindCheckpointSummary>>([]);
+  protected readonly checkpointByTurn = computed(
+    () => new Map(this.checkpoints().map((checkpoint) => [checkpoint.turnId, checkpoint])),
+  );
+  protected readonly rewindReview = signal<RewindReview | null>(null);
+  protected readonly rewindBusy = signal(false);
   protected readonly findOpen = signal(false);
   protected readonly findQuery = signal('');
   protected readonly findMatchIndex = signal(0);
@@ -2371,6 +2461,10 @@ export class SessionView implements OnInit {
   protected readonly now = signal(Date.now());
   /** A prompt was sent and its Turn has not shown up yet. */
   private readonly sending = signal(false);
+  private readonly worktreePreparation = inject(WorktreePreparation);
+  protected readonly pendingWorktreeSend = computed(
+    () => this.worktreePreparation.submission(this.sessionId()) ?? null,
+  );
   protected readonly stopAgentInterruptedDetail = STOP_AGENT_INTERRUPTED_DETAIL;
   /** `Session.clearContext` is running. */
   protected readonly clearing = signal(false);
@@ -2949,7 +3043,6 @@ export class SessionView implements OnInit {
   });
   protected readonly memoryLost = computed(() => this.live()?.memoryLost === true);
   protected readonly queue = computed(() => this.live()?.queue ?? []);
-  protected readonly steeringSupported = computed(() => this.live()?.steeringSupported === true);
   /** The Composer holds something the Agent can take, and nothing blocks sending it. */
   protected readonly composerReady = computed(() => {
     if (
@@ -2959,6 +3052,7 @@ export class SessionView implements OnInit {
       this.stoppingAgent() ||
       this.imagesBlocked() ||
       this.folderMissing() ||
+      this.worktreeMissing() ||
       this.unconfirmedExit() !== undefined ||
       this.memoryLost()
     ) {
@@ -3020,6 +3114,7 @@ export class SessionView implements OnInit {
   protected readonly canSend = computed(
     () =>
       !this.running() &&
+      this.pendingWorktreeSend() === null &&
       this.composerReady() &&
       !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned'),
   );
@@ -3034,6 +3129,7 @@ export class SessionView implements OnInit {
       this.stoppingAgent() ||
       this.deviceAway() !== null ||
       this.folderMissing() ||
+      this.worktreeMissing() ||
       this.unconfirmedExit() !== undefined ||
       this.memoryLost()
     ) {
@@ -3052,7 +3148,7 @@ export class SessionView implements OnInit {
   /** What a send does while a Turn runs: Steer only where the Agent can be steered. */
   protected readonly effectiveSendMode = computed((): SendMode => {
     const mode = this.sendMode() ?? this.defaultSendMode();
-    return mode === 'steer' && this.steeringSupported() ? 'steer' : 'queue';
+    return mode === 'steer' ? 'steer' : 'queue';
   });
   /** The Composer can send: as a Turn when idle, in the send mode while one runs. */
   protected readonly canSubmit = computed(() =>
@@ -3094,6 +3190,34 @@ export class SessionView implements OnInit {
     });
     this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
+    });
+    effect((onCleanup) => {
+      const sessionId = this.sessionId();
+      const cwd = this.live()?.cwd;
+      const projectId = this.projectId();
+      const projectFolderMissing = this.projectFolderMissing();
+      this.survivingCheckout.set(false);
+      this.replacementAvailable.set(false);
+      if (cwd === undefined || this.deviceAway() !== null) return;
+      const abort = new AbortController();
+      onCleanup(() => abort.abort());
+      const checkBinding = Effect.fnUntraced({ self: this }, function* () {
+        const api = yield* DesktopApi;
+        const missing = yield* api['Worktrees.bindingMissing']({ sessionId });
+        this.worktreeMissing.set(missing);
+        if (!projectFolderMissing || projectId === null) return;
+        const result = yield* api['Worktrees.listProject']({ projectId });
+        const usable =
+          result._tag === 'Available'
+            ? result.entries.filter((entry) => !entry.missing && entry.status !== null)
+            : [];
+        this.replacementAvailable.set(usable.some((entry) => entry.isPrimary));
+        this.survivingCheckout.set(!missing && usable.some((entry) => entry.path === cwd));
+      });
+      void this.runtime.run(
+        checkBinding().pipe(Effect.ignore, Effect.repeat(Schedule.spaced('2 seconds'))),
+        { signal: abort.signal },
+      );
     });
     afterNextRender(() => this.watchScroll());
     afterRenderEffect(() => {
@@ -3583,6 +3707,17 @@ export class SessionView implements OnInit {
   }
 
   private async restoreComposer(): Promise<void> {
+    const pending = this.pendingWorktreeSend();
+    if (pending !== null) {
+      this.draft.set(pending.text);
+      this.images.set(pending.images);
+      this.attachedQuotes.set(pending.quotes);
+      this.attachedPastes.set(pending.pastes);
+      this.attachedPullRequests.set(pending.pullRequests);
+      this.attachedIssues.set(pending.issues);
+      this.composerLoaded.set(true);
+      return;
+    }
     const exit = await this.runtime.run(getComposer(this.sessionId()), {
       signal: this.aborts.signal,
     });
@@ -3633,6 +3768,10 @@ export class SessionView implements OnInit {
 
   protected finishedCount(workers: ReadonlyArray<WorkerInfo>): number {
     return workers.filter((worker) => worker.state === 'idle').length;
+  }
+
+  protected workersForTurn(turnId: TurnId): ReadonlyArray<WorkerInfo> {
+    return (this.thread().live?.workers ?? []).filter((worker) => worker.turnId === turnId);
   }
 
   protected workForTurn(turnId: TurnId) {
@@ -5073,6 +5212,7 @@ export class SessionView implements OnInit {
       !this.compacting() &&
       !this.clearing() &&
       !this.folderMissing() &&
+      !this.worktreeMissing() &&
       this.deviceAway() === null,
   );
 
@@ -5132,14 +5272,51 @@ export class SessionView implements OnInit {
       this.armWorkflow(workflow);
       return;
     }
+    const submission = {
+      text,
+      trimmed,
+      images,
+      quotes,
+      pastes,
+      parts,
+      workflow,
+      pullRequests,
+      issues,
+    };
+    await this.sendSubmission(submission);
+  }
+
+  protected async recoverWorktree(recovery: WorktreeRecovery): Promise<void> {
+    const submission = this.pendingWorktreeSend();
+    if (submission !== null) await this.sendSubmission(submission, recovery);
+  }
+
+  private async sendSubmission(
+    submission: ComposerSubmission,
+    recovery?: WorktreeRecovery,
+  ): Promise<void> {
+    const sessionId = this.sessionId();
+    const preparation = this.worktreePreparation;
+    if (this.sending() || preparation.isActive(sessionId)) return;
+    const { text, trimmed, images, quotes, pastes, parts, workflow, pullRequests, issues } =
+      submission;
+    const status = this.composerStatus();
+    if (recovery !== undefined && status === undefined) return;
+
     this.sending.set(true);
-    // A draft that chose "New worktree" gets its worktree now; if that fails the message stays in the Composer.
-    if (!((await this.composerStatus()?.prepare(trimmed)) ?? true)) {
-      this.sending.set(false);
-      return;
+    if (status !== undefined && (status.requiresPreparation() || recovery !== undefined)) {
+      const prepared = await preparation.run(sessionId, submission, () =>
+        status.prepare(trimmed, recovery, this.aborts.signal),
+      );
+      if (this.aborts.signal.aborted || this.sessionId() !== sessionId) return;
+      if (prepared !== true) {
+        this.sending.set(false);
+        return;
+      }
+      preparation.consume(sessionId);
     }
     const exit = await this.runtime.run(
-      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests, issues),
+      sendPrompt(sessionId, parts, workflow, undefined, pullRequests, issues),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);
@@ -5154,7 +5331,10 @@ export class SessionView implements OnInit {
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+      if (failure?._tag === 'SessionError' && failure.reason === 'MissingWorktree') {
+        this.worktreeMissing.set(true);
+        toast.error($localize`Could not send the Message.`);
+      } else if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
         toast.error(failure.detail, {
           action: { label: $localize`Retry`, onClick: () => void this.send() },
         });
@@ -5290,6 +5470,131 @@ export class SessionView implements OnInit {
     this.composerInput()?.nativeElement.focus({ preventScroll: true });
   }
 
+  protected canRewindTurn(message: ThreadMessage): boolean {
+    if (message.role !== 'user' || message.steer) return false;
+    const live = this.live();
+    if (live === null) return false;
+    if (live.deviceId !== undefined && live.deviceId !== 'local') return false;
+    if (live.parentSessionId !== undefined) return false;
+    if (
+      this.running() ||
+      this.sending() ||
+      this.clearing() ||
+      live.compacting === true ||
+      live.handoffRunning === true
+    ) {
+      return false;
+    }
+    return this.checkpointByTurn().get(message.turnId)?.available === true;
+  }
+
+  protected async refreshCheckpoints(id: SessionId = this.sessionId()): Promise<void> {
+    const live = this.live();
+    if (live?.deviceId !== undefined && live.deviceId !== 'local') {
+      this.checkpoints.set([]);
+      return;
+    }
+    const exit = await this.runtime.run(listSessionCheckpoints(id), {
+      signal: this.aborts.signal,
+    });
+    if (this.sessionId() !== id || this.aborts.signal.aborted) return;
+    if (Exit.isSuccess(exit)) {
+      this.checkpoints.set(exit.value);
+    }
+  }
+
+  protected async startRewind(turnId: TurnId): Promise<void> {
+    if (this.rewindBusy()) return;
+    const id = this.sessionId();
+    this.rewindBusy.set(true);
+    const exit = await this.runtime.run(prepareSessionRewind(id, turnId), {
+      signal: this.aborts.signal,
+    });
+    this.rewindBusy.set(false);
+    if (this.aborts.signal.aborted || this.sessionId() !== id) return;
+    if (Exit.isFailure(exit)) {
+      toast.error($localize`Could not prepare rewind.`);
+      return;
+    }
+    const result = exit.value;
+    if (result._tag === 'Rejected') {
+      toast.error(result.detail);
+      return;
+    }
+    this.rewindReview.set({
+      turnId: result.turnId,
+      token: result.token,
+      turnsRemoved: result.turnsRemoved,
+      files: result.files,
+      commits: result.commits,
+      ...(result.branchChange === undefined ? {} : { branchChange: result.branchChange }),
+      sharedSessionTitles: result.sharedSessionTitles,
+    });
+  }
+
+  protected cancelRewind(): void {
+    if (this.rewindBusy()) return;
+    this.rewindReview.set(null);
+  }
+
+  protected async confirmRewind(): Promise<void> {
+    const pending = this.rewindReview();
+    if (pending === null || this.rewindBusy()) return;
+    const id = this.sessionId();
+    this.rewindBusy.set(true);
+    const exit = await this.runtime.run(executeSessionRewind(id, pending.turnId, pending.token), {
+      signal: this.aborts.signal,
+    });
+    this.rewindBusy.set(false);
+    if (this.aborts.signal.aborted || this.sessionId() !== id) return;
+    if (Exit.isFailure(exit)) {
+      toast.error($localize`Could not rewind this Session.`);
+      return;
+    }
+    const result = exit.value;
+    if (result._tag === 'Rejected' || result._tag === 'Failed') {
+      toast.error(result.detail);
+      this.rewindReview.set(null);
+      return;
+    }
+    this.rewindReview.set(null);
+    this.applyRewoundMessageToComposer(result.targetMessageParts);
+    void this.refreshCheckpoints(id);
+    toast.success($localize`Rewound to earlier Turn`);
+  }
+
+  private applyRewoundMessageToComposer(parts: ReadonlyArray<MessagePart>): void {
+    this.historyIndex = null;
+    this.historyStash = '';
+    const text = parts
+      .filter(
+        (part): part is Extract<MessagePart, { readonly _tag: 'text' }> => part._tag === 'text',
+      )
+      .map((part) => part.text)
+      .join('');
+    const images = parts
+      .filter(
+        (part): part is Extract<MessagePart, { readonly _tag: 'image' }> => part._tag === 'image',
+      )
+      .map((image) => ({ name: '', mimeType: image.mimeType, data: image.data }));
+    const quotes = parts
+      .filter(
+        (part): part is Extract<MessagePart, { readonly _tag: 'quote' }> => part._tag === 'quote',
+      )
+      .map((quote) => ({
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      }));
+    const pullRequests = parts.filter(
+      (part): part is PullRequestPart => part._tag === 'pullRequest',
+    );
+    this.images.set(images);
+    this.attachedQuotes.set(quotes);
+    this.attachedPullRequests.set(this.pullRequestsFromParts(pullRequests));
+    this.applyComposerText(text);
+    this.composerInput()?.nativeElement.focus({ preventScroll: true });
+  }
+
   private pullRequestsFromParts(
     parts: ReadonlyArray<PullRequestPart>,
   ): ReadonlyArray<ComposerPullRequestAttachment> {
@@ -5351,9 +5656,9 @@ export class SessionView implements OnInit {
     }
   }
 
-  /** Steers the running Turn; when it settles first, the Message is sent as a normal Turn instead. */
+  /** Steer: cancels the running Turn, waits for it to settle, then sends the Message as the next Turn. */
   protected async steerDraft(): Promise<void> {
-    if (!this.running() || !this.steeringSupported() || !this.composerReady()) return;
+    if (!this.running() || !this.composerReady()) return;
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
     this.fileMentionOpen.set(false);
@@ -5361,51 +5666,33 @@ export class SessionView implements OnInit {
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
     this.sending.set(true);
-    const exit = await this.runtime.run(steerTurn(this.sessionId(), parts, pullRequests, issues), {
-      signal: this.aborts.signal,
-    });
-    if (Exit.isSuccess(exit)) {
-      this.sending.set(false);
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
-      return;
+    await this.runtime.run(cancelTurn(this.sessionId()), { signal: this.aborts.signal });
+    for (let waited = 0; this.running() && waited < 15_000; waited += 25) {
+      if (this.aborts.signal.aborted) return;
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
     }
-    const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    if (
-      !this.aborts.signal.aborted &&
-      failure !== undefined &&
-      failure._tag === 'SessionError' &&
-      (failure.reason === 'PullRequestUnavailable' || failure.reason === 'IssueUnavailable')
-    ) {
-      this.sending.set(false);
-      if (failure.reason === 'IssueUnavailable')
-        toast.error(failure.detail, {
-          action: { label: $localize`Retry`, onClick: () => void this.steerDraft() },
-        });
-      else toast.error(failure.detail);
-      return;
-    }
-    if (
-      !this.aborts.signal.aborted &&
-      failure !== undefined &&
-      failure._tag === 'SessionError' &&
-      failure.reason === 'NotRunning'
-    ) {
-      const fallback = await this.runtime.run(
-        sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
-        { signal: this.aborts.signal },
-      );
-      this.sending.set(false);
-      if (Exit.isSuccess(fallback)) {
-        this.sentTurn = fallback.value;
-        this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
-        this.messageSent.emit(this.sessionId());
-        return;
-      }
-      if (!this.aborts.signal.aborted) toast.error($localize`Could not steer the Turn.`);
-      return;
-    }
+    const sent = await this.runtime.run(
+      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
+      { signal: this.aborts.signal },
+    );
     this.sending.set(false);
-    if (!this.aborts.signal.aborted) toast.error($localize`Could not steer the Turn.`);
+    if (Exit.isSuccess(sent)) {
+      this.sentTurn = sent.value;
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
+      this.messageSent.emit(this.sessionId());
+      return;
+    }
+    if (this.aborts.signal.aborted) return;
+    const failure = Option.getOrUndefined(Cause.findErrorOption(sent.cause));
+    if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+      toast.error(failure.detail, {
+        action: { label: $localize`Retry`, onClick: () => void this.steerDraft() },
+      });
+    } else if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+      toast.error(failure.detail);
+    } else {
+      toast.error($localize`Could not steer the Turn.`);
+    }
   }
 
   protected queuedText(item: QueuedMessage): string {
@@ -5604,12 +5891,17 @@ export class SessionView implements OnInit {
     await this.runtime.run(openAgentLog(this.sessionId()), { signal: this.aborts.signal });
   }
 
+  protected startReplacementSession(): void {
+    const projectId = this.projectId();
+    if (projectId !== null) this.tabs.newTab(projectId, this.deviceScope?.device());
+  }
+
   protected async onLocateProject(): Promise<void> {
     const projectId = this.projectId();
     if (projectId === null) return;
     const exit = await this.runtime.run(locateProject(projectId), { signal: this.aborts.signal });
     if (Exit.isSuccess(exit) && exit.value !== null) {
-      this.folderMissing.set(exit.value.folderMissing);
+      this.projectFolderMissing.set(exit.value.folderMissing);
     }
   }
 
@@ -5618,7 +5910,7 @@ export class SessionView implements OnInit {
     if (projectId === null) return;
     const exit = await this.runtime.run(checkProject(projectId), { signal: this.aborts.signal });
     if (Exit.isSuccess(exit)) {
-      this.folderMissing.set(exit.value.folderMissing);
+      this.projectFolderMissing.set(exit.value.folderMissing);
     }
   }
 
@@ -5749,6 +6041,9 @@ export class SessionView implements OnInit {
   }
 
   private async subscribe(): Promise<void> {
+    this.rewindReview.set(null);
+    this.checkpoints.set([]);
+    void this.refreshCheckpoints(this.sessionId());
     const exit = await this.runtime.run(
       follow(
         this.sessionId(),
@@ -5763,11 +6058,22 @@ export class SessionView implements OnInit {
           }
           const previousSeq = this.thread().lastSeq;
           this.thread.update((thread) => foldThread(thread, item));
+          if (item._tag === 'TranscriptReset') {
+            void this.refreshCheckpoints(this.sessionId());
+          }
+          if (
+            item._tag === 'Transcript' &&
+            item.event.seq > previousSeq &&
+            item.event.item._tag === 'TurnStarted'
+          ) {
+            void this.refreshCheckpoints(this.sessionId());
+          }
           if (
             item._tag === 'Transcript' &&
             item.event.seq > previousSeq &&
             item.event.item._tag === 'TurnEnded'
           ) {
+            void this.refreshCheckpoints(this.sessionId());
             const outcome = item.event.item.outcome;
             if (this.sentTurn === item.event.item.turnId) {
               if (outcome._tag === 'failed') this.restoreFailedTurn(item.event.item.turnId);

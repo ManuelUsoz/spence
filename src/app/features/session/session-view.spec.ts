@@ -1052,9 +1052,11 @@ describe('SessionView', () => {
     );
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(root(fixture).querySelector('[data-testid="receipt"] button')).not.toBeNull();
+      expect(root(fixture).querySelector('[data-testid="receipt-details"] button')).not.toBeNull();
     });
-    root(fixture).querySelector<HTMLButtonElement>('[data-testid="receipt"] button')?.click();
+    root(fixture)
+      .querySelector<HTMLButtonElement>('[data-testid="receipt-details"] button')
+      ?.click();
     fixture.detectChanges();
     const patch = root(fixture).querySelector('[data-testid="file-diff"] app-diff-patch');
     expect(patch).not.toBeNull();
@@ -1979,6 +1981,40 @@ describe('SessionView', () => {
     );
     await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
     expect(receipt(fixture)?.textContent).toContain('+2');
+  });
+
+  it('folds the Turn ending into one muted summary line that expands to the files and Workers', async () => {
+    const fixture = mount(
+      serve([
+        Stream.make(
+          liveWith({
+            workers: [{ sessionId: SessionId.make('w-1'), title: 'Docs', state: 'idle', turnId }],
+          }),
+          started(),
+          userMessage('Hi'),
+          step({ kind: 'edit', diffs: [{ path: 'src/a.ts', before: 'one', after: 'one\ntwo' }] }),
+          agentMessage('Done'),
+          ended(),
+        ).pipe(Stream.concat(Stream.never)),
+      ]),
+    );
+    await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
+    const rec = receipt(fixture)!;
+    const summary = rec.querySelector<HTMLButtonElement>('[data-testid="receipt-summary"]');
+    expect(summary?.textContent).toContain('1 file');
+    expect(summary?.textContent).toContain('+1');
+    expect(summary?.textContent).toContain('1 step');
+    expect(summary?.getAttribute('aria-expanded')).toBe('false');
+    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('hidden')).toBe(true);
+    summary?.click();
+    fixture.detectChanges();
+    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('hidden')).toBe(
+      false,
+    );
+    expect(
+      rec.querySelector('[data-testid="receipt-details"] [data-testid="workers-line"]')
+        ?.textContent,
+    ).toContain('1 worker');
   });
 
   it('uses singular step label when a Receipt has 1 step and plural for multiple steps', async () => {
@@ -4609,13 +4645,9 @@ describe('SessionView', () => {
     expect(byTestId(fixture, 'send-mode-steer').getAttribute('aria-disabled')).toBeNull();
 
     Queue.offerUnsafe(queue, liveWith({ runningTurn: turnId }));
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(byTestId(fixture, 'send-mode-steer').getAttribute('aria-disabled')).toBe('true');
-    });
     byTestId(fixture, 'send-mode-steer').click();
     fixture.detectChanges();
-    expect(byTestId(fixture, 'send-mode-queue').getAttribute('aria-checked')).toBe('true');
+    expect(byTestId(fixture, 'send-mode-steer').getAttribute('aria-checked')).toBe('true');
   });
 
   it('sends with Mod+Enter in the chosen send mode while a Turn runs', async () => {
@@ -4638,7 +4670,7 @@ describe('SessionView', () => {
     fixture.detectChanges();
     type(fixture, 'Steered');
     expect(press(fixture, 'Enter', false, { ctrlKey: true }).defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(served.steers).toEqual([[{ _tag: 'text', text: 'Steered' }]]));
+    await vi.waitFor(() => expect(served.cancels).toBe(1));
 
     type(fixture, 'New line');
     expect(press(fixture, 'Enter', true).defaultPrevented).toBe(false);
@@ -4646,28 +4678,26 @@ describe('SessionView', () => {
     expect(composer(fixture).value).toBe('New line');
   });
 
-  it('falls back to Send when Steer loses the race with the Turn settling', async () => {
+  it('steer cancels the running Turn, waits for it to settle, then sends a normal Message', async () => {
     const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
     const served = serve([Stream.fromQueue(queue)]);
-    served.steerEffect = Effect.fail(
-      new SessionError({ reason: 'NotRunning', detail: 'the Turn settled' }),
-    );
     const fixture = mount(served);
-    Queue.offerAllUnsafe(queue, [
-      liveWith({ runningTurn: turnId, steeringSupported: true }),
-      started(),
-      userMessage('Hi'),
-    ]);
+    Queue.offerAllUnsafe(queue, [liveWith({ runningTurn: turnId }), started(), userMessage('Hi')]);
     await vi.waitFor(() => expect(byTestId(fixture, 'send-mode')).toBeDefined());
     byTestId(fixture, 'send-mode-steer').click();
     fixture.detectChanges();
 
-    type(fixture, 'Send instead');
+    type(fixture, 'Change course');
     press(fixture, 'Enter', false, { ctrlKey: true });
+    await vi.waitFor(() => expect(served.cancels).toBe(1));
+    expect(served.prompts).toEqual([]);
+    expect(served.steers).toEqual([]);
+
+    Queue.offerAllUnsafe(queue, [ended({ _tag: 'cancelled' }), liveWith()]);
     await vi.waitFor(() =>
-      expect(served.prompts).toEqual([[{ _tag: 'text', text: 'Send instead' }]]),
+      expect(served.prompts).toEqual([[{ _tag: 'text', text: 'Change course' }]]),
     );
-    await vi.waitFor(() => expect(composer(fixture).value).toBe(''));
+    expect(served.steers).toEqual([]);
   });
 
   it('shows queued Messages in the top of the Composer and edits, reorders, removes and clears them', async () => {
@@ -4780,7 +4810,36 @@ describe('SessionView', () => {
       expect(root(fixture).querySelector('[data-testid="message-from"]')).not.toBeNull();
     });
     const header = byTestId(fixture, 'message-from').textContent ?? '';
-    expect(header).toContain('From Billing fix in payments');
+    expect(header).toContain('Message from Billing fix');
+    expect(header).toContain('can you review?');
+  });
+
+  it('renders a Worker message as plain text with an italic muted Message from span', async () => {
+    const fixture = mount(
+      serve([
+        Stream.make(
+          liveWith({}),
+          started(),
+          event({
+            _tag: 'Message',
+            id: MessageId.make('from-plain'),
+            turnId,
+            role: 'user',
+            parts: [{ _tag: 'text', text: 'done' }],
+            from: { sessionId: SessionId.make('worker-9'), title: 'Research' },
+          }),
+        ).pipe(Stream.concat(Stream.never)),
+      ]),
+    );
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root(fixture).querySelector('[data-testid="message-from"]')).not.toBeNull();
+    });
+    const el = byTestId(fixture, 'message-from');
+    expect(el.className).not.toContain('border');
+    const label = el.querySelector('span.italic');
+    expect(label?.textContent?.trim()).toBe('Message from Research');
+    expect(el.textContent).toContain('done');
   });
 
   it('shows Provenance on a Message a person sent from another Device', async () => {
@@ -4848,33 +4907,6 @@ describe('SessionView', () => {
     expect(line.trim()).toBe(
       'From an Agent · Laptop · Plan the release in spence · asked under its Ask mode',
     );
-  });
-
-  it('marks a steering Message with its own badge', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          liveWith({ runningTurn: turnId, steeringSupported: true }),
-          started(),
-          userMessage('initial'),
-          event({
-            _tag: 'Message',
-            id: MessageId.make('steer-1'),
-            turnId,
-            role: 'user',
-            parts: [{ _tag: 'text', text: 'redirect' }],
-            steer: true,
-          }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(root(fixture).querySelector('[data-testid="steered-badge"]')).not.toBeNull();
-    });
-    expect(byTestId(fixture, 'steered-badge').textContent).toContain('steered');
-    expect(messages(fixture, 'user')).toHaveLength(2);
-    expect(messages(fixture, 'user')[1]).toContain('redirect');
   });
 
   it('gates shortcuts, type-to-focus, and mount focus on the focused input so simultaneous SessionViews do not collide', async () => {
@@ -5092,13 +5124,15 @@ describe('SessionView', () => {
         cancelable: true,
       }),
     );
-    await vi.waitFor(() => expect(steered).toEqual([s2]));
+    // Steer cancels s2's Turn only.
+    await vi.waitFor(() => expect(cancelled).toEqual([s2]));
+    expect(steered).toEqual([]);
 
     // Esc stopTurn cancels s2 only.
     document.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );
-    await vi.waitFor(() => expect(cancelled).toEqual([s2]));
+    await vi.waitFor(() => expect(cancelled).toEqual([s2, s2]));
 
     // Mod+Shift+M opens s2's model picker only.
     document.dispatchEvent(

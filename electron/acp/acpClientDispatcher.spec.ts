@@ -280,6 +280,23 @@ describe('ClientDispatcher terminals', () => {
     ).pipe(Effect.scoped),
   );
 
+  it.live('rejects terminal/create when attached with terminalsDisabled', () =>
+    withTempRoot((root) =>
+      Effect.gen(function* () {
+        const { dispatcher, connection } = yield* connected;
+        yield* dispatcher.attach(x, root, { terminalsDisabled: true });
+        const rejected = yield* Effect.tryPromise(() =>
+          connection.client.request('terminal/create', {
+            sessionId: x,
+            command: process.execPath,
+            args: ['-e', 'process.exit(0)'],
+          }),
+        ).pipe(Effect.flip);
+        expect(rejected).toBeDefined();
+      }),
+    ).pipe(Effect.scoped),
+  );
+
   it.live(
     'caps rolling tail at min(outputByteLimit ?? 32_768, 32_768) on valid UTF-8 boundaries',
     () =>

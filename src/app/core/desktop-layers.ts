@@ -15,6 +15,7 @@ import { NotificationsRpcs } from '../../shared/notifications/notifications.rpc'
 import { ProjectsRpcs } from '../../shared/projects/projects.rpc';
 import { PullRequestsRpcs } from '../../shared/pull-requests/pull-requests.rpc';
 import { DesktopRpcs } from '../../shared/rpc/desktop-rpcs';
+import { SessionRewindRpcs } from '../../shared/sessions/rewind.rpc';
 import { SessionsRpcs } from '../../shared/sessions/sessions.rpc';
 import { ExecutionSettingsRpcs, SettingsRpcs } from '../../shared/settings/settings.rpc';
 import {
@@ -106,6 +107,13 @@ export const layerSessionsUnused = SessionsRpcs.toLayer({
     Effect.die('Session.listHandoffAttempts is not served in this test'),
 });
 
+/** Rewind handlers that die (except `listCheckpoints`, which every Session view reads). */
+export const layerSessionRewindUnused = SessionRewindRpcs.toLayer({
+  'Session.listCheckpoints': () => Effect.succeed([]),
+  'Session.prepareRewind': () => Effect.die('Session.prepareRewind is not served in this test'),
+  'Session.rewind': () => Effect.die('Session.rewind is not served in this test'),
+});
+
 /** Links handlers that die: lets tests of other domains build `DesktopRpcs`. */
 export const layerLinksUnused = LinksRpcs.toLayer({
   'Links.openExternal': () => Effect.die('Links.openExternal is not served in this test'),
@@ -167,6 +175,12 @@ export const layerSourceControlEditorUnused = SourceControlEditorRpcs.toLayer({
 /** Worktrees handlers that die: lets tests of other domains build `DesktopRpcs`. */
 export const layerWorktreesUnused = WorktreesRpcs.toLayer({
   // Every Session view asks for its worktrees, so this answers 'not a Git folder' instead of dying.
+  'Worktrees.openFolder': () => Effect.die('Worktrees.openFolder is not served in this test'),
+  'Worktrees.listProject': () => Effect.die('Worktrees.listProject is not served in this test'),
+  'Worktrees.reviewRemoval': () => Effect.die('not served'),
+  'Worktrees.remove': () => Effect.die('not served'),
+  'Worktrees.prune': () => Effect.die('Worktrees.prune is not served in this test'),
+  'Worktrees.bindingMissing': () => Effect.succeed(false),
   'Worktrees.list': () =>
     Effect.succeed({ _tag: 'Unavailable', reason: 'NonGit', detail: 'not served in this test' }),
   'Worktrees.prepareDraft': () => Effect.die('Worktrees.prepareDraft is not served in this test'),
@@ -336,6 +350,7 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerBrowserUnused,
   layerProjectsUnused,
   layerSessionsUnused,
+  layerSessionRewindUnused,
   layerSettingsUnused,
   layerExecutionSettingsUnused,
   layerFoldersUnused,

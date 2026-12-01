@@ -193,6 +193,7 @@ export interface PullRequestsServiceShape {
   readonly lookupByNumber: (
     projectId: ProjectId,
     number: PullRequestNumber,
+    options?: { readonly pin?: boolean },
   ) => Effect.Effect<PullRequestSummary, GitHostError>;
   readonly unpinNumber: (projectId: ProjectId, number: PullRequestNumber) => Effect.Effect<void>;
   readonly getDetail: (
@@ -557,6 +558,7 @@ export const layerPullRequestsService = Layer.effect(
 
     const states = new Map<ProjectId, ProjectPullRequestsState>();
     const pinsByProject = new Map<ProjectId, Map<PullRequestNumber, PullRequestSummary>>();
+    const summaryCacheByProject = new Map<ProjectId, Map<PullRequestNumber, PullRequestSummary>>();
     const lastSyncedAtByProject = new Map<ProjectId, number>();
     const rateLimitResetByHost = new Map<GitHostKind, number>();
     const resolvedByProject = new Map<ProjectId, ResolvedProjectRemote>();
@@ -1014,7 +1016,17 @@ export const layerPullRequestsService = Layer.effect(
       syncProject(projectId, { bypassEtag: true });
 
     const lookupByNumber: PullRequestsServiceShape['lookupByNumber'] = Effect.fnUntraced(
-      function* (projectId, number) {
+      function* (projectId, number, options) {
+        const pin = options?.pin ?? true;
+        if (!pin) {
+          const current = states.get(projectId);
+          if (current?._tag === 'Available') {
+            const existing = current.summaries.find((s) => s.ref.number === number);
+            if (existing !== undefined) return existing;
+          }
+          const cached = summaryCacheByProject.get(projectId)?.get(number);
+          if (cached !== undefined) return cached;
+        }
         let resolved = resolvedByProject.get(projectId);
         if (resolved === undefined) {
           const r = yield* resolveRemoteForProject(projectId);
@@ -1025,6 +1037,14 @@ export const layerPullRequestsService = Layer.effect(
         }
         const host = yield* registry.get(resolved.repo.host);
         const summary = yield* host.getSummaryByNumber({ repo: resolved.repo, number });
+        if (!pin) {
+          const cache =
+            summaryCacheByProject.get(projectId) ??
+            new Map<PullRequestNumber, PullRequestSummary>();
+          cache.set(number, summary);
+          summaryCacheByProject.set(projectId, cache);
+          return summary;
+        }
         const pinned: PullRequestSummary = { ...summary, isPinned: true };
         const pins =
           pinsByProject.get(projectId) ?? new Map<PullRequestNumber, PullRequestSummary>();
@@ -1569,6 +1589,7 @@ export const layerPullRequestsService = Layer.effect(
         const resolved = resolvedByProject.get(projectId);
         states.delete(projectId);
         pinsByProject.delete(projectId);
+        summaryCacheByProject.delete(projectId);
         lastSyncedAtByProject.delete(projectId);
         resolvedByProject.delete(projectId);
         if (resolved !== undefined) {
@@ -1584,6 +1605,7 @@ export const layerPullRequestsService = Layer.effect(
     const evictAll: PullRequestsServiceShape['evictAll'] = Effect.fnUntraced(function* () {
       states.clear();
       pinsByProject.clear();
+      summaryCacheByProject.clear();
       lastSyncedAtByProject.clear();
       resolvedByProject.clear();
       rateLimitResetByHost.clear();

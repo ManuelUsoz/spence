@@ -25,6 +25,13 @@ export interface SnapshotBuildResult {
   readonly refs: Map<string, number>;
 }
 
+export interface SnapshotOptions {
+  /** When true, emit only interactive elements (those with `[ref=...]`) to minimize token usage. */
+  readonly interactiveOnly?: boolean;
+  /** Maximum outline lines before truncating (defaults to 800, capped at 800). */
+  readonly maxLines?: number;
+}
+
 const INTERACTIVE_ROLES = new Set([
   'button',
   'link',
@@ -66,11 +73,18 @@ const hasInteractiveProperty = (properties: ReadonlyArray<CdpAxProperty> | undef
 /** Builds a compact indented accessibility outline and `ref -> backendDOMNodeId` map from a CDP AXTree. */
 export const buildAccessibilitySnapshot = (
   nodes: ReadonlyArray<CdpAxNode>,
+  options?: SnapshotOptions,
 ): SnapshotBuildResult => {
   const refs = new Map<string, number>();
   if (nodes.length === 0) {
     return { outline: '(empty page)', refs };
   }
+
+  const interactiveOnly = options?.interactiveOnly === true;
+  const maxLines =
+    options?.maxLines !== undefined && Number.isFinite(options.maxLines) && options.maxLines >= 1
+      ? Math.min(Math.floor(options.maxLines), MAX_SNAPSHOT_LINES)
+      : MAX_SNAPSHOT_LINES;
 
   const byId = new Map<string, CdpAxNode>();
   for (const node of nodes) {
@@ -99,6 +113,7 @@ export const buildAccessibilitySnapshot = (
     const isInteractive = INTERACTIVE_ROLES.has(rawRole) || hasInteractiveProperty(node.properties);
     const shouldSkipNode =
       node.ignored === true ||
+      (interactiveOnly && !isInteractive) ||
       (SKIPPED_GENERIC_ROLES.has(rawRole) && rawName === '' && !isInteractive) ||
       (rawRole === 'StaticText' && (rawName === '' || rawName === ancestorName));
 
@@ -109,7 +124,7 @@ export const buildAccessibilitySnapshot = (
       return;
     }
 
-    if (lines.length >= MAX_SNAPSHOT_LINES) {
+    if (lines.length >= maxLines) {
       truncated = true;
       return;
     }
@@ -168,4 +183,25 @@ export const buildAccessibilitySnapshot = (
     outline: lines.length === 0 ? '(empty page)' : lines.join('\n'),
     refs,
   };
+};
+
+/** Post-filters an accessibility outline (keeping only `[ref=...]` lines and/or capping line count). */
+export const filterSnapshotOutline = (outline: string, options?: SnapshotOptions): string => {
+  if (options?.interactiveOnly !== true && options?.maxLines === undefined) return outline;
+  const rawLines = outline.split('\n');
+  let filtered =
+    options?.interactiveOnly === true
+      ? rawLines.filter((line) => /\[ref=e\d+\]/.test(line)).map((line) => line.trimStart())
+      : rawLines;
+  const maxLines =
+    options?.maxLines !== undefined && Number.isFinite(options.maxLines) && options.maxLines >= 1
+      ? Math.min(Math.floor(options.maxLines), MAX_SNAPSHOT_LINES)
+      : undefined;
+  let truncated = false;
+  if (maxLines !== undefined && filtered.length > maxLines) {
+    filtered = filtered.slice(0, maxLines);
+    truncated = true;
+  }
+  if (filtered.length === 0) return '(no matching elements)';
+  return truncated ? [...filtered, '... (snapshot truncated)'].join('\n') : filtered.join('\n');
 };

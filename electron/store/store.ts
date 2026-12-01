@@ -78,6 +78,12 @@ export interface StoreShape {
     schema: Schema.Codec<A, I>,
     items: ReadonlyArray<A>,
   ) => Effect.Effect<void>;
+  /** Atomically replaces a JSONL file with the given lines. */
+  readonly writeLines: <A, I>(
+    file: string,
+    schema: Schema.Codec<A, I>,
+    items: ReadonlyArray<A>,
+  ) => Effect.Effect<void>;
   /** Stores bytes in `dir` under their sha256 (hex) and returns it. Storing the same bytes again is a no-op. */
   readonly putBlob: (dir: string, bytes: Uint8Array) => Effect.Effect<string>;
   /** Reads the bytes stored in `dir` under a sha256. */
@@ -262,6 +268,18 @@ export const makeStore = (root: string): StoreShape => {
     yield* Effect.promise(() => appendFile(target, text));
   });
 
+  const writeLines = Effect.fnUntraced(function* <A, I>(
+    file: string,
+    schema: Schema.Codec<A, I>,
+    items: ReadonlyArray<A>,
+  ) {
+    const encoded = yield* Effect.forEach(items, (item) => Schema.encodeEffect(schema)(item)).pipe(
+      Effect.orDie,
+    );
+    const text = encoded.map((line) => `${JSON.stringify(line)}\n`).join('');
+    yield* writeAtomic(resolve(file), text);
+  });
+
   const readLines = Effect.fnUntraced(function* <A, I>(file: string, schema: Schema.Codec<A, I>) {
     const text = (yield* readText(resolve(file))) ?? '';
     // Everything after the last newline is a torn line from a crash mid-write.
@@ -324,6 +342,7 @@ export const makeStore = (root: string): StoreShape => {
     readLenient,
     writeLenient,
     appendLines,
+    writeLines,
     readLines,
   };
 };

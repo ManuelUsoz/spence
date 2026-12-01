@@ -215,6 +215,8 @@ const makeHarness = (options: {
     locateFolder: () => Effect.die('unused'),
     check: (id) =>
       id === projectId ? Effect.succeed(sampleProject) : Effect.die('unknown project'),
+    worktreeAnchor: () => Effect.die('unused'),
+    rememberWorktreeAnchor: () => Effect.die('unused'),
     setSettings: () => Effect.die('unused'),
     touch: () => Effect.void,
   });
@@ -439,6 +441,17 @@ describe('PullRequestsService polling & lifecycle', () => {
         yield* TestClock.adjust(Duration.seconds(60));
         expect(listCalls).toBe(callsAtRateLimit);
 
+        // Non-pinning lookup returns summary without pinning into project summaries
+        const unpinned = yield* svc.lookupByNumber(projectId, PullRequestNumber.make(77), {
+          pin: false,
+        });
+        expect(unpinned.ref.number).toBe(77);
+        expect(unpinned.isPinned).not.toBe(true);
+        const stateAfterUnpinned = yield* svc.getProjectState(projectId);
+        if (stateAfterUnpinned._tag === 'Available') {
+          expect(stateAfterUnpinned.summaries.some((s) => s.ref.number === 77)).toBe(false);
+        }
+
         // Pin #99 on demand
         const pinned = yield* svc.lookupByNumber(projectId, PullRequestNumber.make(99));
         expect(pinned.isPinned).toBe(true);
@@ -545,6 +558,8 @@ describe('PullRequestsService polling & lifecycle', () => {
               remove: () => Effect.void,
               locate: () => Effect.die('unused'),
               locateFolder: () => Effect.die('unused'),
+              worktreeAnchor: () => Effect.die('unused'),
+              rememberWorktreeAnchor: () => Effect.die('unused'),
               setSettings: () => Effect.die('unused'),
               touch: () => Effect.void,
             }),

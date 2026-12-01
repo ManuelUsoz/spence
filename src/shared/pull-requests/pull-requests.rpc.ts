@@ -700,7 +700,11 @@ export const PullRequestsRpcs = RpcGroup.make(
     error: GitHostError,
   }),
   Rpc.make('PullRequests.lookupByNumber', {
-    payload: { projectId: ProjectId, number: PullRequestNumber },
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      pin: Schema.optionalKey(Schema.Boolean),
+    },
     success: PullRequestSummary,
     error: GitHostError,
   }),
