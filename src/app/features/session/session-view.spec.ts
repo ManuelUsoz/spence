@@ -4700,7 +4700,7 @@ describe('SessionView', () => {
     expect(served.steers).toEqual([]);
   });
 
-  it('shows queued Messages inline and edits, reorders, removes and clears them', async () => {
+  it('shows queued Messages in the top of the Composer and edits, reorders, removes and clears them', async () => {
     const first: QueuedMessage = {
       id: MessageId.make('queued-1'),
       parts: [{ _tag: 'text', text: 'first' }],
@@ -4721,9 +4721,15 @@ describe('SessionView', () => {
       fixture.detectChanges();
       expect(root(fixture).querySelectorAll('[data-testid="queued-message"]')).toHaveLength(2);
     });
-    const rows = root(fixture).querySelectorAll<HTMLElement>('[data-testid="queued-message"]');
-    expect(rows[0]?.textContent).toContain('queued 1');
-    expect(rows[1]?.textContent).toContain('queued 2');
+    const composerCard = byTestId(fixture, 'composer-card');
+    const queuePanel = composerCard.querySelector('[data-testid="queue"]');
+    expect(queuePanel).not.toBeNull();
+    expect(queuePanel?.querySelector('[data-testid="queue-count"]')?.textContent?.trim()).toBe(
+      '2 queued',
+    );
+    const rows = composerCard.querySelectorAll<HTMLElement>('[data-testid="queued-message"]');
+    expect(rows[0]?.textContent).toContain('first');
+    expect(rows[1]?.textContent).toContain('second');
 
     rows[1]?.querySelector<HTMLElement>('[data-testid="queue-up"]')?.click();
     await vi.waitFor(() =>

@@ -3,6 +3,16 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
+/** Options controlling how Markdown is parsed into static blocks. */
+export interface MarkdownParseOptions {
+  /**
+   * When true, interprets a safe subset of GitHub-flavored HTML (`<!-- comments -->`, `<details>`/`<summary>`,
+   * `<sub>`, `<sup>`, `<kbd>`, `<br>`, `<hr>`, `<strong>`/`<b>`, `<em>`/`<i>`, `<del>`/`<s>`, `<code>`, `<a>`)
+   * into typed AST nodes rendered via static Angular templates (never `innerHTML`).
+   */
+  readonly richHtml?: boolean;
+}
+
 /** A block of an Agent reply, ready for static Angular templates. */
 export type MarkdownBlock =
   | { readonly type: 'paragraph'; readonly children: ReadonlyArray<MarkdownInline> }
@@ -13,6 +23,12 @@ export type MarkdownBlock =
     }
   | { readonly type: 'code'; readonly value: string; readonly lang: string | null }
   | { readonly type: 'html'; readonly value: string; readonly block: true }
+  | {
+      readonly type: 'details';
+      readonly open: boolean;
+      readonly summary: ReadonlyArray<MarkdownInline>;
+      readonly children: ReadonlyArray<MarkdownBlock>;
+    }
   | { readonly type: 'blockquote'; readonly children: ReadonlyArray<MarkdownBlock> }
   | {
       readonly type: 'list';
@@ -39,7 +55,7 @@ export interface MarkdownListItem {
 export type MarkdownInline =
   | { readonly type: 'text'; readonly value: string }
   | {
-      readonly type: 'emphasis' | 'strong' | 'delete';
+      readonly type: 'emphasis' | 'strong' | 'delete' | 'sub' | 'sup' | 'kbd';
       readonly children: ReadonlyArray<MarkdownInline>;
     }
   | { readonly type: 'inlineCode'; readonly value: string }
@@ -173,12 +189,378 @@ const blockChildren = (parent: Parent, defs: Definitions): ReadonlyArray<Markdow
     .map((child) => blockOf(child, defs))
     .filter((child): child is MarkdownBlock => child !== null);
 
+const stripHtmlComments = (value: string): string => value.replace(/<!--[\s\S]*?-->/g, '');
+
+type SafeInlineTag = 'strong' | 'emphasis' | 'delete' | 'sub' | 'sup' | 'kbd' | 'code' | 'link';
+
+const INLINE_OPEN_TAG = /^<([a-zA-Z][a-zA-Z0-9]*)(?:\s+([^>]*))?>$/;
+const INLINE_CLOSE_TAG = /^<\/([a-zA-Z][a-zA-Z0-9]*)\s*>$/;
+const BR_TAG = /^<br\s*\/?>$/i;
+const HR_TAG = /^<hr\s*\/?>$/i;
+const WRAPPER_TAG = /^<\/?(?:div|p|span|section|article|header|footer)(?:\s+[^>]*)?>$/i;
+const HREF_ATTR = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
+
+const mapSafeInlineTag = (tagName: string): SafeInlineTag | null => {
+  switch (tagName.toLowerCase()) {
+    case 'strong':
+    case 'b':
+      return 'strong';
+    case 'em':
+    case 'i':
+      return 'emphasis';
+    case 'del':
+    case 's':
+    case 'strike':
+      return 'delete';
+    case 'sub':
+      return 'sub';
+    case 'sup':
+      return 'sup';
+    case 'kbd':
+      return 'kbd';
+    case 'code':
+      return 'code';
+    case 'a':
+      return 'link';
+    default:
+      return null;
+  }
+};
+
+const plainTextOfInlines = (nodes: ReadonlyArray<MarkdownInline>): string =>
+  nodes
+    .map((node) => {
+      switch (node.type) {
+        case 'text':
+        case 'inlineCode':
+        case 'html':
+          return node.value;
+        case 'break':
+          return '\n';
+        case 'image':
+          return node.alt;
+        case 'emphasis':
+        case 'strong':
+        case 'delete':
+        case 'sub':
+        case 'sup':
+        case 'kbd':
+        case 'link':
+        case 'unknown':
+          return plainTextOfInlines(node.children);
+      }
+    })
+    .join('');
+
+interface InlineFrame {
+  readonly kind: SafeInlineTag;
+  readonly url?: string;
+  readonly children: Array<MarkdownInline>;
+}
+
+const buildInlineFrameNode = (frame: InlineFrame): MarkdownInline => {
+  if (frame.kind === 'code') {
+    return { type: 'inlineCode', value: plainTextOfInlines(frame.children) };
+  }
+  if (frame.kind === 'link') {
+    return { type: 'link', url: frame.url ?? '', children: frame.children };
+  }
+  return { type: frame.kind, children: frame.children };
+};
+
+const transformInlinesRichHtml = (
+  nodes: ReadonlyArray<MarkdownInline>,
+): ReadonlyArray<MarkdownInline> => {
+  const root: Array<MarkdownInline> = [];
+  const stack: Array<InlineFrame> = [];
+
+  const target = (): Array<MarkdownInline> => stack.at(-1)?.children ?? root;
+
+  for (const node of nodes) {
+    if (node.type === 'html') {
+      const cleaned = stripHtmlComments(node.value).trim();
+      if (cleaned === '') continue;
+      if (BR_TAG.test(cleaned)) {
+        target().push({ type: 'break' });
+        continue;
+      }
+      const openMatch = INLINE_OPEN_TAG.exec(cleaned);
+      if (openMatch !== null) {
+        const tag = openMatch[1];
+        const attrs = openMatch[2] ?? '';
+        const mapped = tag === undefined ? null : mapSafeInlineTag(tag);
+        if (mapped !== null) {
+          if (mapped === 'link') {
+            const hrefMatch = HREF_ATTR.exec(attrs);
+            const url = hrefMatch?.[1] ?? hrefMatch?.[2] ?? '';
+            stack.push({ kind: 'link', url, children: [] });
+          } else {
+            stack.push({ kind: mapped, children: [] });
+          }
+          continue;
+        }
+        if (WRAPPER_TAG.test(cleaned)) continue;
+      }
+      const closeMatch = INLINE_CLOSE_TAG.exec(cleaned);
+      if (closeMatch !== null) {
+        const tag = closeMatch[1];
+        const mapped = tag === undefined ? null : mapSafeInlineTag(tag);
+        if (mapped !== null) {
+          let matchIndex = -1;
+          for (let i = stack.length - 1; i >= 0; i--) {
+            if (stack[i]?.kind === mapped) {
+              matchIndex = i;
+              break;
+            }
+          }
+          if (matchIndex !== -1) {
+            while (stack.length > matchIndex) {
+              const popped = stack.pop();
+              if (popped !== undefined) {
+                target().push(buildInlineFrameNode(popped));
+              }
+            }
+          }
+          continue;
+        }
+        if (WRAPPER_TAG.test(cleaned)) continue;
+      }
+      target().push({ type: 'html', value: cleaned, block: false });
+      continue;
+    }
+
+    switch (node.type) {
+      case 'emphasis':
+      case 'strong':
+      case 'delete':
+      case 'sub':
+      case 'sup':
+      case 'kbd':
+      case 'unknown':
+        target().push({ ...node, children: transformInlinesRichHtml(node.children) });
+        break;
+      case 'link':
+        target().push({ ...node, children: transformInlinesRichHtml(node.children) });
+        break;
+      case 'text':
+      case 'inlineCode':
+      case 'break':
+      case 'image':
+        target().push(node);
+        break;
+    }
+  }
+
+  while (stack.length > 0) {
+    const popped = stack.pop();
+    if (popped !== undefined) {
+      target().push(buildInlineFrameNode(popped));
+    }
+  }
+
+  return root;
+};
+
+const parseInlineRichHtml = (raw: string): ReadonlyArray<MarkdownInline> => {
+  const trimmed = raw.trim();
+  if (trimmed === '') return [];
+  const blocks = parseMarkdown(trimmed, { richHtml: true });
+  const inlines: Array<MarkdownInline> = [];
+  for (const block of blocks) {
+    if (block.type === 'paragraph' || block.type === 'heading') {
+      inlines.push(...block.children);
+    } else if (block.type === 'html') {
+      inlines.push({ type: 'text', value: block.value });
+    }
+  }
+  return inlines;
+};
+
+interface DetailsFrame {
+  readonly open: boolean;
+  summary: ReadonlyArray<MarkdownInline>;
+  readonly children: Array<MarkdownBlock>;
+}
+
+const DETAILS_OPEN = /^<details(?:\s+([^>]*))?>/i;
+const DETAILS_CLOSE = /<\/details\s*>/i;
+const SUMMARY_BLOCK = /<summary(?:\s+[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
+
+const transformBlocksRichHtml = (
+  blocks: ReadonlyArray<MarkdownBlock>,
+): ReadonlyArray<MarkdownBlock> => {
+  const root: Array<MarkdownBlock> = [];
+  const detailsStack: Array<DetailsFrame> = [];
+
+  const target = (): Array<MarkdownBlock> => detailsStack.at(-1)?.children ?? root;
+
+  for (const block of blocks) {
+    if (block.type === 'html') {
+      const cleaned = stripHtmlComments(block.value).trim();
+      if (cleaned === '') continue;
+      if (HR_TAG.test(cleaned)) {
+        target().push({ type: 'thematicBreak' });
+        continue;
+      }
+      if (BR_TAG.test(cleaned) || WRAPPER_TAG.test(cleaned)) {
+        continue;
+      }
+
+      const openMatch = DETAILS_OPEN.exec(cleaned);
+      if (openMatch !== null) {
+        const attrs = openMatch[1] ?? '';
+        const open = /\bopen\b/i.test(attrs);
+        let rest = cleaned.slice(openMatch[0].length);
+        let summary: ReadonlyArray<MarkdownInline> = [];
+        const summaryMatch = SUMMARY_BLOCK.exec(rest);
+        if (summaryMatch !== null) {
+          summary = parseInlineRichHtml(summaryMatch[1] ?? '');
+          rest = rest.slice(summaryMatch.index + summaryMatch[0].length);
+        }
+        const closeMatch = DETAILS_CLOSE.exec(rest);
+        if (closeMatch !== null) {
+          const innerRaw = rest.slice(0, closeMatch.index).trim();
+          const children = innerRaw === '' ? [] : parseMarkdown(innerRaw, { richHtml: true });
+          target().push({ type: 'details', open, summary, children });
+          const trailing = rest.slice(closeMatch.index + closeMatch[0].length).trim();
+          if (trailing !== '') {
+            target().push(...parseMarkdown(trailing, { richHtml: true }));
+          }
+          continue;
+        }
+        const frame: DetailsFrame = { open, summary, children: [] };
+        detailsStack.push(frame);
+        const leadingInner = rest.trim();
+        if (leadingInner !== '') {
+          frame.children.push(...parseMarkdown(leadingInner, { richHtml: true }));
+        }
+        continue;
+      }
+
+      const currentFrame = detailsStack.at(-1);
+      if (currentFrame !== undefined && currentFrame.summary.length === 0) {
+        const summaryMatch = SUMMARY_BLOCK.exec(cleaned);
+        if (summaryMatch !== null && summaryMatch.index === 0) {
+          currentFrame.summary = parseInlineRichHtml(summaryMatch[1] ?? '');
+          const afterSummary = cleaned.slice(summaryMatch[0].length).trim();
+          if (afterSummary !== '') {
+            if (DETAILS_CLOSE.test(afterSummary)) {
+              const popped = detailsStack.pop();
+              if (popped !== undefined) {
+                target().push({
+                  type: 'details',
+                  open: popped.open,
+                  summary: popped.summary,
+                  children: popped.children,
+                });
+              }
+            } else {
+              currentFrame.children.push(...parseMarkdown(afterSummary, { richHtml: true }));
+            }
+          }
+          continue;
+        }
+      }
+
+      if (DETAILS_CLOSE.test(cleaned)) {
+        const closeMatch = DETAILS_CLOSE.exec(cleaned);
+        const beforeClose = closeMatch === null ? '' : cleaned.slice(0, closeMatch.index).trim();
+        const afterClose =
+          closeMatch === null ? '' : cleaned.slice(closeMatch.index + closeMatch[0].length).trim();
+        if (beforeClose !== '' && currentFrame !== undefined) {
+          currentFrame.children.push(...parseMarkdown(beforeClose, { richHtml: true }));
+        }
+        const popped = detailsStack.pop();
+        if (popped !== undefined) {
+          target().push({
+            type: 'details',
+            open: popped.open,
+            summary: popped.summary,
+            children: popped.children,
+          });
+        }
+        if (afterClose !== '') {
+          target().push(...parseMarkdown(afterClose, { richHtml: true }));
+        }
+        continue;
+      }
+
+      target().push({ type: 'html', value: cleaned, block: true });
+      continue;
+    }
+
+    switch (block.type) {
+      case 'paragraph': {
+        const children = transformInlinesRichHtml(block.children);
+        if (children.length > 0) target().push({ type: 'paragraph', children });
+        break;
+      }
+      case 'heading': {
+        const children = transformInlinesRichHtml(block.children);
+        if (children.length > 0) target().push({ ...block, children });
+        break;
+      }
+      case 'blockquote':
+        target().push({ type: 'blockquote', children: transformBlocksRichHtml(block.children) });
+        break;
+      case 'list':
+        target().push({
+          ...block,
+          items: block.items.map((item) => ({
+            ...item,
+            children: transformBlocksRichHtml(item.children),
+          })),
+        });
+        break;
+      case 'table':
+        target().push({
+          ...block,
+          header: block.header.map((cell) => transformInlinesRichHtml(cell)),
+          rows: block.rows.map((row) => row.map((cell) => transformInlinesRichHtml(cell))),
+        });
+        break;
+      case 'details':
+        target().push({
+          ...block,
+          summary: transformInlinesRichHtml(block.summary),
+          children: transformBlocksRichHtml(block.children),
+        });
+        break;
+      case 'unknown':
+        target().push({ type: 'unknown', children: transformBlocksRichHtml(block.children) });
+        break;
+      case 'code':
+      case 'thematicBreak':
+        target().push(block);
+        break;
+    }
+  }
+
+  while (detailsStack.length > 0) {
+    const popped = detailsStack.pop();
+    if (popped !== undefined) {
+      target().push({
+        type: 'details',
+        open: popped.open,
+        summary: popped.summary,
+        children: popped.children,
+      });
+    }
+  }
+
+  return root;
+};
+
 /** Parses accumulated Message text into a typed tree; no HTML is compiled or injected. */
-export const parseMarkdown = (text: string): ReadonlyArray<MarkdownBlock> => {
+export const parseMarkdown = (
+  text: string,
+  options?: MarkdownParseOptions,
+): ReadonlyArray<MarkdownBlock> => {
   if (text === '') return [];
   const root = processor.parse(text);
   const defs = definitionsOf(root);
-  return blockChildren(root, defs);
+  const blocks = blockChildren(root, defs);
+  return options?.richHtml === true ? transformBlocksRichHtml(blocks) : blocks;
 };
 
 /** Parsed settled replies, keyed by their exact text, so scrolling and re-rendering do not parse again. */
@@ -186,12 +568,17 @@ const settled = new Map<string, ReadonlyArray<MarkdownBlock>>();
 const SETTLED_CACHE_LIMIT = 64;
 
 /** The tree for a reply; only settled replies are cached. */
-export const markdownBlocks = (text: string, isSettled: boolean): ReadonlyArray<MarkdownBlock> => {
-  if (!isSettled) return parseMarkdown(text);
-  const cached = settled.get(text);
+export const markdownBlocks = (
+  text: string,
+  isSettled: boolean,
+  options?: MarkdownParseOptions,
+): ReadonlyArray<MarkdownBlock> => {
+  if (!isSettled) return parseMarkdown(text, options);
+  const key = `${options?.richHtml === true ? '1:' : '0:'}${text}`;
+  const cached = settled.get(key);
   if (cached !== undefined) return cached;
-  const blocks = parseMarkdown(text);
-  settled.set(text, blocks);
+  const blocks = parseMarkdown(text, options);
+  settled.set(key, blocks);
   if (settled.size > SETTLED_CACHE_LIMIT) {
     const oldest = settled.keys().next().value;
     if (oldest !== undefined) settled.delete(oldest);

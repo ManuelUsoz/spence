@@ -1120,147 +1120,6 @@ function greetingFor(hour: number): string {
             </button>
           </div>
         }
-        @if (queue().length > 0) {
-          <div class="flex flex-col gap-2" data-testid="queue">
-            @for (item of queue(); track item.id; let i = $index) {
-              <div
-                class="border-border flex max-w-[80%] flex-col items-end gap-1 self-end rounded-lg border border-dashed px-2 py-1 text-sm opacity-80"
-                data-testid="queued-message"
-                [attr.data-queue-id]="item.id"
-              >
-                <div class="flex flex-wrap items-center justify-end gap-1">
-                  <span
-                    class="bg-muted-foreground/15 rounded-full px-2 py-0.5 text-[11px]"
-                    data-testid="queued-badge"
-                    i18n
-                  >
-                    queued {{ i + 1 }}
-                  </span>
-                  <button
-                    hlmBtn
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    data-testid="queue-up"
-                    [disabled]="i === 0"
-                    (click)="moveQueued(item.id, -1)"
-                    aria-label="Move up"
-                    i18n-aria-label
-                  >
-                    ↑
-                  </button>
-                  <button
-                    hlmBtn
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    data-testid="queue-down"
-                    [disabled]="i === queue().length - 1"
-                    (click)="moveQueued(item.id, 1)"
-                    aria-label="Move down"
-                    i18n-aria-label
-                  >
-                    ↓
-                  </button>
-                  @if (editingQueued() === item.id) {
-                    <input
-                      hlmInput
-                      data-testid="queue-edit-input"
-                      class="h-8 w-64"
-                      [value]="queuedText(item)"
-                      (keydown.enter)="commitQueuedEdit(item, $any($event.target).value)"
-                      (blur)="commitQueuedEdit(item, $any($event.target).value)"
-                    />
-                  } @else {
-                    <span class="whitespace-pre-wrap">{{ queuedText(item) }}</span>
-                    <button
-                      hlmBtn
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      data-testid="queue-edit"
-                      (click)="editingQueued.set(item.id)"
-                      aria-label="Edit"
-                      i18n-aria-label
-                    >
-                      ✎
-                    </button>
-                  }
-                  <button
-                    hlmBtn
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    data-testid="queue-remove"
-                    (click)="removeQueued(item.id)"
-                    aria-label="Remove"
-                    i18n-aria-label
-                  >
-                    ×
-                  </button>
-                </div>
-                @if (queuedImages(item).length > 0) {
-                  <app-image-strip [images]="queuedImages(item)" />
-                }
-                @if (queuedIssues(item).length > 0) {
-                  <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="queue-issue-pills">
-                    @for (part of queuedIssues(item); track $index) {
-                      <button
-                        type="button"
-                        class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
-                        data-testid="queue-issue-pill"
-                        [title]="part.state"
-                        (click)="openIssuePart(part)"
-                      >
-                        <span class="truncate">{{ issuePartLabel(part) }}</span>
-                      </button>
-                    }
-                  </div>
-                }
-                @if (queuedPullRequests(item).length > 0) {
-                  <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="queue-pr-pills">
-                    @for (part of queuedPullRequests(item); track $index) {
-                      <button
-                        type="button"
-                        class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors"
-                        data-testid="queue-pr-pill"
-                        [title]="prAttachmentTooltip(part)"
-                        (click)="openPrPart(part)"
-                      >
-                        <span class="truncate">{{ prAttachmentLabel(part) }}</span>
-                      </button>
-                    }
-                  </div>
-                }
-                @if (queuedQuotes(item).length > 0) {
-                  <div class="mt-1.5 flex w-full flex-col gap-1" data-testid="queue-quotes">
-                    @for (quote of queuedQuotes(item); track $index) {
-                      <blockquote
-                        class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2 py-1 text-left text-xs break-words whitespace-pre-wrap"
-                        data-testid="queue-quote"
-                      >
-                        {{ quote.text }}
-                      </blockquote>
-                    }
-                  </div>
-                }
-              </div>
-            }
-            <div class="flex justify-end">
-              <button
-                hlmBtn
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="clear-queue"
-                (click)="clearQueued()"
-                i18n
-              >
-                Clear queue
-              </button>
-            </div>
-          </div>
-        }
         @for (divider of trailingDividers(); track divider.beforeIndex) {
           <div
             class="text-muted-foreground flex items-center gap-3 text-xs"
@@ -1492,6 +1351,206 @@ function greetingFor(hour: number): string {
                 [attr.data-beam-state]="beamAttention() ? 'attention' : 'working'"
                 class="composer-border-beam pointer-events-none absolute -inset-px z-10 rounded-[20px]"
               ></div>
+            }
+            @if (queue().length > 0) {
+              <div
+                class="border-border/60 -mx-3 -mt-3 mb-1 flex flex-col gap-1 border-b px-3 pt-2.5 pb-2"
+                data-testid="queue"
+              >
+                <div class="flex items-center justify-between gap-2 px-1 pb-0.5 text-xs">
+                  <div class="flex items-baseline gap-1.5">
+                    <span
+                      class="text-foreground font-medium tabular-nums"
+                      data-testid="queue-count"
+                      i18n
+                    >
+                      {{ queue().length }} queued
+                    </span>
+                    <span class="text-muted-foreground" i18n>sends after this turn</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="text-muted-foreground hover:text-foreground cursor-pointer text-xs transition-colors"
+                    data-testid="clear-queue"
+                    (click)="clearQueued()"
+                    i18n
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div class="flex max-h-40 flex-col gap-0.5 overflow-y-auto">
+                  @for (item of queue(); track item.id; let i = $index) {
+                    <div
+                      class="group/queue-item hover:bg-muted/60 flex flex-col gap-1 rounded-lg px-1.5 py-1.5 text-sm transition-colors"
+                      [class.bg-muted/60]="editingQueued() === item.id"
+                      [class.ring-1]="dragOverQueueId() === item.id"
+                      [class.ring-primary/50]="dragOverQueueId() === item.id"
+                      [class.opacity-50]="draggedQueueId() === item.id"
+                      data-testid="queued-message"
+                      [attr.data-queue-id]="item.id"
+                      [attr.draggable]="queue().length > 1 && editingQueued() !== item.id"
+                      (dragstart)="onQueueDragStart($event, item.id)"
+                      (dragover)="onQueueDragOver($event, item.id)"
+                      (dragleave)="onQueueDragLeave(item.id)"
+                      (drop)="onQueueDrop($event, item.id)"
+                      (dragend)="onQueueDragEnd()"
+                    >
+                      <div class="flex min-w-0 items-center gap-1.5">
+                        @if (queue().length > 1) {
+                          <svg
+                            aria-hidden="true"
+                            class="text-muted-foreground/50 size-3.5 shrink-0 cursor-grab opacity-0 transition-opacity group-hover/queue-item:opacity-100"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                          >
+                            <circle cx="9" cy="6" r="1.5" />
+                            <circle cx="15" cy="6" r="1.5" />
+                            <circle cx="9" cy="12" r="1.5" />
+                            <circle cx="15" cy="12" r="1.5" />
+                            <circle cx="9" cy="18" r="1.5" />
+                            <circle cx="15" cy="18" r="1.5" />
+                          </svg>
+                        }
+                        @if (editingQueued() === item.id) {
+                          <input
+                            hlmInput
+                            data-testid="queue-edit-input"
+                            class="h-7 flex-1 text-sm"
+                            [value]="queuedText(item)"
+                            (keydown.enter)="
+                              $event.preventDefault();
+                              commitQueuedEdit(item, $any($event.target).value)
+                            "
+                            (keydown.escape)="editingQueued.set(null)"
+                            (blur)="commitQueuedEdit(item, $any($event.target).value)"
+                          />
+                        } @else {
+                          <span
+                            class="text-foreground min-w-0 flex-1 truncate text-sm"
+                            [title]="queuedText(item)"
+                            >{{ queuedText(item) }}</span
+                          >
+                        }
+                        <div class="flex shrink-0 items-center gap-0.5">
+                          @if (editingQueued() !== item.id) {
+                            <button
+                              type="button"
+                              class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-opacity group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100"
+                              data-testid="queue-edit"
+                              (click)="editingQueued.set(item.id)"
+                              aria-label="Edit"
+                              i18n-aria-label
+                            >
+                              <svg
+                                aria-hidden="true"
+                                class="size-3.5"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                              </svg>
+                            </button>
+                          }
+                          <button
+                            type="button"
+                            class="bg-muted/80 hover:bg-muted text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-opacity group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 disabled:pointer-events-none disabled:opacity-30"
+                            data-testid="queue-up"
+                            [disabled]="i === 0"
+                            (click)="moveQueued(item.id, -1)"
+                            aria-label="Move up"
+                            i18n-aria-label
+                          >
+                            <svg
+                              aria-hidden="true"
+                              class="size-3.5"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M12 19V5" />
+                              <path d="m5 12 7-7 7 7" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md transition-colors"
+                            data-testid="queue-remove"
+                            (click)="removeQueued(item.id)"
+                            aria-label="Remove"
+                            i18n-aria-label
+                          >
+                            <svg
+                              aria-hidden="true"
+                              class="size-3.5"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M18 6 6 18" />
+                              <path d="m6 6 12 12" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                      @if (queuedImages(item).length > 0) {
+                        <app-image-strip [images]="queuedImages(item)" />
+                      }
+                      @if (queuedIssues(item).length > 0) {
+                        <div class="flex flex-wrap gap-1.5 ps-1" data-testid="queue-issue-pills">
+                          @for (part of queuedIssues(item); track $index) {
+                            <button
+                              type="button"
+                              class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs"
+                              data-testid="queue-issue-pill"
+                              [title]="part.state"
+                              (click)="openIssuePart(part)"
+                            >
+                              <span class="truncate">{{ issuePartLabel(part) }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
+                      @if (queuedPullRequests(item).length > 0) {
+                        <div class="flex flex-wrap gap-1.5 ps-1" data-testid="queue-pr-pills">
+                          @for (part of queuedPullRequests(item); track $index) {
+                            <button
+                              type="button"
+                              class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors"
+                              data-testid="queue-pr-pill"
+                              [title]="prAttachmentTooltip(part)"
+                              (click)="openPrPart(part)"
+                            >
+                              <span class="truncate">{{ prAttachmentLabel(part) }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
+                      @if (queuedQuotes(item).length > 0) {
+                        <div class="flex w-full flex-col gap-1 ps-1" data-testid="queue-quotes">
+                          @for (quote of queuedQuotes(item); track $index) {
+                            <blockquote
+                              class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2 py-1 text-left text-xs break-words whitespace-pre-wrap"
+                              data-testid="queue-quote"
+                            >
+                              {{ quote.text }}
+                            </blockquote>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
             }
             @if (images().length > 0) {
               <app-image-strip
@@ -3081,6 +3140,8 @@ export class SessionView implements OnInit {
     return !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned');
   });
   protected readonly editingQueued = signal<MessageId | null>(null);
+  protected readonly draggedQueueId = signal<MessageId | null>(null);
+  protected readonly dragOverQueueId = signal<MessageId | null>(null);
   /** The send mode this Session chose; until it does, the Setting’s default. */
   protected readonly sendMode = signal<SendMode | null>(null);
   private readonly defaultSendMode = signal<SendMode>('queue');
@@ -4902,16 +4963,19 @@ export class SessionView implements OnInit {
   }
 
   protected onDragEnter(event: DragEvent): void {
+    if (this.draggedQueueId() !== null) return;
     event.preventDefault();
     this.dragCount += 1;
     this.dragging.set(true);
   }
 
   protected onDragOver(event: DragEvent): void {
+    if (this.draggedQueueId() !== null) return;
     event.preventDefault();
   }
 
   protected onDragLeave(): void {
+    if (this.draggedQueueId() !== null) return;
     this.dragCount -= 1;
     if (this.dragCount <= 0) {
       this.dragCount = 0;
@@ -4920,6 +4984,7 @@ export class SessionView implements OnInit {
   }
 
   protected onDrop(event: DragEvent): void {
+    if (this.draggedQueueId() !== null) return;
     event.preventDefault();
     this.dragCount = 0;
     this.dragging.set(false);
@@ -5647,6 +5712,51 @@ export class SessionView implements OnInit {
     if (moved === undefined) return;
     queue.splice(target, 0, moved);
     void this.saveQueue(queue);
+  }
+
+  protected onQueueDragStart(event: DragEvent, id: MessageId): void {
+    this.draggedQueueId.set(id);
+    if (event.dataTransfer !== null) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', id);
+    }
+  }
+
+  protected onQueueDragOver(event: DragEvent, id: MessageId): void {
+    if (this.draggedQueueId() === null || this.draggedQueueId() === id) return;
+    event.preventDefault();
+    if (event.dataTransfer !== null) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    this.dragOverQueueId.set(id);
+  }
+
+  protected onQueueDragLeave(id: MessageId): void {
+    if (this.dragOverQueueId() === id) {
+      this.dragOverQueueId.set(null);
+    }
+  }
+
+  protected onQueueDrop(event: DragEvent, targetId: MessageId): void {
+    const sourceId = this.draggedQueueId();
+    this.draggedQueueId.set(null);
+    this.dragOverQueueId.set(null);
+    if (sourceId === null || sourceId === targetId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const queue = [...this.queue()];
+    const fromIndex = queue.findIndex((item) => item.id === sourceId);
+    const toIndex = queue.findIndex((item) => item.id === targetId);
+    if (fromIndex === -1 || toIndex === -1) return;
+    const [moved] = queue.splice(fromIndex, 1);
+    if (moved === undefined) return;
+    queue.splice(toIndex, 0, moved);
+    void this.saveQueue(queue);
+  }
+
+  protected onQueueDragEnd(): void {
+    this.draggedQueueId.set(null);
+    this.dragOverQueueId.set(null);
   }
 
   protected removeQueued(id: MessageId): void {

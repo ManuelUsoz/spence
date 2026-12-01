@@ -1325,6 +1325,14 @@
         <source>Unresolve conversation</source>
         <target state="translated">Reabrir conversación</target>
       </trans-unit>
+      <trans-unit id="8583168895906416385" datatype="html">
+        <source><x id="PH" equiv-text="name"/> — Approved</source>
+        <target state="translated"><x id="PH" equiv-text="name"/> — Aprobado</target>
+      </trans-unit>
+      <trans-unit id="5780044261569739011" datatype="html">
+        <source><x id="PH" equiv-text="name"/> — Changes requested</source>
+        <target state="translated"><x id="PH" equiv-text="name"/> — Cambios solicitados</target>
+      </trans-unit>
       <trans-unit id="383181061702648553" datatype="html">
         <source>Queued</source>
         <target state="translated">En cola</target>
@@ -2658,30 +2666,6 @@
         <source>Fork</source>
         <target>Bifurcar</target>
       </trans-unit>
-      <trans-unit id="7710664212846475264" datatype="html">
-        <source> queued <x id="INTERPOLATION" equiv-text="{{ i + 1 }}"/> </source>
-        <target> en cola <x id="INTERPOLATION" equiv-text="{{ i + 1 }}"/> </target>
-      </trans-unit>
-      <trans-unit id="8502065112576581103" datatype="html">
-        <source>Move up</source>
-        <target>Subir</target>
-      </trans-unit>
-      <trans-unit id="2207764482815871800" datatype="html">
-        <source>Move down</source>
-        <target>Bajar</target>
-      </trans-unit>
-      <trans-unit id="7585826646011739428" datatype="html">
-        <source>Edit</source>
-        <target>Editar</target>
-      </trans-unit>
-      <trans-unit id="4814285799071780083" datatype="html">
-        <source>Remove</source>
-        <target>Quitar</target>
-      </trans-unit>
-      <trans-unit id="922576900623492049" datatype="html">
-        <source> Clear queue </source>
-        <target> Vaciar la cola </target>
-      </trans-unit>
       <trans-unit id="562599309950026101" datatype="html">
         <source>Start fresh</source>
         <target state="translated">Empezar de cero</target>
@@ -2733,6 +2717,26 @@
       <trans-unit id="9142944116202311057" datatype="html">
         <source>Dismiss context nudge</source>
         <target state="translated">Descartar aviso de contexto</target>
+      </trans-unit>
+      <trans-unit id="2541415021616555960" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> queued </source>
+        <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> en cola </target>
+      </trans-unit>
+      <trans-unit id="1689520518421306095" datatype="html">
+        <source>sends after this turn</source>
+        <target state="translated">se envía después de este turno</target>
+      </trans-unit>
+      <trans-unit id="7585826646011739428" datatype="html">
+        <source>Edit</source>
+        <target>Editar</target>
+      </trans-unit>
+      <trans-unit id="8502065112576581103" datatype="html">
+        <source>Move up</source>
+        <target>Subir</target>
+      </trans-unit>
+      <trans-unit id="4814285799071780083" datatype="html">
+        <source>Remove</source>
+        <target>Quitar</target>
       </trans-unit>
       <trans-unit id="7741958893026235514" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> can&apos;t take images. Remove them to send. </source>

@@ -10,6 +10,7 @@ import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
   template: `<app-markdown-view
     [text]="text()"
     [settled]="settled()"
+    [richHtml]="richHtml()"
     [isAllowedLink]="isAllowedExternalUrl"
     (openLink)="opened.push($event)"
   />`,
@@ -18,15 +19,21 @@ class Host {
   readonly isAllowedExternalUrl = isAllowedExternalUrl;
   readonly text = signal('');
   readonly settled = signal(false);
+  readonly richHtml = signal(false);
   readonly opened: Array<string> = [];
 }
 
-const render = (text: string, settled = true): { fixture: ComponentFixture<Host>; host: Host } => {
+const render = (
+  text: string,
+  settled = true,
+  richHtml = false,
+): { fixture: ComponentFixture<Host>; host: Host } => {
   TestBed.configureTestingModule({ imports: [Host] });
   const fixture = TestBed.createComponent(Host);
   const host = fixture.componentInstance;
   host.text.set(text);
   host.settled.set(settled);
+  host.richHtml.set(richHtml);
   fixture.detectChanges();
   return { fixture, host };
 };
@@ -254,5 +261,47 @@ const x = 1;
     host.settled.set(true);
     fixture.detectChanges();
     await vi.waitFor(() => expect(window.getSelection()?.toString()).toBe('Hello'));
+  });
+
+  it('renders GitHub Copilot-style rich HTML safely when richHtml is enabled', () => {
+    const copilotBody = `<!-- ccr-overview-v2 -->
+
+**Approval recommended**
+
+<details>
+<summary><strong>What changed in this PR</strong></summary>
+
+Updates suggested names.
+
+| File | Description |
+| --- | --- |
+| \`src/app.ts\` | Removes parentheses |
+
+</details>
+
+<sub> Review effort: Balanced </sub>
+
+<script>alert("x")</script>`;
+
+    const { fixture } = render(copilotBody, true, true);
+    const element = root(fixture);
+
+    // HTML comment is stripped, not shown as code
+    expect(element.textContent).not.toContain('ccr-overview-v2');
+
+    // <details> and <summary><strong> render as native collapsible details
+    const details = element.querySelector('[data-testid="markdown-details"]');
+    expect(details?.tagName).toBe('DETAILS');
+    expect(details?.querySelector('summary strong')?.textContent).toBe('What changed in this PR');
+    expect(details?.querySelector('table tbody td code')?.textContent).toBe('src/app.ts');
+
+    // <sub> renders as <sub>, not inline code
+    const sub = element.querySelector('[data-testid="markdown-sub"]');
+    expect(sub?.tagName).toBe('SUB');
+    expect(sub?.textContent?.trim()).toBe('Review effort: Balanced');
+    expect(element.querySelector('[data-testid="markdown-html-inline"]')).toBeNull();
+
+    // Unsafe <script> is still never executed
+    expect(element.querySelector('script')).toBeNull();
   });
 });
