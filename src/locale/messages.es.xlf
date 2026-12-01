@@ -4988,13 +4988,13 @@
         <source>Auto-detect (e.g. npm ci, mvn test-compile)</source>
         <target state="translated">Detectar automáticamente (p. ej., npm ci, mvn test-compile)</target>
       </trans-unit>
-      <trans-unit id="4474272030538394301" datatype="html">
-        <source> Files to copy into new Worktrees </source>
-        <target> Archivos para copiar a los Worktrees nuevos </target>
+      <trans-unit id="6889555743767413858" datatype="html">
+        <source> Copy local untracked files on creation </source>
+        <target state="translated"> Copiar archivos locales sin seguimiento al crear </target>
       </trans-unit>
-      <trans-unit id="5557844599671582046" datatype="html">
-        <source>One Project-relative file per line (e.g. .env.local)</source>
-        <target>Una ruta de archivo relativa al Proyecto por línea (p. ej., .env.local)</target>
+      <trans-unit id="3789821408569949847" datatype="html">
+        <source>One Project-relative file per line (e.g. .env, .env.local)</source>
+        <target state="translated">Una ruta de archivo relativa al Proyecto por línea (p. ej., .env, .env.local)</target>
       </trans-unit>
       <trans-unit id="8089516367159666560" datatype="html">
         <source> Pull request target remote </source>
@@ -5228,22 +5228,6 @@
         <source>Jump</source>
         <target state="translated">Saltar</target>
       </trans-unit>
-      <trans-unit id="7310449499521985347" datatype="html">
-        <source>Terminals · <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/></source>
-        <target state="translated">Terminals · <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/></target>
-      </trans-unit>
-      <trans-unit id="7528547747093973260" datatype="html">
-        <source>Close terminal</source>
-        <target state="translated">Cerrar terminal</target>
-      </trans-unit>
-      <trans-unit id="7519858994976143939" datatype="html">
-        <source> Send selection to new Session </source>
-        <target state="translated">Enviar la selección a una Session nueva</target>
-      </trans-unit>
-      <trans-unit id="2046665514525436333" datatype="html">
-        <source> New terminal </source>
-        <target state="translated"> Nuevo terminal </target>
-      </trans-unit>
       <trans-unit id="237386858466187448" datatype="html">
         <source> Loading terminals… </source>
         <target state="translated"> Cargando terminales… </target>
@@ -5252,9 +5236,53 @@
         <source> Could not load the terminals. </source>
         <target state="translated"> No se pudieron cargar los terminales. </target>
       </trans-unit>
-      <trans-unit id="6710607733926976537" datatype="html">
-        <source> No terminals in this Project yet. </source>
-        <target state="translated"> Aún no hay terminales en este Project. </target>
+      <trans-unit id="7107106839420141959" datatype="html">
+        <source>Open a terminal</source>
+        <target state="translated">Abrir una terminal</target>
+      </trans-unit>
+      <trans-unit id="7062161717425294098" datatype="html">
+        <source> A shell in this Project&apos;s folder. Run scripts, then send a selection to the Composer. </source>
+        <target state="translated"> Una shell en la carpeta de este Project. Ejecuta scripts y luego envía una selección al Composer. </target>
+      </trans-unit>
+      <trans-unit id="5848501149784858236" datatype="html">
+        <source>Shell</source>
+        <target state="translated">Shell</target>
+      </trans-unit>
+      <trans-unit id="6224145635731585379" datatype="html">
+        <source>Default shell</source>
+        <target state="translated">Shell predeterminada</target>
+      </trans-unit>
+      <trans-unit id="8135733579769533106" datatype="html">
+        <source> Open terminal </source>
+        <target state="translated"> Abrir terminal </target>
+      </trans-unit>
+      <trans-unit id="6034434991656550261" datatype="html">
+        <source>Terminals</source>
+        <target state="translated">Terminales</target>
+      </trans-unit>
+      <trans-unit id="7866333275616724169" datatype="html">
+        <source>New terminal</source>
+        <target state="translated">Nueva terminal</target>
+      </trans-unit>
+      <trans-unit id="8700121026680200191" datatype="html">
+        <source>Clear</source>
+        <target state="translated">Limpiar</target>
+      </trans-unit>
+      <trans-unit id="1236604279860679031" datatype="html">
+        <source>Restart</source>
+        <target state="translated">Reiniciar</target>
+      </trans-unit>
+      <trans-unit id="7528547747093973260" datatype="html">
+        <source>Close terminal</source>
+        <target state="translated">Cerrar terminal</target>
+      </trans-unit>
+      <trans-unit id="7414558966451141448" datatype="html">
+        <source> Ask in Session </source>
+        <target state="translated"> Preguntar en Session </target>
+      </trans-unit>
+      <trans-unit id="3765886400143289586" datatype="html">
+        <source> Copy </source>
+        <target state="translated"> Copiar </target>
       </trans-unit>
       <trans-unit id="5566550014793550930" datatype="html">
         <source> Close <x id="INTERPOLATION" equiv-text="{{ closing()?.title }}"/>? </source>
@@ -5272,13 +5300,17 @@
         <source>Could not open a terminal.</source>
         <target state="translated">No se pudo abrir un terminal.</target>
       </trans-unit>
-      <trans-unit id="3130782849652929574" datatype="html">
-        <source>Select some terminal output first.</source>
-        <target state="translated">Seleccioná primero parte de la salida del terminal.</target>
-      </trans-unit>
       <trans-unit id="8820159144858535186" datatype="html">
         <source>Could not close the terminal.</source>
         <target state="translated">No se pudo cerrar el terminal.</target>
+      </trans-unit>
+      <trans-unit id="2255543138556530409" datatype="html">
+        <source>Could not copy the selection.</source>
+        <target state="translated">No se pudo copiar la selección.</target>
+      </trans-unit>
+      <trans-unit id="3130782849652929574" datatype="html">
+        <source>Select some terminal output first.</source>
+        <target state="translated">Seleccioná primero parte de la salida del terminal.</target>
       </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>
@@ -5287,10 +5319,6 @@
       <trans-unit id="5098084124510827251" datatype="html">
         <source>Worktrees</source>
         <target state="translated">Worktrees</target>
-      </trans-unit>
-      <trans-unit id="6034434991656550261" datatype="html">
-        <source>Terminals</source>
-        <target state="translated">Terminales</target>
       </trans-unit>
       <trans-unit id="6525992200793369583" datatype="html">
         <source> Prune stale Worktrees </source>

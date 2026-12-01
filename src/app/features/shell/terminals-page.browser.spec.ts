@@ -58,7 +58,7 @@ const setup = (options: {
     }),
   );
   return render(TerminalsPage, {
-    inputs: { projectId, projectName: 'P1' },
+    inputs: { projectId },
     providers: [{ provide: DESKTOP_LAYER, useValue: layer }],
   });
 };
@@ -76,9 +76,9 @@ describe('TerminalsPage', () => {
   });
 
   it('creates a Terminal', async () => {
-    await setup({});
+    await setup({ initial: [info('a', 'Alpha')] });
     fireEvent.click(await screen.findByTestId('terminal-create'));
-    await waitFor(() => expect(screen.getAllByTestId('terminal-item')).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByTestId('terminal-item')).toHaveLength(2));
   });
 
   it('replays the scrollback when mounted again', async () => {
@@ -116,17 +116,129 @@ describe('TerminalsPage', () => {
     const page = fixture.componentInstance as unknown as {
       activeTerm: () => { selectAll: () => void } | null;
     };
+    expect(screen.queryByTestId('terminal-selection-toolbar')).toBeNull();
+    expect(screen.queryByTestId('terminal-send-to-session')).toBeNull();
     page.activeTerm()?.selectAll();
+    expect(await screen.findByTestId('terminal-selection-toolbar')).toBeTruthy();
     fireEvent.click(await screen.findByTestId('terminal-send-to-session'));
     const quote = TestBed.inject(TerminalsState).pendingQuote();
     expect(quote?.text).toContain('composer-quote-xyz');
     expect(quote?.messageId).toBeUndefined();
   });
 
+  it('shows the selected name and folder in the view header, with no Split right', async () => {
+    await setup({ initial: [info('a', 'Alpha')] });
+    expect((await screen.findByTestId('terminal-header-name')).textContent).toContain('Alpha');
+    expect(screen.getByTestId('terminal-header-cwd').textContent).toContain('C:/p1');
+    expect(screen.queryByText(/split right/i)).toBeNull();
+    expect(screen.queryByLabelText(/split right/i)).toBeNull();
+    expect(screen.getByLabelText('Clear')).toBeTruthy();
+    expect(screen.getByLabelText('Restart')).toBeTruthy();
+  });
+
+  it('restarts a Terminal into a new selected one', async () => {
+    const kills: string[] = [];
+    await setup({ initial: [info('a', 'Alpha')], kills });
+    fireEvent.click(await screen.findByTestId('terminal-restart'));
+    await waitFor(() => expect(kills).toEqual(['a']));
+    await waitFor(() =>
+      expect(screen.getByTestId('terminal-header-name').textContent).toContain('Terminal'),
+    );
+    expect(screen.getAllByTestId('terminal-item')).toHaveLength(1);
+  });
+
+  it('shows the empty state with Open terminal and a shell select, no Run in picker', async () => {
+    await setup({});
+    expect(await screen.findByTestId('terminals-empty')).toBeTruthy();
+    expect(screen.getByTestId('terminal-shell-select')).toBeTruthy();
+    expect(screen.queryByText(/run in/i)).toBeNull();
+    fireEvent.click(screen.getByTestId('terminal-open-empty'));
+    await waitFor(() => expect(screen.getAllByTestId('terminal-item')).toHaveLength(1));
+  });
+
+  it('shows name and folder in each list row', async () => {
+    await setup({ initial: [info('a', 'Alpha')] });
+    const item = await screen.findByTestId('terminal-item');
+    expect(item.textContent).toContain('Alpha');
+    expect(item.textContent).toContain('C:/p1');
+  });
+
   it('toasts when creating fails', async () => {
     const error = vi.spyOn(toast, 'error');
-    await setup({ failCreate: true });
+    await setup({ initial: [info('a', 'Alpha')], failCreate: true });
     fireEvent.click(await screen.findByTestId('terminal-create'));
     await waitFor(() => expect(error).toHaveBeenCalled());
+  });
+
+  it('uses h-12 headers and omits the project name from the Terminals heading', async () => {
+    await setup({ initial: [info('a', 'Alpha')] });
+    const sidebarHeader = await screen.findByTestId('terminals-sidebar-header');
+    const terminalHeader = screen.getByTestId('terminal-header');
+    expect(sidebarHeader.className).toContain('h-12');
+    expect(terminalHeader.className).toContain('h-12');
+    expect(sidebarHeader.textContent?.trim()).toBe('Terminals');
+  });
+
+  it('applies the app theme and mono font to xterm and reacts to color-scheme changes', async () => {
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const originalMatchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      if (query === '(prefers-color-scheme: dark)') {
+        return {
+          matches: false,
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
+            if (typeof cb === 'function') listeners.add(cb);
+          },
+          removeEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
+            if (typeof cb === 'function') listeners.delete(cb);
+          },
+          dispatchEvent: () => true,
+        } as MediaQueryList;
+      }
+      return originalMatchMedia(query);
+    });
+
+    const { fixture } = await setup({ initial: [info('a', 'Alpha')] });
+    await screen.findByTestId('terminal-view');
+
+    const page = fixture.componentInstance as unknown as {
+      activeTerm: () => {
+        options: {
+          fontFamily?: string;
+          theme?: {
+            background?: string;
+            foreground?: string;
+            cursor?: string;
+            selectionBackground?: string;
+            green?: string;
+          };
+        };
+      } | null;
+    };
+
+    const term = page.activeTerm();
+    expect(term).not.toBeNull();
+    expect(term?.options.fontFamily).toContain('Goeist Mono');
+    const lightTheme = term?.options.theme;
+    expect(lightTheme?.background).toBeTruthy();
+    expect(lightTheme?.foreground).toBeTruthy();
+    expect(lightTheme?.cursor).toBeTruthy();
+    expect(lightTheme?.selectionBackground).toBeTruthy();
+    expect(lightTheme?.green).toBeTruthy();
+
+    document.documentElement.style.setProperty('--background', 'oklch(0.09 0 0)');
+    try {
+      for (const listener of listeners) {
+        listener({ matches: true } as MediaQueryListEvent);
+      }
+      expect(term?.options.theme?.background).not.toBe(lightTheme?.background);
+      expect(term?.options.theme?.selectionBackground).not.toBe(lightTheme?.selectionBackground);
+    } finally {
+      document.documentElement.style.removeProperty('--background');
+    }
   });
 });

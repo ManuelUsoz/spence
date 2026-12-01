@@ -34,7 +34,7 @@ describe('Terminal output sent to a new Session', () => {
       }),
     );
     const { fixture } = await render(TerminalsPage, {
-      inputs: { projectId, projectName: 'P1' },
+      inputs: { projectId },
       providers: [{ provide: DESKTOP_LAYER, useValue: layer }],
     });
     await waitFor(() =>

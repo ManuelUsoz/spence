@@ -117,7 +117,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
           } @else if (terminalsState.open()) {
             @if (activeProject(); as project) {
               @if (project.device === undefined) {
-                <app-terminals-page [projectId]="project.id" [projectName]="project.name" />
+                <app-terminals-page [projectId]="project.id" />
               } @else {
                 <p class="text-muted-foreground p-6 text-sm" i18n>
                   Terminals are available for Local Projects only.
