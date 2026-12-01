@@ -3,18 +3,28 @@
 // Runs every gate concurrently and prints one line per step plus the tail of any failure,
 // so a human or an agent can loop "change -> verify -> fix" without reading full logs.
 //
+// Locally the default is affected mode: the slow steps (test-electron, test-renderer, i18n) run only
+// on what changed against origin/main (merge-base, plus staged, unstaged and untracked files) and
+// are skipped when nothing they check changed; the rules are in scripts/verify-affected.mjs.
+// With CI set (GitHub Actions) or --full every step runs in full.
+//
 //   node scripts/verify.mjs              all steps concurrently, kills the rest on the first failure
+//   node scripts/verify.mjs --full       every step in full, whatever changed
 //   node scripts/verify.mjs --all        run every step even after a failure
-//   node scripts/verify.mjs lint test    only the named steps
+//   node scripts/verify.mjs lint test    only the named steps (still affected mode unless --full)
 //   node scripts/verify.mjs --jobs=3     limit concurrency (default: one per 3 cores, at least 2)
 //   node scripts/verify.mjs --json       also write .verify/last.json (machine-readable result)
 //   node scripts/verify.mjs --list       print the step names
+//   VERIFY_BASE=<ref>                    compare against <ref> instead of origin/main
+//                                        (VERIFY_BASE=HEAD: only uncommitted work counts)
 //
 // Steps share no output, so order only matters for fail-fast: the slow ones start first so the
 // wall time is the slowest step, not the sum. Exit code: 0 when every selected step passed.
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
+import { changedFiles } from './e2e/affected.mjs';
+import { planAffected, relatedCommand } from './verify-affected.mjs';
 
 /** Slowest first: with a concurrency cap the long steps must not start last. */
 const STEPS = [
@@ -49,7 +59,87 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 
-const selected = names.length > 0 ? names.map((n) => STEPS.find((s) => s.name === n)) : STEPS;
+/** Affected mode: what changed against the base and which steps it reaches. Undefined: run in full. */
+function planVerify() {
+  const base = process.env['VERIFY_BASE'] || 'origin/main';
+  const git = (...gitArgs) =>
+    execFileSync('git', gitArgs, {
+      encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  const lines = (text) => text.split('\n').filter(Boolean);
+  let from;
+  try {
+    from = git('merge-base', base, 'HEAD');
+  } catch {
+    console.log(`verify: full mode (cannot resolve ${base} to find what changed)`);
+    return undefined;
+  }
+  // Committed since the merge-base plus staged and unstaged edits, and untracked files by content.
+  const marker = /i18n|\$localize/;
+  const i18nFiles = [
+    ...lines(git('diff', '--name-only', '-G', marker.source, from, '--', 'src')),
+    ...lines(git('ls-files', '--others', '--exclude-standard', '--', 'src')).filter((f) => {
+      try {
+        return marker.test(readFileSync(f, 'utf8'));
+      } catch {
+        return false;
+      }
+    }),
+  ];
+  const featuresWithSpecs = readdirSync('src/app/features', { recursive: true })
+    .map((f) => String(f).replaceAll('\\', '/'))
+    .filter((f) => f.endsWith('.spec.ts') && !f.endsWith('.browser.spec.ts'))
+    .map((f) => f.split('/')[0]);
+  const plan = planAffected(changedFiles(base, { workingTree: true }), {
+    i18nFiles,
+    featuresWithSpecs,
+  });
+  const scope = `${plan.files.length} changed files vs ${base}`;
+  console.log(
+    plan.global
+      ? `verify: affected mode (${scope}; ${plan.global} changed, so every step runs in full)`
+      : `verify: affected mode (${scope}; --full runs everything)`,
+  );
+  return plan;
+}
+
+/** The command of a step narrowed to the affected files; undefined runs the step as configured. */
+function affectedCommand(name, stepArgs) {
+  if (name === 'test-electron') {
+    const script = JSON.parse(readFileSync('package.json', 'utf8')).scripts['test:electron'];
+    return relatedCommand(script, stepArgs.related);
+  }
+  if (name === 'test-renderer') {
+    const includes = stepArgs.include.map((glob) => `--include="${glob}"`).join(' ');
+    return `npm run --silent test -- ${includes}`;
+  }
+  return undefined;
+}
+
+const ci = Boolean(process.env['CI']) && !['0', 'false'].includes(process.env['CI']);
+const affected = !ci && !flags.has('--full') ? planVerify() : undefined;
+if (!affected && (ci || flags.has('--full'))) {
+  console.log(`verify: full mode (${ci ? 'CI' : '--full'})`);
+}
+
+const requested = names.length > 0 ? names.map((n) => STEPS.find((s) => s.name === n)) : STEPS;
+const skippedSteps = [];
+const selected = [];
+for (const step of requested) {
+  const planned = affected?.steps[step.name];
+  if (planned?.mode === 'skip') {
+    skippedSteps.push({ name: step.name, reason: planned.reason });
+    console.log(`SKIP  ${step.name}  (${planned.reason})`);
+  } else if (planned?.mode === 'affected') {
+    const cmd = affectedCommand(step.name, planned.args);
+    selected.push(cmd ? { ...step, cmd, affected: true } : step);
+  } else {
+    selected.push(step);
+  }
+}
+
 const failFast = !flags.has('--all');
 // About one step per 3 cores: the git-heavy electron specs time out when every step fights for the CPU.
 const jobs = Math.max(
@@ -99,10 +189,12 @@ function runStep(step) {
         name: step.name,
         ok,
         ms,
+        ...(step.affected ? { affected: true } : {}),
         ...(ok ? {} : { tail: output.trimEnd().split('\n').slice(-TAIL_LINES).join('\n') }),
       };
       results.set(step.name, result);
-      console.log(`${ok ? 'PASS' : 'FAIL'}  ${step.name}  (${(ms / 1000).toFixed(1)}s)`);
+      const note = step.affected ? ', affected' : '';
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${step.name}  (${(ms / 1000).toFixed(1)}s${note})`);
       if (!ok) {
         console.log(result.tail.replace(/^/gm, '      '));
         if (failFast && !aborted) {
@@ -132,18 +224,23 @@ const ordered = selected.map((s) => results.get(s.name)).filter(Boolean);
 const failed = ordered.filter((r) => !r.ok);
 const skipped = selected.length - ordered.length;
 const sum = ordered.reduce((total, r) => total + r.ms, 0);
+const modeNote = affected ? `, affected: ${skippedSteps.length} skipped, --full runs all` : '';
 console.log(
   failed.length === 0
-    ? `\nverify: OK (${ordered.length} steps, ${(wall / 1000).toFixed(1)}s wall, ${(sum / 1000).toFixed(1)}s serial-equivalent)`
-    : `\nverify: FAILED at ${failed.map((r) => r.name).join(', ')}${skipped > 0 ? ` (${skipped} not finished; use --all)` : ''}`,
+    ? `\nverify: OK (${ordered.length} steps, ${(wall / 1000).toFixed(1)}s wall, ${(sum / 1000).toFixed(1)}s serial-equivalent${modeNote})`
+    : `\nverify: FAILED at ${failed.map((r) => r.name).join(', ')}${skipped > 0 ? ` (${skipped} not finished; use --all)` : ''}${affected ? ' (affected mode)' : ''}`,
 );
 
 if (flags.has('--json')) {
   mkdirSync('.verify', { recursive: true });
-  writeFileSync(
-    '.verify/last.json',
-    `${JSON.stringify({ ok: failed.length === 0, wallMs: wall, results: ordered }, null, 2)}\n`,
-  );
+  const report = {
+    ok: failed.length === 0,
+    mode: affected ? 'affected' : 'full',
+    wallMs: wall,
+    results: ordered,
+    skipped: skippedSteps,
+  };
+  writeFileSync('.verify/last.json', `${JSON.stringify(report, null, 2)}\n`);
 }
 
 process.exit(failed.length === 0 ? 0 : 1);
