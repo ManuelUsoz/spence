@@ -909,6 +909,7 @@ export class SessionError extends Schema.TaggedError<SessionError>()('SessionErr
     'NotRunning',
     'Unsupported',
     'MemoryLost',
+    'MissingWorktree',
     'AgentNotInstalled',
     'AgentNeedsLogin',
     'AgentCantStart',

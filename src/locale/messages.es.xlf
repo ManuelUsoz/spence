@@ -1858,6 +1858,10 @@
         <source>None (skip project setup)</source>
         <target state="translated">Ninguno (omitir preparación del proyecto)</target>
       </trans-unit>
+      <trans-unit id="3104792661847307524" datatype="html">
+        <source>Copy Project files</source>
+        <target>Copiar archivos del Proyecto</target>
+      </trans-unit>
       <trans-unit id="9074122168187634588" datatype="html">
         <source> Created when you send the first message. Uncommitted changes stay in the current checkout. </source>
         <target state="translated"> Se crea al enviar el primer mensaje. Los cambios sin confirmar se quedan en el checkout actual. </target>
@@ -1865,6 +1869,14 @@
       <trans-unit id="7954797910368197666" datatype="html">
         <source> Preparing the worktree… </source>
         <target state="translated"> Preparando el worktree… </target>
+      </trans-unit>
+      <trans-unit id="8148059346209326700" datatype="html">
+        <source>Retry setup</source>
+        <target>Reintentar la preparación</target>
+      </trans-unit>
+      <trans-unit id="5232680384897354575" datatype="html">
+        <source> Continue without setup </source>
+        <target> Continuar sin preparar </target>
       </trans-unit>
       <trans-unit id="5528379321345821347" datatype="html">
         <source>Current checkout</source>
@@ -1914,9 +1926,17 @@
         <source>Could not create the worktree.</source>
         <target state="translated">No se pudo crear el worktree.</target>
       </trans-unit>
+      <trans-unit id="8748870832050874467" datatype="html">
+        <source>Could not resume worktree setup.</source>
+        <target>No se pudo reanudar la preparación del worktree.</target>
+      </trans-unit>
       <trans-unit id="2066051042414153016" datatype="html">
         <source>Worktree setup command failed.</source>
         <target state="translated">Falló el comando de preparación del worktree.</target>
+      </trans-unit>
+      <trans-unit id="2782087233753897881" datatype="html">
+        <source>Could not copy Project files.</source>
+        <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
       <trans-unit id="session.contextRing.exactValues" datatype="html">
         <source>Exact values: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</source>
@@ -2637,6 +2657,14 @@
       <trans-unit id="2624190028463468078" datatype="html">
         <source> Drop images to attach </source>
         <target> Suelta im�genes para adjuntarlas </target>
+      </trans-unit>
+      <trans-unit id="6986448361649169088" datatype="html">
+        <source> This Session’s Worktree is missing. Start a new Session on another checkout to continue. </source>
+        <target state="translated"> El Worktree de esta Sesión ya no está disponible. Inicia una nueva Sesión desde otro checkout para continuar. </target>
+      </trans-unit>
+      <trans-unit id="1597860891767668088" datatype="html">
+        <source> New Session </source>
+        <target> Nueva Sesión </target>
       </trans-unit>
       <trans-unit id="7270319413929384317" datatype="html">
         <source> Context is <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>% full. </source>
@@ -3640,10 +3668,6 @@
       <trans-unit id="3737046735199959170" datatype="html">
         <source> Project settings </source>
         <target> Ajustes del Proyecto </target>
-      </trans-unit>
-      <trans-unit id="1597860891767668088" datatype="html">
-        <source> New Session </source>
-        <target> Nueva Sesión </target>
       </trans-unit>
       <trans-unit id="7063032187375639813" datatype="html">
         <source> Locate folder… </source>
@@ -4884,6 +4908,14 @@
         <source>Auto-detect (e.g. npm ci, mvn test-compile)</source>
         <target state="translated">Detectar automáticamente (p. ej., npm ci, mvn test-compile)</target>
       </trans-unit>
+      <trans-unit id="4474272030538394301" datatype="html">
+        <source> Files to copy into new Worktrees </source>
+        <target> Archivos para copiar a los Worktrees nuevos </target>
+      </trans-unit>
+      <trans-unit id="5557844599671582046" datatype="html">
+        <source>One Project-relative file per line (e.g. .env.local)</source>
+        <target>Una ruta de archivo relativa al Proyecto por línea (p. ej., .env.local)</target>
+      </trans-unit>
       <trans-unit id="8089516367159666560" datatype="html">
         <source> Pull request target remote </source>
         <target state="translated"> Remoto de destino para Pull requests </target>
@@ -4911,6 +4943,14 @@
       <trans-unit id="1672348802630090844" datatype="html">
         <source>Could not change the Project settings.</source>
         <target>No se pudieron cambiar los ajustes del Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="7996027614435274345" datatype="html">
+        <source>Could not save the Project files.</source>
+        <target>No se pudieron guardar los archivos del Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="5803823255378033552" datatype="html">
+        <source>Edit Project files</source>
+        <target state="translated">Editar los archivos del Proyecto</target>
       </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>
@@ -5104,6 +5144,110 @@
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
       </trans-unit>
+      <trans-unit id="5098084124510827251" datatype="html">
+        <source>Worktrees</source>
+        <target state="translated">Worktrees</target>
+      </trans-unit>
+      <trans-unit id="6525992200793369583" datatype="html">
+        <source> Prune stale Worktrees </source>
+        <target state="translated"> Purgar Worktrees obsoletos </target>
+      </trans-unit>
+      <trans-unit id="2172902003676402663" datatype="html">
+        <source> Refresh </source>
+        <target state="translated"> Actualizar </target>
+      </trans-unit>
+      <trans-unit id="1308834576331194255" datatype="html">
+        <source>No registered Worktrees.</source>
+        <target state="translated">No hay Worktrees registrados.</target>
+      </trans-unit>
+      <trans-unit id="8572732666383543679" datatype="html">
+        <source>Detached HEAD</source>
+        <target state="translated">HEAD separado</target>
+      </trans-unit>
+      <trans-unit id="6939449511752666567" datatype="html">
+        <source>Bare repository</source>
+        <target state="translated">Repositorio sin árbol de trabajo</target>
+      </trans-unit>
+      <trans-unit id="1728479417094606434" datatype="html">
+        <source>Primary checkout</source>
+        <target state="translated">Copia principal</target>
+      </trans-unit>
+      <trans-unit id="5428454702447505852" datatype="html">
+        <source>Missing</source>
+        <target state="translated">No encontrado</target>
+      </trans-unit>
+      <trans-unit id="7870689051450450957" datatype="html">
+        <source>Locked</source>
+        <target state="translated">Bloqueado</target>
+      </trans-unit>
+      <trans-unit id="1778190654569489580" datatype="html">
+        <source>Uncommitted changes</source>
+        <target>Cambios sin confirmar</target>
+      </trans-unit>
+      <trans-unit id="6352596107300820129" datatype="html">
+        <source>Clean</source>
+        <target>Sin cambios</target>
+      </trans-unit>
+      <trans-unit id="5338359929169505566" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ upstream.ahead }}"/> ahead · <x id="INTERPOLATION_1" equiv-text="{{ upstream.behind }}"/> behind </source>
+        <target> <x id="INTERPOLATION" equiv-text="{{ upstream.ahead }}"/> adelante · <x id="INTERPOLATION_1" equiv-text="{{ upstream.behind }}"/> atrás </target>
+      </trans-unit>
+      <trans-unit id="2406564508635776872" datatype="html">
+        <source>Git status unavailable</source>
+        <target>Estado de Git no disponible</target>
+      </trans-unit>
+      <trans-unit id="5305986767418599675" datatype="html">
+        <source> Created from <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
+        <target state="translated"> Creado desde <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ entry.createdFromBranch }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
+      </trans-unit>
+      <trans-unit id="6697258759316092450" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> linked Sessions</source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ entry.sessions.length }}"/> Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="3706504162625408823" datatype="html">
+        <source> Open folder </source>
+        <target> Abrir carpeta </target>
+      </trans-unit>
+      <trans-unit id="4679787423173091836" datatype="html">
+        <source> See session </source>
+        <target state="translated"> Ver sesión </target>
+      </trans-unit>
+      <trans-unit id="5284060454707865342" datatype="html">
+        <source>This Project does not use Git.</source>
+        <target state="translated">Este Proyecto no usa Git.</target>
+      </trans-unit>
+      <trans-unit id="5299620052551338584" datatype="html">
+        <source>Loading Worktrees…</source>
+        <target state="translated">Cargando Worktrees…</target>
+      </trans-unit>
+      <trans-unit id="7558241319103110198" datatype="html">
+        <source>Could not load Worktrees.</source>
+        <target state="translated">No se pudieron cargar los Worktrees.</target>
+      </trans-unit>
+      <trans-unit id="2918027555126562279" datatype="html">
+        <source>Prune stale Worktrees</source>
+        <target state="translated">Purgar Worktrees obsoletos</target>
+      </trans-unit>
+      <trans-unit id="2037153399638362102" datatype="html">
+        <source>Remove Git registrations for missing Worktrees in <x id="PH" equiv-text="project.name"/>? Existing checkout folders and Sessions are kept.</source>
+        <target state="translated">¿Eliminar los registros de Git de los Worktrees que faltan en <x id="PH" equiv-text="project.name"/>? Se conservan las carpetas existentes y las Sesiones.</target>
+      </trans-unit>
+      <trans-unit id="405111989589730898" datatype="html">
+        <source>Prune</source>
+        <target state="translated">Purgar</target>
+      </trans-unit>
+      <trans-unit id="2610386907928081786" datatype="html">
+        <source>Could not prune stale Worktrees.</source>
+        <target state="translated">No se pudieron purgar los Worktrees obsoletos.</target>
+      </trans-unit>
+      <trans-unit id="5075064749113844855" datatype="html">
+        <source>Untitled Session</source>
+        <target state="translated">Sesión sin título</target>
+      </trans-unit>
+      <trans-unit id="6345600844111424" datatype="html">
+        <source>Could not open the Worktree folder.</source>
+        <target>No se pudo abrir la carpeta del Worktree.</target>
+      </trans-unit>
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>
         <target>Necesita una respuesta</target>
@@ -5135,6 +5279,66 @@
       <trans-unit id="4575548601191287684" datatype="html">
         <source>Plain text</source>
         <target>Texto sin formato</target>
+      </trans-unit>
+      <trans-unit id="6167040702397216509" datatype="html">
+        <source>Staged</source>
+        <target state="translated">Preparado</target>
+      </trans-unit>
+      <trans-unit id="8828286996973840128" datatype="html">
+        <source>Unstaged</source>
+        <target state="translated">Sin preparar</target>
+      </trans-unit>
+      <trans-unit id="9106787316909300982" datatype="html">
+        <source>Untracked</source>
+        <target state="translated">Sin seguimiento</target>
+      </trans-unit>
+      <trans-unit id="4679371106199891013" datatype="html">
+        <source>Ignored</source>
+        <target state="translated">Ignorado</target>
+      </trans-unit>
+      <trans-unit id="578964656550397172" datatype="html">
+        <source>Remove Worktree?</source>
+        <target state="translated">¿Quitar el Worktree?</target>
+      </trans-unit>
+      <trans-unit id="9117403647684528088" datatype="html">
+        <source>Git will remove the checkout folder. Linked Transcripts are kept.</source>
+        <target state="translated">Git quitará la carpeta del Worktree. Se conservan las transcripciones de las Sesiones vinculadas.</target>
+      </trans-unit>
+      <trans-unit id="944856403960785800" datatype="html">
+        <source>Git will remove the checkout folder and discard the listed changes. Linked Transcripts are kept.</source>
+        <target state="translated">Git quitará la carpeta del Worktree y descartará los cambios indicados. Se conservan las transcripciones de las Sesiones vinculadas.</target>
+      </trans-unit>
+      <trans-unit id="4776389683576645610" datatype="html">
+        <source>Checkout</source>
+        <target state="translated">Carpeta del Worktree</target>
+      </trans-unit>
+      <trans-unit id="2322989452497346180" datatype="html">
+        <source>Linked Sessions</source>
+        <target state="translated">Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="9178243629507160181" datatype="html">
+        <source>No linked Sessions</source>
+        <target state="translated">Sin Sesiones vinculadas</target>
+      </trans-unit>
+      <trans-unit id="6828894533447999019" datatype="html">
+        <source>Also delete local branch <x id="branch" equiv-text="branch"/> (merged into <x id="target" equiv-text="target"/>)</source>
+        <target state="translated">Eliminar también la rama local <x id="branch" equiv-text="branch"/> (integrada en <x id="target" equiv-text="target"/>)</target>
+      </trans-unit>
+      <trans-unit id="3159110524647994637" datatype="html">
+        <source>Worktree removed. Local branch kept.</source>
+        <target state="translated">Worktree quitado. Se conservó la rama local.</target>
+      </trans-unit>
+      <trans-unit id="1203811273909278635" datatype="html">
+        <source>Could not remove the Worktree.</source>
+        <target state="translated">No se pudo quitar el Worktree.</target>
+      </trans-unit>
+      <trans-unit id="5536404145004661903" datatype="html">
+        <source>Open Session</source>
+        <target state="translated">Abrir Sesión</target>
+      </trans-unit>
+      <trans-unit id="4873133422523626808" datatype="html">
+        <source>Review again</source>
+        <target state="translated">Revisar de nuevo</target>
       </trans-unit>
       <trans-unit id="7688469227931506204" datatype="html">
         <source>Default effort</source>

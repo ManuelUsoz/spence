@@ -112,6 +112,12 @@ const serve = (served: Served, waitForChanges = Effect.void) =>
         'SourceControl.push': () => Effect.die('not served'),
       }),
       WorktreesRpcs.toLayer({
+        'Worktrees.openFolder': () => Effect.die('Worktrees.openFolder is not served in this test'),
+        'Worktrees.listProject': () => Effect.die('not served'),
+        'Worktrees.reviewRemoval': () => Effect.die('not served'),
+        'Worktrees.remove': () => Effect.die('not served'),
+        'Worktrees.prune': () => Effect.die('not served'),
+        'Worktrees.bindingMissing': () => Effect.succeed(false),
         'Worktrees.list': () =>
           Effect.succeed<WorktreesResult>({
             _tag: 'Available',
@@ -372,11 +378,7 @@ describe('ComposerStatus new worktree', () => {
           output: 'ERR_PNPM_LOCKFILE_MISSING',
         },
       },
-      {
-        _tag: 'Step',
-        step: { id: 'startSession', title: 'Start session in worktree', status: 'done' },
-      },
-      { _tag: 'Done', result: served.prepare },
+      { _tag: 'Done', result: { _tag: 'SetupFailed', detail: 'ERR_PNPM_LOCKFILE_MISSING' } },
     ];
     const fixture = await open(served);
     await chooseMode(fixture, 'mode-new');
@@ -390,7 +392,7 @@ describe('ComposerStatus new worktree', () => {
     const ready = await fixture.componentInstance.prepare('Test setup failure');
     fixture.detectChanges();
 
-    expect(ready).toBe(true);
+    expect(ready).toBe(false);
     expect(served.prepareAsks[0]?.setupCommand).toBe('pnpm install');
     const stepsEl = root(fixture).querySelector('[data-testid="worktree-prep-steps"]');
     expect(stepsEl?.textContent).toContain('Prepare project');

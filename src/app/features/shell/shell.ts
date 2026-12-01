@@ -55,6 +55,8 @@ import { SettingsState } from './settings-state';
 import { TabSwitcher } from './tab-switcher';
 import { WorkspaceRail } from './workspace-rail';
 import { IssuesPage } from './issues-page';
+import { WorktreesPage } from './worktrees-page';
+import { WorktreesPageState } from './worktrees-page-state';
 
 const clampPaneWidth = (container: HTMLElement, width: number): number => {
   const maxAllowed =
@@ -89,6 +91,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     TabSwitcher,
     WorkspaceRail,
     IssuesPage,
+    WorktreesPage,
     SessionConfirmDialog,
     SendToSessionDialog,
   ],
@@ -108,6 +111,10 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
             <div class="min-h-0 flex-1 overflow-y-auto p-6">
               <app-settings-page />
             </div>
+          } @else if (worktreesPageState.open()) {
+            @if (activeProject(); as project) {
+              <app-worktrees-page [project]="project" [appDeviceScope]="project.device" />
+            }
           } @else if (issuesState.open()) {
             @if (activeProject(); as project) {
               @if (project.device === undefined) {
@@ -286,6 +293,7 @@ export class Shell {
   protected readonly settings = inject(SettingsState);
   protected readonly prState = inject(PullRequestsState);
   protected readonly issuesState = inject(IssuesState);
+  protected readonly worktreesPageState = inject(WorktreesPageState);
   protected readonly prPageView = inject(PULL_REQUESTS_PAGE_VIEW);
   private readonly destroyRef = inject(DestroyRef);
   private stopActiveDrag: (() => void) | undefined;
@@ -398,6 +406,7 @@ export class Shell {
       untracked(() => {
         this.settings.set(false);
         this.issuesState.open.set(false);
+        this.worktreesPageState.open.set(false);
         if (this.prState.prPageOpen()) {
           this.prState.closePrPage(this.activeProject()?.id ?? null);
         }

@@ -641,7 +641,16 @@ const sourceControl: ParityCase = Effect.fnUntraced(function* (side) {
 });
 
 const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
-  const { sessionId } = yield* newSession(side, { git: true });
+  const { projectId, sessionId } = yield* newSession(side, { git: true });
+  const inventory = yield* side.call((api) => api['Worktrees.listProject']({ projectId }));
+  const bindingMissing = yield* side.call((api) => api['Worktrees.bindingMissing']({ sessionId }));
+  const pruned = yield* settle(side.call((api) => api['Worktrees.prune']({ projectId })));
+  const primary =
+    inventory._tag === 'Available' ? inventory.entries.find((entry) => entry.isPrimary) : undefined;
+  if (primary === undefined) return yield* Effect.die('Expected a primary Worktree');
+  const opened = yield* settle(
+    side.call((api) => api['Worktrees.openFolder']({ projectId, path: primary.path })),
+  );
   const before = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
   const prepared = yield* settle(
     side.call((api) => api['Worktrees.prepareDraft']({ sessionId, branch: 'parity/draft' })),
@@ -655,8 +664,49 @@ const worktrees: ParityCase = Effect.fnUntraced(function* (side) {
       }).pipe(Stream.runCollect),
     ),
   );
+  const protectedPrimary = yield* settle(
+    side.call((api) => api['Worktrees.reviewRemoval']({ projectId, path: primary.path })),
+  );
+  const removalInventory = yield* side.call((api) => api['Worktrees.listProject']({ projectId }));
+  const removable =
+    removalInventory._tag === 'Available'
+      ? removalInventory.entries.find((entry) => entry.branch === 'parity/draft')
+      : undefined;
+  const reviewed =
+    removable === undefined
+      ? undefined
+      : yield* side.call((api) =>
+          api['Worktrees.reviewRemoval']({ projectId, path: removable.path }),
+        );
+  const removed =
+    reviewed?._tag !== 'Review'
+      ? undefined
+      : yield* settle(
+          side.call((api) =>
+            api['Worktrees.remove']({
+              projectId,
+              path: reviewed.path,
+              revision: reviewed.revision,
+              deleteBranch: false,
+            }),
+          ),
+        );
   const after = yield* settle(side.call((api) => api['Worktrees.list']({ sessionId })));
-  return { outcome: { before, prepared, streamed, after } };
+  return {
+    outcome: {
+      inventory,
+      opened,
+      before,
+      prepared,
+      streamed,
+      after,
+      bindingMissing,
+      pruned,
+      protectedPrimary,
+      reviewed: reviewed?._tag,
+      removed,
+    },
+  };
 });
 
 /** What `list_targets` answers, as far as a case reads it. */
@@ -1059,7 +1109,17 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
   {
     id: 'worktrees',
     title: 'Worktrees: list, and a draft Session moved into a new one',
-    covers: rpc('Worktrees.list', 'Worktrees.prepareDraft', 'Worktrees.prepareDraftStream'),
+    covers: rpc(
+      'Worktrees.listProject',
+      'Worktrees.prune',
+      'Worktrees.reviewRemoval',
+      'Worktrees.remove',
+      'Worktrees.bindingMissing',
+      'Worktrees.openFolder',
+      'Worktrees.list',
+      'Worktrees.prepareDraft',
+      'Worktrees.prepareDraftStream',
+    ),
     parity: { _tag: 'Same' },
     case: worktrees,
   },

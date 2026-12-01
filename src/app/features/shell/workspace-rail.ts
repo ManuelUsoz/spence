@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleDot } from '@ng-icons/lucide';
+import { lucideCircleDot, lucideGitBranch } from '@ng-icons/lucide';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Keymap } from '../../core/keymap';
@@ -8,6 +8,7 @@ import { PullRequestsState } from '../../core/pull-requests-state';
 import { IssuesState } from '../../core/issues-state';
 import { Tabs } from '../../core/tabs';
 import { ProjectsState } from './projects-state';
+import { WorktreesPageState } from './worktrees-page-state';
 import { SettingsState } from './settings-state';
 
 export interface RailNavItem {
@@ -25,7 +26,7 @@ export interface RailNavItem {
 @Component({
   selector: 'app-workspace-rail',
   imports: [HlmKbdImports, HlmTooltipImports, NgIcon],
-  providers: [provideIcons({ lucideCircleDot })],
+  providers: [provideIcons({ lucideCircleDot, lucideGitBranch })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0 bg-(--workspace-frame)',
@@ -64,6 +65,9 @@ export interface RailNavItem {
               >
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
+            }
+            @case ('worktrees') {
+              <ng-icon name="lucideGitBranch" size="16" aria-hidden="true" />
             }
             @case ('issues') {
               <ng-icon name="lucideCircleDot" size="16" aria-hidden="true" />
@@ -147,6 +151,7 @@ export class WorkspaceRail {
   private readonly tabs = inject(Tabs);
   private readonly prState = inject(PullRequestsState);
   private readonly issuesState = inject(IssuesState);
+  private readonly worktreesPageState = inject(WorktreesPageState);
 
   protected readonly activeProject = computed(() => {
     const ordered = this.projects.ordered();
@@ -161,6 +166,7 @@ export class WorkspaceRail {
 
   protected openSessions(): void {
     this.issuesState.open.set(false);
+    this.worktreesPageState.open.set(false);
     this.settings.set(false);
     this.prState.closePrPage(this.activeProject()?.id ?? null);
     if (this.tabs.activeTabOverlay() !== null) {
@@ -170,6 +176,7 @@ export class WorkspaceRail {
 
   protected openPullRequests(): void {
     this.issuesState.open.set(false);
+    this.worktreesPageState.open.set(false);
     this.settings.set(false);
     if (this.tabs.activeTabOverlay() !== null) {
       this.tabs.closeTabOverlay();
@@ -186,7 +193,11 @@ export class WorkspaceRail {
     {
       id: 'sessions',
       label: $localize`Sessions`,
-      active: !this.settings.open() && !this.prState.prPageOpen() && !this.issuesState.open(),
+      active:
+        !this.settings.open() &&
+        !this.prState.prPageOpen() &&
+        !this.issuesState.open() &&
+        !this.worktreesPageState.open(),
       select: () => this.openSessions(),
     },
     {
@@ -202,5 +213,18 @@ export class WorkspaceRail {
       active: !this.settings.open() && this.issuesState.open(),
       select: () => this.openIssues(),
     },
+    ...(this.activeProject() === null
+      ? []
+      : [
+          {
+            id: 'worktrees',
+            label: $localize`Worktrees`,
+            active: !this.settings.open() && this.worktreesPageState.open(),
+            select: () => {
+              this.openSessions();
+              this.worktreesPageState.open.set(true);
+            },
+          },
+        ]),
   ]);
 }
