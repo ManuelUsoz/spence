@@ -4,6 +4,7 @@ import { HlmKbdImports } from '@ui/kbd';
 import { HlmSidebarImports } from '@ui/sidebar';
 import { HlmTooltipImports } from '@ui/tooltip';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import { WorktreesPageState } from './worktrees-page-state';
 import { IssuesState } from '../../core/issues-state';
 import { Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
@@ -142,7 +143,7 @@ import { TabStrip } from './tab-strip';
             >
             <app-host-chip />
           </div>
-        } @else if (prState.prPageOpen() || issuesState.open()) {
+        } @else if (prState.prPageOpen() || issuesState.open() || worktreesPageState.open()) {
           <div class="flex-1"></div>
           <app-host-chip />
         } @else if (activeProject() !== null) {
@@ -167,6 +168,7 @@ export class AppTopbar {
   protected readonly keymap = inject(Keymap);
   protected readonly settings = inject(SettingsState);
   protected readonly issuesState = inject(IssuesState);
+  protected readonly worktreesPageState = inject(WorktreesPageState);
   protected readonly prState = inject(PullRequestsState);
   private readonly projects = inject(ProjectsState);
   private readonly tabs = inject(Tabs);
@@ -225,6 +227,7 @@ export class AppTopbar {
 
   protected openSessions(): void {
     this.issuesState.open.set(false);
+    this.worktreesPageState.open.set(false);
     this.settings.set(false);
     this.prState.closePrPage(this.activeProject()?.id ?? null);
     if (this.tabs.activeTabOverlay() !== null) {

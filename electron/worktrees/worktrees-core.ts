@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
+import type { WorktreeStatus } from '../../src/shared/worktrees/worktrees.rpc';
 import {
   gitFailure,
   realPathOrNull,
@@ -10,6 +11,7 @@ import {
 import type { WorkerCapabilityFailure } from '../source-control/worker-protocol';
 
 export interface WorktreeEntry {
+  readonly head: string;
   readonly path: string;
   readonly folderName: string;
   /** `null` while HEAD is detached or the Worktree is bare. */
@@ -40,6 +42,7 @@ export type CreateWorktreeResult =
       readonly _tag: 'Created';
       readonly entry: WorktreeEntry;
       readonly createdFromBranch: string | null;
+      readonly primaryPath: string;
     }
   | {
       readonly _tag: 'Rejected';
@@ -51,6 +54,7 @@ const sameFolder = (a: string, b: string): boolean =>
   process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
 interface RawWorktree {
+  head: string;
   path: string;
   branch: string | null;
   detached: boolean;
@@ -59,14 +63,15 @@ interface RawWorktree {
   prunable: boolean;
 }
 
-/** Parses `git worktree list --porcelain`: blank-line separated blocks of `key value` lines. */
+/** Parses `git worktree list --porcelain -z`: blank-line separated blocks of `key value` lines. */
 const parsePorcelain = (stdout: string): RawWorktree[] =>
   stdout
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.split(/\r?\n/).filter((line) => line.length > 0))
+    .split('\0\0')
+    .map((block) => block.split('\0').filter((line) => line.length > 0))
     .filter((lines) => lines.some((line) => line.startsWith('worktree ')))
     .map((lines) => {
       const raw: RawWorktree = {
+        head: '',
         path: '',
         branch: null,
         detached: false,
@@ -76,6 +81,7 @@ const parsePorcelain = (stdout: string): RawWorktree[] =>
       };
       for (const line of lines) {
         if (line.startsWith('worktree ')) raw.path = path.normalize(line.slice('worktree '.length));
+        else if (line.startsWith('HEAD ')) raw.head = line.slice('HEAD '.length);
         else if (line.startsWith('branch '))
           raw.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '');
         else if (line === 'detached') raw.detached = true;
@@ -94,6 +100,7 @@ const toEntries = async (
     parsePorcelain(stdout).map(async (raw, index) => {
       const real = await realPathOrNull(raw.path);
       return {
+        head: raw.head,
         path: raw.path,
         folderName: path.basename(raw.path),
         branch: raw.branch,
@@ -106,6 +113,39 @@ const toEntries = async (
     }),
   );
 
+export const readWorktreeStatus = async (
+  folder: string,
+  executable: string,
+  pathEnv: string,
+): Promise<WorktreeStatus | null> => {
+  const result = await runGit(
+    executable,
+    [
+      '--no-optional-locks',
+      'status',
+      '--porcelain=v2',
+      '-z',
+      '--branch',
+      '--ahead-behind',
+      '-unormal',
+      '--ignore-submodules=none',
+    ],
+    folder,
+    pathEnv,
+  );
+  if (!result.ok) return null;
+  let upstream: WorktreeStatus['upstream'] = null;
+  for (const record of result.stdout.split('\0')) {
+    if (record === '') break;
+    if (!record.startsWith('# ')) return { dirty: true, upstream };
+    const divergence = /^# branch\.ab \+(\d+) -(\d+)$/.exec(record);
+    if (divergence !== null) {
+      upstream = { ahead: Number(divergence[1]), behind: Number(divergence[2]) };
+    }
+  }
+  return { dirty: false, upstream };
+};
+
 type Listed =
   | { readonly entries: ReadonlyArray<WorktreeEntry> }
   | { readonly failure: WorkerCapabilityFailure };
@@ -113,13 +153,32 @@ type Listed =
 const list = async (ctx: GitWorktreeContext, folder: string, pathEnv: string): Promise<Listed> => {
   const result = await runGit(
     ctx.executable,
-    ['worktree', 'list', '--porcelain'],
+    ['worktree', 'list', '--porcelain', '-z'],
     ctx.toplevelRealPath,
     pathEnv,
   );
   return result.ok
     ? { entries: await toEntries(ctx, result.stdout) }
     : { failure: gitFailure(folder, result, 'Failed to list Git Worktrees.') };
+};
+
+/** Let Git remove stale registrations immediately while respecting its Worktree locks. */
+export const pruneWorktrees = async (
+  folder: string,
+  gitExecutable: string | null,
+  pathEnv: string,
+): Promise<WorkerCapabilityFailure | { readonly _tag: 'Pruned' }> => {
+  const ctx = await resolveWorktreeContext(folder, gitExecutable, pathEnv);
+  if (ctx._tag !== 'Available') return ctx;
+  const result = await runGit(
+    ctx.executable,
+    ['worktree', 'prune', '--expire', 'now'],
+    ctx.toplevelRealPath,
+    pathEnv,
+  );
+  return result.ok
+    ? { _tag: 'Pruned' }
+    : gitFailure(folder, result, 'Failed to prune Git Worktrees.');
 };
 
 /** Every Worktree of the repository the folder belongs to, primary first. */
@@ -238,7 +297,7 @@ export const createWorktree = async (
   );
   return entry === undefined
     ? { _tag: 'GitFailed', path: folder, detail: 'The new Worktree was not listed by Git.' }
-    : { _tag: 'Created', entry, createdFromBranch };
+    : { _tag: 'Created', entry, createdFromBranch, primaryPath: primary.path };
 };
 
 /**
@@ -323,5 +382,5 @@ export const createWorktreeFromPullRequest = async (
   );
   return entry === undefined
     ? { _tag: 'GitFailed', path: folder, detail: 'The new Worktree was not listed by Git.' }
-    : { _tag: 'Created', entry, createdFromBranch: null };
+    : { _tag: 'Created', entry, createdFromBranch: null, primaryPath: primary.path };
 };

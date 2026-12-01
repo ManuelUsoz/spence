@@ -14,6 +14,7 @@ import { bindingCacheDirectory } from '../issue-trackers/binding-cache';
 import { layerStoreUserData, Store, type VersionedFile } from '../store/store';
 import { folderKey } from './folder-key';
 import { FolderPicker, Folders, layerFolderPicker, layerFolders } from './folders';
+import { validateProjectFiles } from './project-files';
 
 /** A Project as stored in `projects.json`; a removed one keeps its record with `removedAt`. */
 const StoredProject = Schema.Struct({
@@ -23,6 +24,7 @@ const StoredProject = Schema.Struct({
   addedAt: Timestamp,
   lastUsedAt: Timestamp,
   removedAt: Schema.optionalKey(Timestamp),
+  worktreeAnchor: Schema.optionalKey(Schema.String),
   settings: Schema.optionalKey(ProjectSettings),
 });
 type StoredProject = typeof StoredProject.Type;
@@ -54,6 +56,11 @@ export interface ProjectsShape {
   readonly locateFolder: (id: ProjectId, folder: string) => Effect.Effect<Project, ProjectsError>;
   /** The Project with its folder checked now. */
   readonly check: (id: ProjectId) => Effect.Effect<Project, ProjectsError>;
+  readonly worktreeAnchor: (id: ProjectId) => Effect.Effect<string | undefined, ProjectsError>;
+  readonly rememberWorktreeAnchor: (
+    id: ProjectId,
+    folder: string,
+  ) => Effect.Effect<void, ProjectsError>;
   readonly setSettings: (
     id: ProjectId,
     patch: ProjectSettingsPatch,
@@ -89,6 +96,10 @@ const applyPatch = (settings: ProjectSettings, patch: ProjectSettingsPatch): Pro
     const { worktreeSetupCommand: _cleared, ...rest } = next;
     const trimmed = patch.worktreeSetupCommand === null ? '' : patch.worktreeSetupCommand.trim();
     next = trimmed.length === 0 ? rest : { ...rest, worktreeSetupCommand: trimmed };
+  }
+  if (patch.worktreeFiles !== undefined) {
+    const { worktreeFiles: _cleared, ...rest } = next;
+    next = patch.worktreeFiles === null ? rest : { ...rest, worktreeFiles: patch.worktreeFiles };
   }
   if (patch.targetRemote !== undefined) {
     const { targetRemote: _cleared, ...rest } = next;
@@ -152,13 +163,13 @@ export const layerProjects = Layer.effect(
     /** Applies `change` to one active Project and stores it. */
     const update = (
       id: ProjectId,
-      change: (project: StoredProject, now: number) => StoredProject,
+      change: (project: StoredProject, now: number) => Effect.Effect<StoredProject, ProjectsError>,
     ) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
           const projects = yield* read;
           const project = yield* findActive(projects, id);
-          const next = change(project, yield* Clock.currentTimeMillis);
+          const next = yield* change(project, yield* Clock.currentTimeMillis);
           const updated = replace(projects, next);
           yield* write(updated);
           const previousBinding = project.settings?.issueTracker;
@@ -233,17 +244,19 @@ export const layerProjects = Layer.effect(
     });
 
     const rename = Effect.fn('Projects.rename')(function* (id: ProjectId, name: string) {
-      const next = yield* update(id, (project) => ({
-        ...project,
-        name: name.trim() === '' ? folderName(project.path) : name.trim(),
-      }));
+      const next = yield* update(id, (project) =>
+        Effect.succeed({
+          ...project,
+          name: name.trim() === '' ? folderName(project.path) : name.trim(),
+        }),
+      );
       return yield* toProject(next);
     });
 
     const remove = Effect.fn('Projects.remove')(function* (id: ProjectId) {
       yield* update(id, (project, now) => {
         const { issueTracker: _cleared, ...settings } = project.settings ?? {};
-        return { ...project, settings, removedAt: now };
+        return Effect.succeed({ ...project, settings, removedAt: now });
       });
     });
 
@@ -259,7 +272,8 @@ export const layerProjects = Layer.effect(
             if (taken !== undefined) {
               return yield* isActive(taken) ? alreadyAdded(taken) : removedProjectFolder(taken);
             }
-            yield* write(replace(projects, { ...project, path: folder }));
+            const { worktreeAnchor: _oldAnchor, ...moved } = project;
+            yield* write(replace(projects, { ...moved, path: folder }));
             const oldKey = key(project.path);
             yield* sessions.relocate((cwd) => key(cwd) === oldKey, folder);
             return { ...project, path: folder };
@@ -286,20 +300,40 @@ export const layerProjects = Layer.effect(
       return yield* toProject(yield* findActive(yield* read, id));
     });
 
+    const worktreeAnchor: ProjectsShape['worktreeAnchor'] = Effect.fnUntraced(function* (id) {
+      return (yield* findActive(yield* read, id)).worktreeAnchor;
+    });
+
+    const rememberWorktreeAnchor: ProjectsShape['rememberWorktreeAnchor'] = (id, folder) =>
+      update(id, (project) => Effect.succeed({ ...project, worktreeAnchor: folder })).pipe(
+        Effect.asVoid,
+      );
+
     const setSettings = Effect.fn('Projects.setSettings')(function* (
       id: ProjectId,
       patch: ProjectSettingsPatch,
     ) {
-      const next = yield* update(id, (project) => {
-        const { settings: _settings, ...rest } = project;
-        const settings = applyPatch(project.settings ?? {}, patch);
-        return Object.keys(settings).length === 0 ? rest : { ...rest, settings };
-      });
+      const next = yield* update(
+        id,
+        Effect.fnUntraced(function* (project) {
+          const { settings: _settings, ...rest } = project;
+          const files = patch.worktreeFiles;
+          const validated =
+            files === undefined || files === null || files.length === 0
+              ? patch
+              : {
+                  ...patch,
+                  worktreeFiles: yield* validateProjectFiles(project.path, files),
+                };
+          const settings = applyPatch(project.settings ?? {}, validated);
+          return Object.keys(settings).length === 0 ? rest : { ...rest, settings };
+        }),
+      );
       return yield* toProject(next);
     });
 
     const touch = (id: ProjectId) =>
-      update(id, (project, now) => ({ ...project, lastUsedAt: now })).pipe(
+      update(id, (project, now) => Effect.succeed({ ...project, lastUsedAt: now })).pipe(
         Effect.asVoid,
         Effect.catchTag('ProjectsError', () => Effect.void),
       );
@@ -313,6 +347,8 @@ export const layerProjects = Layer.effect(
       locate,
       locateFolder,
       check,
+      worktreeAnchor,
+      rememberWorktreeAnchor,
       setSettings,
       touch,
     };

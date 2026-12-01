@@ -158,7 +158,8 @@ import {
   removeComposerQuote,
   type AgentSelection,
 } from './composer-quotes';
-import { ComposerStatus } from './composer-status';
+import { ComposerStatus, type WorktreeRecovery } from './composer-status';
+import { WorktreePreparation, type ComposerSubmission } from './worktree-preparation';
 import { ContextRing } from './context-ring';
 import { ModelPalette } from './model-palette';
 import { SendModeChip } from './send-mode-chip';
@@ -1373,17 +1374,44 @@ function greetingFor(hour: number): string {
             (startEmptyContext)="onStartEmptyContext()"
           />
         }
-        <app-agent-bar
-          [live]="live()"
-          [folderMissing]="folderMissing()"
-          [loggingIn]="loggingIn()"
-          (retry)="onRetryAgent()"
-          (openLog)="onOpenAgentLog()"
-          (login)="onLoginAgent()"
-          (cancelLogin)="onCancelLogin()"
-          (installed)="onRetryAgent()"
-          (locate)="onLocateProject()"
-        />
+        @if (
+          worktreeMissing() &&
+          projectId() !== null &&
+          (!projectFolderMissing() || replacementAvailable())
+        ) {
+          <div
+            class="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
+            data-testid="missing-worktree-recovery"
+            role="status"
+          >
+            <p i18n>
+              This Session’s Worktree is missing. Start a new Session on another checkout to
+              continue.
+            </p>
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="sm"
+              (click)="startReplacementSession()"
+              i18n
+            >
+              New Session
+            </button>
+          </div>
+        } @else {
+          <app-agent-bar
+            [live]="live()"
+            [folderMissing]="folderMissing()"
+            [loggingIn]="loggingIn()"
+            (retry)="onRetryAgent()"
+            (openLog)="onOpenAgentLog()"
+            (login)="onLoginAgent()"
+            (cancelLogin)="onCancelLogin()"
+            (installed)="onRetryAgent()"
+            (locate)="onLocateProject()"
+          />
+        }
         <app-dock
           [permission]="running() ? pendingPermission() : null"
           [plan]="runningPlan()"
@@ -1635,6 +1663,7 @@ function greetingFor(hour: number): string {
                   [class]="composerTextareaClass()"
                   data-testid="composer-input"
                   [disabled]="deviceAway() !== null"
+                  [readOnly]="pendingWorktreeSend() !== null"
                   [placeholder]="composerPlaceholder()"
                   aria-label="Message"
                   i18n-aria-label
@@ -2039,6 +2068,7 @@ function greetingFor(hour: number): string {
             [running]="running()"
             [preferUpward]="!fresh()"
             (openChanges)="openChanges()"
+            (recover)="recoverWorktree($event)"
           />
         </form>
       </div>
@@ -2288,7 +2318,13 @@ export class SessionView implements OnInit {
   protected readonly thread = signal<Thread>(emptyThread);
   /** Whether the Session's events arrive: before the first one, while they do, or never (the Session is gone). */
   protected readonly following = signal<'loading' | 'following' | 'failed'>('loading');
-  protected readonly folderMissing = signal(false);
+  protected readonly projectFolderMissing = signal(false);
+  private readonly survivingCheckout = signal(false);
+  protected readonly folderMissing = computed(
+    () => this.projectFolderMissing() && !this.survivingCheckout(),
+  );
+  protected readonly worktreeMissing = signal(false);
+  protected readonly replacementAvailable = signal(false);
   protected readonly loggingIn = signal(false);
   private loginAborts: AbortController | null = null;
   protected readonly draft = signal('');
@@ -2312,6 +2348,10 @@ export class SessionView implements OnInit {
   protected readonly now = signal(Date.now());
   /** A prompt was sent and its Turn has not shown up yet. */
   private readonly sending = signal(false);
+  private readonly worktreePreparation = inject(WorktreePreparation);
+  protected readonly pendingWorktreeSend = computed(
+    () => this.worktreePreparation.submission(this.sessionId()) ?? null,
+  );
   protected readonly stopAgentInterruptedDetail = STOP_AGENT_INTERRUPTED_DETAIL;
   /** `Session.clearContext` is running. */
   protected readonly clearing = signal(false);
@@ -2900,6 +2940,7 @@ export class SessionView implements OnInit {
       this.stoppingAgent() ||
       this.imagesBlocked() ||
       this.folderMissing() ||
+      this.worktreeMissing() ||
       this.unconfirmedExit() !== undefined ||
       this.memoryLost()
     ) {
@@ -2961,6 +3002,7 @@ export class SessionView implements OnInit {
   protected readonly canSend = computed(
     () =>
       !this.running() &&
+      this.pendingWorktreeSend() === null &&
       this.composerReady() &&
       !(this.live()?.parentSessionId !== undefined && this.live()?.workerKind !== 'owned'),
   );
@@ -2975,6 +3017,7 @@ export class SessionView implements OnInit {
       this.stoppingAgent() ||
       this.deviceAway() !== null ||
       this.folderMissing() ||
+      this.worktreeMissing() ||
       this.unconfirmedExit() !== undefined ||
       this.memoryLost()
     ) {
@@ -3033,6 +3076,34 @@ export class SessionView implements OnInit {
     });
     this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
+    });
+    effect((onCleanup) => {
+      const sessionId = this.sessionId();
+      const cwd = this.live()?.cwd;
+      const projectId = this.projectId();
+      const projectFolderMissing = this.projectFolderMissing();
+      this.survivingCheckout.set(false);
+      this.replacementAvailable.set(false);
+      if (cwd === undefined || this.deviceAway() !== null) return;
+      const abort = new AbortController();
+      onCleanup(() => abort.abort());
+      const checkBinding = Effect.fnUntraced({ self: this }, function* () {
+        const api = yield* DesktopApi;
+        const missing = yield* api['Worktrees.bindingMissing']({ sessionId });
+        this.worktreeMissing.set(missing);
+        if (!projectFolderMissing || projectId === null) return;
+        const result = yield* api['Worktrees.listProject']({ projectId });
+        const usable =
+          result._tag === 'Available'
+            ? result.entries.filter((entry) => !entry.missing && entry.status !== null)
+            : [];
+        this.replacementAvailable.set(usable.some((entry) => entry.isPrimary));
+        this.survivingCheckout.set(!missing && usable.some((entry) => entry.path === cwd));
+      });
+      void this.runtime.run(
+        checkBinding().pipe(Effect.ignore, Effect.repeat(Schedule.spaced('2 seconds'))),
+        { signal: abort.signal },
+      );
     });
     afterNextRender(() => this.watchScroll());
     afterRenderEffect(() => {
@@ -3522,6 +3593,17 @@ export class SessionView implements OnInit {
   }
 
   private async restoreComposer(): Promise<void> {
+    const pending = this.pendingWorktreeSend();
+    if (pending !== null) {
+      this.draft.set(pending.text);
+      this.images.set(pending.images);
+      this.attachedQuotes.set(pending.quotes);
+      this.attachedPastes.set(pending.pastes);
+      this.attachedPullRequests.set(pending.pullRequests);
+      this.attachedIssues.set(pending.issues);
+      this.composerLoaded.set(true);
+      return;
+    }
     const exit = await this.runtime.run(getComposer(this.sessionId()), {
       signal: this.aborts.signal,
     });
@@ -5008,6 +5090,7 @@ export class SessionView implements OnInit {
       !this.compacting() &&
       !this.clearing() &&
       !this.folderMissing() &&
+      !this.worktreeMissing() &&
       this.deviceAway() === null,
   );
 
@@ -5067,14 +5150,51 @@ export class SessionView implements OnInit {
       this.armWorkflow(workflow);
       return;
     }
+    const submission = {
+      text,
+      trimmed,
+      images,
+      quotes,
+      pastes,
+      parts,
+      workflow,
+      pullRequests,
+      issues,
+    };
+    await this.sendSubmission(submission);
+  }
+
+  protected async recoverWorktree(recovery: WorktreeRecovery): Promise<void> {
+    const submission = this.pendingWorktreeSend();
+    if (submission !== null) await this.sendSubmission(submission, recovery);
+  }
+
+  private async sendSubmission(
+    submission: ComposerSubmission,
+    recovery?: WorktreeRecovery,
+  ): Promise<void> {
+    const sessionId = this.sessionId();
+    const preparation = this.worktreePreparation;
+    if (this.sending() || preparation.isActive(sessionId)) return;
+    const { text, trimmed, images, quotes, pastes, parts, workflow, pullRequests, issues } =
+      submission;
+    const status = this.composerStatus();
+    if (recovery !== undefined && status === undefined) return;
+
     this.sending.set(true);
-    // A draft that chose "New worktree" gets its worktree now; if that fails the message stays in the Composer.
-    if (!((await this.composerStatus()?.prepare(trimmed)) ?? true)) {
-      this.sending.set(false);
-      return;
+    if (status !== undefined && (status.requiresPreparation() || recovery !== undefined)) {
+      const prepared = await preparation.run(sessionId, submission, () =>
+        status.prepare(trimmed, recovery, this.aborts.signal),
+      );
+      if (this.aborts.signal.aborted || this.sessionId() !== sessionId) return;
+      if (prepared !== true) {
+        this.sending.set(false);
+        return;
+      }
+      preparation.consume(sessionId);
     }
     const exit = await this.runtime.run(
-      sendPrompt(this.sessionId(), parts, workflow, undefined, pullRequests, issues),
+      sendPrompt(sessionId, parts, workflow, undefined, pullRequests, issues),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);
@@ -5089,7 +5209,10 @@ export class SessionView implements OnInit {
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-      if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
+      if (failure?._tag === 'SessionError' && failure.reason === 'MissingWorktree') {
+        this.worktreeMissing.set(true);
+        toast.error($localize`Could not send the Message.`);
+      } else if (failure?._tag === 'SessionError' && failure.reason === 'IssueUnavailable') {
         toast.error(failure.detail, {
           action: { label: $localize`Retry`, onClick: () => void this.send() },
         });
@@ -5494,12 +5617,17 @@ export class SessionView implements OnInit {
     await this.runtime.run(openAgentLog(this.sessionId()), { signal: this.aborts.signal });
   }
 
+  protected startReplacementSession(): void {
+    const projectId = this.projectId();
+    if (projectId !== null) this.tabs.newTab(projectId, this.deviceScope?.device());
+  }
+
   protected async onLocateProject(): Promise<void> {
     const projectId = this.projectId();
     if (projectId === null) return;
     const exit = await this.runtime.run(locateProject(projectId), { signal: this.aborts.signal });
     if (Exit.isSuccess(exit) && exit.value !== null) {
-      this.folderMissing.set(exit.value.folderMissing);
+      this.projectFolderMissing.set(exit.value.folderMissing);
     }
   }
 
@@ -5508,7 +5636,7 @@ export class SessionView implements OnInit {
     if (projectId === null) return;
     const exit = await this.runtime.run(checkProject(projectId), { signal: this.aborts.signal });
     if (Exit.isSuccess(exit)) {
-      this.folderMissing.set(exit.value.folderMissing);
+      this.projectFolderMissing.set(exit.value.folderMissing);
     }
   }
 
