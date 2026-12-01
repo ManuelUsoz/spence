@@ -269,6 +269,52 @@ describe('threadRows', () => {
   });
 });
 
+describe('threadRows merged Agent rows', () => {
+  const agent2 = MessageId.make('agent-2');
+  const second = (text: string) =>
+    event({ _tag: 'Message', id: agent2, turnId, role: 'agent', parts: [{ _tag: 'text', text }] });
+
+  it('merges consecutive Agent messages of a Turn into one row with joined text', () => {
+    const thread = foldAll([
+      started(),
+      userMessage('Hi'),
+      agentMessage('One'),
+      second('Two'),
+      ended(),
+    ]);
+    const rows = threadRows(thread);
+    expect(rows.map((row) => row.type)).toEqual(['message', 'message', 'receipt']);
+    const row = rows[1];
+    if (row?.type !== 'message') throw new Error('expected message');
+    expect(row.message.text).toBe('One\n\nTwo');
+    expect(row.message.mergedIds).toEqual([agentId, agent2]);
+  });
+
+  it('lands streaming deltas of the later message in the merged row', () => {
+    const thread = foldAll([
+      started(),
+      userMessage('Hi'),
+      agentMessage('One'),
+      second('Tw'),
+      event({ _tag: 'MessageDelta', id: agent2, text: 'o' }),
+    ]);
+    const row = threadRows(thread).find((r) => r.type === 'message' && r.message.role === 'agent');
+    if (row?.type !== 'message') throw new Error('expected message');
+    expect(row.message.text).toBe('One\n\nTwo');
+  });
+
+  it('does not merge across an aside', () => {
+    const thread = foldAll([
+      started(),
+      userMessage('Hi'),
+      agentMessage('One'),
+      notice(),
+      second('Two'),
+    ]);
+    expect(threadRows(thread).filter((row) => row.type === 'message')).toHaveLength(3);
+  });
+});
+
 describe('isLastMessageOfTurn', () => {
   it('is true only for the final Message of a Turn', () => {
     const thread = foldAll([

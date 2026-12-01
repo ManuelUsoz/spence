@@ -2318,6 +2318,22 @@
         <source>Thought <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</source>
         <target>Razonamiento <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</target>
       </trans-unit>
+      <trans-unit id="4987947040082180128" datatype="html">
+        <source>1 file</source>
+        <target state="translated">1 archivo</target>
+      </trans-unit>
+      <trans-unit id="8587436714660360845" datatype="html">
+        <source><x id="PH" equiv-text="files.length"/> files</source>
+        <target state="translated"><x id="PH" equiv-text="archivos.length"/> files</target>
+      </trans-unit>
+      <trans-unit id="8010146260265297946" datatype="html">
+        <source>1 step</source>
+        <target state="translated">1 paso</target>
+      </trans-unit>
+      <trans-unit id="827084152846884316" datatype="html">
+        <source><x id="PH" equiv-text="steps"/> steps</source>
+        <target state="translated"><x id="PH" equiv-text="pasos"/> steps</target>
+      </trans-unit>
       <trans-unit id="9079711644123023323" datatype="html">
         <source>Send mode</source>
         <target>Modo de envío</target>
@@ -2330,17 +2346,13 @@
         <source> Queue </source>
         <target> Encolar </target>
       </trans-unit>
-      <trans-unit id="2162931271447602565" datatype="html">
-        <source> Steer </source>
-        <target> Dirigir </target>
-      </trans-unit>
       <trans-unit id="8396911059729818752" datatype="html">
         <source>Steer: sent now, into the running Turn</source>
         <target>Dirigir: se envía ya, al Turn en curso</target>
       </trans-unit>
-      <trans-unit id="7144942858692742918" datatype="html">
-        <source>This Agent cannot be steered</source>
-        <target>Este Agente no se puede dirigir</target>
+      <trans-unit id="2162931271447602565" datatype="html">
+        <source> Steer </source>
+        <target> Dirigir </target>
       </trans-unit>
       <trans-unit id="9064454645767187074" datatype="html">
         <source>Compaction is running. Stop or wait for it to finish first.</source>
@@ -2490,25 +2502,13 @@
         <source>From you · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> in <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></source>
         <target state="translated">De ti · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></target>
       </trans-unit>
-      <trans-unit id="3189560855633093417" datatype="html">
-        <source> From <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/> in <x id="INTERPOLATION_1" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/> </source>
-        <target> De <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_1" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/> </target>
+      <trans-unit id="4982990297496199268" datatype="html">
+        <source>Message from <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></source>
+        <target state="translated">Mensaje de <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></target>
       </trans-unit>
-      <trans-unit id="7726002692400481660" datatype="html">
-        <source>From <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/> in <x id="INTERPOLATION_1" equiv-text="{{ projectName }}"/></source>
-        <target>De <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_1" equiv-text="{{ projectName }}"/></target>
-      </trans-unit>
-      <trans-unit id="7920454040515046293" datatype="html">
-        <source>From <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></source>
-        <target>De <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></target>
-      </trans-unit>
-      <trans-unit id="8942107401650279237" datatype="html">
-        <source> needs your answer </source>
-        <target> necesita tu respuesta </target>
-      </trans-unit>
-      <trans-unit id="3345679778750879654" datatype="html">
-        <source> steered </source>
-        <target> dirigido </target>
+      <trans-unit id="8272230049312784271" datatype="html">
+        <source>needs your answer</source>
+        <target state="translated">necesita tu respuesta</target>
       </trans-unit>
       <trans-unit id="3517550046701184661" datatype="html">
         <source>Show less</source>
@@ -2561,14 +2561,6 @@
       <trans-unit id="1984987890333468401" datatype="html">
         <source> Verify again </source>
         <target state="translated"> Volver a verificar </target>
-      </trans-unit>
-      <trans-unit id="8982880097029412946" datatype="html">
-        <source>Started <x id="INTERPOLATION" equiv-text="{{ row.workers.length }}"/> <x id="ICU" equiv-text="{row.workers.length, plural, =1 {worker} other {workers}}" xid="4852876626163360610"/> · <x id="INTERPOLATION_1" equiv-text="{{ finishedCount(row.workers) }}"/> finished</source>
-        <target>Iniciados: <x id="INTERPOLATION" equiv-text="{{ row.workers.length }}"/> <x id="ICU" equiv-text="{row.workers.length, plural, =1 {worker} other {workers}}" xid="4852876626163360610"/> · terminados: <x id="INTERPOLATION_1" equiv-text="{{ finishedCount(row.workers) }}"/></target>
-      </trans-unit>
-      <trans-unit id="4852876626163360610" datatype="html">
-        <source>{VAR_PLURAL, plural, =1 {worker} other {workers}}</source>
-        <target>{VAR_PLURAL, plural, =1 {Worker} other {Workers}}</target>
       </trans-unit>
       <trans-unit id="5148349622756360486" datatype="html">
         <source> Forked to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> </source>
@@ -2733,6 +2725,14 @@
       <trans-unit id="6839642024106903705" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> doesn&apos;t support Ask mode; Auto is required.</source>
         <target><x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> no admite el modo Preguntar; se requiere Auto.</target>
+      </trans-unit>
+      <trans-unit id="8982880097029412946" datatype="html">
+        <source>Started <x id="INTERPOLATION" equiv-text="{{ workers.length }}"/> <x id="ICU" equiv-text="{workers.length, plural, =1 {worker} other {workers}}" xid="4852876626163360610"/> · <x id="INTERPOLATION_1" equiv-text="{{ finishedCount(workers) }}"/> finished</source>
+        <target>Iniciados: <x id="INTERPOLATION" equiv-text="{{ row.workers.length }}"/> <x id="ICU" equiv-text="{row.workers.length, plural, =1 {worker} other {workers}}" xid="4852876626163360610"/> · terminados: <x id="INTERPOLATION_1" equiv-text="{{ finishedCount(row.workers) }}"/></target>
+      </trans-unit>
+      <trans-unit id="4852876626163360610" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {worker} other {workers}}</source>
+        <target>{VAR_PLURAL, plural, =1 {Worker} other {Workers}}</target>
       </trans-unit>
       <trans-unit id="2544384825425341779" datatype="html">
         <source>Stopped</source>
@@ -4108,21 +4108,21 @@
         <source>Restart and update Spence?</source>
         <target state="translated">¿Reiniciar y actualizar Spence?</target>
       </trans-unit>
-      <trans-unit id="9039539872619396269" datatype="html">
-        <source>Spence will close and install the downloaded update.</source>
-        <target state="translated">Spence se cerrará e instalará la actualización descargada.</target>
+      <trans-unit id="3368292196039677240" datatype="html">
+        <source> Spence will close and install the downloaded update. </source>
+        <target state="translated"> Spence se cerrará e instalará la actualización descargada. </target>
       </trans-unit>
       <trans-unit id="4601673509514726996" datatype="html">
         <source> Restart and update </source>
         <target state="translated"> Reiniciar y actualizar </target>
       </trans-unit>
-      <trans-unit id="5510421746846285783" datatype="html">
-        <source> Close details </source>
-        <target state="translated"> Cerrar detalles </target>
-      </trans-unit>
       <trans-unit id="1726363342938046830" datatype="html">
         <source>About</source>
         <target>Acerca de</target>
+      </trans-unit>
+      <trans-unit id="5510421746846285783" datatype="html">
+        <source> Close details </source>
+        <target state="translated"> Cerrar detalles </target>
       </trans-unit>
       <trans-unit id="2724055831234181057" datatype="html">
         <source>Version</source>

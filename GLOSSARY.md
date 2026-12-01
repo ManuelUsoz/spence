@@ -9,6 +9,8 @@ The domain language of Spence. Add a term here before using it in code; see `doc
 - **Parent Session**: the Session in which a Worker was spawned. The relationship persists after the Worker stops
   working; it is distinct from a Fork's source Session.
 - **Catalog**: the Agents Spence knows how to launch, written into Spence itself (v1: Claude).
+- **Steer**: sending a Message while the Agent is working. It cancels the running Turn, waits for it to settle, then
+  sends the Message as a normal user Message that opens the next Turn.
 - **Merged PATH**: the PATH native Agents, Session tools, and terminals are resolved on and launched with: Spence's own
   PATH merged with the one the user's shell or Windows' registry sets, refreshable on re-scan.
 - **Installed / not installed**: whether a Catalog Agent's adapter is available to Spence (managed by Spence for
