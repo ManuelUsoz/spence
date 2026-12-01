@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildAccessibilitySnapshot,
-  filterSnapshotOutline,
-  type CdpAxNode,
-} from './snapshot';
+import { buildAccessibilitySnapshot, filterSnapshotOutline, type CdpAxNode } from './snapshot';
 
 describe('buildAccessibilitySnapshot', () => {
   it('formats an AXTree into a compact outline with deterministic refs mapped to backendDOMNodeId', () => {
@@ -118,14 +114,18 @@ describe('buildAccessibilitySnapshot', () => {
     ].join('\n');
 
     expect(filterSnapshotOutline(outline, { interactiveOnly: true })).toBe(
-      ['- textbox "Email" [ref=e1]', '- checkbox "Remember me" [ref=e2]', '- button "Submit" [ref=e3]'].join(
-        '\n',
-      ),
+      [
+        '- textbox "Email" [ref=e1]',
+        '- checkbox "Remember me" [ref=e2]',
+        '- button "Submit" [ref=e3]',
+      ].join('\n'),
     );
     expect(filterSnapshotOutline(outline, { interactiveOnly: true, maxLines: 2 })).toBe(
-      ['- textbox "Email" [ref=e1]', '- checkbox "Remember me" [ref=e2]', '... (snapshot truncated)'].join(
-        '\n',
-      ),
+      [
+        '- textbox "Email" [ref=e1]',
+        '- checkbox "Remember me" [ref=e2]',
+        '... (snapshot truncated)',
+      ].join('\n'),
     );
   });
 });

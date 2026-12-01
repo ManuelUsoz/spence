@@ -799,9 +799,7 @@ export const makeBrowserMcpTools = Effect.fnUntraced(function* (input: {
       })),
     console: (opts) =>
       run(browserService.agentConsole(sessionId, opts), (result) => {
-        const compacted: Array<
-          (typeof result.entries)[number] & { readonly count?: number }
-        > = [];
+        const compacted: Array<(typeof result.entries)[number] & { readonly count?: number }> = [];
         for (const entry of result.entries) {
           const prev = compacted.at(-1);
           if (

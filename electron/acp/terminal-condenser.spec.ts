@@ -13,7 +13,8 @@ describe('condenseTerminalOutput', () => {
   });
 
   it('collapses 3+ consecutive identical lines and excess blank lines', () => {
-    const raw = 'warn: deprecated\nwarn: deprecated\nwarn: deprecated\nwarn: deprecated\n\n\n\nok\n';
+    const raw =
+      'warn: deprecated\nwarn: deprecated\nwarn: deprecated\nwarn: deprecated\n\n\n\nok\n';
     expect(condenseTerminalOutput(raw)).toBe(
       'warn: deprecated\n... (repeated 3 more times)\n\nok\n',
     );

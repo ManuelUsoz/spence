@@ -2855,8 +2855,7 @@ export const layerSessions = Layer.effect(
         if (workflow !== undefined) {
           return {
             model: workflow.target.model === '' ? {} : { pinned: workflow.target.model },
-            effort:
-              workflow.target.effort === undefined ? {} : { pinned: workflow.target.effort },
+            effort: workflow.target.effort === undefined ? {} : { pinned: workflow.target.effort },
           };
         }
         if (workerTarget !== undefined) {
@@ -3502,9 +3501,7 @@ export const layerSessions = Layer.effect(
       const originalTurnId = verificationOf ?? turnId;
       const { coordinator, divideAndConquer } = yield* settings.get;
       const coordinated =
-        verificationOf === undefined &&
-        workflow === 'coordinate' &&
-        coordinator?.worker?.model
+        verificationOf === undefined && workflow === 'coordinate' && coordinator?.worker?.model
           ? {
               worker: coordinator.worker,
             }

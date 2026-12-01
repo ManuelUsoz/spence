@@ -418,7 +418,9 @@ describe('Sessions with the fake Agent', () => {
                 const roles = (yield* store.listAll)
                   .filter((meta) => meta.parentSessionId === parent)
                   .map(({ autoTitle, agentId, model }) => ({ autoTitle, agentId, model }));
-                expect(roles).toEqual([{ autoTitle: 'Worker', agentId: secondary.id, model: 'small' }]);
+                expect(roles).toEqual([
+                  { autoTitle: 'Worker', agentId: secondary.id, model: 'small' },
+                ]);
               }),
           );
         }),

@@ -5136,6 +5136,14 @@
         <source>Plain text</source>
         <target>Texto sin formato</target>
       </trans-unit>
+      <trans-unit id="7688469227931506204" datatype="html">
+        <source>Default effort</source>
+        <target state="translated">Esfuerzo predeterminado</target>
+      </trans-unit>
+      <trans-unit id="2029674756491964288" datatype="html">
+        <source> New Sessions act as a Coordinator by default: the main Session delegates all work to Workers using the Agent, Model, and Effort below, with no separate Verifier review. </source>
+        <target state="translated"> Las nuevas sesiones actúan como Coordinador de forma predeterminada: la sesión principal delega todo el trabajo a Workers usando el Agente, Modelo y Esfuerzo de abajo, sin una revisión separada de Verifier. </target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
