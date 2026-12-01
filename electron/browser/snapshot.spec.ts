@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAccessibilitySnapshot, type CdpAxNode } from './snapshot';
+import { buildAccessibilitySnapshot, filterSnapshotOutline, type CdpAxNode } from './snapshot';
 
 describe('buildAccessibilitySnapshot', () => {
   it('formats an AXTree into a compact outline with deterministic refs mapped to backendDOMNodeId', () => {
@@ -102,5 +102,30 @@ describe('buildAccessibilitySnapshot', () => {
     const result = buildAccessibilitySnapshot([]);
     expect(result.outline).toBe('(empty page)');
     expect(result.refs.size).toBe(0);
+  });
+
+  it('filters outlines to interactive-only elements and caps maxLines', () => {
+    const outline = [
+      '- RootWebArea "Sign In"',
+      '  - heading "Welcome" [level=1]',
+      '  - textbox "Email" [ref=e1]',
+      '  - checkbox "Remember me" [ref=e2]',
+      '  - button "Submit" [ref=e3]',
+    ].join('\n');
+
+    expect(filterSnapshotOutline(outline, { interactiveOnly: true })).toBe(
+      [
+        '- textbox "Email" [ref=e1]',
+        '- checkbox "Remember me" [ref=e2]',
+        '- button "Submit" [ref=e3]',
+      ].join('\n'),
+    );
+    expect(filterSnapshotOutline(outline, { interactiveOnly: true, maxLines: 2 })).toBe(
+      [
+        '- textbox "Email" [ref=e1]',
+        '- checkbox "Remember me" [ref=e2]',
+        '... (snapshot truncated)',
+      ].join('\n'),
+    );
   });
 });

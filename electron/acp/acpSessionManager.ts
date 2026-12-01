@@ -27,7 +27,7 @@ import { MergedPath, PathSources } from '../agents/merged-path';
 import { stripAppImageEnv } from '../agents/runtime';
 import { runAgentCommand } from '../agents/spawn';
 import { AgentLogs } from './acpAgentLog';
-import { makeClientDispatcher } from './acpClientDispatcher';
+import { makeClientDispatcher, type SessionAttachOptions } from './acpClientDispatcher';
 import { AcpError, acpRequest, requireCapability } from './acpErrors';
 import {
   type AcpSession,
@@ -87,6 +87,7 @@ export interface AcpSessionManager {
     cwd: string,
     mcpServers?: ReadonlyArray<McpServer>,
     meta?: SessionMeta,
+    attachOptions?: SessionAttachOptions,
   ) => Effect.Effect<AcpSession, AcpError>;
   /** `session/load`: the Agent replays the conversation first; the replay is dropped, never in the events. */
   readonly loadSession: (
@@ -94,6 +95,7 @@ export interface AcpSessionManager {
     cwd: string,
     mcpServers?: ReadonlyArray<McpServer>,
     meta?: SessionMeta,
+    attachOptions?: SessionAttachOptions,
   ) => Effect.Effect<AcpSession, AcpError>;
   /** `session/resume`: restores the Agent's context without a replay. */
   readonly resumeSession: (
@@ -101,6 +103,7 @@ export interface AcpSessionManager {
     cwd: string,
     mcpServers?: ReadonlyArray<McpServer>,
     meta?: SessionMeta,
+    attachOptions?: SessionAttachOptions,
   ) => Effect.Effect<AcpSession, AcpError>;
   readonly deleteSession: (sessionId: AcpSessionId) => Effect.Effect<void, AcpError>;
   readonly authenticate: (methodId: string) => Effect.Effect<void, AcpError>;
@@ -243,6 +246,7 @@ const makeAcpSessionManager = Effect.fn('Acp.connect')(function* (
     cwd: string,
     mcpServers: ReadonlyArray<McpServer> = [],
     meta?: SessionMeta,
+    attachOptions?: SessionAttachOptions,
   ) {
     const opened = yield* request('session/new', (agent, signal) =>
       agent.request(
@@ -252,7 +256,7 @@ const makeAcpSessionManager = Effect.fn('Acp.connect')(function* (
       ),
     );
     const sessionId = AcpSessionId.make(opened.sessionId);
-    const queue = yield* dispatcher.attach(sessionId, cwd);
+    const queue = yield* dispatcher.attach(sessionId, cwd, attachOptions);
     return makeAcpSession(channel, { ...opened, sessionId }, queue);
   });
 
@@ -266,9 +270,10 @@ const makeAcpSessionManager = Effect.fn('Acp.connect')(function* (
       cwd: string,
       mcpServers: ReadonlyArray<McpServer> = [],
       meta?: SessionMeta,
+      attachOptions?: SessionAttachOptions,
     ) {
       yield* requireCapability(supported, method);
-      const queue = yield* dispatcher.attach(sessionId, cwd);
+      const queue = yield* dispatcher.attach(sessionId, cwd, attachOptions);
       const opened: Omit<OpenedSession, 'sessionId'> = yield* request(method, (agent, signal) =>
         agent.request(
           method,

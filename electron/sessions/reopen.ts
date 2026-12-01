@@ -6,6 +6,7 @@ import type {
   TranscriptItem,
   TurnId,
 } from '../../src/shared/sessions/sessions.rpc';
+import type { SessionAttachOptions } from '../acp/acpClientDispatcher';
 import type { AcpError } from '../acp/acpErrors';
 import type { AcpSession, AcpSessionId } from '../acp/acpSession';
 import type { AcpSessionManager } from '../acp/acpSessionManager';
@@ -32,13 +33,14 @@ export const reopenAcpSession = (
   cwd: string,
   mcpServers: ReadonlyArray<McpServer> = [],
   meta?: SessionMeta,
+  attachOptions?: SessionAttachOptions,
 ): Effect.Effect<Reopened, AcpError> => {
   const fresh = manager
-    .newSession(cwd, mcpServers, meta)
+    .newSession(cwd, mcpServers, meta, attachOptions)
     .pipe(Effect.map((session): Reopened => ({ session, lost: true })));
   if (last === undefined) return fresh;
-  return manager.resumeSession(last, cwd, mcpServers, meta).pipe(
-    Effect.catch(() => manager.loadSession(last, cwd, mcpServers, meta)),
+  return manager.resumeSession(last, cwd, mcpServers, meta, attachOptions).pipe(
+    Effect.catch(() => manager.loadSession(last, cwd, mcpServers, meta, attachOptions)),
     Effect.map((session): Reopened => ({ session, lost: false })),
     Effect.catch(() => fresh),
   );

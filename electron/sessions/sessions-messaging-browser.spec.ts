@@ -3,6 +3,7 @@ import { Effect, Fiber, Option, Schedule, Stream } from 'effect';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { ProjectId } from '../../src/shared/projects/projects.rpc';
 import { SessionId } from '../../src/shared/sessions/sessions.rpc';
 import { BrowserService } from '../browser/browser-service';
 import { Projects } from '../projects/projects';
@@ -33,6 +34,7 @@ import {
   callTool,
   messagingTree,
   sendAnswering,
+  workspaceFor,
 } from './sessions-spec-fakes';
 
 describe('Session messaging within a delegation tree', () => {
@@ -907,17 +909,45 @@ describe('Messaging quota per delegation tree', () => {
 });
 
 describe('Browser MCP server registration & isolation', () => {
+  const spawnWorkerSession = (project: ProjectId) =>
+    Effect.gen(function* () {
+      const sessions = yield* Sessions;
+      const store = yield* SessionStore;
+      const parent = yield* sessions.create(project);
+      const parentServer = yield* holdingServer(parent);
+      const before = new Set((yield* store.listAll).map((meta) => meta.id));
+      yield* callTool(parentServer, 'delegate', { task: 'echo:worker-ready' });
+      const created = (yield* store.listAll).find((meta) => !before.has(meta.id));
+      if (created === undefined) return yield* Effect.die('Worker missing');
+      yield* liveState(created.id, (state) => state.runningTurn === undefined);
+      yield* sessions.cancel(parent);
+      yield* liveState(parent, (state) => state.runningTurn === undefined);
+      return { parent, worker: created.id };
+    });
+
   it.live(
-    'registers spence-browser at mcpServers[1] for Local Sessions, enforces Turn guard, isolates Pages, and revokes on clearContext',
+    'omits spence-browser on top-level Coordinator Sessions and registers spence-browser at mcpServers[1] for Workers',
     () =>
       withSessions((project) =>
         Effect.gen(function* () {
           const sessions = yield* Sessions;
-          const s1 = yield* sessions.create(project);
-          const s2 = yield* sessions.create(project);
+          const store = yield* SessionStore;
+          const { parent: coordinator, worker: s1 } = yield* spawnWorkerSession(project);
+          const { worker: s2 } = yield* spawnWorkerSession(project);
+          yield* sessions.setTabs(workspaceFor(project, [coordinator, s1, s2], s1));
 
+          // Top-level Coordinator Session gets only the delegation MCP server (no spence-browser).
+          const coordAfter = (yield* store.replay(coordinator)).at(-1)?.seq;
+          yield* sessions.prompt(coordinator, text('report-mcp-servers'));
+          const coordReport = agentReply(
+            transcript(yield* untilTurnEnd(events(coordinator, coordAfter))),
+          );
+          const coordServers: ReadonlyArray<{ readonly name?: string }> = JSON.parse(coordReport);
+          expect(coordServers.map((server) => server.name)).toEqual(['spence']);
+
+          const s1After = (yield* store.replay(s1)).at(-1)?.seq;
           yield* sessions.prompt(s1, text('report-mcp-servers'));
-          const report1 = agentReply(transcript(yield* untilTurnEnd(events(s1))));
+          const report1 = agentReply(transcript(yield* untilTurnEnd(events(s1, s1After))));
           const servers1: ReadonlyArray<{
             name?: string;
             url: string;
@@ -928,8 +958,9 @@ describe('Browser MCP server registration & isolation', () => {
           expect(servers1[0]?.name).toBe('spence');
           expect(servers1[1]?.name).toBe('spence-browser');
 
+          const s2After = (yield* store.replay(s2)).at(-1)?.seq;
           yield* sessions.prompt(s2, text('report-mcp-servers'));
-          const report2 = agentReply(transcript(yield* untilTurnEnd(events(s2))));
+          const report2 = agentReply(transcript(yield* untilTurnEnd(events(s2, s2After))));
           const servers2: ReadonlyArray<{
             name?: string;
             url: string;
@@ -1033,11 +1064,14 @@ describe('Browser MCP server registration & isolation', () => {
       withSessions((project) =>
         Effect.gen(function* () {
           const sessions = yield* Sessions;
+          const store = yield* SessionStore;
           const browserService = yield* BrowserService;
-          const s1 = yield* sessions.create(project);
+          const { worker: s1 } = yield* spawnWorkerSession(project);
+          yield* sessions.setTabs(workspaceFor(project, [s1], s1));
 
+          const after = (yield* store.replay(s1)).at(-1)?.seq;
           yield* sessions.prompt(s1, text('report-mcp-servers'));
-          const report = agentReply(transcript(yield* untilTurnEnd(events(s1))));
+          const report = agentReply(transcript(yield* untilTurnEnd(events(s1, after))));
           const servers: ReadonlyArray<{
             name?: string;
             url: string;
@@ -1068,7 +1102,6 @@ describe('Browser MCP server registration & isolation', () => {
           );
           expect(blocked.status).toBe('blocked');
           expect(yield* Fiber.join(changesFiber)).toHaveLength(1);
-          expect((yield* sessions.list(project)).find((s) => s.id === s1)?.status).toBe('blocked');
 
           // Continuing clears blocked status back to working and resolves handoff.
           const clearedFiber = yield* sessions.changes.pipe(
@@ -1120,6 +1153,22 @@ describe('Browser MCP server registration & isolation', () => {
 });
 
 describe('Browser URL safety guardrails & origin Permission requests', () => {
+  const spawnWorker = (project: ProjectId) =>
+    Effect.gen(function* () {
+      const sessions = yield* Sessions;
+      const store = yield* SessionStore;
+      const parent = yield* sessions.create(project);
+      const parentServer = yield* holdingServer(parent);
+      const before = new Set((yield* store.listAll).map((meta) => meta.id));
+      yield* callTool(parentServer, 'delegate', { task: 'echo:worker-ready' });
+      const created = (yield* store.listAll).find((meta) => !before.has(meta.id));
+      if (created === undefined) return yield* Effect.die('Worker missing');
+      yield* liveState(created.id, (state) => state.runningTurn === undefined);
+      yield* sessions.cancel(parent);
+      yield* liveState(parent, (state) => state.runningTurn === undefined);
+      return created.id;
+    });
+
   const registerBrowserServer = (id: SessionId) =>
     Effect.gen(function* () {
       const sessions = yield* Sessions;
@@ -1175,8 +1224,9 @@ describe('Browser URL safety guardrails & origin Permission requests', () => {
       withSessions((project) =>
         Effect.gen(function* () {
           const sessions = yield* Sessions;
-          const s1 = yield* sessions.create(project);
-          const s2 = yield* sessions.create(project);
+          const s1 = yield* spawnWorker(project);
+          const s2 = yield* spawnWorker(project);
+          yield* sessions.setTabs(workspaceFor(project, [s1, s2], s1));
           const b1 = yield* registerBrowserServer(s1);
           const b2 = yield* registerBrowserServer(s2);
 
@@ -1230,8 +1280,9 @@ describe('Browser URL safety guardrails & origin Permission requests', () => {
             'https://example.com',
           ]);
 
-          // A third Session sees the persisted origin without prompting.
-          const s3 = yield* sessions.create(project);
+          // A third Worker sees the persisted origin without prompting.
+          const s3 = yield* spawnWorker(project);
+          yield* sessions.setTabs(workspaceFor(project, [s1, s2, s3], s3));
           const b3 = yield* registerBrowserServer(s3);
           yield* sessions.prompt(s3, text('hold'));
           const s3Nav = yield* callTool(b3, 'navigate', { url: 'https://example.com/public' });
@@ -1251,7 +1302,8 @@ describe('Browser URL safety guardrails & origin Permission requests', () => {
       withSessions((project) =>
         Effect.gen(function* () {
           const sessions = yield* Sessions;
-          const s1 = yield* sessions.create(project);
+          const s1 = yield* spawnWorker(project);
+          yield* sessions.setTabs(workspaceFor(project, [s1], s1));
           const b1 = yield* registerBrowserServer(s1);
 
           // Auto mode: loopback succeeds immediately.

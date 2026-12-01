@@ -2,7 +2,7 @@ import {
   client,
   type ClientApp,
   type PromptResponse,
-  type RequestError,
+  RequestError,
   type RequestPermissionOutcome,
   type RequestPermissionRequest,
   type SessionUpdate,
@@ -44,6 +44,11 @@ export type AcpSessionEvent =
 
 export type AcpSessionQueue = Queue.Queue<AcpSessionEvent, AcpError | Cause.Done>;
 
+export interface SessionAttachOptions {
+  /** When true, client-hosted `terminal/create` requests for this ACP session are rejected. */
+  readonly terminalsDisabled?: boolean;
+}
+
 /** Our side of the connection: routes `session/update`, Permission requests, and client terminals to their ACP session. */
 export interface ClientDispatcher {
   readonly app: ClientApp;
@@ -51,7 +56,11 @@ export interface ClientDispatcher {
    * Starts routing a session's events into a fresh queue. Events that arrived before (an Agent may send updates
    * before `session/new` returns) are delivered first.
    */
-  readonly attach: (sessionId: AcpSessionId, cwd?: string) => Effect.Effect<AcpSessionQueue>;
+  readonly attach: (
+    sessionId: AcpSessionId,
+    cwd?: string,
+    options?: SessionAttachOptions,
+  ) => Effect.Effect<AcpSessionQueue>;
   readonly attachWorker: (
     parentId: AcpSessionId,
     childId: AcpSessionId,
@@ -87,6 +96,7 @@ export const makeClientDispatcher = Effect.fnUntraced(function* (host?: Terminal
   const pending = new Map<AcpSessionId, Set<PendingPermission>>();
   const parents = new Map<AcpSessionId, AcpSessionId>();
   const roots = new Map<AcpSessionId, string>();
+  const terminalsDisabled = new Set<AcpSessionId>();
 
   const route = (sessionId: AcpSessionId, event: AcpSessionEvent): void => {
     if (detached.has(sessionId)) return;
@@ -152,14 +162,31 @@ export const makeClientDispatcher = Effect.fnUntraced(function* (host?: Terminal
         waiting.delete(permission);
       }
     })
-    .onRequest('terminal/create', ({ params }) => runRequest(terminals.create(params)))
+    .onRequest('terminal/create', ({ params }) => {
+      const sessionId = AcpSessionId.make(params.sessionId);
+      if (terminalsDisabled.has(sessionId)) {
+        return Promise.reject(
+          RequestError.invalidParams(
+            undefined,
+            'Terminals are disabled in Coordinator mode; delegate execution to a Worker.',
+          ),
+        );
+      }
+      return runRequest(terminals.create(params));
+    })
     .onRequest('terminal/output', ({ params }) => runRequest(terminals.output(params)))
     .onRequest('terminal/wait_for_exit', ({ params }) => runRequest(terminals.waitForExit(params)))
     .onRequest('terminal/kill', ({ params }) => runRequest(terminals.kill(params)))
     .onRequest('terminal/release', ({ params }) => runRequest(terminals.release(params)));
 
-  const attach = Effect.fnUntraced(function* (sessionId: AcpSessionId, cwd?: string) {
+  const attach = Effect.fnUntraced(function* (
+    sessionId: AcpSessionId,
+    cwd?: string,
+    options?: SessionAttachOptions,
+  ) {
     if (cwd !== undefined) roots.set(sessionId, cwd);
+    if (options?.terminalsDisabled === true) terminalsDisabled.add(sessionId);
+    else terminalsDisabled.delete(sessionId);
     const queue = yield* Queue.unbounded<AcpSessionEvent, AcpError | Cause.Done>();
     yield* Queue.offerAll(queue, early.get(sessionId) ?? []);
     early.delete(sessionId);
