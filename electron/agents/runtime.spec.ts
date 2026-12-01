@@ -65,7 +65,9 @@ const createFixtureArchive = async (
   await writeFile(join(top, npmRel), '// stub npm-cli\n', { mode: 0o644 });
 
   const archivePath = join(fixtures, spec.filename);
-  const tarCmd = isWindows ? 'tar.exe' : 'tar';
+  const tarCmd = isWindows
+    ? `${process.env['SystemRoot'] ?? 'C:/Windows'}/System32/tar.exe`
+    : 'tar';
   const args = isWindows
     ? ['-a', '-cf', archivePath, '-C', stage, folderName]
     : ['-czf', archivePath, '-C', stage, folderName];

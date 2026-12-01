@@ -18,6 +18,7 @@ import { SessionRewindRpcs } from '../sessions/rewind.rpc';
 import { SessionsRpcs } from '../sessions/sessions.rpc';
 import { ExecutionSettingsRpcs, SettingsRpcs } from '../settings/settings.rpc';
 import { SourceControlEditorRpcs, SourceControlRpcs } from '../source-control/source-control.rpc';
+import { TerminalsRpcs } from '../terminals/terminals.rpc';
 import { TabsRpcs } from '../tabs/tabs.rpc';
 import { WorktreesRpcs } from '../worktrees/worktrees.rpc';
 
@@ -44,4 +45,5 @@ export const DesktopRpcs = AppInfoRpcs.merge(AgentsRpcs)
   .merge(UpdateRpcs)
   .merge(DebugBundleRpcs)
   .merge(PullRequestsRpcs)
-  .merge(IssueTrackersRpcs);
+  .merge(IssueTrackersRpcs)
+  .merge(TerminalsRpcs);

@@ -83,6 +83,7 @@ import { DesktopApi } from '../../core/desktop-api';
 import { DeviceScope } from '../../core/device-scope';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { IssuesState } from '../../core/issues-state';
+import { TerminalsState } from '../../core/terminals-state';
 import { isTextInputTarget, Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import {
@@ -2491,6 +2492,7 @@ export class SessionView implements OnInit {
 
   protected readonly issueNavigation = inject(IssuesState);
   private readonly prState = inject(PullRequestsState);
+  private readonly terminalsState = inject(TerminalsState);
   protected readonly attachedIssues = signal<NonNullable<ComposerDraft['issues']>>([]);
   protected readonly issueMentionOpen = signal(false);
   protected readonly selectedIssueMention = signal(0);
@@ -3349,6 +3351,19 @@ export class SessionView implements OnInit {
           }),
         ),
       );
+    });
+    effect(() => {
+      const pending = this.terminalsState.pendingDraft();
+      if (
+        pending === null ||
+        pending.panelId !== this.panelId() ||
+        !this.isDraft() ||
+        !this.composerLoaded()
+      )
+        return;
+      this.terminalsState.pendingDraft.set(null);
+      const res = addComposerQuote(this.attachedQuotes(), pending.quote);
+      if (res.status === 'added') this.attachedQuotes.set(res.quotes);
     });
     // Consume PR attachments and lazy PR Worktree config queued by Reference in Session / Start Session.
     effect(() => {

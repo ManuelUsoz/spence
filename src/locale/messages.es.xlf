@@ -5172,6 +5172,14 @@
         <source>Choose Model</source>
         <target state="translated">Elegir Modelo</target>
       </trans-unit>
+      <trans-unit id="6592052017133769925" datatype="html">
+        <source> Terminals are available for Local Projects only. </source>
+        <target state="translated"> Los terminales solo están disponibles para Projects locales. </target>
+      </trans-unit>
+      <trans-unit id="6641505535331344465" datatype="html">
+        <source> Select a Project to view Terminals. </source>
+        <target state="translated"> Selecciona un Project para ver los Terminals. </target>
+      </trans-unit>
       <trans-unit id="2883972582214501605" datatype="html">
         <source> Issues are available for Local Projects only. </source>
         <target state="translated"> Las incidencias solo están disponibles para proyectos locales. </target>
@@ -5220,6 +5228,58 @@
         <source>Jump</source>
         <target state="translated">Saltar</target>
       </trans-unit>
+      <trans-unit id="7310449499521985347" datatype="html">
+        <source>Terminals · <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/></source>
+        <target state="translated">Terminals · <x id="INTERPOLATION" equiv-text="{{ projectName() }}"/></target>
+      </trans-unit>
+      <trans-unit id="7528547747093973260" datatype="html">
+        <source>Close terminal</source>
+        <target state="translated">Cerrar terminal</target>
+      </trans-unit>
+      <trans-unit id="7519858994976143939" datatype="html">
+        <source> Send selection to new Session </source>
+        <target state="translated">Enviar la selección a una Session nueva</target>
+      </trans-unit>
+      <trans-unit id="2046665514525436333" datatype="html">
+        <source> New terminal </source>
+        <target state="translated"> Nuevo terminal </target>
+      </trans-unit>
+      <trans-unit id="237386858466187448" datatype="html">
+        <source> Loading terminals… </source>
+        <target state="translated"> Cargando terminales… </target>
+      </trans-unit>
+      <trans-unit id="7838213719881144218" datatype="html">
+        <source> Could not load the terminals. </source>
+        <target state="translated"> No se pudieron cargar los terminales. </target>
+      </trans-unit>
+      <trans-unit id="6710607733926976537" datatype="html">
+        <source> No terminals in this Project yet. </source>
+        <target state="translated"> Aún no hay terminales en este Project. </target>
+      </trans-unit>
+      <trans-unit id="5566550014793550930" datatype="html">
+        <source> Close <x id="INTERPOLATION" equiv-text="{{ closing()?.title }}"/>? </source>
+        <target state="translated"> ¿Cerrar <x id="INTERPOLATION" equiv-text="{{ closing()?.title }}"/>? </target>
+      </trans-unit>
+      <trans-unit id="7688154062282169817" datatype="html">
+        <source> The process running in this terminal and everything it started will be stopped. </source>
+        <target state="translated"> El proceso que se ejecuta en este terminal y todo lo que inició se detendrá. </target>
+      </trans-unit>
+      <trans-unit id="2907022875412685362" datatype="html">
+        <source> Close terminal </source>
+        <target state="translated"> Cerrar terminal </target>
+      </trans-unit>
+      <trans-unit id="3627484835452952111" datatype="html">
+        <source>Could not open a terminal.</source>
+        <target state="translated">No se pudo abrir un terminal.</target>
+      </trans-unit>
+      <trans-unit id="3130782849652929574" datatype="html">
+        <source>Select some terminal output first.</source>
+        <target state="translated">Seleccioná primero parte de la salida del terminal.</target>
+      </trans-unit>
+      <trans-unit id="8820159144858535186" datatype="html">
+        <source>Could not close the terminal.</source>
+        <target state="translated">No se pudo cerrar el terminal.</target>
+      </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
@@ -5227,6 +5287,10 @@
       <trans-unit id="5098084124510827251" datatype="html">
         <source>Worktrees</source>
         <target state="translated">Worktrees</target>
+      </trans-unit>
+      <trans-unit id="6034434991656550261" datatype="html">
+        <source>Terminals</source>
+        <target state="translated">Terminales</target>
       </trans-unit>
       <trans-unit id="6525992200793369583" datatype="html">
         <source> Prune stale Worktrees </source>
