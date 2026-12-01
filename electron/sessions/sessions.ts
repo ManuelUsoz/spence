@@ -829,6 +829,9 @@ export const layerSessions = Layer.effect(
     >();
     const sessionDeviceId = (session: LiveSession): string | undefined =>
       session.state.deviceId ?? session.meta.deviceId;
+    /** Top-level Sessions default to Coordinator mode: they delegate work to Workers instead of acting directly. */
+    const isCoordinatorSession = (session: LiveSession): boolean =>
+      session.meta.parentSessionId === undefined && session.meta.workflowRole === undefined;
     const registerBrowserMcpBinding = Effect.fnUntraced(function* (input: {
       readonly session: LiveSession;
       readonly agentId: AgentId;
@@ -838,7 +841,7 @@ export const layerSessions = Layer.effect(
       const id = input.session.meta.id;
       const deviceId = sessionDeviceId(input.session);
       yield* browserService.setSessionDevice(id, deviceId);
-      if (isRemoteDevice(deviceId)) return undefined;
+      if (isRemoteDevice(deviceId) || isCoordinatorSession(input.session)) return undefined;
       let binding: (RegisteredBrowserMcpServer & { acp: AcpSession | undefined }) | undefined;
       const tools = yield* makeBrowserMcpTools({
         sessionId: id,
@@ -2613,6 +2616,9 @@ export const layerSessions = Layer.effect(
                 browserBinding === undefined
                   ? [binding.server]
                   : [binding.server, browserBinding.server];
+              const attachOptions = isCoordinatorSession(session)
+                ? { terminalsDisabled: true }
+                : undefined;
               const reopened: Effect.Effect<Reopened, OpenError> =
                 session.prompted && reason !== 'cleared'
                   ? store.get(id).pipe(
@@ -2632,14 +2638,21 @@ export const layerSessions = Layer.effect(
                           (last === undefined && meta.contexts.length > 1)
                         ) {
                           return manager
-                            .newSession(meta.cwd, servers, agentMeta)
+                            .newSession(meta.cwd, servers, agentMeta, attachOptions)
                             .pipe(Effect.map((acp) => ({ session: acp, lost: false })));
                         }
-                        return reopenAcpSession(manager, last, meta.cwd, servers, agentMeta);
+                        return reopenAcpSession(
+                          manager,
+                          last,
+                          meta.cwd,
+                          servers,
+                          agentMeta,
+                          attachOptions,
+                        );
                       }),
                     )
                   : manager
-                      .newSession(cwd, servers, agentMeta)
+                      .newSession(cwd, servers, agentMeta, attachOptions)
                       .pipe(Effect.map((acp) => ({ session: acp, lost: false })));
               return yield* reopened.pipe(
                 Effect.tapError(() =>
@@ -2814,6 +2827,7 @@ export const layerSessions = Layer.effect(
       parent?: LiveSession,
       workflow?: { readonly target: WorkflowTarget; readonly turnId: TurnId },
       coordinatedId?: SessionId,
+      workerTarget?: WorkflowTarget,
     ) {
       const project = yield* projects
         .check(projectId)
@@ -2837,10 +2851,24 @@ export const layerSessions = Layer.effect(
           agent,
           project.settings.defaultPermissionMode ?? defaultPermissionMode,
         );
-      const wanted =
-        workflow === undefined
-          ? (parent?.wanted ?? (yield* wantedForAgent(agent)))
-          : { model: { pinned: workflow.target.model }, effort: {} };
+      const wanted: Wanted = yield* Effect.gen(function* () {
+        if (workflow !== undefined) {
+          return {
+            model: workflow.target.model === '' ? {} : { pinned: workflow.target.model },
+            effort:
+              workflow.target.effort === undefined ? {} : { pinned: workflow.target.effort },
+          };
+        }
+        if (workerTarget !== undefined) {
+          const base = yield* wantedForAgent(agent);
+          return {
+            model: workerTarget.model === '' ? base.model : { pinned: workerTarget.model },
+            effort:
+              workerTarget.effort === undefined ? base.effort : { pinned: workerTarget.effort },
+          };
+        }
+        return parent?.wanted ?? (yield* wantedForAgent(agent));
+      });
       const now = yield* Clock.currentTimeMillis;
       const id = coordinatedId ?? SessionId.make(randomUUID());
       const activeContextId = AgentContextId.make(randomUUID());
@@ -3158,7 +3186,9 @@ export const layerSessions = Layer.effect(
       const guidance =
         workflowRole !== undefined
           ? ''
-          : '\n\n[Spence guidance: Prefer the Spence delegate tool when delegation is appropriate, to create a writable Worker visible in this app. Calling delegate starts the Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. Native delegation remains available. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for send_message or start_session. Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. If you are a Worker and cannot finish without the user (missing information, credentials or a decision), call needs_user with exactly what you need, then end your turn: Spence alerts the user. Follow the user’s instructions.]';
+          : isCoordinatorSession(session)
+            ? '\n\n[Spence guidance: You are the Coordinator of this Session. Do not read or edit files, run shell commands, or use browser tools yourself—delegate all repository, terminal, and browser work to Workers using the Spence delegate tool. You may call delegate multiple times to run Workers in parallel. Calling delegate starts each Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for send_message or start_session. Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. Follow the user’s instructions.]'
+            : '\n\n[Spence guidance: Prefer the Spence delegate tool when delegation is appropriate, to create a writable Worker visible in this app. Calling delegate starts the Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. Native delegation remains available. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for send_message or start_session. Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. If you are a Worker and cannot finish without the user (missing information, credentials or a decision), call needs_user with exactly what you need, then end your turn: Spence alerts the user. Follow the user’s instructions.]';
       // The Agent is told who sent it; the Transcript carries the attribution in `from`, not in the text.
       const attribution =
         from === undefined
@@ -3371,8 +3401,20 @@ export const layerSessions = Layer.effect(
           `At most ${MAX_ACTIVE_WORKERS_PER_PARENT} Workers may run for one Session at once; wait for one to finish`,
         );
       activeDelegations.set(parentId, waiting + 1);
+      const { coordinator } = yield* settings.get;
+      const configuredWorker =
+        coordinator?.worker !== undefined && catalog.get(coordinator.worker.agentId) !== undefined
+          ? coordinator.worker
+          : undefined;
       const started = yield* Effect.gen(function* () {
-        const id = yield* create(parent.meta.projectId, parent.agent.id, parent);
+        const id = yield* create(
+          parent.meta.projectId,
+          configuredWorker?.agentId ?? parent.agent.id,
+          parent,
+          undefined,
+          undefined,
+          configuredWorker,
+        );
         const child = yield* lookup(id);
         const title = task.split(/\r?\n/)[0]?.trim().slice(0, 80) || 'Worker';
         yield* setState(child, {
@@ -3462,11 +3504,9 @@ export const layerSessions = Layer.effect(
       const coordinated =
         verificationOf === undefined &&
         workflow === 'coordinate' &&
-        coordinator?.worker?.model &&
-        coordinator.verifier?.model
+        coordinator?.worker?.model
           ? {
               worker: coordinator.worker,
-              verifier: coordinator.verifier,
             }
           : undefined;
       const pipeline =
@@ -3488,8 +3528,8 @@ export const layerSessions = Layer.effect(
         verificationOf === undefined
           ? undefined
           : records.find((record) => record.turnId === verificationOf);
-      const verifierTarget = retry?.verifier ?? coordinated?.verifier ?? pipeline?.verifier;
-      if (verifierTarget === undefined) {
+      const verifierTarget = retry?.verifier ?? pipeline?.verifier;
+      if (coordinated === undefined && verifierTarget === undefined) {
         return yield* new SessionError({
           reason: 'Unsupported',
           detail:
@@ -3516,7 +3556,11 @@ export const layerSessions = Layer.effect(
               agentId: parent.agent.id,
               model: parent.state.options.model?.value ?? '',
             }
-          : (pipeline?.planner ?? verifierTarget);
+          : (pipeline?.planner ??
+            verifierTarget ?? {
+              agentId: parent.agent.id,
+              model: parent.state.options.model?.value ?? '',
+            });
       if (parent.running !== undefined || parent.clearing || parent.compacting !== undefined) {
         return yield* new SessionError({ reason: 'Busy', detail: 'The Session is busy.' });
       }
@@ -3726,7 +3770,11 @@ export const layerSessions = Layer.effect(
             },
           ]);
         }
-        if (verdict.passed === true && workflow === 'divide-and-conquer' && verdict.detail !== '') {
+        if (
+          verdict.passed === true &&
+          (workflow === 'divide-and-conquer' || workflow === 'coordinate') &&
+          verdict.detail !== ''
+        ) {
           yield* append(parent, [
             {
               _tag: 'Message',
@@ -3766,7 +3814,8 @@ export const layerSessions = Layer.effect(
           ),
           Effect.uninterruptible,
         );
-        const verifier = yield* preflight('Verifier', verifierTarget);
+        const verifier =
+          verifierTarget === undefined ? undefined : yield* preflight('Verifier', verifierTarget);
         if (retry !== undefined)
           return { before: retry.baseline, implementation: undefined, verifier, snapshot };
         const before = yield* observeWorktree(snapshot);
@@ -3797,37 +3846,39 @@ export const layerSessions = Layer.effect(
           return { kind: 'divide-and-conquer' as const, planner, taskBreaker, worker };
         });
         const implementation = yield* prepareImplementation;
-        yield* Effect.tryPromise({
-          try: () => snapshot.retain(before, baselineFolder),
-          catch: () =>
-            new SessionError({
-              reason: 'Unsupported',
-              detail: 'Could not retain the original Worktree baseline.',
-            }),
-        }).pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              retained = true;
-            }),
-          ),
-          Effect.uninterruptible,
-        );
-        yield* store
-          .updateMeta(id, (meta) => ({
-            ...meta,
-            workflowVerifications: [
-              ...(meta.workflowVerifications ?? []),
-              {
-                turnId,
-                worktree: worktreeKey,
-                workflow,
-                verifier: verifierTarget,
-                baseline: before,
-                phase: 'preparing',
-              },
-            ],
-          }))
-          .pipe(Effect.orDie);
+        if (verifierTarget !== undefined) {
+          yield* Effect.tryPromise({
+            try: () => snapshot.retain(before, baselineFolder),
+            catch: () =>
+              new SessionError({
+                reason: 'Unsupported',
+                detail: 'Could not retain the original Worktree baseline.',
+              }),
+          }).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                retained = true;
+              }),
+            ),
+            Effect.uninterruptible,
+          );
+          yield* store
+            .updateMeta(id, (meta) => ({
+              ...meta,
+              workflowVerifications: [
+                ...(meta.workflowVerifications ?? []),
+                {
+                  turnId,
+                  worktree: worktreeKey,
+                  workflow,
+                  verifier: verifierTarget,
+                  baseline: before,
+                  phase: 'preparing',
+                },
+              ],
+            }))
+            .pipe(Effect.orDie);
+        }
         return { before, implementation, verifier, snapshot };
       });
       type Review =
@@ -4029,6 +4080,7 @@ export const layerSessions = Layer.effect(
               });
             }
             let round = 0;
+            let lastSummary = initial.text;
             while (orchestrator.worker.pending !== undefined && round < 3) {
               round += 1;
               const workerStep = yield* startStep(
@@ -4044,15 +4096,15 @@ export const layerSessions = Layer.effect(
               if (workerResult.isError === true) {
                 yield* finishStep(workerStep, 'failed', { output: workerResult.text });
                 return yield* finish({
-                  title: 'Verification incomplete',
+                  title: 'Coordinator incomplete',
                   detail: 'The implementation Worker did not complete.',
                 });
               }
               yield* finishStep(workerStep, 'done', { output: workerResult.text });
-              const reviewStep = yield* startStep('Orchestrator review');
+              const reviewStep = yield* startStep('Coordinator summary');
               const assessment = yield* runOrchestratorPrompt(
                 [],
-                `The implementation Worker finished with this result:\n\n${handoff(workerResult.text)}\n\nAssess the result against the original request. If additional Worker changes are needed before verification, call the Spence delegate tool again; otherwise leave all edits to the Worker and return a concise assessment.`,
+                `The implementation Worker finished with this result:\n\n${handoff(workerResult.text)}\n\nSummarize the result against the original request. If additional Worker changes are needed, call the Spence delegate tool again; otherwise leave all edits to the Worker and return a concise summary for the user.`,
               );
               yield* finishStep(
                 reviewStep,
@@ -4062,11 +4114,17 @@ export const layerSessions = Layer.effect(
               if (run.stopped) return yield* finish();
               if (assessment.outcome._tag !== 'done') {
                 return yield* finish({
-                  title: 'Verification incomplete',
+                  title: 'Coordinator incomplete',
                   detail: 'The implementation Worker did not complete.',
                 });
               }
+              lastSummary = assessment.text;
             }
+            return yield* finish({
+              title: 'Coordinator complete',
+              detail: lastSummary,
+              passed: true,
+            });
           }
           if (prepared.implementation?.kind === 'divide-and-conquer') {
             const { planner, taskBreaker, worker } = prepared.implementation;
@@ -4111,6 +4169,13 @@ export const layerSessions = Layer.effect(
                 detail: 'The Implementer did not complete the work.',
               });
           }
+          if (prepared.verifier === undefined || verifierTarget === undefined) {
+            return yield* finish({
+              title: 'Coordinator complete',
+              detail: '',
+              passed: true,
+            });
+          }
           verificationStarted = true;
           yield* recordVerificationPhase(id, originalTurnId, 'verifying');
           const first = yield* verify(prepared, prepared.verifier);
@@ -4124,17 +4189,6 @@ export const layerSessions = Layer.effect(
             sessionCopy(yield* currentLocale).repairingFindings,
             first.detail,
           );
-          const clarification =
-            implementation.kind === 'coordinate'
-              ? yield* runOrchestratorPrompt(
-                  [],
-                  `Clarify this repair brief for the original implementation Worker. Keep it concise and grounded in the findings. Do not edit files or delegate.\n\nFindings:\n${first.detail}`,
-                )
-              : undefined;
-          if (run.stopped) {
-            yield* finishStep(repairStep, 'cancelled');
-            return yield* finish();
-          }
           const current = yield* observeWorktree(prepared.snapshot);
           if (run.stopped) {
             yield* finishStep(repairStep, 'cancelled');
@@ -4148,14 +4202,10 @@ export const layerSessions = Layer.effect(
                 'The Worktree changed before repair. Verify again to review the current changes.',
             });
           }
-          const brief =
-            clarification === undefined || clarification.outcome._tag !== 'done'
-              ? ''
-              : clarification.text.trim();
           const repaired = yield* runWorkflowStage(run, implementation.worker, [
             {
               _tag: 'text',
-              text: `Repair the implementation using this review:\n${first.detail}${brief === '' ? '' : `\n\nCoordinator clarification:\n${brief}`}`,
+              text: `Repair the implementation using this review:\n${first.detail}`,
             },
           ]);
           if (run.stopped) {

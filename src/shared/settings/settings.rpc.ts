@@ -119,7 +119,11 @@ export const AgentSettings = Schema.Struct({
 }).annotate({ identifier: 'AgentSettings' });
 export type AgentSettings = typeof AgentSettings.Type;
 
-export const WorkflowTarget = Schema.Struct({ agentId: AgentId, model: Schema.String }).annotate({
+export const WorkflowTarget = Schema.Struct({
+  agentId: AgentId,
+  model: Schema.String,
+  effort: Schema.optional(Effort),
+}).annotate({
   identifier: 'WorkflowTarget',
 });
 export type WorkflowTarget = typeof WorkflowTarget.Type;

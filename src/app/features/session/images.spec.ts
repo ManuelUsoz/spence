@@ -4,6 +4,7 @@ import {
   admitImages,
   base64Bytes,
   checkDisplayImage,
+  computeScaledDimensions,
   DISPLAY_IMAGE_LIMITS,
   imageSize,
   type Candidate,
@@ -192,5 +193,19 @@ describe('base64Bytes', () => {
     expect(base64Bytes('')).toBeNull();
     expect(base64Bytes('AAA')).toBeNull();
     expect(base64Bytes('****')).toBeNull();
+  });
+});
+
+describe('computeScaledDimensions', () => {
+  it('returns null when image fits within maxEdgePx and scales proportionally when larger', () => {
+    expect(computeScaledDimensions({ width: 1200, height: 800 }, 1568)).toBeNull();
+    expect(computeScaledDimensions({ width: 3136, height: 1568 }, 1568)).toEqual({
+      width: 1568,
+      height: 784,
+    });
+    expect(computeScaledDimensions({ width: 1000, height: 2000 }, 1000)).toEqual({
+      width: 500,
+      height: 1000,
+    });
   });
 });

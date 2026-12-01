@@ -13,6 +13,7 @@ import {
 } from '../feedback/feedback';
 import type { BrowserConsoleLogLevel, BrowserElementTarget } from './browser-host';
 import { BrowserService } from './browser-service';
+import { filterSnapshotOutline } from './snapshot';
 
 export const BrowserToolErrorReason = Schema.Literals([
   'BadRequest',
@@ -64,7 +65,11 @@ export interface BrowserMcpTools {
     readonly pageId?: PageId;
     readonly url?: string;
   }) => Promise<BrowserMcpOutcome>;
-  readonly snapshot: (input: { readonly pageId?: PageId }) => Promise<BrowserMcpOutcome>;
+  readonly snapshot: (input: {
+    readonly pageId?: PageId;
+    readonly interactiveOnly?: boolean;
+    readonly maxLines?: number;
+  }) => Promise<BrowserMcpOutcome>;
   readonly screenshot: (input: { readonly pageId?: PageId }) => Promise<BrowserMcpOutcome>;
   readonly console: (input: {
     readonly pageId?: PageId;
@@ -160,6 +165,11 @@ const record = (value: unknown): Args | undefined =>
 const optionalString = (args: Args, key: string): string | undefined | null => {
   if (!(key in args) || args[key] === undefined) return undefined;
   return typeof args[key] === 'string' ? args[key] : null;
+};
+
+const optionalBoolean = (args: Args, key: string): boolean | undefined | null => {
+  if (!(key in args) || args[key] === undefined) return undefined;
+  return typeof args[key] === 'boolean' ? args[key] : null;
 };
 
 const optionalNumber = (args: Args, key: string): number | undefined | null => {
@@ -285,12 +295,41 @@ const toolSpecs: ReadonlyArray<ToolSpec> = [
   {
     name: 'snapshot',
     description:
-      'Capture an accessibility outline of the Page with stable [ref=eN] element handles.',
-    inputSchema: { type: 'object', properties: { pageId: pageIdProp } },
+      'Capture an accessibility outline of the Page with stable [ref=eN] element handles. Set interactiveOnly=true or maxLines to reduce token usage.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pageId: pageIdProp,
+        interactiveOnly: {
+          type: 'boolean',
+          description: 'Return only interactive elements with [ref=...] handles',
+        },
+        maxLines: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 800,
+          description: 'Maximum number of outline lines to return',
+        },
+      },
+    },
     prepare: (args) => {
       const pageId = optionalPageId(args);
-      if (pageId === null) return undefined;
-      return (tools) => tools.snapshot(pageId === undefined ? {} : { pageId });
+      const interactiveOnly = optionalBoolean(args, 'interactiveOnly');
+      const maxLines = optionalNumber(args, 'maxLines');
+      if (
+        pageId === null ||
+        interactiveOnly === null ||
+        maxLines === null ||
+        (maxLines !== undefined && (!Number.isInteger(maxLines) || maxLines < 1))
+      ) {
+        return undefined;
+      }
+      return (tools) =>
+        tools.snapshot({
+          ...(pageId === undefined ? {} : { pageId }),
+          ...(interactiveOnly === undefined ? {} : { interactiveOnly }),
+          ...(maxLines === undefined ? {} : { maxLines }),
+        });
     },
   },
   {
@@ -734,12 +773,16 @@ export const makeBrowserMcpTools = Effect.fnUntraced(function* (input: {
             : run(browserService.agentClosePage(sessionId, pageId));
       }
     },
-    snapshot: ({ pageId }) =>
-      run(browserService.agentSnapshot(sessionId, pageId), (snap) =>
-        textOutcome(
-          `Page: ${snap.pageId}\nURL: ${snap.url}\nTitle: ${snap.title}\n\n${snap.snapshot}`,
-        ),
-      ),
+    snapshot: ({ pageId, interactiveOnly, maxLines }) =>
+      run(browserService.agentSnapshot(sessionId, pageId), (snap) => {
+        const outline = filterSnapshotOutline(snap.snapshot, {
+          ...(interactiveOnly === undefined ? {} : { interactiveOnly }),
+          ...(maxLines === undefined ? {} : { maxLines }),
+        });
+        return textOutcome(
+          `Page: ${snap.pageId}\nURL: ${snap.url}\nTitle: ${snap.title}\n\n${outline}`,
+        );
+      }),
     screenshot: ({ pageId }) =>
       run(browserService.agentScreenshot(sessionId, pageId), (shot) => ({
         content: [
@@ -754,8 +797,41 @@ export const makeBrowserMcpTools = Effect.fnUntraced(function* (input: {
           },
         ],
       })),
-    console: (opts) => run(browserService.agentConsole(sessionId, opts)),
-    network: (opts) => run(browserService.agentNetwork(sessionId, opts)),
+    console: (opts) =>
+      run(browserService.agentConsole(sessionId, opts), (result) => {
+        const compacted: Array<
+          (typeof result.entries)[number] & { readonly count?: number }
+        > = [];
+        for (const entry of result.entries) {
+          const prev = compacted.at(-1);
+          if (
+            prev !== undefined &&
+            prev.level === entry.level &&
+            prev.message === entry.message &&
+            prev.source === entry.source &&
+            prev.lineNumber === entry.lineNumber
+          ) {
+            compacted[compacted.length - 1] = {
+              ...prev,
+              count: (prev.count ?? 1) + 1,
+            };
+          } else {
+            compacted.push(entry);
+          }
+        }
+        return textOutcome({ ...result, entries: compacted });
+      }),
+    network: (opts) =>
+      run(browserService.agentNetwork(sessionId, opts), (result) => {
+        const entries = result.entries.map((entry) => {
+          const compact: Record<string, unknown> = {};
+          for (const [key, value] of Object.entries(entry)) {
+            if (value !== undefined && value !== '') compact[key] = value;
+          }
+          return compact;
+        });
+        return textOutcome({ ...result, entries });
+      }),
     click: ({ target, pageId, button, clickCount }) =>
       run(
         browserService.agentClick(sessionId, target, {

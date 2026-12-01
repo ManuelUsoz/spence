@@ -771,7 +771,20 @@ export const layerElectronBrowserHost = Layer.effect(
         try: () => view.webContents.capturePage(),
         catch: () => undefined,
       }).pipe(Effect.catch(() => Effect.succeed(undefined)));
-      const png = image?.toPNG();
+      const MAX_SCREENSHOT_DIMENSION = 1280;
+      const sized =
+        image === undefined || image.isEmpty()
+          ? image
+          : (() => {
+              const { width, height } = image.getSize();
+              if (width <= MAX_SCREENSHOT_DIMENSION && height <= MAX_SCREENSHOT_DIMENSION) {
+                return image;
+              }
+              return width >= height
+                ? image.resize({ width: MAX_SCREENSHOT_DIMENSION })
+                : image.resize({ height: MAX_SCREENSHOT_DIMENSION });
+            })();
+      const png = sized?.toPNG();
       if (png !== undefined && png.length > 0) {
         return {
           name: 'browser-screenshot.png',
