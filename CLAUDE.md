@@ -9,12 +9,19 @@ Mandatory rules live in `AGENTS.md`, mechanical ones are enforced by `npm run li
 Work in this loop, never "looks right":
 
 1. Make the change.
-2. `npm run verify` (fail fast; runs the fast Electron suite locally and in CI) or `node scripts/verify.mjs <step...>` for just the steps you need.
+2. `npm run verify` (fail fast; locally only what your change can reach, see below; CI runs everything) or `node scripts/verify.mjs <step...>` for just the steps you need.
 3. Read the first `FAIL` block, fix it, go to 2. Lint messages say what to use instead.
 4. Done only when `npm run verify` prints `verify: OK`. For Angular UI integration tests run `npm run test:ui`; for Electron E2E run `npm run e2e` (fast off-screen smoke, also run in CI) or `npm run e2e:affected`.
 
+Locally `npm run verify` is affected-only: it compares against `origin/main` (merge-base plus uncommitted and
+untracked files). Format, lint and typecheck always run. `test-electron` runs only the specs that import a changed
+file under `electron/`, `scripts/` or `src/shared/` (`vitest related`). `test-renderer` runs only the specs of
+touched `src/app/features/<feature>/` folders, and all of them when shared renderer code changes. `i18n` runs only
+when `src/locale/` changes or a diff touches `i18n`/`$localize`. A step with nothing to check prints `SKIP`. A change
+to tooling (package.json, tsconfig, angular.json, lint/format config, `scripts/verify*`) runs everything.
+`npm run verify -- --full` runs every step in full; CI always does. `VERIFY_BASE=<ref>` changes the base.
 `npm run verify -- --all` runs every step despite failures; `--json` writes `.verify/last.json`;
-`--list` prints the steps (format, typecheck-electron, typecheck-app, typecheck-spec, lint, test-renderer, test-electron, i18n).
+`--list` prints the steps (format, typecheck-electron, typecheck-app, typecheck-spec, lint, oxlint, test-renderer, test-electron, i18n).
 `npm run lint:fix` and `npm run format` fix what is mechanical.
 
 ## Structure
@@ -161,11 +168,12 @@ Specs live in `e2e/<area>/<name>.spec.ts`; baselines in `__screenshots__/` next 
 
 ## Commands
 
-- `npm run verify`: the loop (fast `test:electron` locally and in CI); `npm run check` is an alias
+- `npm run verify`: the loop (locally only what changed vs `origin/main`, skipped steps print `SKIP`; CI runs everything); `npm run verify -- --full` runs everything locally; `npm run check` is an alias
 - `npm run dev`: renderer (ng serve :4200) + electron
 - `npm run build`: renderer + electron; `build:renderer`, `build:electron`, `build:e2e` (`en`-only dev renderer + electron) separately
-- `npm run lint` / `lint:fix`, `npm run format` / `format:check`
-- `npm run typecheck` (all three) or `typecheck:electron|app|spec`
+- `npm run lint` / `lint:fix`: Oxlint (type-aware, `.oxlintrc.json`) then ESLint (project guardrails, `eslint.config.js`); `npm run format` / `format:check`
+- `npm run typecheck` (all three) or `typecheck:electron|app|spec`: TypeScript 7 (`typescript-7`, the native
+  compiler) for speed; Angular still builds with `typescript` 6, which it requires
 - `npm test` (renderer jsdom), `npm run test:ui` (renderer headless Chromium `*.browser.spec.ts`), `npm run test:electron` (fast suite), `npm run test:electron:full` (all specs, incl. slow subprocess/git/LAN integration)
 - `npm run e2e` (fast off-screen smoke), `e2e:affected`, `e2e:fast`, `e2e:visible`, `e2e:full`, `e2e:update`
 - `npm run dev:es`: like `dev`, with the renderer in Spanish (the dev server serves one locale)

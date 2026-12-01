@@ -170,7 +170,9 @@ function resolveBase(preferred) {
 }
 
 export function changedFiles(base = 'origin/main', { workingTree = false } = {}) {
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  // Large buffer: untracked nested worktrees can list tens of thousands of files.
+  const git = (...args) =>
+    execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
   const from = git('merge-base', resolveBase(base), 'HEAD');
   if (!workingTree) {
     return git('diff', '--name-only', from, 'HEAD').split('\n').filter(Boolean);

@@ -1,7 +1,7 @@
 # Coding standards
 
 Judgement-call rules, applied at review time. Mechanical rules are enforced by
-`npm run lint` (`eslint.config.js`); implementation rules live in `AGENTS.md`.
+`npm run lint` (`.oxlintrc.json` and `eslint.config.js`); implementation rules live in `AGENTS.md`.
 
 ## Writing effects
 
