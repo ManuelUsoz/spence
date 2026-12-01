@@ -570,6 +570,9 @@ export class MarkdownView {
           case 'emphasis':
           case 'strong':
           case 'delete':
+          case 'sub':
+          case 'sup':
+          case 'kbd':
           case 'link':
           case 'unknown':
             return this.inlineText(node.children);
