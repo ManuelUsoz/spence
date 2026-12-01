@@ -14,7 +14,7 @@ Work in this loop, never "looks right":
 4. Done only when `npm run verify` prints `verify: OK`. For Angular UI integration tests run `npm run test:ui`; for Electron E2E run `npm run e2e` (fast off-screen smoke, also run in CI) or `npm run e2e:affected`.
 
 `npm run verify -- --all` runs every step despite failures; `--json` writes `.verify/last.json`;
-`--list` prints the steps (format, typecheck-electron, typecheck-app, typecheck-spec, lint, test-renderer, test-electron, i18n).
+`--list` prints the steps (format, typecheck-electron, typecheck-app, typecheck-spec, lint, oxlint, test-renderer, test-electron, i18n).
 `npm run lint:fix` and `npm run format` fix what is mechanical.
 
 ## Structure
@@ -164,7 +164,7 @@ Specs live in `e2e/<area>/<name>.spec.ts`; baselines in `__screenshots__/` next 
 - `npm run verify`: the loop (fast `test:electron` locally and in CI); `npm run check` is an alias
 - `npm run dev`: renderer (ng serve :4200) + electron
 - `npm run build`: renderer + electron; `build:renderer`, `build:electron`, `build:e2e` (`en`-only dev renderer + electron) separately
-- `npm run lint` / `lint:fix`, `npm run format` / `format:check`
+- `npm run lint` / `lint:fix`: Oxlint (type-aware, `.oxlintrc.json`) then ESLint (project guardrails, `eslint.config.js`); `npm run format` / `format:check`
 - `npm run typecheck` (all three) or `typecheck:electron|app|spec`
 - `npm test` (renderer jsdom), `npm run test:ui` (renderer headless Chromium `*.browser.spec.ts`), `npm run test:electron` (fast suite), `npm run test:electron:full` (all specs, incl. slow subprocess/git/LAN integration)
 - `npm run e2e` (fast off-screen smoke), `e2e:affected`, `e2e:fast`, `e2e:visible`, `e2e:full`, `e2e:update`

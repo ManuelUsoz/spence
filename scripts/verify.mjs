@@ -20,7 +20,8 @@ import { availableParallelism } from 'node:os';
 const STEPS = [
   { name: 'test-electron', cmd: 'npm run --silent test:electron' },
   { name: 'test-renderer', cmd: 'npm run --silent test' },
-  { name: 'lint', cmd: 'npm run --silent lint' },
+  { name: 'lint', cmd: 'npm run --silent lint:eslint' },
+  { name: 'oxlint', cmd: 'npm run --silent lint:oxlint' },
   { name: 'i18n', cmd: 'npm run --silent i18n:check' },
   { name: 'typecheck-spec', cmd: 'npm run --silent typecheck:spec' },
   { name: 'typecheck-electron', cmd: 'npm run --silent typecheck:electron' },

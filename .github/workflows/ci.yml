@@ -30,7 +30,7 @@ jobs:
       matrix:
         include:
           - name: Static (format, types, lint, i18n)
-            steps: format typecheck-electron typecheck-app typecheck-spec lint i18n
+            steps: format typecheck-electron typecheck-app typecheck-spec lint oxlint i18n
           - name: Renderer tests
             steps: test-renderer
           - name: Electron tests
@@ -41,7 +41,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
+      # node_modules keyed on the lockfile: a PR that does not touch dependencies skips `npm ci`.
+      - id: deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       # tsc/eslint/prettier/Angular caches: a PR rechecks only what it touched.
       - uses: actions/cache@v4
         with:
@@ -62,10 +69,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # The build needs no Electron binary.
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # node_modules keyed on the lockfile: a PR that does not touch dependencies skips `npm ci`.
+      - id: deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - uses: actions/cache@v4
         with:
           path: .angular/cache
@@ -91,9 +102,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # node_modules keyed on the lockfile: a PR that does not touch dependencies skips `npm ci`.
+      - id: deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - uses: actions/cache@v4
         with:
           path: |
@@ -115,11 +131,18 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # node_modules keyed on the lockfile: a PR that does not touch dependencies skips `npm ci`.
+      - id: deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - uses: actions/cache@v4
         with:
           path: ${{ env.ELECTRON_CACHE }}
           key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - uses: actions/download-artifact@v4
         with:
           name: app-build
