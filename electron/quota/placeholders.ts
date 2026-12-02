@@ -26,4 +26,3 @@ export const makePlaceholderQuotaAdapter = (
 });
 
 export const CLAUDE_AGENT_ID = AgentId.make('claude');
-export const CODEX_AGENT_ID = AgentId.make('codex');

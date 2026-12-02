@@ -9,10 +9,14 @@ import {
   makeAntigravityQuotaAdapter,
 } from '../quota/antigravity';
 import {
-  CLAUDE_AGENT_ID,
   CODEX_AGENT_ID,
-  makePlaceholderQuotaAdapter,
-} from '../quota/placeholders';
+  CodexCredentialReader,
+  CodexHttpTransport,
+  layerCodexCredentialReaderLive,
+  layerCodexHttpTransportLive,
+  makeCodexQuotaAdapter,
+} from '../quota/codex';
+import { CLAUDE_AGENT_ID, makePlaceholderQuotaAdapter } from '../quota/placeholders';
 import { QuotaAdapters } from '../quota/port';
 import { layerQuotaService, QuotaService } from '../quota/quota-service';
 import { layerSettingsMain } from '../settings/window';
@@ -23,10 +27,19 @@ const layerQuotaAdaptersLive = Layer.effect(
   Effect.gen(function* () {
     const agents = yield* Agents;
     const agyExec = yield* AntigravityExec;
+    const codexCredentials = yield* CodexCredentialReader;
+    const codexTransport = yield* CodexHttpTransport;
+    const isCodexInstalled = agents.list.pipe(
+      Effect.map((listed) => listed.some((a) => a.id === CODEX_AGENT_ID && a.installed)),
+    );
     return [
       makeAntigravityQuotaAdapter(agyExec),
       makePlaceholderQuotaAdapter(CLAUDE_AGENT_ID, agents),
-      makePlaceholderQuotaAdapter(CODEX_AGENT_ID, agents),
+      makeCodexQuotaAdapter({
+        isInstalled: isCodexInstalled,
+        credentials: codexCredentials,
+        transport: codexTransport,
+      }),
     ];
   }),
 ).pipe(
@@ -38,6 +51,8 @@ const layerQuotaAdaptersLive = Layer.effect(
         Layer.provide(layerPathSources),
         Layer.provide(layerSettingsMain),
       ),
+      layerCodexCredentialReaderLive,
+      layerCodexHttpTransportLive,
     ),
   ),
 );
