@@ -35,10 +35,7 @@ export class QuotaState {
     return this.errors().get(keyOf(deviceId)) ?? null;
   }
 
-  agentStatusFor(
-    agentId: AgentId,
-    deviceId: DeviceId | null = null,
-  ): AgentQuotaStatus | undefined {
+  agentStatusFor(agentId: AgentId, deviceId: DeviceId | null = null): AgentQuotaStatus | undefined {
     const snap = this.snapshotFor(deviceId);
     if (snap === null) return undefined;
     return snap.agents.find((a) => agentIdOfQuotaStatus(a) === agentId);

@@ -68,8 +68,7 @@ describe('UsagePage', () => {
           calls += 1;
           return snapshot;
         }),
-      'Quota.forAgent': ({ agentId }) =>
-        Effect.succeed({ _tag: 'notInstalled' as const, agentId }),
+      'Quota.forAgent': ({ agentId }) => Effect.succeed({ _tag: 'notInstalled' as const, agentId }),
     });
 
     TestBed.configureTestingModule({
@@ -90,9 +89,9 @@ describe('UsagePage', () => {
       'quota-card-codex',
     ]);
 
-    expect(el.querySelector('[data-testid="quota-remaining-antigravity"]')?.textContent?.trim()).toBe(
-      '67% left',
-    );
+    expect(
+      el.querySelector('[data-testid="quota-remaining-antigravity"]')?.textContent?.trim(),
+    ).toBe('67% left');
     expect(el.querySelector('[data-testid="quota-used-antigravity"]')?.textContent?.trim()).toBe(
       '33% used',
     );
@@ -146,8 +145,7 @@ describe('UsagePage', () => {
 
     const handlers = QuotaRpcs.toLayer({
       'Quota.snapshot': () => Effect.succeed(snapshot),
-      'Quota.forAgent': ({ agentId }) =>
-        Effect.succeed({ _tag: 'needsLogin' as const, agentId }),
+      'Quota.forAgent': ({ agentId }) => Effect.succeed({ _tag: 'needsLogin' as const, agentId }),
     });
 
     TestBed.configureTestingModule({

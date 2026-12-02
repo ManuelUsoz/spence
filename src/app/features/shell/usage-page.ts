@@ -1,10 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
 import { AgentTile } from '@ui/agent-tile';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
@@ -81,9 +75,7 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
       <header class="flex flex-wrap items-start justify-between gap-4">
         <div class="flex flex-col gap-1">
           <h1 class="font-display text-foreground text-2xl font-normal" i18n>Usage</h1>
-          <p class="text-muted-foreground text-sm" i18n>
-            Subscription quota across your Agents.
-          </p>
+          <p class="text-muted-foreground text-sm" i18n>Subscription quota across your Agents.</p>
         </div>
 
         <div class="flex items-center gap-2">
@@ -142,7 +134,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                     data-quota-state="available"
                     class="flex flex-col justify-between"
                   >
-                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                    <div
+                      hlmCardHeader
+                      class="flex flex-row items-center justify-between gap-2 pb-2"
+                    >
                       <div class="flex min-w-0 items-center gap-2">
                         <app-agent-tile [agentId]="id" [name]="name" size="md" />
                         <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
@@ -172,9 +167,7 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                           </div>
 
                           <hlm-progress [value]="primary.usedPercent" class="h-1.5">
-                            <hlm-progress-indicator
-                              [class]="barClass(primary.remainingPercent)"
-                            />
+                            <hlm-progress-indicator [class]="barClass(primary.remainingPercent)" />
                           </hlm-progress>
 
                           <div class="flex items-center justify-between gap-2 text-xs">
@@ -207,9 +200,7 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                                 </span>
                               </div>
                               <hlm-progress [value]="win.usedPercent" class="h-1">
-                                <hlm-progress-indicator
-                                  [class]="barClass(win.remainingPercent)"
-                                />
+                                <hlm-progress-indicator [class]="barClass(win.remainingPercent)" />
                               </hlm-progress>
                               @if (resetText(win); as reset) {
                                 <span class="text-muted-foreground text-[11px] tabular-nums">
@@ -270,7 +261,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                     [attr.data-testid]="'quota-card-' + id"
                     data-quota-state="updateRequired"
                   >
-                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                    <div
+                      hlmCardHeader
+                      class="flex flex-row items-center justify-between gap-2 pb-2"
+                    >
                       <div class="flex min-w-0 items-center gap-2">
                         <app-agent-tile [agentId]="id" [name]="name" size="md" />
                         <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
@@ -289,7 +283,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                     [attr.data-testid]="'quota-card-' + id"
                     data-quota-state="needsLogin"
                   >
-                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                    <div
+                      hlmCardHeader
+                      class="flex flex-row items-center justify-between gap-2 pb-2"
+                    >
                       <div class="flex min-w-0 items-center gap-2">
                         <app-agent-tile [agentId]="id" [name]="name" size="md" />
                         <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
@@ -308,7 +305,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                     [attr.data-testid]="'quota-card-' + id"
                     data-quota-state="noSubscriptionQuota"
                   >
-                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                    <div
+                      hlmCardHeader
+                      class="flex flex-row items-center justify-between gap-2 pb-2"
+                    >
                       <div class="flex min-w-0 items-center gap-2">
                         <app-agent-tile [agentId]="id" [name]="name" size="md" />
                         <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
@@ -323,7 +323,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
 
                 @case ('error') {
                   <section hlmCard [attr.data-testid]="'quota-card-' + id" data-quota-state="error">
-                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                    <div
+                      hlmCardHeader
+                      class="flex flex-row items-center justify-between gap-2 pb-2"
+                    >
                       <div class="flex min-w-0 items-center gap-2">
                         <app-agent-tile [agentId]="id" [name]="name" size="md" />
                         <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
@@ -353,7 +356,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                     data-quota-state="notInstalled"
                     class="opacity-70"
                   >
-                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 py-4">
+                    <div
+                      hlmCardHeader
+                      class="flex flex-row items-center justify-between gap-2 py-4"
+                    >
                       <div class="flex min-w-0 items-center gap-2">
                         <app-agent-tile [agentId]="id" [name]="name" size="md" />
                         <h3 hlmCardTitle class="text-muted-foreground truncate text-sm font-medium">

@@ -202,7 +202,10 @@ export const layerQuotaService = Layer.effect(
         }
         const nextInFlight = new Map(s.inFlight);
         nextInFlight.set(agentId, deferred);
-        return [{ _tag: 'run', deferred }, { ...s, inFlight: nextInFlight }];
+        return [
+          { _tag: 'run', deferred },
+          { ...s, inFlight: nextInFlight },
+        ];
       });
 
       if (claimed._tag === 'join') {

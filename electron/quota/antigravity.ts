@@ -108,7 +108,10 @@ const clampPercent = (n: number): number => Math.max(0, Math.min(100, Math.round
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const readString = (obj: Record<string, unknown>, ...keys: ReadonlyArray<string>): string | undefined => {
+const readString = (
+  obj: Record<string, unknown>,
+  ...keys: ReadonlyArray<string>
+): string | undefined => {
   for (const key of keys) {
     const val = obj[key];
     if (typeof val === 'string' && val.trim() !== '') return val.trim();
@@ -116,7 +119,10 @@ const readString = (obj: Record<string, unknown>, ...keys: ReadonlyArray<string>
   return undefined;
 };
 
-const readNumber = (obj: Record<string, unknown>, ...keys: ReadonlyArray<string>): number | undefined => {
+const readNumber = (
+  obj: Record<string, unknown>,
+  ...keys: ReadonlyArray<string>
+): number | undefined => {
   for (const key of keys) {
     const val = obj[key];
     if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -152,11 +158,10 @@ const parseWindow = (raw: unknown, index: number): QuotaWindow | undefined => {
   const modelId = readString(raw, 'modelId', 'model_id', 'model');
   const modelLabel = readString(raw, 'modelLabel', 'model_label', 'modelName', 'model_name');
   const label =
-    readString(raw, 'label', 'name', 'title') ??
-    modelLabel ??
-    modelId ??
-    `Window ${index + 1}`;
-  const id = readString(raw, 'id', 'key') ?? (modelId !== undefined ? `model:${modelId}` : `window-${index}`);
+    readString(raw, 'label', 'name', 'title') ?? modelLabel ?? modelId ?? `Window ${index + 1}`;
+  const id =
+    readString(raw, 'id', 'key') ??
+    (modelId !== undefined ? `model:${modelId}` : `window-${index}`);
   const resetsAt = readString(raw, 'resetsAt', 'resets_at', 'resetAt', 'reset_at');
   const resetLabel = readString(raw, 'resetLabel', 'reset_label', 'resetIn', 'reset_in');
 
