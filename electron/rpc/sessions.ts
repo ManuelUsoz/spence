@@ -15,6 +15,7 @@ import { layerSessionStoreLive } from '../sessions/session-store';
 import { layerSessions, Sessions } from '../sessions/sessions';
 import { layerSettingsMain } from '../settings/window';
 import { logDiagnostic } from './debug-log';
+import { layerQuotaServiceMain } from './quota';
 
 export const layerSessionsLive = layerSessions.pipe(
   Layer.provide(
@@ -28,6 +29,7 @@ export const layerSessionsLive = layerSessions.pipe(
       layerProjectsLive,
       layerSettingsMain,
       layerBrowserMain,
+      layerQuotaServiceMain,
       layerIssueSnapshots.pipe(
         Layer.provide(Layer.mergeAll(layerProjectsLive, layerStoreUserData, layerTrackerAuthMain)),
       ),

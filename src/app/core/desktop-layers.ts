@@ -14,6 +14,7 @@ import { LinksRpcs } from '../../shared/links/links.rpc';
 import { NotificationsRpcs } from '../../shared/notifications/notifications.rpc';
 import { ProjectsRpcs } from '../../shared/projects/projects.rpc';
 import { PullRequestsRpcs } from '../../shared/pull-requests/pull-requests.rpc';
+import { QuotaRpcs } from '../../shared/quota/quota.rpc';
 import { DesktopRpcs } from '../../shared/rpc/desktop-rpcs';
 import { SessionRewindRpcs } from '../../shared/sessions/rewind.rpc';
 import { SessionsRpcs } from '../../shared/sessions/sessions.rpc';
@@ -347,6 +348,12 @@ export const layerTerminalsUnused = TerminalsRpcs.toLayer({
   'Terminals.output': () => Stream.die('Terminals.output is not served in this test'),
 });
 
+/** Quota handlers that die: lets tests of other domains build `DesktopRpcs`. */
+export const layerQuotaUnused = QuotaRpcs.toLayer({
+  'Quota.snapshot': () => Effect.die('Quota.snapshot is not served in this test'),
+  'Quota.forAgent': () => Effect.die('Quota.forAgent is not served in this test'),
+});
+
 /** Every domain's `layerXUnused`; the handlers a test passes replace the ones it exercises. */
 const layerUnusedHandlers = Layer.mergeAll(
   DebugBundleRpcs.toLayer({
@@ -378,6 +385,7 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerNotificationsUnused,
   layerPullRequestsUnused,
   layerTerminalsUnused,
+  layerQuotaUnused,
   IssueTrackersRpcs.toLayer({
     'IssueTrackers.listIssues': () => Effect.die('unused'),
     'IssueTrackers.lookupByKey': () => Effect.die('unused'),

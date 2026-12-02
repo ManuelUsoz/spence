@@ -13,6 +13,7 @@ import { MessagingRpcs } from '../messaging/messaging.rpc';
 import { NotificationsRpcs } from '../notifications/notifications.rpc';
 import { ProjectsRpcs } from '../projects/projects.rpc';
 import { PullRequestsRpcs } from '../pull-requests/pull-requests.rpc';
+import { QuotaRpcs } from '../quota/quota.rpc';
 import { RemoteInfoRpcs } from '../remote/remote.rpc';
 import { SessionRewindRpcs } from '../sessions/rewind.rpc';
 import { SessionsRpcs } from '../sessions/sessions.rpc';
@@ -46,4 +47,5 @@ export const DesktopRpcs = AppInfoRpcs.merge(AgentsRpcs)
   .merge(DebugBundleRpcs)
   .merge(PullRequestsRpcs)
   .merge(IssueTrackersRpcs)
-  .merge(TerminalsRpcs);
+  .merge(TerminalsRpcs)
+  .merge(QuotaRpcs);
