@@ -5312,6 +5312,46 @@
         <source>Select some terminal output first.</source>
         <target state="translated">Seleccioná primero parte de la salida del terminal.</target>
       </trans-unit>
+      <trans-unit id="142654590491855672" datatype="html">
+        <source>Usage</source>
+        <target state="translated">Uso</target>
+      </trans-unit>
+      <trans-unit id="6127901689735640616" datatype="html">
+        <source>Subscription quota across your Agents.</source>
+        <target state="translated">Cuota de suscripción de tus Agents.</target>
+      </trans-unit>
+      <trans-unit id="7708270344948043036" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ loading() ? &apos;Refreshing…&apos; : &apos;Refresh&apos; }}"/> </source>
+        <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ loading() ? &apos;Refreshing…&apos; : &apos;Refresh&apos; }}"/> </target>
+      </trans-unit>
+      <trans-unit id="7961955216700183838" datatype="html">
+        <source>Quota</source>
+        <target state="translated">Cuota</target>
+      </trans-unit>
+      <trans-unit id="3985181481823035053" datatype="html">
+        <source> Loading quota… </source>
+        <target state="translated"> Cargando cuota… </target>
+      </trans-unit>
+      <trans-unit id="9128078530028959060" datatype="html">
+        <source>No active quota windows.</source>
+        <target state="translated">No hay ventanas de cuota activas.</target>
+      </trans-unit>
+      <trans-unit id="8333195615127209340" datatype="html">
+        <source>Update required</source>
+        <target state="translated">Actualización requerida</target>
+      </trans-unit>
+      <trans-unit id="3797892932386051049" datatype="html">
+        <source>Needs login</source>
+        <target state="translated">Requiere inicio de sesión</target>
+      </trans-unit>
+      <trans-unit id="191385435298290716" datatype="html">
+        <source>No subscription quota</source>
+        <target state="translated">Sin cuota de suscripción</target>
+      </trans-unit>
+      <trans-unit id="1519954996184640001" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+      </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
@@ -5483,10 +5523,6 @@
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>
         <target>Necesita una respuesta</target>
-      </trans-unit>
-      <trans-unit id="1519954996184640001" datatype="html">
-        <source>Error</source>
-        <target>Error</target>
       </trans-unit>
       <trans-unit id="2354817630223808522" datatype="html">
         <source>Move</source>
