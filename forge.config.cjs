@@ -10,11 +10,12 @@ const config = {
     executableName: 'spence',
     icon: './build/icon',
     // node-pty is native: it ships unpacked so the pty binary can load.
+    // node-addon-api is required by node-pty's binding.gyp during @electron/rebuild.
     asar: { unpack: '**/node_modules/node-pty/**' },
     ignore: (file) =>
       file !== '' &&
       !/^\/(dist\/renderer|dist-electron|build\/icon|package\.json)(\/|\.|$)/.test(file) &&
-      !/^\/node_modules\/node-pty(\/|$)/.test(file) &&
+      !/^\/node_modules\/(node-pty|node-addon-api)(\/|$)/.test(file) &&
       file !== '/node_modules' &&
       file !== '/dist' &&
       file !== '/build',
