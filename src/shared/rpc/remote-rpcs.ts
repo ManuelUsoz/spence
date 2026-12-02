@@ -4,6 +4,7 @@ import { FilesRpcs } from '../files/files.rpc';
 import { FoldersRpcs } from '../folders/folders.rpc';
 import { InboxRpcs } from '../messaging/messaging.rpc';
 import { ProjectsOnDeviceRpcs } from '../projects/projects.rpc';
+import { QuotaRpcs } from '../quota/quota.rpc';
 import { RemoteInfoRpcs } from '../remote/remote.rpc';
 import { SessionsRpcs } from '../sessions/sessions.rpc';
 import { ExecutionSettingsRpcs } from '../settings/settings.rpc';
@@ -21,7 +22,8 @@ export const DeviceScopedRpcs = ProjectsOnDeviceRpcs.merge(SessionsRpcs)
   .merge(AgentsRpcs)
   .merge(FoldersRpcs)
   .merge(ExecutionSettingsRpcs)
-  .merge(AssetsRpcs);
+  .merge(AssetsRpcs)
+  .merge(QuotaRpcs);
 
 /**
  * The allow-list a Device serves to its Paired devices: groups selected from `DesktopRpcs`, never checks inside

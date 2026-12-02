@@ -24,6 +24,7 @@ import { layerSettingsMain } from '../settings/window';
 import { layerDesktopHandlers, layerRemoteHandlers } from './index';
 import { layerIpcServer } from './ipc-server';
 import { layerPullRequestsServiceMain } from './pull-requests';
+import { layerQuotaServiceMain } from './quota';
 import { layerSessionsLive } from './sessions';
 
 /**
@@ -66,6 +67,8 @@ const layerRpcServer = RpcServer.layer(DesktopRpcs, { disableFatalDefects: true 
   Layer.provideMerge(layerAutoArchiveLive),
   // Memoized PullRequestsService shared with Projects.remove eviction and Turn-end checks.
   Layer.provideMerge(layerPullRequestsServiceMain),
+  // Memoized QuotaService shared with QuotaRpcs and Sessions post-Turn cooldown notifications.
+  Layer.provideMerge(layerQuotaServiceMain),
 );
 
 /** OS notifications for connected Remote devices' Sessions, over the same (memoized) connections the router uses. */

@@ -62,7 +62,8 @@
       "@ui/list-filter": ["./src/app/ui/list-filter/index.ts"],
       "@ui/popover": ["./src/app/ui/popover/src/index.ts"],
       "@ui/diff": ["./src/app/ui/diff/index.ts"],
-      "@ui/checkbox": ["./src/app/ui/checkbox/src/index.ts"]
+      "@ui/checkbox": ["./src/app/ui/checkbox/src/index.ts"],
+      "@ui/card": ["./src/app/ui/card/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

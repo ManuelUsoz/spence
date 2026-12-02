@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleDot, lucideGitBranch } from '@ng-icons/lucide';
+import { lucideCircleDot, lucideGauge, lucideGitBranch } from '@ng-icons/lucide';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Keymap } from '../../core/keymap';
@@ -8,6 +8,7 @@ import { PullRequestsState } from '../../core/pull-requests-state';
 import { IssuesState } from '../../core/issues-state';
 import { Tabs } from '../../core/tabs';
 import { TerminalsState } from '../../core/terminals-state';
+import { UsageState } from '../../core/usage-state';
 import { ProjectsState } from './projects-state';
 import { WorktreesPageState } from './worktrees-page-state';
 import { SettingsState } from './settings-state';
@@ -27,7 +28,7 @@ export interface RailNavItem {
 @Component({
   selector: 'app-workspace-rail',
   imports: [HlmKbdImports, HlmTooltipImports, NgIcon],
-  providers: [provideIcons({ lucideCircleDot, lucideGitBranch })],
+  providers: [provideIcons({ lucideCircleDot, lucideGauge, lucideGitBranch })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0 bg-(--workspace-frame)',
@@ -121,6 +122,26 @@ export interface RailNavItem {
 
       <button
         type="button"
+        data-testid="rail-nav-usage"
+        aria-label="Usage"
+        i18n-aria-label
+        [attr.aria-current]="!settings.open() && usageState.open() ? 'page' : null"
+        [attr.data-active]="!settings.open() && usageState.open() ? 'true' : null"
+        hlmTooltip="Usage"
+        position="right"
+        class="focus-visible:ring-ring flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors outline-none focus-visible:ring-2"
+        [class]="
+          !settings.open() && usageState.open()
+            ? 'text-foreground'
+            : 'text-muted-foreground hover:text-foreground'
+        "
+        (click)="openUsage()"
+      >
+        <ng-icon name="lucideGauge" size="16" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
         data-testid="open-settings"
         aria-label="Settings"
         i18n-aria-label
@@ -163,6 +184,7 @@ export interface RailNavItem {
 export class WorkspaceRail {
   protected readonly keymap = inject(Keymap);
   protected readonly settings = inject(SettingsState);
+  protected readonly usageState = inject(UsageState);
   private readonly projects = inject(ProjectsState);
   private readonly tabs = inject(Tabs);
   private readonly prState = inject(PullRequestsState);
@@ -182,6 +204,7 @@ export class WorkspaceRail {
   );
 
   protected openSessions(): void {
+    this.usageState.close();
     this.terminalsState.open.set(false);
     this.issuesState.open.set(false);
     this.worktreesPageState.open.set(false);
@@ -192,7 +215,13 @@ export class WorkspaceRail {
     }
   }
 
+  protected openUsage(): void {
+    this.openSessions();
+    this.usageState.openUsage();
+  }
+
   protected openPullRequests(): void {
+    this.usageState.close();
     this.terminalsState.open.set(false);
     this.issuesState.open.set(false);
     this.worktreesPageState.open.set(false);
@@ -219,6 +248,7 @@ export class WorkspaceRail {
       label: $localize`Sessions`,
       active:
         !this.settings.open() &&
+        !this.usageState.open() &&
         !this.prState.prPageOpen() &&
         !this.issuesState.open() &&
         !this.worktreesPageState.open() &&

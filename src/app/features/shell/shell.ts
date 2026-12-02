@@ -33,6 +33,7 @@ import { DeviceScopeDirective } from '../../core/device-scope.directive';
 import { FontPresets } from '../../core/font-presets';
 import { Keymap } from '../../core/keymap';
 import { IssuesState } from '../../core/issues-state';
+import { UsageState } from '../../core/usage-state';
 import { PanelRegistry, type PanelRenderContext } from '../../core/panel-registry';
 import { PULL_REQUESTS_PAGE_VIEW, PullRequestsState } from '../../core/pull-requests-state';
 import { RemoteDevices } from '../../core/remote-devices';
@@ -58,6 +59,7 @@ import { IssuesPage } from './issues-page';
 import { WorktreesPage } from './worktrees-page';
 import { WorktreesPageState } from './worktrees-page-state';
 import { TerminalsPage } from './terminals-page';
+import { UsagePage } from './usage-page';
 import { TerminalsState } from '../../core/terminals-state';
 
 const clampPaneWidth = (container: HTMLElement, width: number): number => {
@@ -95,6 +97,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     IssuesPage,
     WorktreesPage,
     TerminalsPage,
+    UsagePage,
     SessionConfirmDialog,
     SendToSessionDialog,
   ],
@@ -114,6 +117,8 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
             <div class="min-h-0 flex-1 overflow-y-auto p-6">
               <app-settings-page />
             </div>
+          } @else if (usageState.open()) {
+            <app-usage-page />
           } @else if (terminalsState.open()) {
             @if (activeProject(); as project) {
               @if (project.device === undefined) {
@@ -312,6 +317,7 @@ export class Shell {
   protected readonly issuesState = inject(IssuesState);
   protected readonly worktreesPageState = inject(WorktreesPageState);
   protected readonly terminalsState = inject(TerminalsState);
+  protected readonly usageState = inject(UsageState);
   protected readonly prPageView = inject(PULL_REQUESTS_PAGE_VIEW);
   private readonly destroyRef = inject(DestroyRef);
   private stopActiveDrag: (() => void) | undefined;

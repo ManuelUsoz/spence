@@ -1,0 +1,442 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+} from '@angular/core';
+import { AgentTile } from '@ui/agent-tile';
+import { HlmBadgeImports } from '@ui/badge';
+import { HlmButtonImports } from '@ui/button';
+import { HlmCardImports } from '@ui/card';
+import { HlmProgressImports } from '@ui/progress';
+import { HlmSeparatorImports } from '@ui/separator';
+import type { AgentId } from '../../../shared/agents/agents.rpc';
+import {
+  agentIdOfQuotaStatus,
+  type AgentQuotaStatus,
+  type QuotaExtraUsage,
+  type QuotaWindow,
+} from '../../../shared/quota/quota.rpc';
+import { QuotaState } from '../../core/quota-state';
+import { UsageState } from '../../core/usage-state';
+
+const AGENT_NAMES: Readonly<Record<string, string>> = {
+  antigravity: 'Antigravity',
+  claude: 'Claude',
+  codex: 'Codex',
+};
+
+const formatAgentName = (agentId: AgentId): string =>
+  AGENT_NAMES[agentId] ?? agentId.charAt(0).toUpperCase() + agentId.slice(1);
+
+const formatResetCountdown = (window: QuotaWindow, nowMs: number): string | null => {
+  if (window.resetsAt !== undefined) {
+    const targetMs = Date.parse(window.resetsAt);
+    if (!Number.isNaN(targetMs)) {
+      const diffMs = targetMs - nowMs;
+      if (diffMs <= 0) return 'Resets soon';
+      const totalMinutes = Math.ceil(diffMs / 60_000);
+      const days = Math.floor(totalMinutes / (24 * 60));
+      const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+      const minutes = totalMinutes % 60;
+      if (days > 0) return `Resets in ${days}d ${hours}h`;
+      if (hours > 0) return `Resets in ${hours}h ${minutes}m`;
+      return `Resets in ${minutes}m`;
+    }
+  }
+  return window.resetLabel ?? null;
+};
+
+const formatExtraUsage = (extra: QuotaExtraUsage): string => {
+  const currency = extra.currency ?? 'USD';
+  const fmt = (amount: number) =>
+    currency === 'USD' ? `$${amount.toFixed(2)}` : `${amount.toFixed(2)} ${currency}`;
+  if (extra.usedAmount !== undefined && extra.limitAmount !== undefined) {
+    return `${fmt(extra.usedAmount)} / ${fmt(extra.limitAmount)}`;
+  }
+  if (extra.usedAmount !== undefined) {
+    return `${fmt(extra.usedAmount)} used`;
+  }
+  return extra.enabled ? 'Enabled' : 'Disabled';
+};
+
+/** Top-level Usage page showing Subscription Quota across all Catalog Agents. */
+@Component({
+  selector: 'app-usage-page',
+  imports: [
+    AgentTile,
+    HlmBadgeImports,
+    HlmButtonImports,
+    HlmCardImports,
+    HlmProgressImports,
+    HlmSeparatorImports,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'flex h-full min-h-0 flex-1 flex-col overflow-y-auto',
+  },
+  template: `
+    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6" data-testid="usage-page">
+      <header class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex flex-col gap-1">
+          <h1 class="font-display text-foreground text-2xl font-normal" i18n>Usage</h1>
+          <p class="text-muted-foreground text-sm" i18n>
+            Subscription quota across your Agents.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            hlmBtn
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="usage-refresh"
+            [disabled]="loading()"
+            (click)="refresh()"
+            i18n
+          >
+            {{ loading() ? 'Refreshing…' : 'Refresh' }}
+          </button>
+        </div>
+      </header>
+
+      <section class="flex flex-col gap-4" aria-labelledby="usage-quota-heading">
+        <div class="flex items-center justify-between">
+          <h2 id="usage-quota-heading" class="text-foreground text-sm font-medium" i18n>Quota</h2>
+        </div>
+
+        @if (error(); as err) {
+          <div
+            data-testid="usage-error"
+            class="border-destructive/40 bg-card flex items-center justify-between gap-4 rounded-xl border p-4 text-sm"
+          >
+            <span class="text-destructive">{{ err }}</span>
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="refresh()" i18n>
+              Retry
+            </button>
+          </div>
+        }
+
+        @if (orderedAgents().length === 0 && loading()) {
+          <p class="text-muted-foreground text-sm" data-testid="usage-loading" i18n>
+            Loading quota…
+          </p>
+        } @else {
+          <div
+            class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+            data-testid="quota-grid"
+          >
+            @for (status of orderedAgents(); track agentIdOf(status)) {
+              @let id = agentIdOf(status);
+              @let name = agentName(id);
+
+              @switch (status._tag) {
+                @case ('available') {
+                  @let primary = status.quota.windows[0];
+                  @let secondary = status.quota.windows.slice(1);
+                  <section
+                    hlmCard
+                    [attr.data-testid]="'quota-card-' + id"
+                    data-quota-state="available"
+                    class="flex flex-col justify-between"
+                  >
+                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <app-agent-tile [agentId]="id" [name]="name" size="md" />
+                        <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
+                      </div>
+                      @if (status.quota.plan; as plan) {
+                        <span hlmBadge variant="secondary" class="shrink-0">{{ plan }}</span>
+                      }
+                    </div>
+
+                    <div hlmCardContent class="flex flex-1 flex-col gap-3">
+                      @if (primary !== undefined) {
+                        <div class="flex flex-col gap-1.5">
+                          <div class="flex items-baseline justify-between gap-2">
+                            <span
+                              class="text-2xl font-semibold tabular-nums"
+                              [class]="remainingClass(primary.remainingPercent)"
+                              [attr.data-testid]="'quota-remaining-' + id"
+                            >
+                              {{ primary.remainingPercent }}% left
+                            </span>
+                            <span
+                              class="text-muted-foreground text-xs tabular-nums"
+                              [attr.data-testid]="'quota-used-' + id"
+                            >
+                              {{ primary.usedPercent }}% used
+                            </span>
+                          </div>
+
+                          <hlm-progress [value]="primary.usedPercent" class="h-1.5">
+                            <hlm-progress-indicator
+                              [class]="barClass(primary.remainingPercent)"
+                            />
+                          </hlm-progress>
+
+                          <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-muted-foreground truncate">{{ primary.label }}</span>
+                            @if (resetText(primary); as reset) {
+                              <span class="text-muted-foreground shrink-0 tabular-nums">
+                                {{ reset }}
+                              </span>
+                            }
+                          </div>
+                        </div>
+                      } @else {
+                        <p class="text-muted-foreground text-sm" i18n>No active quota windows.</p>
+                      }
+
+                      @if (secondary.length > 0) {
+                        <hlm-separator />
+                        <div class="flex flex-col gap-2.5">
+                          @for (win of secondary; track win.id) {
+                            <div class="flex flex-col gap-1">
+                              <div class="flex items-baseline justify-between gap-2 text-xs">
+                                <span class="text-foreground truncate font-medium">
+                                  {{ win.label }}
+                                </span>
+                                <span
+                                  class="shrink-0 tabular-nums"
+                                  [class]="remainingClass(win.remainingPercent)"
+                                >
+                                  {{ win.remainingPercent }}% left
+                                </span>
+                              </div>
+                              <hlm-progress [value]="win.usedPercent" class="h-1">
+                                <hlm-progress-indicator
+                                  [class]="barClass(win.remainingPercent)"
+                                />
+                              </hlm-progress>
+                              @if (resetText(win); as reset) {
+                                <span class="text-muted-foreground text-[11px] tabular-nums">
+                                  {{ reset }}
+                                </span>
+                              }
+                            </div>
+                          }
+                        </div>
+                      }
+
+                      @if (status.quota.extraUsage; as extra) {
+                        @if (extra.enabled) {
+                          <hlm-separator />
+                          <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-muted-foreground">
+                              {{ extra.label ?? 'Extra usage' }}
+                            </span>
+                            <span class="text-foreground tabular-nums">
+                              {{ extraUsageText(extra) }}
+                            </span>
+                          </div>
+                        }
+                      }
+
+                      @if (status.stale; as stale) {
+                        <hlm-separator />
+                        <div
+                          class="flex items-center justify-between gap-2 text-xs"
+                          [attr.data-testid]="'quota-stale-' + id"
+                        >
+                          <span class="text-attention">
+                            {{
+                              stale.reason === 'rateLimited'
+                                ? 'Rate limited — showing cached reading'
+                                : 'Refresh failed — showing cached reading'
+                            }}
+                          </span>
+                          <button
+                            hlmBtn
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            (click)="retryAgent(id)"
+                            i18n
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  </section>
+                }
+
+                @case ('updateRequired') {
+                  <section
+                    hlmCard
+                    [attr.data-testid]="'quota-card-' + id"
+                    data-quota-state="updateRequired"
+                  >
+                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <app-agent-tile [agentId]="id" [name]="name" size="md" />
+                        <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
+                      </div>
+                      <span hlmBadge variant="secondary" i18n>Update required</span>
+                    </div>
+                    <div hlmCardContent class="text-muted-foreground text-sm">
+                      Update {{ name }} to {{ status.minimumVersion }}+ to view Subscription quota.
+                    </div>
+                  </section>
+                }
+
+                @case ('needsLogin') {
+                  <section
+                    hlmCard
+                    [attr.data-testid]="'quota-card-' + id"
+                    data-quota-state="needsLogin"
+                  >
+                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <app-agent-tile [agentId]="id" [name]="name" size="md" />
+                        <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
+                      </div>
+                      <span hlmBadge variant="secondary" i18n>Needs login</span>
+                    </div>
+                    <div hlmCardContent class="text-muted-foreground text-sm">
+                      {{ status.detail ?? 'Sign in to view Subscription quota.' }}
+                    </div>
+                  </section>
+                }
+
+                @case ('noSubscriptionQuota') {
+                  <section
+                    hlmCard
+                    [attr.data-testid]="'quota-card-' + id"
+                    data-quota-state="noSubscriptionQuota"
+                  >
+                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <app-agent-tile [agentId]="id" [name]="name" size="md" />
+                        <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
+                      </div>
+                      <span hlmBadge variant="outline" i18n>No subscription quota</span>
+                    </div>
+                    <div hlmCardContent class="text-muted-foreground text-sm">
+                      {{ status.detail ?? 'API key — no subscription quota.' }}
+                    </div>
+                  </section>
+                }
+
+                @case ('error') {
+                  <section hlmCard [attr.data-testid]="'quota-card-' + id" data-quota-state="error">
+                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 pb-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <app-agent-tile [agentId]="id" [name]="name" size="md" />
+                        <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
+                      </div>
+                      <span hlmBadge variant="destructive" i18n>Error</span>
+                    </div>
+                    <div hlmCardContent class="flex items-center justify-between gap-3 text-sm">
+                      <span class="text-muted-foreground">{{ status.detail }}</span>
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        (click)="retryAgent(id)"
+                        i18n
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  </section>
+                }
+
+                @case ('notInstalled') {
+                  <section
+                    hlmCard
+                    [attr.data-testid]="'quota-card-' + id"
+                    data-quota-state="notInstalled"
+                    class="opacity-70"
+                  >
+                    <div hlmCardHeader class="flex flex-row items-center justify-between gap-2 py-4">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <app-agent-tile [agentId]="id" [name]="name" size="md" />
+                        <h3 hlmCardTitle class="text-muted-foreground truncate text-sm font-medium">
+                          {{ name }}
+                        </h3>
+                      </div>
+                      <span class="text-muted-foreground text-xs" i18n>Not installed</span>
+                    </div>
+                  </section>
+                }
+              }
+            }
+          </div>
+        }
+      </section>
+    </div>
+  `,
+})
+export class UsagePage {
+  protected readonly usageState = inject(UsageState);
+  protected readonly quotaState = inject(QuotaState);
+
+  protected readonly deviceId = computed(() => this.usageState.selectedDeviceId());
+  protected readonly snapshot = computed(() => this.quotaState.snapshotFor(this.deviceId()));
+  protected readonly loading = computed(() => this.quotaState.loadingFor(this.deviceId()));
+  protected readonly error = computed(() => this.quotaState.errorFor(this.deviceId()));
+
+  /** Installed/active Agents first, not-installed muted cards at the end. */
+  protected readonly orderedAgents = computed<ReadonlyArray<AgentQuotaStatus>>(() => {
+    const snap = this.snapshot();
+    if (snap === null) return [];
+    const active: Array<AgentQuotaStatus> = [];
+    const notInstalled: Array<AgentQuotaStatus> = [];
+    for (const status of snap.agents) {
+      if (status._tag === 'notInstalled') {
+        notInstalled.push(status);
+      } else {
+        active.push(status);
+      }
+    }
+    return [...active, ...notInstalled];
+  });
+
+  constructor() {
+    effect(() => {
+      const device = this.deviceId();
+      void this.quotaState.load(device);
+    });
+  }
+
+  protected refresh(): void {
+    void this.quotaState.load(this.deviceId(), { force: true });
+  }
+
+  protected retryAgent(agentId: AgentId): void {
+    void this.quotaState.refreshAgent(agentId, this.deviceId());
+  }
+
+  protected agentIdOf(status: AgentQuotaStatus): AgentId {
+    return agentIdOfQuotaStatus(status);
+  }
+
+  protected agentName(agentId: AgentId): string {
+    return formatAgentName(agentId);
+  }
+
+  protected resetText(window: QuotaWindow): string | null {
+    return formatResetCountdown(window, Date.now());
+  }
+
+  protected extraUsageText(extra: QuotaExtraUsage): string {
+    return formatExtraUsage(extra);
+  }
+
+  protected remainingClass(remainingPercent: number): string {
+    if (remainingPercent <= 0) return 'text-destructive';
+    if (remainingPercent <= 15) return 'text-attention';
+    return 'text-foreground';
+  }
+
+  protected barClass(remainingPercent: number): string {
+    if (remainingPercent <= 0) return 'bg-destructive';
+    if (remainingPercent <= 15) return 'bg-attention';
+    return 'bg-primary';
+  }
+}
