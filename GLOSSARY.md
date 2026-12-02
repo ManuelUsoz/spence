@@ -33,6 +33,12 @@ The domain language of Spence. Add a term here before using it in code; see `doc
   its reported context-window capacity when available. Distinct from cumulative Usage.
 - **Usage**: token accounting and cost counters, such as cumulative input and output tokens; distinct from
   Context usage, which describes current conversational memory.
+- **Quota**: an Agent account's rate-limit allowance and remaining capacity under a **Subscription**, distinct from
+  per-Turn **Usage** and conversational **Context usage**.
+- **Quota window**: one rolling or resetting allowance bucket within an Agent's **Quota** (for example, a 5-hour
+  window, a 7-day window, or a per-Model pool), with its remaining share and reset time.
+- **Subscription**: the user's paid or free tier with an Agent's vendor (such as Pro, Max, Plus, or Enterprise) that
+  grants **Quota**. Avoid: plan (reserved for an Agent's Session to-do list).
 - **Handoff attempt**: preparation and startup for a Summary handoff, distinct from the committed conversation.
   A failed attempt remains inspectable from its source Session without changing that Session's current Agent.
 - **Transcript**: Spence's own record of everything that happened in a Session. It outlives the Agent's memory:
