@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { Deferred, Effect, Fiber, Option, Stream } from 'effect';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ProjectId } from '../../src/shared/projects/projects.rpc';
@@ -27,7 +27,6 @@ import { layerSessionsWithFakeAgent } from './sessions-fakes';
 /** Spawning node through a shim and a real ACP handshake take longer than the default 5 s on a cold machine. */
 const TIMEOUT = 30_000;
 
-const PROJECT_FOLDER = process.cwd();
 const EARLIER = AcpSessionId.make('earlier');
 
 const text = (value: string) => [{ _tag: 'text' as const, text: value }];
@@ -41,7 +40,12 @@ const run = <A, E>(
 ) =>
   body.pipe(
     Effect.provide(
-      layerSessionsWithFakeAgent({ root, install, projectFolder: PROJECT_FOLDER, args }),
+      layerSessionsWithFakeAgent({
+        root,
+        install,
+        projectFolder: path.join(root, 'project'),
+        args,
+      }),
     ),
     Effect.scoped,
   );
@@ -49,8 +53,15 @@ const run = <A, E>(
 /** A Store folder and the fake Agent, removed at the end of the test. */
 const setup = Effect.gen(function* () {
   const root = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-reopen-'))),
-    (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
+    Effect.promise(async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'spence-reopen-'));
+      await mkdir(path.join(dir, 'project'), { recursive: true });
+      return dir;
+    }),
+    (dir) =>
+      Effect.promise(() =>
+        rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+      ),
   );
   const install = yield* installFakeAgent;
   return { root, install };
@@ -71,13 +82,14 @@ const keep = (
 ) =>
   Effect.gen(function* () {
     const store = yield* SessionStore;
+    const project = (yield* Projects.use((p) => p.list)).find((p) => p.id === projectId);
     const id = SessionId.make(randomUUID());
     const activeContextId = AgentContextId.make('ctx-1');
     const agentId = meta.agentId ?? fakeEntry().id;
     yield* store.createDraft({
       id,
       projectId,
-      cwd: PROJECT_FOLDER,
+      cwd: project?.path ?? process.cwd(),
       agentId,
       autoTitleIsPlaceholder: false,
       createdAt: 1,

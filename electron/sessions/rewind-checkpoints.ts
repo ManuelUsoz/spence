@@ -287,7 +287,8 @@ const captureLiveGitTrees = async (
   const headSha = headOut !== undefined && headOut.trim() !== '' ? headOut.trim() : undefined;
 
   const scratchDir = await mkdtemp(path.join(tmpdir(), 'spence-rewind-'));
-  const cleanup = () => rm(scratchDir, { recursive: true, force: true });
+  const cleanup = () =>
+    rm(scratchDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   try {
     const tempIndex = path.join(scratchDir, 'index');
     const objectsDir = path.join(scratchDir, 'objects');
@@ -399,7 +400,7 @@ const captureLiveGitTrees = async (
       cleanup,
     };
   } catch (error) {
-    await cleanup();
+    await cleanup().catch(() => undefined);
     return Promise.reject(error);
   }
 };

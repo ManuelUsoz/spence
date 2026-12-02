@@ -156,7 +156,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await rm(fixtures, { recursive: true, force: true });
+  await rm(fixtures, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 let bin = '';
@@ -168,8 +168,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(bin, { recursive: true, force: true });
-  await rm(root, { recursive: true, force: true });
+  await rm(bin, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const claude = AgentId.make('claude');

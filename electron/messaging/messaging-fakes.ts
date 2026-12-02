@@ -3,6 +3,8 @@
  * Store, the fake Agent, and the production LAN (`test-peer.ts`).
  */
 import { Effect, Layer, Stream } from 'effect';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import type { Message, SessionId, SessionStreamItem } from '../../src/shared/sessions/sessions.rpc';
 import { fakeEntry, installFakeAgent } from '../acp/acpFakes';
 import { makeTestDevice, pairDevices, tempDataDir, type TestDevice } from '../devices/test-peer';
@@ -17,8 +19,6 @@ import { DeviceIdentity } from '../devices/identity';
 import { DeviceConnections } from '../lan/connections';
 import { attachAgentTools as attachAgentToolsLive } from './agent-tools';
 import { layerInbox } from './inbox';
-
-const PROJECT_FOLDER = process.cwd();
 
 export const isTurnEnd = (item: SessionStreamItem) =>
   item._tag === 'Transcript' && item.event.item._tag === 'TurnEnded';
@@ -65,9 +65,11 @@ export const textOf = (message: Message): string =>
 /** A Device with real Projects, Sessions and Inbox over its own Store, with the fake Agent. */
 export const makeMessagingDevice = Effect.gen(function* () {
   const root = yield* tempDataDir;
+  const projectFolder = path.join(root, 'project');
+  yield* Effect.promise(() => mkdir(projectFolder, { recursive: true }));
   const install = yield* installFakeAgent;
   const sessions = yield* Layer.build(
-    layerSessionsWithFakeAgent({ root, install, projectFolder: PROJECT_FOLDER }).pipe(
+    layerSessionsWithFakeAgent({ root, install, projectFolder }).pipe(
       Layer.provideMerge(Layer.succeed(AgentCatalog, makeAgentCatalog([fakeEntry()]))),
     ),
   );
