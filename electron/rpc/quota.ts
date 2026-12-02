@@ -15,7 +15,14 @@ import {
   layerClaudeHttpLive,
   makeClaudeQuotaAdapter,
 } from '../quota/claude';
-import { CODEX_AGENT_ID, makePlaceholderQuotaAdapter } from '../quota/placeholders';
+import {
+  CODEX_AGENT_ID,
+  CodexCredentialReader,
+  CodexHttpTransport,
+  layerCodexCredentialReaderLive,
+  layerCodexHttpTransportLive,
+  makeCodexQuotaAdapter,
+} from '../quota/codex';
 import { QuotaAdapters } from '../quota/port';
 import { layerQuotaService, QuotaService } from '../quota/quota-service';
 import { layerSettingsMain } from '../settings/window';
@@ -28,10 +35,19 @@ const layerQuotaAdaptersLive = Layer.effect(
     const agyExec = yield* AntigravityExec;
     const claudeCredentials = yield* ClaudeCredentials;
     const claudeHttp = yield* ClaudeHttp;
+    const codexCredentials = yield* CodexCredentialReader;
+    const codexTransport = yield* CodexHttpTransport;
+    const isCodexInstalled = agents.list.pipe(
+      Effect.map((listed) => listed.some((a) => a.id === CODEX_AGENT_ID && a.installed)),
+    );
     return [
       makeAntigravityQuotaAdapter(agyExec),
       makeClaudeQuotaAdapter(claudeCredentials, claudeHttp),
-      makePlaceholderQuotaAdapter(CODEX_AGENT_ID, agents),
+      makeCodexQuotaAdapter({
+        isInstalled: isCodexInstalled,
+        credentials: codexCredentials,
+        transport: codexTransport,
+      }),
     ];
   }),
 ).pipe(
@@ -48,6 +64,8 @@ const layerQuotaAdaptersLive = Layer.effect(
         Layer.provide(layerPathSources),
       ),
       layerClaudeHttpLive,
+      layerCodexCredentialReaderLive,
+      layerCodexHttpTransportLive,
     ),
   ),
 );
