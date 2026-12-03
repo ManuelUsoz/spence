@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { Effect } from 'effect';
+import { Cause, Effect, Predicate } from 'effect';
 import type { AgentId } from '../../shared/agents/agents.rpc';
 import type { DeviceId } from '../../shared/devices/devices.rpc';
 import {
@@ -14,6 +14,32 @@ import { EffectRuntime } from './effect-runtime';
 const LOCAL_KEY = '__local__';
 const keyOf = (deviceId: DeviceId | null): string => deviceId ?? LOCAL_KEY;
 
+/** Classified failure when fetching a Device's Quota snapshot. */
+export interface QuotaLoadError {
+  readonly kind: 'unsupported' | 'unreachable' | 'error';
+  readonly detail: string;
+}
+
+const UNSUPPORTED_PATTERN =
+  /not served|handler not found|unknown rpc|not implemented|nosuchelement|method not found/i;
+const UNREACHABLE_PATTERN =
+  /deviceunavailable|rpcclienterror|offline|not connected|unreachable|econnrefused|connection closed/i;
+
+const classifyQuotaError = (err: unknown): QuotaLoadError => {
+  const detail = err instanceof Error ? err.message : String(err);
+  if (
+    Predicate.isTagged(err, 'DeviceUnavailable') ||
+    Predicate.isTagged(err, 'RpcClientError') ||
+    UNREACHABLE_PATTERN.test(detail)
+  ) {
+    return { kind: 'unreachable', detail };
+  }
+  if (UNSUPPORTED_PATTERN.test(detail)) {
+    return { kind: 'unsupported', detail };
+  }
+  return { kind: 'error', detail };
+};
+
 /** Renderer-side cache and loader for Subscription Quota across Local and Paired devices. */
 @Injectable({ providedIn: 'root' })
 export class QuotaState {
@@ -21,7 +47,7 @@ export class QuotaState {
 
   private readonly snapshots = signal<ReadonlyMap<string, QuotaSnapshot>>(new Map());
   private readonly loadingKeys = signal<ReadonlySet<string>>(new Set());
-  private readonly errors = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly errors = signal<ReadonlyMap<string, QuotaLoadError>>(new Map());
 
   snapshotFor(deviceId: DeviceId | null = null): QuotaSnapshot | null {
     return this.snapshots().get(keyOf(deviceId)) ?? null;
@@ -31,7 +57,7 @@ export class QuotaState {
     return this.loadingKeys().has(keyOf(deviceId));
   }
 
-  errorFor(deviceId: DeviceId | null = null): string | null {
+  errorFor(deviceId: DeviceId | null = null): QuotaLoadError | null {
     return this.errors().get(keyOf(deviceId)) ?? null;
   }
 
@@ -58,14 +84,16 @@ export class QuotaState {
           });
         }),
       ),
-      Effect.catch((err) =>
-        Effect.sync(() => {
-          this.errors.update((map) => {
-            const next = new Map(map);
-            next.set(key, String(err));
-            return next;
-          });
-        }),
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.void
+          : Effect.sync(() => {
+              this.errors.update((map) => {
+                const next = new Map(map);
+                next.set(key, classifyQuotaError(Cause.squash(cause)));
+                return next;
+              });
+            }),
       ),
       Effect.ensuring(
         Effect.sync(() => {
