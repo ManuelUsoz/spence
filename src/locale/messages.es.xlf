@@ -5320,6 +5320,10 @@
         <source>Subscription quota across your Agents.</source>
         <target state="translated">Cuota de suscripción de tus Agents.</target>
       </trans-unit>
+      <trans-unit id="2906587845957718064" datatype="html">
+        <source>Local</source>
+        <target state="translated">Local</target>
+      </trans-unit>
       <trans-unit id="7708270344948043036" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ loading() ? &apos;Refreshing…&apos; : &apos;Refresh&apos; }}"/> </source>
         <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ loading() ? &apos;Refreshing…&apos; : &apos;Refresh&apos; }}"/> </target>
@@ -5328,6 +5332,18 @@
         <source>Quota</source>
         <target state="translated">Cuota</target>
       </trans-unit>
+      <trans-unit id="1212300336159402677" datatype="html">
+        <source> Quota unavailable on this Device </source>
+        <target state="translated"> Cuota no disponible en este Device </target>
+      </trans-unit>
+      <trans-unit id="8333195615127209340" datatype="html">
+        <source>Update required</source>
+        <target state="translated">Actualización requerida</target>
+      </trans-unit>
+      <trans-unit id="6160452193557774694" datatype="html">
+        <source> This Device is running an older version of Spence that does not support Subscription quota yet. Update Spence on this Device to view its quota. </source>
+        <target state="translated"> Este Device ejecuta una versión anterior de Spence que aún no admite cuota de suscripción. Actualiza Spence en este Device para ver su cuota. </target>
+      </trans-unit>
       <trans-unit id="3985181481823035053" datatype="html">
         <source> Loading quota… </source>
         <target state="translated"> Cargando cuota… </target>
@@ -5335,10 +5351,6 @@
       <trans-unit id="9128078530028959060" datatype="html">
         <source>No active quota windows.</source>
         <target state="translated">No hay ventanas de cuota activas.</target>
-      </trans-unit>
-      <trans-unit id="8333195615127209340" datatype="html">
-        <source>Update required</source>
-        <target state="translated">Actualización requerida</target>
       </trans-unit>
       <trans-unit id="3797892932386051049" datatype="html">
         <source>Needs login</source>
