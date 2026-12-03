@@ -73,6 +73,7 @@ import {
   type TurnId,
   type WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
+import type { DeviceId } from '../../../shared/devices/devices.rpc';
 import type { PaneId, PanelId } from '../../../shared/tabs/tabs.rpc';
 import {
   ComposerBridge,
@@ -2062,7 +2063,13 @@ function greetingFor(hour: number): string {
                     >{{ budget.label }}</span
                   >
                 }
-                <app-context-ring [usage]="contextUsage()" [agentName]="agentName()" />
+                <app-context-ring
+                  [usage]="contextUsage()"
+                  [agentName]="agentName()"
+                  [agentId]="activeAgent()"
+                  [modelId]="model()?.value"
+                  [deviceId]="owningDeviceId()"
+                />
                 @if (running() || compacting()) {
                   @if (stopAgentReady()) {
                     <button
@@ -2695,6 +2702,10 @@ export class SessionView implements OnInit {
       this.availableAgents().some((agent) => agent.id === this.activeAgentId()),
   );
   protected readonly activeAgentId = computed(() => this.live()?.agentId ?? '');
+  protected readonly activeAgent = computed<AgentId | null>(() => this.live()?.agentId ?? null);
+  protected readonly owningDeviceId = computed<DeviceId | null>(
+    () => this.deviceScope?.device() ?? null,
+  );
   protected readonly capabilities = computed(() => this.live()?.capabilities ?? null);
   protected readonly supportsCompaction = computed(
     () => this.capabilities()?.supportsCompaction === true,

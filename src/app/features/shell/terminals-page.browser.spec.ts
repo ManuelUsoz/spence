@@ -222,7 +222,7 @@ describe('TerminalsPage', () => {
 
     const term = page.activeTerm();
     expect(term).not.toBeNull();
-    expect(term?.options.fontFamily).toContain('Goeist Mono');
+    expect(term?.options.fontFamily).toContain('Geist Mono Variable');
     const lightTheme = term?.options.theme;
     expect(lightTheme?.background).toBeTruthy();
     expect(lightTheme?.foreground).toBeTruthy();

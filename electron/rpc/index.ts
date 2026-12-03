@@ -17,6 +17,7 @@ import { layerInboxHandlers, layerMessagingHandlers } from './messaging';
 import { layerNotificationsHandlers } from './notifications';
 import { layerProjectPickerHandlers, layerProjectsHandlers } from './projects';
 import { layerPullRequestsHandlers } from './pull-requests';
+import { layerQuotaHandlers } from './quota';
 import { layerRemoteInfoHandlers } from './remote';
 import { layerSessionRewindHandlers, layerSessionsHandlers } from './sessions';
 import { layerExecutionSettingsHandlers, layerSettingsHandlers } from './settings';
@@ -36,6 +37,7 @@ const layerDeviceScopedHandlers = Layer.mergeAll(
   layerFoldersHandlers,
   layerExecutionSettingsHandlers,
   layerAssetsHandlers,
+  layerQuotaHandlers,
 );
 
 /**

@@ -1,7 +1,7 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideSearch, lucideX } from '@ng-icons/lucide';
+import { phosphorMagnifyingGlass, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { BrnAutocompleteAnchor, BrnAutocompleteClear, BrnAutocompleteInput } from '@spartan-ng/brain/autocomplete';
 import { HlmInputGroup, HlmInputGroupImports } from '@ui/input-group';
 import { classes } from '@ui/utils';
@@ -10,7 +10,7 @@ import { classes } from '@ui/utils';
 	selector: 'hlm-autocomplete-input',
 	exportAs: 'hlmAutocompleteInput',
 	imports: [HlmInputGroupImports, NgIcon, BrnAutocompleteClear, BrnAutocompleteInput],
-	providers: [provideIcons({ lucideSearch, lucideX })],
+	providers: [provideIcons({ phosphorMagnifyingGlass, phosphorX })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	hostDirectives: [BrnAutocompleteAnchor, HlmInputGroup],
 	template: `
@@ -27,7 +27,7 @@ import { classes } from '@ui/utils';
 
 		@if (showSearch()) {
 			<hlm-input-group-addon>
-				<ng-icon name="lucideSearch" [class.opacity-50]="autocompleteInput.disabled()" />
+				<ng-icon name="phosphorMagnifyingGlass" [class.opacity-50]="autocompleteInput.disabled()" />
 			</hlm-input-group-addon>
 		}
 
@@ -41,7 +41,7 @@ import { classes } from '@ui/utils';
 					size="icon-xs"
 					variant="ghost"
 				>
-					<ng-icon name="lucideX" />
+					<ng-icon name="phosphorX" />
 				</button>
 			</hlm-input-group-addon>
 		}

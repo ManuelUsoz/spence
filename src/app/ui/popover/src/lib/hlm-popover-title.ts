@@ -8,6 +8,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmPopoverTitle {
 	constructor() {
-		classes(() => 'text-sm font-medium');
+		classes(() => 'text-base font-medium');
 	}
 }

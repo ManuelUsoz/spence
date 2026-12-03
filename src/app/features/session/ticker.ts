@@ -56,7 +56,7 @@ let nextDrawerId = 0;
           class="w-full max-w-full cursor-pointer text-left"
           data-testid="ticker-toggle"
         >
-          <ng-icon name="lucideLoaderCircle" class="size-4 shrink-0 animate-spin" />
+          <ng-icon name="phosphorCircleNotch" class="size-4 shrink-0 animate-spin" />
           @if (icon(); as iconName) {
             <ng-icon [name]="iconName" class="size-4 shrink-0" />
           }

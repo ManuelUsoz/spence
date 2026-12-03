@@ -12,7 +12,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEraser, lucidePlus, lucideRotateCw, lucideX } from '@ng-icons/lucide';
+import {
+  phosphorEraser,
+  phosphorPlus,
+  phosphorArrowClockwise,
+  phosphorX,
+} from '@ng-icons/phosphor-icons/regular';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { HlmAlertDialogImports } from '@ui/alert-dialog';
@@ -57,7 +62,9 @@ const resize = Effect.fnUntraced(function* (id: TerminalId, cols: number, rows: 
 @Component({
   selector: 'app-terminals-page',
   imports: [HlmAlertDialogImports, HlmButtonImports, NgIcon],
-  viewProviders: [provideIcons({ lucideEraser, lucidePlus, lucideRotateCw, lucideX })],
+  viewProviders: [
+    provideIcons({ phosphorEraser, phosphorPlus, phosphorArrowClockwise, phosphorX }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-hidden', 'data-testid': 'terminals-page' },
   template: `
@@ -125,7 +132,7 @@ const resize = Effect.fnUntraced(function* (id: TerminalId, cols: number, rows: 
                   [disabled]="creating()"
                   (click)="add()"
                 >
-                  <ng-icon name="lucidePlus" aria-hidden="true" />
+                  <ng-icon name="phosphorPlus" aria-hidden="true" />
                 </button>
               </div>
               <ul class="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
@@ -185,7 +192,7 @@ const resize = Effect.fnUntraced(function* (id: TerminalId, cols: number, rows: 
                     i18n-title
                     (click)="clear()"
                   >
-                    <ng-icon name="lucideEraser" aria-hidden="true" />
+                    <ng-icon name="phosphorEraser" aria-hidden="true" />
                   </button>
                   <button
                     hlmBtn
@@ -200,7 +207,7 @@ const resize = Effect.fnUntraced(function* (id: TerminalId, cols: number, rows: 
                     [disabled]="creating()"
                     (click)="restart(current)"
                   >
-                    <ng-icon name="lucideRotateCw" aria-hidden="true" />
+                    <ng-icon name="phosphorArrowClockwise" aria-hidden="true" />
                   </button>
                   <div class="bg-border/60 mx-0.5 h-4 w-px" aria-hidden="true"></div>
                   <button
@@ -215,7 +222,7 @@ const resize = Effect.fnUntraced(function* (id: TerminalId, cols: number, rows: 
                     i18n-title
                     (click)="askClose(current)"
                   >
-                    <ng-icon name="lucideX" aria-hidden="true" />
+                    <ng-icon name="phosphorX" aria-hidden="true" />
                   </button>
                 </div>
               }

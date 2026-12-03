@@ -1,20 +1,20 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis } from '@ng-icons/lucide';
+import { phosphorDotsThree } from '@ng-icons/phosphor-icons/regular';
 import { classes } from '@ui/utils';
 
 @Component({
 	selector: 'hlm-breadcrumb-ellipsis',
 	exportAs: 'hlmBreadcrumbEllipsis',
 	imports: [NgIcon],
-	providers: [provideIcons({ lucideEllipsis })],
+	providers: [provideIcons({ phosphorDotsThree })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	host: {
 		'data-slot': 'breadcrumb-ellipsis',
 		role: 'presentation',
 	},
 	template: `
-		<ng-icon name="lucideEllipsis" />
+		<ng-icon name="phosphorDotsThree" />
 		<span class="sr-only">{{ srOnlyText() }}</span>
 	`,
 })
@@ -23,6 +23,6 @@ export class HlmBreadcrumbEllipsis {
 	public readonly srOnlyText = input<string>('More');
 
 	constructor() {
-		classes(() => 'size-4 [&>ng-icon]:text-[length:--spacing(3.5)] flex items-center justify-center');
+		classes(() => 'size-5 [&>ng-icon]:text-[length:--spacing(4)] flex items-center justify-center');
 	}
 }

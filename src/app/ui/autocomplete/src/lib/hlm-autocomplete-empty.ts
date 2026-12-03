@@ -10,6 +10,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmAutocompleteEmpty {
 	constructor() {
-		classes(() => 'text-muted-foreground hidden w-full items-center justify-center py-2 text-center text-xs/relaxed group-data-empty/autocomplete-content:flex');
+		classes(() => 'text-muted-foreground hidden w-full items-center justify-center py-2 text-center text-sm group-data-empty/autocomplete-content:flex');
 	}
 }

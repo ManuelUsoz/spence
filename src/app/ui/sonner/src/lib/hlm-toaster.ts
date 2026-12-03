@@ -1,7 +1,7 @@
 import type { BooleanInput, NumberInput } from '@angular/cdk/coercion';
 import { ChangeDetectionStrategy, Component, booleanAttribute, computed, input, numberAttribute } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleCheck, lucideInfo, lucideLoader2, lucideOctagonX, lucideTriangleAlert } from '@ng-icons/lucide';
+import { phosphorCheckCircle, phosphorInfo, phosphorSpinnerGap, phosphorXCircle, phosphorWarning } from '@ng-icons/phosphor-icons/regular';
 import { BrnSonnerImports, type ToasterProps } from '@spartan-ng/brain/sonner';
 import { HlmButtonImports } from '@ui/button';
 import { hlm } from '@ui/utils';
@@ -11,7 +11,7 @@ import type { ClassValue } from 'clsx';
 	selector: 'hlm-toaster',
 	exportAs: 'hlmToaster',
 	imports: [BrnSonnerImports, HlmButtonImports, NgIcon],
-	providers: [provideIcons({ lucideCircleCheck, lucideInfo, lucideTriangleAlert, lucideOctagonX, lucideLoader2 })],
+	providers: [provideIcons({ phosphorCheckCircle, phosphorInfo, phosphorWarning, phosphorXCircle, phosphorSpinnerGap })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<brn-sonner-toaster
@@ -30,19 +30,19 @@ import type { ClassValue } from 'clsx';
 			[style]="userStyle()"
 		>
 			<ng-template #loadingIcon>
-				<ng-icon name="lucideLoader2" class="overflow-visible! text-base [&>svg]:motion-safe:animate-spin" />
+				<ng-icon name="phosphorSpinnerGap" class="overflow-visible! text-base [&>svg]:motion-safe:animate-spin" />
 			</ng-template>
 			<ng-template #successIcon>
-				<ng-icon name="lucideCircleCheck" class="overflow-visible! text-base" />
+				<ng-icon name="phosphorCheckCircle" class="overflow-visible! text-base" />
 			</ng-template>
 			<ng-template #errorIcon>
-				<ng-icon name="lucideOctagonX" class="overflow-visible! text-base" />
+				<ng-icon name="phosphorXCircle" class="overflow-visible! text-base" />
 			</ng-template>
 			<ng-template #infoIcon>
-				<ng-icon name="lucideInfo" class="overflow-visible! text-base" />
+				<ng-icon name="phosphorInfo" class="overflow-visible! text-base" />
 			</ng-template>
 			<ng-template #warningIcon>
-				<ng-icon name="lucideTriangleAlert" class="overflow-visible! text-base" />
+				<ng-icon name="phosphorWarning" class="overflow-visible! text-base" />
 			</ng-template>
 			<button
 				*brnToastAction="let action; let toast = toast"
@@ -96,7 +96,7 @@ export class HlmToaster {
 			...options,
 			classes: {
 				...options?.classes,
-				toast: hlm('rounded-md!', options?.classes?.toast),
+				toast: hlm('rounded-2xl!', options?.classes?.toast),
 			},
 		};
 	});

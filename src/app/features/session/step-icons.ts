@@ -1,36 +1,36 @@
 import {
-  lucideBrain,
-  lucideFileText,
-  lucideGlobe,
-  lucideLoaderCircle,
-  lucideMove,
-  lucidePencil,
-  lucideSearch,
-  lucideTerminal,
-  lucideTrash2,
-  lucideWrench,
-} from '@ng-icons/lucide';
+  phosphorBrain,
+  phosphorFileText,
+  phosphorGlobe,
+  phosphorCircleNotch,
+  phosphorArrowsOutCardinal,
+  phosphorPencilSimple,
+  phosphorMagnifyingGlass,
+  phosphorTerminal,
+  phosphorTrash,
+  phosphorWrench,
+} from '@ng-icons/phosphor-icons/regular';
 import type { StepKind } from '../../../shared/sessions/sessions.rpc';
 import type { TurnActivity } from './thread';
 
 export const stepIconName = (kind: StepKind): string => {
   switch (kind) {
     case 'read':
-      return 'lucideFileText';
+      return 'phosphorFileText';
     case 'edit':
-      return 'lucidePencil';
+      return 'phosphorPencilSimple';
     case 'delete':
-      return 'lucideTrash2';
+      return 'phosphorTrash';
     case 'move':
-      return 'lucideMove';
+      return 'phosphorArrowsOutCardinal';
     case 'search':
-      return 'lucideSearch';
+      return 'phosphorMagnifyingGlass';
     case 'execute':
-      return 'lucideTerminal';
+      return 'phosphorTerminal';
     case 'fetch':
-      return 'lucideGlobe';
+      return 'phosphorGlobe';
     case 'other':
-      return 'lucideWrench';
+      return 'phosphorWrench';
   }
 };
 
@@ -39,23 +39,23 @@ export const activityIconName = (activity: TurnActivity): string | null => {
     case 'starting':
       return null;
     case 'thinking':
-      return 'lucideBrain';
+      return 'phosphorBrain';
     case 'step':
       return null;
     case 'writing':
-      return 'lucidePencil';
+      return 'phosphorPencilSimple';
   }
 };
 
 export const threadIcons = {
-  lucideBrain,
-  lucideFileText,
-  lucideGlobe,
-  lucideLoaderCircle,
-  lucideMove,
-  lucidePencil,
-  lucideSearch,
-  lucideTerminal,
-  lucideTrash2,
-  lucideWrench,
+  phosphorBrain,
+  phosphorFileText,
+  phosphorGlobe,
+  phosphorCircleNotch,
+  phosphorArrowsOutCardinal,
+  phosphorPencilSimple,
+  phosphorMagnifyingGlass,
+  phosphorTerminal,
+  phosphorTrash,
+  phosphorWrench,
 };

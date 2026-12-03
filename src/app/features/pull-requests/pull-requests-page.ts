@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideGitPullRequest } from '@ng-icons/lucide';
+import { phosphorGitPullRequest } from '@ng-icons/phosphor-icons/regular';
 import { Cause, Effect, Exit } from 'effect';
 import { HlmBreadcrumbImports } from '@ui/breadcrumb';
 import { HlmButtonImports } from '@ui/button';
@@ -83,7 +83,7 @@ type DetailLoadState =
     PrDetailPane,
     PrCreateForm,
   ],
-  providers: [provideIcons({ lucideGitPullRequest })],
+  providers: [provideIcons({ phosphorGitPullRequest })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
@@ -359,13 +359,13 @@ type DetailLoadState =
     <!-- Body -->
     @if (projectId() === null) {
       <app-list-view-empty data-testid="pull-requests-view">
-        <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+        <ng-icon empty-icon name="phosphorGitPullRequest" size="22" aria-hidden="true" />
         <span empty-title i18n>Select a Project to view Pull requests.</span>
       </app-list-view-empty>
     } @else if (projectState(); as state) {
       @if (state._tag === 'Unavailable') {
         <app-list-view-empty data-testid="pull-requests-view">
-          <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+          <ng-icon empty-icon name="phosphorGitPullRequest" size="22" aria-hidden="true" />
           <span empty-title i18n>Pull requests are unavailable</span>
           <p
             empty-description
@@ -377,7 +377,7 @@ type DetailLoadState =
         </app-list-view-empty>
       } @else if (state.accountStatus === 'disconnected' && state.summaries.length === 0) {
         <app-list-view-empty data-testid="pull-requests-view">
-          <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+          <ng-icon empty-icon name="phosphorGitPullRequest" size="22" aria-hidden="true" />
           <span empty-title data-testid="pr-empty-disconnected" i18n
             >Connect GitHub to view Pull requests.</span
           >
@@ -394,7 +394,7 @@ type DetailLoadState =
         </app-list-view-empty>
       } @else if (state.summaries.length === 0 && extraSummaries().length === 0) {
         <app-list-view-empty data-testid="pull-requests-view">
-          <ng-icon empty-icon name="lucideGitPullRequest" size="22" aria-hidden="true" />
+          <ng-icon empty-icon name="phosphorGitPullRequest" size="22" aria-hidden="true" />
           <span empty-title data-testid="pr-empty-repo" i18n
             >No Pull requests in {{ projectName() }} yet.</span
           >

@@ -35,8 +35,17 @@ const jetbrainsMono = `'JetBrains Mono Variable', ${MONO_FALLBACK}`;
 const plexSans = `'IBM Plex Sans', ${SANS_FALLBACK}`;
 const plexMono = `'IBM Plex Mono', ${MONO_FALLBACK}`;
 
-/** The presets in the order Settings lists them. Goeist is first and the default. */
+/** The presets in the order Settings lists them. Soft serif is first and the default. */
 export const FONT_PRESETS: ReadonlyArray<FontPresetDefinition> = [
+  {
+    id: 'soft-serif',
+    label: 'Soft serif',
+    summary: 'Fraunces · Geist · Geist Mono',
+    sans: geist,
+    mono: geistMono,
+    display: `'Fraunces Variable', ${SERIF_FALLBACK}`,
+    displayTracking: '-0.02em',
+  },
   {
     id: 'goeist',
     label: 'Goeist',
@@ -82,18 +91,9 @@ export const FONT_PRESETS: ReadonlyArray<FontPresetDefinition> = [
     display: `'Newsreader Variable', ${SERIF_FALLBACK}`,
     displayTracking: '-0.015em',
   },
-  {
-    id: 'soft-serif',
-    label: 'Soft serif',
-    summary: 'Fraunces · Geist · Geist Mono',
-    sans: geist,
-    mono: geistMono,
-    display: `'Fraunces Variable', ${SERIF_FALLBACK}`,
-    displayTracking: '-0.02em',
-  },
 ];
 
-export const DEFAULT_FONT_PRESET: FontPreset = 'goeist';
+export const DEFAULT_FONT_PRESET: FontPreset = 'soft-serif';
 
 export const fontPresetOf = (id: FontPreset | undefined): FontPresetDefinition =>
   FONT_PRESETS.find((preset) => preset.id === (id ?? DEFAULT_FONT_PRESET)) ??

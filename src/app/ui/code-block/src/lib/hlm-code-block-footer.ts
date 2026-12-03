@@ -8,6 +8,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmCodeBlockFooter {
 	constructor() {
-		classes(() => 'text-muted-foreground gap-2 px-3 pb-3 group-data-[size=sm]/code-block:px-2 group-data-[size=sm]/code-block:pb-2 flex min-w-0 shrink-0 items-center');
+		classes(() => 'text-muted-foreground gap-2 px-5 pb-5 group-data-[size=sm]/code-block:px-3 group-data-[size=sm]/code-block:pb-3 flex min-w-0 shrink-0 items-center');
 	}
 }

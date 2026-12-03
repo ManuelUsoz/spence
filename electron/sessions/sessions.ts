@@ -2,6 +2,7 @@ import { listWorktrees } from '../worktrees/worktrees-core';
 import { checkoutDirectoryMissing } from '../worktrees/checkout-directory';
 import { checkoutRemoving, reservePreparation } from '../worktrees/checkout-reservation';
 import { IssueSnapshots, type IssueRef } from '../issue-trackers/issue-snapshots';
+import { QuotaService } from '../quota/quota-service';
 import type {
   AgentCapabilities as AcpAgentCapabilities,
   AuthMethod,
@@ -702,6 +703,7 @@ export const layerSessions = Layer.effect(
     const deleteQueue = yield* DeleteQueue;
     const browserService = yield* BrowserService;
     const prService = Option.getOrUndefined(yield* Effect.serviceOption(PullRequestsService));
+    const quotaService = Option.getOrUndefined(yield* Effect.serviceOption(QuotaService));
     const issueSnapshots = Option.getOrUndefined(yield* Effect.serviceOption(IssueSnapshots));
     const composers = new Map<SessionId, ComposerDraft>();
     const resolveIssues = Effect.fnUntraced(function* (
@@ -1932,6 +1934,9 @@ export const layerSessions = Layer.effect(
       }
       // Released before the end is published: whoever sees it sees the Turn no longer working.
       yield* lifetime.turnEnded(session.meta.id);
+      if (quotaService !== undefined) {
+        yield* quotaService.notifyTurnEnded(session.meta.agentId);
+      }
       const actualModel = workflowModel ?? foldedOptions(session).options.model?.value;
       yield* refreshGraceHolders(session.meta.agentId);
       // A workflow releases its Worktree only after its Workers and snapshot have been cleaned up.

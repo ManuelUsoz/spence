@@ -234,6 +234,18 @@
         <source>Shift</source>
         <target>Mayús</target>
       </trans-unit>
+      <trans-unit id="quota.resetsNow" datatype="html">
+        <source>Resets now</source>
+        <target>Se reinicia ahora</target>
+      </trans-unit>
+      <trans-unit id="quota.resetsSoon" datatype="html">
+        <source>Resets in &lt;1m</source>
+        <target>Se reinicia en &lt;1m</target>
+      </trans-unit>
+      <trans-unit id="quota.resetsIn" datatype="html">
+        <source>Resets in <x id="duration" equiv-text="duration"/></source>
+        <target>Se reinicia en <x id="duration" equiv-text="duration"/></target>
+      </trans-unit>
       <trans-unit id="3012906865384504293" datatype="html">
         <source>Image</source>
         <target>Imagen</target>
@@ -1946,6 +1958,14 @@
         <source>Could not copy Project files.</source>
         <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
+      <trans-unit id="session.contextRing.quotaHeading" datatype="html">
+        <source>Quota</source>
+        <target>Cuota</target>
+      </trans-unit>
+      <trans-unit id="session.contextRing.quotaRemaining" datatype="html">
+        <source><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% left</source>
+        <target><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% restante</target>
+      </trans-unit>
       <trans-unit id="session.contextRing.exactValues" datatype="html">
         <source>Exact values: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</source>
         <target>Valores exactos: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</target>
@@ -3616,6 +3636,26 @@
       <trans-unit id="8756186494746993163" datatype="html">
         <source>Could not reach the issue tracker.</source>
         <target>No se pudo conectar con el gestor de incidencias.</target>
+      </trans-unit>
+      <trans-unit id="2593099121948944885" datatype="html">
+        <source><x id="PH" equiv-text="agentName"/> <x id="PH_1" equiv-text="window.label"/> quota exhausted</source>
+        <target>Cuota de <x id="PH" equiv-text="agentName"/> (<x id="PH_1" equiv-text="window.label"/>) agotada</target>
+      </trans-unit>
+      <trans-unit id="8995022510938377217" datatype="html">
+        <source><x id="PH" equiv-text="agentName"/> <x id="PH_1" equiv-text="window.label"/> quota low (<x id="PH_2" equiv-text="remainingRounded"/>% left)</source>
+        <target>Cuota de <x id="PH" equiv-text="agentName"/> (<x id="PH_1" equiv-text="window.label"/>) baja (<x id="PH_2" equiv-text="remainingRounded"/>% restante)</target>
+      </trans-unit>
+      <trans-unit id="551482624127981971" datatype="html">
+        <source>0% remaining</source>
+        <target>0% restante</target>
+      </trans-unit>
+      <trans-unit id="6167169886314209069" datatype="html">
+        <source><x id="PH" equiv-text="remainingRounded"/>% remaining</source>
+        <target><x id="PH" equiv-text="remainingRounded"/>% restante</target>
+      </trans-unit>
+      <trans-unit id="369982276131275499" datatype="html">
+        <source>View usage</source>
+        <target>Ver uso</target>
       </trans-unit>
       <trans-unit id="2021347152084730854" datatype="html">
         <source>Resize Panes</source>
@@ -5312,6 +5352,78 @@
         <source>Select some terminal output first.</source>
         <target state="translated">Seleccioná primero parte de la salida del terminal.</target>
       </trans-unit>
+      <trans-unit id="142654590491855672" datatype="html">
+        <source>Usage</source>
+        <target state="translated">Uso</target>
+      </trans-unit>
+      <trans-unit id="6127901689735640616" datatype="html">
+        <source>Subscription quota across your Agents.</source>
+        <target state="translated">Cuota de suscripción de tus Agents.</target>
+      </trans-unit>
+      <trans-unit id="2906587845957718064" datatype="html">
+        <source>Local</source>
+        <target state="translated">Local</target>
+      </trans-unit>
+      <trans-unit id="7708270344948043036" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ loading() ? &apos;Refreshing…&apos; : &apos;Refresh&apos; }}"/> </source>
+        <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ loading() ? &apos;Refreshing…&apos; : &apos;Refresh&apos; }}"/> </target>
+      </trans-unit>
+      <trans-unit id="7961955216700183838" datatype="html">
+        <source>Quota</source>
+        <target state="translated">Cuota</target>
+      </trans-unit>
+      <trans-unit id="1212300336159402677" datatype="html">
+        <source> Quota unavailable on this Device </source>
+        <target state="translated"> Cuota no disponible en este Device </target>
+      </trans-unit>
+      <trans-unit id="8333195615127209340" datatype="html">
+        <source>Update required</source>
+        <target state="translated">Actualización requerida</target>
+      </trans-unit>
+      <trans-unit id="6160452193557774694" datatype="html">
+        <source> This Device is running an older version of Spence that does not support Subscription quota yet. Update Spence on this Device to view its quota. </source>
+        <target state="translated"> Este Device ejecuta una versión anterior de Spence que aún no admite cuota de suscripción. Actualiza Spence en este Device para ver su cuota. </target>
+      </trans-unit>
+      <trans-unit id="3985181481823035053" datatype="html">
+        <source> Loading quota… </source>
+        <target state="translated"> Cargando cuota… </target>
+      </trans-unit>
+      <trans-unit id="9128078530028959060" datatype="html">
+        <source>No active quota windows.</source>
+        <target state="translated">No hay ventanas de cuota activas.</target>
+      </trans-unit>
+      <trans-unit id="3797892932386051049" datatype="html">
+        <source>Needs login</source>
+        <target state="translated">Requiere inicio de sesión</target>
+      </trans-unit>
+      <trans-unit id="191385435298290716" datatype="html">
+        <source>No subscription quota</source>
+        <target state="translated">Sin cuota de suscripción</target>
+      </trans-unit>
+      <trans-unit id="1519954996184640001" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+      </trans-unit>
+      <trans-unit id="3888367889753042684" datatype="html">
+        <source>No Agents available</source>
+        <target>No hay Agentes disponibles</target>
+      </trans-unit>
+      <trans-unit id="3928846203486301832" datatype="html">
+        <source> No Subscription quota sources were found for this Device. </source>
+        <target> No se encontraron fuentes de cuota de suscripción para este Dispositivo. </target>
+      </trans-unit>
+      <trans-unit id="usage.staleRetryIn" datatype="html">
+        <source> · retry in <x id="duration" equiv-text="formatCompactDuration(stale.retryAfterMs)"/></source>
+        <target> · reintento en <x id="duration" equiv-text="formatCompactDuration(stale.retryAfterMs)"/></target>
+      </trans-unit>
+      <trans-unit id="usage.staleRateLimited" datatype="html">
+        <source>Rate limited — cached from <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></source>
+        <target>Límite de solicitudes — en caché desde <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></target>
+      </trans-unit>
+      <trans-unit id="usage.staleFailed" datatype="html">
+        <source>Refresh failed — cached from <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></source>
+        <target>Error al actualizar — en caché desde <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></target>
+      </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>
         <target state="translated">Espacio de trabajo</target>
@@ -5483,10 +5595,6 @@
       <trans-unit id="6357866423106114276" datatype="html">
         <source>Needs an answer</source>
         <target>Necesita una respuesta</target>
-      </trans-unit>
-      <trans-unit id="1519954996184640001" datatype="html">
-        <source>Error</source>
-        <target>Error</target>
       </trans-unit>
       <trans-unit id="2354817630223808522" datatype="html">
         <source>Move</source>

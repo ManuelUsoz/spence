@@ -10,6 +10,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmProgress {
 	constructor() {
-		classes(() => 'bg-muted h-1 rounded-md relative inline-flex w-full overflow-hidden');
+		classes(() => 'bg-muted h-3 rounded-full relative inline-flex w-full overflow-hidden');
 	}
 }

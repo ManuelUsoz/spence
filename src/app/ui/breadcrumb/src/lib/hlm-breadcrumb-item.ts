@@ -10,6 +10,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmBreadcrumbItem {
 	constructor() {
-		classes(() => 'gap-1 inline-flex items-center');
+		classes(() => 'gap-1.5 inline-flex items-center');
 	}
 }

@@ -10,9 +10,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmCollapsibleContent {
 	constructor() {
-		classes(
-			() =>
-				'block min-w-0 overflow-hidden transition-[height] duration-200 data-[state=closed]:h-0 data-[state=open]:h-(--brn-collapsible-content-height) motion-reduce:transition-none',
-		);
+		classes(() => 'data-[state=closed]:hidden');
 	}
 }

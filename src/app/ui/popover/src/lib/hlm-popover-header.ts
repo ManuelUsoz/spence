@@ -8,6 +8,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmPopoverHeader {
 	constructor() {
-		classes(() => 'flex flex-col gap-1 text-xs');
+		classes(() => 'flex flex-col gap-1 text-sm');
 	}
 }

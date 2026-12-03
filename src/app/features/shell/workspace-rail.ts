@@ -1,6 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleDot, lucideGitBranch } from '@ng-icons/lucide';
+import {
+  phosphorChat,
+  phosphorGauge,
+  phosphorGearSix,
+  phosphorGitBranch,
+  phosphorGitPullRequest,
+  phosphorRecord,
+  phosphorTerminal,
+} from '@ng-icons/phosphor-icons/regular';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Keymap } from '../../core/keymap';
@@ -8,6 +16,7 @@ import { PullRequestsState } from '../../core/pull-requests-state';
 import { IssuesState } from '../../core/issues-state';
 import { Tabs } from '../../core/tabs';
 import { TerminalsState } from '../../core/terminals-state';
+import { UsageState } from '../../core/usage-state';
 import { ProjectsState } from './projects-state';
 import { WorktreesPageState } from './worktrees-page-state';
 import { SettingsState } from './settings-state';
@@ -27,7 +36,17 @@ export interface RailNavItem {
 @Component({
   selector: 'app-workspace-rail',
   imports: [HlmKbdImports, HlmTooltipImports, NgIcon],
-  providers: [provideIcons({ lucideCircleDot, lucideGitBranch })],
+  providers: [
+    provideIcons({
+      phosphorChat,
+      phosphorGauge,
+      phosphorGearSix,
+      phosphorGitBranch,
+      phosphorGitPullRequest,
+      phosphorRecord,
+      phosphorTerminal,
+    }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0 bg-(--workspace-frame)',
@@ -54,56 +73,19 @@ export interface RailNavItem {
         >
           @switch (item.id) {
             @case ('sessions') {
-              <svg
-                class="size-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
+              <ng-icon name="phosphorChat" size="16" aria-hidden="true" />
             }
             @case ('worktrees') {
-              <ng-icon name="lucideGitBranch" size="16" aria-hidden="true" />
+              <ng-icon name="phosphorGitBranch" size="16" aria-hidden="true" />
             }
             @case ('terminals') {
-              <svg
-                class="size-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" x2="20" y1="19" y2="19" />
-              </svg>
+              <ng-icon name="phosphorTerminal" size="16" aria-hidden="true" />
             }
             @case ('issues') {
-              <ng-icon name="lucideCircleDot" size="16" aria-hidden="true" />
+              <ng-icon name="phosphorRecord" size="16" aria-hidden="true" />
             }
             @case ('pull-requests') {
-              <svg
-                class="size-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="18" cy="18" r="3" />
-                <circle cx="6" cy="6" r="3" />
-                <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-                <line x1="6" x2="6" y1="9" y2="21" />
-              </svg>
+              <ng-icon name="phosphorGitPullRequest" size="16" aria-hidden="true" />
               @if (item.badge !== undefined && item.badge > 0) {
                 <span
                   data-testid="rail-nav-pull-requests-badge"
@@ -121,6 +103,26 @@ export interface RailNavItem {
 
       <button
         type="button"
+        data-testid="rail-nav-usage"
+        aria-label="Usage"
+        i18n-aria-label
+        [attr.aria-current]="!settings.open() && usageState.open() ? 'page' : null"
+        [attr.data-active]="!settings.open() && usageState.open() ? 'true' : null"
+        hlmTooltip="Usage"
+        position="right"
+        class="focus-visible:ring-ring flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors outline-none focus-visible:ring-2"
+        [class]="
+          !settings.open() && usageState.open()
+            ? 'text-foreground'
+            : 'text-muted-foreground hover:text-foreground'
+        "
+        (click)="openUsage()"
+      >
+        <ng-icon name="phosphorGauge" size="16" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
         data-testid="open-settings"
         aria-label="Settings"
         i18n-aria-label
@@ -134,21 +136,7 @@ export interface RailNavItem {
         "
         (click)="settings.toggle()"
       >
-        <svg
-          class="size-4 shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
-          />
-          <circle cx="12" cy="12" r="3" />
-        </svg>
+        <ng-icon name="phosphorGearSix" size="16" aria-hidden="true" />
       </button>
     </nav>
 
@@ -163,6 +151,7 @@ export interface RailNavItem {
 export class WorkspaceRail {
   protected readonly keymap = inject(Keymap);
   protected readonly settings = inject(SettingsState);
+  protected readonly usageState = inject(UsageState);
   private readonly projects = inject(ProjectsState);
   private readonly tabs = inject(Tabs);
   private readonly prState = inject(PullRequestsState);
@@ -182,6 +171,7 @@ export class WorkspaceRail {
   );
 
   protected openSessions(): void {
+    this.usageState.close();
     this.terminalsState.open.set(false);
     this.issuesState.open.set(false);
     this.worktreesPageState.open.set(false);
@@ -192,7 +182,13 @@ export class WorkspaceRail {
     }
   }
 
+  protected openUsage(): void {
+    this.openSessions();
+    this.usageState.openUsage();
+  }
+
   protected openPullRequests(): void {
+    this.usageState.close();
     this.terminalsState.open.set(false);
     this.issuesState.open.set(false);
     this.worktreesPageState.open.set(false);
@@ -219,6 +215,7 @@ export class WorkspaceRail {
       label: $localize`Sessions`,
       active:
         !this.settings.open() &&
+        !this.usageState.open() &&
         !this.prState.prPageOpen() &&
         !this.issuesState.open() &&
         !this.worktreesPageState.open() &&

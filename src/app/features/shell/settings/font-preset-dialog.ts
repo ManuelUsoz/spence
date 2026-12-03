@@ -14,7 +14,12 @@ import { HlmDialogImports } from '@ui/dialog';
 import { FontPreview } from '@ui/font-preview';
 import type { FontPreset } from '../../../../shared/settings/settings.rpc';
 import { ChatBackgrounds } from '../../../core/chat-backgrounds';
-import { FONT_PRESETS, fontPresetOf, fontVars } from '../../../core/font-presets';
+import {
+  DEFAULT_FONT_PRESET,
+  FONT_PRESETS,
+  fontPresetOf,
+  fontVars,
+} from '../../../core/font-presets';
 import { Keymap } from '../../../core/keymap';
 
 /**
@@ -100,7 +105,7 @@ export class FontPresetDialog {
   readonly closed = output<void>();
 
   protected readonly presets = FONT_PRESETS;
-  protected readonly candidate = signal<FontPreset>('goeist');
+  protected readonly candidate = signal<FontPreset>(DEFAULT_FONT_PRESET);
   protected readonly vars = computed(() => fontVars(fontPresetOf(this.candidate()).id));
   protected readonly background = computed(() => this.backgrounds.resolve()?.url ?? null);
 

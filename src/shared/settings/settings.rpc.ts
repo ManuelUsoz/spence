@@ -13,7 +13,7 @@ export type Language = typeof Language.Type;
 export const Theme = Schema.Literals(['system', 'light', 'dark']).annotate({ identifier: 'Theme' });
 export type Theme = typeof Theme.Type;
 
-/** The Font preset Setting: one named pairing of Titles, Interface and Code fonts. goeist is the default. */
+/** The Font preset Setting: one named pairing of Titles, Interface and Code fonts. soft-serif is the default. */
 export const FontPreset = Schema.Literals([
   'goeist',
   'inter',
@@ -209,7 +209,7 @@ export const Settings = Schema.Struct({
   pullRequests: Schema.optional(PullRequestSettings),
   language: Language,
   theme: Theme,
-  /** Absent in Settings from a Device that predates Font presets; read as goeist. */
+  /** Absent in Settings from a Device that predates Font presets; read as soft-serif. */
   fontPreset: Schema.optional(FontPreset),
   chatBackgroundMode: Schema.optional(ChatBackgroundMode),
   chatBackgroundId: Schema.optional(Schema.String),

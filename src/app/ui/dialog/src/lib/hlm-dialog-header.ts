@@ -8,6 +8,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmDialogHeader {
 	constructor() {
-		classes(() => 'gap-1 flex flex-col');
+		classes(() => 'gap-1.5 flex flex-col');
 	}
 }

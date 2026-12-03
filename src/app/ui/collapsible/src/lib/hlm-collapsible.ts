@@ -1,6 +1,5 @@
 import { Directive } from '@angular/core';
 import { BrnCollapsible } from '@spartan-ng/brain/collapsible';
-import { classes } from '@ui/utils';
 
 @Directive({
 	selector: '[hlmCollapsible],hlm-collapsible',
@@ -14,8 +13,4 @@ import { classes } from '@ui/utils';
 	],
 	host: { 'data-slot': 'collapsible' },
 })
-export class HlmCollapsible {
-	constructor() {
-		classes(() => 'block min-w-0');
-	}
-}
+export class HlmCollapsible {}
