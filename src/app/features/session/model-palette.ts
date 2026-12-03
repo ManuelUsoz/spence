@@ -328,7 +328,7 @@ export function parseModelPaletteQuery(raw: string): {
                               (click)="pickEffort(choice.id, level, offered)"
                             >
                               <span
-                                class="w-1.5 rounded-xs transition-all"
+                                class="w-1.5 rounded-xs transition-colors duration-100 ease-out"
                                 [style.height.px]="5 + idx * 3"
                                 [class.bg-foreground]="lit"
                                 [class.bg-muted-foreground/30]="!lit"
@@ -409,7 +409,7 @@ export function parseModelPaletteQuery(raw: string): {
                           (click)="pickEffort(null, level, offered)"
                         >
                           <span
-                            class="w-1.5 rounded-xs transition-all"
+                            class="w-1.5 rounded-xs transition-colors duration-100 ease-out"
                             [style.height.px]="5 + idx * 3"
                             [class.bg-foreground]="lit"
                             [class.bg-muted-foreground/30]="!lit"

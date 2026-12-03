@@ -132,7 +132,7 @@ export interface DockPermission {
         (click)="expanded.set(!expanded())"
         [attr.aria-expanded]="expanded()"
       >
-        <span class="text-muted-foreground" i18n>
+        <span class="text-muted-foreground tabular-nums" i18n>
           Plan {{ completed() }} of {{ total() }} · {{ currentEntry()?.content }}
         </span>
         <span class="flex w-full gap-1" aria-hidden="true">

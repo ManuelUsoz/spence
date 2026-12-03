@@ -26,6 +26,7 @@ import {
 import { Keymap } from '../../core/keymap';
 import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
+import { firstGrapheme } from '../../core/text-initials';
 import { type DeviceProject, ProjectsState } from './projects-state';
 import { listed, sessionTitle } from './session-groups';
 import { SessionsState, type SessionTarget } from './sessions-state';
@@ -87,7 +88,7 @@ import { wireEditorFocus } from './sidebar-keys';
           <span
             class="bg-sidebar-accent text-sidebar-accent-foreground flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-medium uppercase"
             aria-hidden="true"
-            >{{ project.name.slice(0, 1) }}</span
+            >{{ projectInitial(project.name) }}</span
           >
           <span class="truncate text-sm font-medium">{{ project.name }}</span>
           @if (deviceName(project); as device) {
@@ -180,7 +181,7 @@ import { wireEditorFocus } from './sidebar-keys';
                     : 'bg-muted text-muted-foreground'
                 "
                 aria-hidden="true"
-                >{{ project.name.slice(0, 1) }}</span
+                >{{ projectInitial(project.name) }}</span
               >
               <span class="flex min-w-0 flex-1 flex-col leading-tight">
                 <span class="truncate font-medium" data-testid="project-option-name">{{
@@ -519,6 +520,10 @@ export class AppProjectSwitcher {
 
   protected deleteAllProject(): void {
     void this.sessionsState.delete(this.allTargets());
+  }
+
+  protected projectInitial(name: string): string {
+    return firstGrapheme(name);
   }
 
   protected removeProject(project: Project): void {

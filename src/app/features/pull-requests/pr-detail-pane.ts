@@ -40,6 +40,7 @@ import type {
   ReviewThreadId,
 } from '../../../shared/pull-requests/pull-requests.rpc';
 import { Keymap } from '../../core/keymap';
+import { initialsOf } from '../../core/text-initials';
 import { PrDiffView } from './pr-diff-view';
 import type { PrRenderClient } from './pr-render-client';
 import {
@@ -111,6 +112,7 @@ type ConfirmPrompt =
           [alt]="actor.displayName ?? actor.login"
           class="shrink-0 rounded-full object-cover"
           [class]="size === 'sm' ? 'size-4' : 'size-5'"
+          (error)="markAvatarFailed(actor.avatarUrl)"
         />
       } @else {
         <span
@@ -126,7 +128,10 @@ type ConfirmPrompt =
     <header class="pb-1" data-testid="pr-detail-header">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0 flex-1 space-y-1.5">
-          <h2 class="text-lg font-medium tracking-tight" data-testid="pr-detail-title">
+          <h2
+            class="text-lg font-medium tracking-tight wrap-anywhere"
+            data-testid="pr-detail-title"
+          >
             {{ detail().title }}
           </h2>
           <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
@@ -765,7 +770,20 @@ type ConfirmPrompt =
                   [disabled]="merging()"
                   (click)="openMergeConfirm()"
                 >
-                  {{ merging() ? mergingLabel : mergeMethodLabel(selectedMethod()) }}
+                  <span class="inline-grid">
+                    <span
+                      class="col-start-1 row-start-1"
+                      [class.invisible]="!merging()"
+                      [attr.aria-hidden]="!merging() ? 'true' : null"
+                      >{{ mergingLabel }}</span
+                    >
+                    <span
+                      class="col-start-1 row-start-1"
+                      [class.invisible]="merging()"
+                      [attr.aria-hidden]="merging() ? 'true' : null"
+                      >{{ mergeMethodLabel(selectedMethod()) }}</span
+                    >
+                  </span>
                 </button>
               }
             </div>
@@ -1692,18 +1710,23 @@ export class PrDetailPane {
     ),
   );
 
+  private readonly failedAvatars = signal<ReadonlySet<string>>(new Set());
+
+  protected markAvatarFailed(url: string | null): void {
+    if (url === null) return;
+    this.failedAvatars.update((prev) => new Set([...prev, url]));
+  }
+
   protected hasSafeAvatar(actor: HostActor): boolean {
-    return actor.avatarUrl !== null && actor.avatarUrl.startsWith('data:image/');
+    return (
+      actor.avatarUrl !== null &&
+      actor.avatarUrl.startsWith('data:image/') &&
+      !this.failedAvatars().has(actor.avatarUrl)
+    );
   }
 
   protected actorInitials(actor: HostActor): string {
-    const source = (actor.displayName ?? actor.login).trim();
-    if (source.length === 0) return '?';
-    const parts = source.split(/[\s_-]+/).filter((part) => part.length > 0);
-    if (parts.length >= 2) {
-      return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
-    }
-    return source.slice(0, 2).toUpperCase();
+    return initialsOf(actor.displayName ?? actor.login);
   }
 
   protected approvedTooltip(actor: HostActor): string {

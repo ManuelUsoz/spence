@@ -427,10 +427,15 @@ type DetailLoadState =
                         [attr.aria-current]="selected ? 'true' : null"
                         (click)="selectPr(pr.ref.number)"
                       >
-                        <span class="line-clamp-2 text-sm font-medium" [title]="pr.title">
+                        <span
+                          class="line-clamp-2 text-sm font-medium wrap-anywhere"
+                          [title]="pr.title"
+                        >
                           {{ pr.title }}
                         </span>
-                        <span class="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs">
+                        <span
+                          class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+                        >
                           <span class="font-mono tabular-nums">#{{ pr.ref.number }}</span>
                           <span aria-hidden="true">·</span>
                           <span class="shrink-0">{{ prStateLabel(pr.state) }}</span>
@@ -438,9 +443,10 @@ type DetailLoadState =
                           <span class="min-w-0 truncate">{{ pr.author.login }}</span>
                           @if (pr.commentCount > 0) {
                             <span aria-hidden="true">·</span>
-                            <span class="shrink-0 tabular-nums" i18n
-                              >{{ pr.commentCount }} comments</span
-                            >
+                            <span class="shrink-0 tabular-nums" i18n>{pr.commentCount, plural,
+                              =1 {1 comment}
+                              other {{{ pr.commentCount }} comments}
+                            }</span>
                           }
                           @if (
                             (pr.state === 'open' || pr.state === 'draft') &&

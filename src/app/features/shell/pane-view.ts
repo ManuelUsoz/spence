@@ -50,7 +50,7 @@ const DROP_ZONE_CLASSES: Record<DropZone, string> = {
         aria-hidden="true"
         data-testid="pane-drop-zone"
         [attr.data-drop-zone]="zone"
-        class="border-ring bg-accent/35 pointer-events-none absolute z-30 rounded-md border-2 transition-all"
+        class="border-ring bg-accent/35 pointer-events-none absolute z-30 rounded-md border-2 transition-opacity duration-150 ease-out"
         [class]="dropZoneClasses(zone)"
       ></div>
     }

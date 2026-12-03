@@ -114,6 +114,9 @@ The domain language of Spence. Add a term here before using it in code; see `doc
   inline **Review threads**.
 - **Review thread**: an anchored conversation on a diff location of a **Pull request**, distinct from general
   conversation comments, which may be resolved or unresolved when the **Git host** supports it.
+- **Meta-review**: a local, private AI-generated analysis of a **Pull request**'s changes (summary, file-level
+  priorities, and anchored findings on risks, quality, and performance) produced by a configured **Agent** and
+  **Model**, distinct from a Git host **Review** and never posted externally without explicit user action.
 - **Check rollup**: the aggregated verification status outcome for a **Pull request**'s head commit (pending, passing,
   failing, or none), with individual check runs available on demand.
 - **Issue tracker**: an external service that holds **Issues** (such as GitHub Issues, Azure DevOps Boards, Linear, or

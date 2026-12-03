@@ -71,7 +71,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
             @if (page.loading || (page.suspended && isActivePage(page))) {
               <span
                 aria-hidden="true"
-                class="size-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+                class="size-3 shrink-0 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent"
               ></span>
             } @else if (page.suspended) {
               <span
@@ -198,7 +198,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
       >
         <svg
           class="size-3.5"
-          [class.animate-spin]="activePage()?.loading ?? false"
+          [class.motion-safe:animate-spin]="activePage()?.loading ?? false"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -427,7 +427,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
             <div class="flex min-w-0 items-center gap-2">
               <span
                 aria-hidden="true"
-                class="bg-primary size-2 shrink-0 animate-pulse rounded-full"
+                class="bg-primary size-2 shrink-0 motion-safe:animate-pulse rounded-full"
               ></span>
               <span class="text-foreground truncate" i18n>Agent is driving this Page</span>
             </div>
@@ -561,7 +561,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
           >
             <span
               aria-hidden="true"
-              class="border-muted-foreground/40 border-t-foreground size-5 animate-spin rounded-full border-2"
+              class="border-muted-foreground/40 border-t-foreground size-5 motion-safe:animate-spin rounded-full border-2"
             ></span>
             <p class="text-muted-foreground text-xs" i18n>Restoring Page…</p>
           </div>

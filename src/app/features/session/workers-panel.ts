@@ -98,7 +98,7 @@ const followWorkers = (sessionId: SessionId, onItem: (item: SessionStreamItem) =
             } @else if (worker.state === 'running') {
               <span
                 aria-hidden="true"
-                class="size-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+                class="size-3 shrink-0 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent"
                 data-testid="worker-spinner"
               ></span>
             }

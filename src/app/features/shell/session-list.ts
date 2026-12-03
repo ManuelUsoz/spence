@@ -233,9 +233,11 @@ export interface RowClickEvent {
               }
             </span>
             @if (row.archived || row.status === 'idle') {
-              <span class="text-muted-foreground text-xs tabular-nums" data-testid="session-age">{{
-                row.age
-              }}</span>
+              <span
+                class="text-muted-foreground shrink-0 whitespace-nowrap text-xs tabular-nums"
+                data-testid="session-age"
+                >{{ row.age }}</span
+              >
             }
           </span>
         </button>
@@ -315,7 +317,14 @@ export interface RowClickEvent {
                 <app-activity-mark [kind]="workerMarkKind(worker)" />
                 <span class="min-w-0 flex-1 truncate">{{ worker.title }}</span>
                 @if (worker.role; as role) {
-                  <span hlmBadge variant="outline" data-testid="worker-role">{{ role }}</span>
+                  <span
+                    hlmBadge
+                    variant="outline"
+                    class="max-w-28"
+                    [attr.title]="role"
+                    data-testid="worker-role"
+                    ><span class="truncate">{{ role }}</span></span
+                  >
                 }
               </button>
               <ng-container

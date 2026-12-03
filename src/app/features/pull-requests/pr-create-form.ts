@@ -284,17 +284,39 @@ type PrepState =
                     "
                     (click)="submit(prep)"
                   >
-                    @if (submitting()) {
+                    <span class="inline-grid">
                       @if (prep.needsPush) {
-                        <ng-container i18n>Pushing &amp; creating…</ng-container>
+                        <span
+                          class="col-start-1 row-start-1"
+                          [class.invisible]="!submitting()"
+                          [attr.aria-hidden]="!submitting() ? 'true' : null"
+                          i18n
+                          >Pushing &amp; creating…</span
+                        >
+                        <span
+                          class="col-start-1 row-start-1"
+                          [class.invisible]="submitting()"
+                          [attr.aria-hidden]="submitting() ? 'true' : null"
+                          i18n
+                          >Push &amp; create</span
+                        >
                       } @else {
-                        <ng-container i18n>Creating…</ng-container>
+                        <span
+                          class="col-start-1 row-start-1"
+                          [class.invisible]="!submitting()"
+                          [attr.aria-hidden]="!submitting() ? 'true' : null"
+                          i18n
+                          >Creating…</span
+                        >
+                        <span
+                          class="col-start-1 row-start-1"
+                          [class.invisible]="submitting()"
+                          [attr.aria-hidden]="submitting() ? 'true' : null"
+                          i18n
+                          >Create pull request</span
+                        >
                       }
-                    } @else if (prep.needsPush) {
-                      <ng-container i18n>Push &amp; create</ng-container>
-                    } @else {
-                      <ng-container i18n>Create pull request</ng-container>
-                    }
+                    </span>
                   </button>
                 </div>
               </div>

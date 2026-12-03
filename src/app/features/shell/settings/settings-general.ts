@@ -157,7 +157,7 @@ const createWallpaperId = (): string =>
                   [attr.data-wallpaper-id]="item.id"
                   [attr.aria-pressed]="bgMode === 'same' ? selected : null"
                   [attr.aria-label]="item.name"
-                  class="focus-visible:ring-ring relative block aspect-[4/3] w-full overflow-hidden rounded-lg border outline-none transition-all focus-visible:ring-2"
+                  class="focus-visible:ring-ring relative block aspect-[4/3] w-full overflow-hidden rounded-lg border outline-none transition-colors duration-150 ease-out focus-visible:ring-2"
                   [class]="
                     selected
                       ? 'border-ring ring-ring ring-2'

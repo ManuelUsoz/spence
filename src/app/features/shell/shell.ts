@@ -105,7 +105,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
   providers: [SessionNotifications, AgentInstallNotifications, LowQuotaNotifications],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div hlmSidebarWrapper class="h-svh min-h-0 flex-col overflow-hidden bg-(--workspace-frame)">
+    <div hlmSidebarWrapper class="h-dvh min-h-0 flex-col overflow-hidden bg-(--workspace-frame)">
       <app-topbar />
       <div class="flex min-h-0 flex-1 overflow-hidden">
         <app-workspace-rail />
@@ -115,7 +115,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
           class="border-sidebar-border h-full min-h-0 min-w-0 overflow-hidden rounded-tl-xl border-t border-l md:peer-has-[[data-slot=sidebar][data-state=expanded]]:rounded-tl-none md:peer-has-[[data-slot=sidebar][data-state=expanded]]:border-l-0"
         >
           @if (settings.open()) {
-            <div class="min-h-0 flex-1 overflow-y-auto p-6">
+            <div class="min-h-0 flex-1 overflow-y-auto p-6 [scrollbar-gutter:stable]">
               <app-settings-page />
             </div>
           } @else if (usageState.open()) {
@@ -278,7 +278,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
               <app-agent-readiness />
             </div>
           } @else {
-            <div class="min-h-0 flex-1 overflow-y-auto p-6">
+            <div class="min-h-0 flex-1 overflow-y-auto p-6 [scrollbar-gutter:stable]">
               <router-outlet />
             </div>
           }

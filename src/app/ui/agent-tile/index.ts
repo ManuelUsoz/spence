@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 /** A vendor mark sits on the surface with no tile behind it; monochrome marks follow the text colour. An Agent without a mark gets a neutral monogram tile. */
 const MARK_CLASSES = 'text-foreground';
 const NEUTRAL_CLASSES = 'bg-tile-neutral text-tile-neutral-foreground';
@@ -51,8 +53,13 @@ export class AgentTile {
   protected readonly mark = computed(() => VENDOR_MARKS[this.agentId()] ?? null);
 
   protected readonly monogram = computed(() => {
-    const letters = this.name().trim().slice(0, 2);
-    return letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
+    const segments = Array.from(
+      graphemeSegmenter.segment(this.name().trim()),
+      (segment) => segment.segment,
+    ).slice(0, 2);
+    const first = (segments[0] ?? '').toUpperCase();
+    const second = (segments[1] ?? '').toLowerCase();
+    return `${first}${second}`;
   });
 
   protected readonly classes = computed(() => {

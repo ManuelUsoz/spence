@@ -24,6 +24,7 @@ import type {
 import { DesktopApi } from '../../../core/desktop-api';
 import { EffectRuntime } from '../../../core/effect-runtime';
 import { Keymap } from '../../../core/keymap';
+import { firstGrapheme } from '../../../core/text-initials';
 import { SettingsRow } from './settings-row';
 
 type GitHostsView =
@@ -119,17 +120,18 @@ const openExternalUrl = (url: string) =>
             data-testid="git-hosts-account"
           >
             <div class="flex min-w-0 items-center gap-3">
-              @if (account.avatarUrl; as avatar) {
+              @if (account.avatarUrl && !failedAvatars().has(account.avatarUrl)) {
                 <img
-                  [src]="avatar"
+                  [src]="account.avatarUrl"
                   [alt]="account.handle"
                   class="size-8 shrink-0 rounded-full object-cover"
+                  (error)="markAvatarFailed(account.avatarUrl)"
                 />
               } @else {
                 <div
                   class="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium"
                 >
-                  {{ account.handle.slice(0, 1).toUpperCase() }}
+                  {{ handleInitial(account.handle) }}
                 </div>
               }
               <div class="min-w-0">
@@ -607,6 +609,17 @@ export class SettingsGitHosts {
       return;
     }
     toast.error(this.describeFailure(exit.cause));
+  }
+
+  private readonly failedAvatarsSignal = signal<ReadonlySet<string>>(new Set());
+  protected readonly failedAvatars = this.failedAvatarsSignal.asReadonly();
+
+  protected markAvatarFailed(url: string): void {
+    this.failedAvatarsSignal.update((prev) => new Set([...prev, url]));
+  }
+
+  protected handleInitial(handle: string): string {
+    return firstGrapheme(handle).toUpperCase();
   }
 
   private describeFailure(cause: unknown): string {

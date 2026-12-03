@@ -236,9 +236,11 @@ import { SettingsState } from './settings-state';
                         [attr.aria-current]="active ? 'true' : null"
                         (click)="open(issue)"
                       >
-                        <span class="line-clamp-2 text-sm font-medium" [title]="issue.title">{{
-                          issue.title
-                        }}</span>
+                        <span
+                          class="line-clamp-2 text-sm font-medium wrap-anywhere"
+                          [title]="issue.title"
+                          >{{ issue.title }}</span
+                        >
                         <span
                           class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
                         >
@@ -249,7 +251,10 @@ import { SettingsState } from './settings-state';
                           />
                           <span>{{ issue.author }}</span>
                           @if (issue.commentCount > 0) {
-                            <span class="tabular-nums" i18n>{{ issue.commentCount }} comments</span>
+                            <span class="tabular-nums" i18n>{issue.commentCount, plural,
+                              =1 {1 comment}
+                              other {{{ issue.commentCount }} comments}
+                            }</span>
                           }
                         </span>
                         <span class="text-muted-foreground block truncate text-xs">
@@ -299,7 +304,9 @@ import { SettingsState } from './settings-state';
               <div class="px-4 py-5 sm:px-8">
                 <header class="flex flex-wrap items-start justify-between gap-3 pb-1">
                   <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <h2 class="text-lg font-medium tracking-tight">{{ issue.title }}</h2>
+                    <h2 class="text-lg font-medium tracking-tight wrap-anywhere">
+                      {{ issue.title }}
+                    </h2>
                     <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
                       <span class="font-mono tabular-nums">#{{ issue.key }}</span>
                       <span hlmBadge variant="outline">{{ issue.type }}</span>

@@ -481,7 +481,7 @@ function greetingFor(hour: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
-      'relative flex h-full min-h-0 w-full flex-col overflow-hidden transition-[min-height] duration-500 ease-out motion-reduce:transition-none',
+      'relative flex h-full min-h-0 w-full flex-col overflow-hidden transition-[min-height] duration-200 ease-out motion-reduce:transition-none',
     '[style.min-height]': "fresh() ? 'min(60vh, 560px)' : '0px'",
     '[class.justify-center]': 'fresh()',
   },
@@ -1168,7 +1168,7 @@ function greetingFor(hour: number): string {
     </div>
     @if (following() !== 'failed') {
       <div
-        class="mx-auto grid w-[calc(100%-3rem)] max-w-[760px] transition-[grid-template-rows,opacity] duration-500 ease-out motion-reduce:transition-none"
+        class="mx-auto grid w-[calc(100%-3rem)] max-w-[760px] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none"
         [class]="fresh() ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
         [attr.inert]="fresh() ? null : ''"
         data-testid="greeting"
@@ -1671,8 +1671,17 @@ function greetingFor(hour: number): string {
                       [attr.aria-expanded]="isPasteExpanded(paste.id)"
                       (click)="togglePasteExpanded(paste.id)"
                     >
-                      <span class="font-medium tabular-nums" i18n>
-                        Pasted text · {{ paste.lines }} lines · {{ paste.chars }} chars
+                      <span class="font-medium tabular-nums">
+                        <ng-container i18n>Pasted text</ng-container> ·
+                        <ng-container i18n>{paste.lines, plural,
+                          =1 {1 line}
+                          other {{{ paste.lines }} lines}
+                        }</ng-container>
+                        ·
+                        <ng-container i18n>{paste.chars, plural,
+                          =1 {1 char}
+                          other {{{ paste.chars }} chars}
+                        }</ng-container>
                       </span>
                       @if (isPasteExpanded(paste.id)) {
                         <pre
@@ -2928,8 +2937,8 @@ export class SessionView implements OnInit {
    */
   protected readonly pickersClass = computed(() =>
     this.started()
-      ? 'flex flex-wrap items-center gap-1.5 opacity-0 transition-opacity duration-500 motion-reduce:transition-none group-hover/composer:opacity-100 focus-within:opacity-100'
-      : 'flex flex-wrap items-center gap-1.5 opacity-100 transition-opacity duration-500 motion-reduce:transition-none',
+      ? 'flex flex-wrap items-center gap-1.5 opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/composer:opacity-100 focus-within:opacity-100'
+      : 'flex flex-wrap items-center gap-1.5 opacity-100 transition-opacity duration-150 motion-reduce:transition-none',
   );
   protected readonly runningPlan = computed(() => runningWork(this.thread())?.plan ?? null);
 

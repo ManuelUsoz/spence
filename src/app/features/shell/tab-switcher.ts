@@ -108,7 +108,7 @@ import { SessionsState } from './sessions-state';
                 data-testid="tab-switcher-card"
                 [attr.data-tab-id]="tab.id"
                 [attr.aria-selected]="selected"
-                class="flex w-52 flex-col gap-2 rounded-xl border p-2.5 text-left transition-all outline-none"
+                class="flex w-52 flex-col gap-2 rounded-xl border p-2.5 text-left outline-none"
                 [class]="
                   selected
                     ? 'border-ring bg-accent/70 ring-ring/40 ring-2'

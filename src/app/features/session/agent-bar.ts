@@ -111,11 +111,22 @@ const copyToClipboard = (text: string) =>
                     data-testid="copy-update-command"
                     (click)="copy(cmd)"
                   >
-                    @if (copied() === cmd) {
-                      <ng-container i18n>Copied</ng-container>
-                    } @else {
-                      <ng-container i18n>Copy</ng-container>
-                    }
+                    <span class="inline-grid">
+                      <span
+                        class="col-start-1 row-start-1"
+                        [class.invisible]="copied() !== cmd"
+                        [attr.aria-hidden]="copied() !== cmd ? 'true' : null"
+                        i18n
+                        >Copied</span
+                      >
+                      <span
+                        class="col-start-1 row-start-1"
+                        [class.invisible]="copied() === cmd"
+                        [attr.aria-hidden]="copied() === cmd ? 'true' : null"
+                        i18n
+                        >Copy</span
+                      >
+                    </span>
                   </button>
                 }
               </div>
@@ -189,11 +200,22 @@ const copyToClipboard = (text: string) =>
                         >{{ cmd }}</code
                       >
                       <button hlmBtn type="button" variant="ghost" size="sm" (click)="copy(cmd)">
-                        @if (copied() === cmd) {
-                          <ng-container i18n>Copied</ng-container>
-                        } @else {
-                          <ng-container i18n>Copy</ng-container>
-                        }
+                        <span class="inline-grid">
+                          <span
+                            class="col-start-1 row-start-1"
+                            [class.invisible]="copied() !== cmd"
+                            [attr.aria-hidden]="copied() !== cmd ? 'true' : null"
+                            i18n
+                            >Copied</span
+                          >
+                          <span
+                            class="col-start-1 row-start-1"
+                            [class.invisible]="copied() === cmd"
+                            [attr.aria-hidden]="copied() === cmd ? 'true' : null"
+                            i18n
+                            >Copy</span
+                          >
+                        </span>
                       </button>
                     }
                   }
@@ -259,11 +281,22 @@ const copyToClipboard = (text: string) =>
                     data-testid="copy-upgrade-command"
                     (click)="copy(cmd)"
                   >
-                    @if (copied() === cmd) {
-                      <ng-container i18n>Copied</ng-container>
-                    } @else {
-                      <ng-container i18n>Copy</ng-container>
-                    }
+                    <span class="inline-grid">
+                      <span
+                        class="col-start-1 row-start-1"
+                        [class.invisible]="copied() !== cmd"
+                        [attr.aria-hidden]="copied() !== cmd ? 'true' : null"
+                        i18n
+                        >Copied</span
+                      >
+                      <span
+                        class="col-start-1 row-start-1"
+                        [class.invisible]="copied() === cmd"
+                        [attr.aria-hidden]="copied() === cmd ? 'true' : null"
+                        i18n
+                        >Copy</span
+                      >
+                    </span>
                   </button>
                 }
               }

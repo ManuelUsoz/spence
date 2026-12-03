@@ -105,13 +105,13 @@ type Fetch = { readonly status: 'loading' } | { readonly status: 'failed' };
             @if (thumbAt(index); as thumb) {
               <img [src]="thumb" alt="" class="h-24 w-auto object-cover" />
             } @else {
-              <span class="bg-muted block h-24 w-24 animate-pulse"></span>
+              <span class="bg-muted block h-24 w-24 motion-safe:animate-pulse"></span>
             }
           </button>
         </div>
       } @else if (entry.kind === 'loading') {
         <span
-          class="bg-muted block h-24 w-24 animate-pulse rounded-md"
+          class="bg-muted block h-24 w-24 motion-safe:animate-pulse rounded-md"
           data-testid="image-loading"
         ></span>
       } @else {

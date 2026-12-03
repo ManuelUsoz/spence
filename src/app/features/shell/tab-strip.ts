@@ -119,9 +119,9 @@ import { WorkspaceDragService } from './workspace-drag';
                 aria-label="Close Tab"
                 i18n-aria-label
                 class="text-muted-foreground mr-1 size-4 rounded-sm"
-                [class.opacity-0]="!isActive"
-                [class.group-hover:opacity-100]="!isActive"
-                [class.focus-visible:opacity-100]="!isActive"
+                [class.[@media(hover:hover)]:opacity-0]="!isActive"
+                [class.[@media(hover:hover)]:group-hover:opacity-100]="!isActive"
+                [class.[@media(hover:hover)]:focus-visible:opacity-100]="!isActive"
                 (click)="tabs.closeTab(tab.id)"
               >
                 <svg

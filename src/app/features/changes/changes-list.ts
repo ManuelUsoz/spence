@@ -66,6 +66,7 @@ const isTickable = (file: ChangedFile): boolean => file.status !== 'Conflicted';
             type="button"
             class="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1.5 text-left outline-none focus-visible:ring-2"
             data-testid="change-open"
+            [attr.title]="file.path"
             [attr.aria-current]="selectedPath() === file.path ? 'true' : null"
             (click)="open.emit(file)"
           >

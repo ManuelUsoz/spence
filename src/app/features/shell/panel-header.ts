@@ -132,7 +132,7 @@ const INTERACTIVE_DRAG_IGNORE = 'button, input, a, select, [role="combobox"], [r
               >
                 <span
                   aria-hidden="true"
-                  class="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                  class="size-3 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent"
                 ></span>
                 <span i18n>Working</span>
               </span>
