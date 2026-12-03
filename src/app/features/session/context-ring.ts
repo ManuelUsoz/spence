@@ -2,13 +2,22 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   LOCALE_ID,
+  untracked,
 } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
 import { HlmTooltipImports } from '@ui/tooltip';
+import type { AgentId } from '../../../shared/agents/agents.rpc';
+import type { DeviceId } from '../../../shared/devices/devices.rpc';
+import type { QuotaWindow } from '../../../shared/quota/quota.rpc';
 import type { ContextUsage, ContextUsageReading } from '../../../shared/sessions/sessions.rpc';
+import { QuotaState } from '../../core/quota-state';
+import { UsageState } from '../../core/usage-state';
+
+const LOW_QUOTA_THRESHOLD = 15;
 
 interface RingModel {
   readonly measured: boolean;
@@ -22,9 +31,64 @@ interface RingModel {
   readonly ariaLabel: string;
 }
 
+interface QuotaRow {
+  readonly id: string;
+  readonly label: string;
+  readonly remainingText: string;
+  readonly resetText: string | null;
+  readonly remainingPercent: number;
+}
+
+type QuotaCue = 'attention' | 'destructive' | null;
+
+const matchesModel = (window: QuotaWindow, modelId: string | null | undefined): boolean => {
+  if (window.scope._tag === 'all') return true;
+  if (modelId === null || modelId === undefined || modelId === '') return false;
+  return window.scope.modelId.toLowerCase() === modelId.toLowerCase();
+};
+
+const formatResetCountdown = (
+  resetsAt: string | undefined,
+  resetLabel: string | undefined,
+  nowMs: number,
+): string | null => {
+  if (resetsAt !== undefined && resetsAt !== '') {
+    const targetMs = Date.parse(resetsAt);
+    if (!Number.isNaN(targetMs)) {
+      const diffMs = Math.max(0, targetMs - nowMs);
+      if (diffMs === 0) {
+        return $localize`:@@session.contextRing.quotaResetsNow:Resets now`;
+      }
+      if (diffMs < 60_000) {
+        return $localize`:@@session.contextRing.quotaResetsSoon:Resets in <1m`;
+      }
+      const totalMinutes = Math.ceil(diffMs / 60_000);
+      const days = Math.floor(totalMinutes / (24 * 60));
+      const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+      const minutes = totalMinutes % 60;
+      const duration =
+        days > 0
+          ? hours > 0
+            ? `${days}d ${hours}h`
+            : `${days}d`
+          : hours > 0
+            ? minutes > 0
+              ? `${hours}h ${minutes}m`
+              : `${hours}h`
+            : `${minutes}m`;
+      return $localize`:@@session.contextRing.quotaResetsIn:Resets in ${duration}:duration:`;
+    }
+  }
+  if (resetLabel !== undefined && resetLabel !== '') {
+    return resetLabel;
+  }
+  return null;
+};
+
 /**
  * Compact circular context-usage indicator beside the Composer, revealing exact
- * Agent-reported token figures, provenance, and freshness on hover or focus.
+ * Agent-reported token figures, provenance, freshness, and relevant Subscription
+ * Quota windows on hover or focus, and opening the Usage page on click.
  */
 @Component({
   selector: 'app-context-ring',
@@ -37,6 +101,28 @@ interface RingModel {
         <p class="text-background/75 tabular-nums">{{ model().detail }}</p>
         <p class="text-background/75">{{ model().provenance }}</p>
         <p class="text-background/75">{{ model().freshness }}</p>
+        @if (quotaRows().length > 0) {
+          <div
+            class="border-background/15 mt-1.5 space-y-1 border-t pt-1.5"
+            data-testid="context-ring-quota"
+          >
+            <p class="font-medium" i18n="@@session.contextRing.quotaHeading">Quota</p>
+            @for (row of quotaRows(); track row.id) {
+              <div
+                class="flex items-baseline justify-between gap-3"
+                data-testid="context-ring-quota-window"
+              >
+                <span class="text-background/85 truncate">{{ row.label }}</span>
+                <span class="shrink-0 tabular-nums">
+                  <span class="font-medium">{{ row.remainingText }}</span>
+                  @if (row.resetText; as reset) {
+                    <span class="text-background/70"> · {{ reset }}</span>
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        }
       </div>
     </ng-template>
     <button
@@ -49,6 +135,7 @@ interface RingModel {
       [attr.aria-label]="model().ariaLabel"
       [hlmTooltip]="tip"
       position="top"
+      (click)="openUsage()"
     >
       <svg viewBox="0 0 24 24" class="size-5 -rotate-90" aria-hidden="true">
         <circle
@@ -86,23 +173,86 @@ interface RingModel {
           >{{ glyph }}</span
         >
       }
+      @if (quotaCue(); as cue) {
+        <span
+          data-testid="context-ring-quota-cue"
+          class="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full"
+          [class.bg-attention]="cue === 'attention'"
+          [class.bg-destructive]="cue === 'destructive'"
+          aria-hidden="true"
+        ></span>
+      }
     </button>
   `,
 })
 export class ContextRing {
   readonly usage = input<ContextUsage>({ _tag: 'unavailable' });
   readonly agentName = input.required<string>();
+  readonly agentId = input<AgentId | null>(null);
+  readonly modelId = input<string | null | undefined>(null);
+  readonly deviceId = input<DeviceId | null>(null);
 
   private readonly locale = inject(LOCALE_ID);
+  private readonly quotaState = inject(QuotaState);
+  private readonly usageState = inject(UsageState);
   private readonly exactFmt = new Intl.NumberFormat(this.locale);
   private readonly decimalFmt = new Intl.NumberFormat(this.locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
 
+  constructor() {
+    effect(() => {
+      const agent = this.agentId();
+      const device = this.deviceId();
+      if (agent === null) return;
+      untracked(() => {
+        if (
+          this.quotaState.snapshotFor(device) === null &&
+          !this.quotaState.loadingFor(device) &&
+          this.quotaState.errorFor(device) === null
+        ) {
+          void this.quotaState.load(device);
+        }
+      });
+    });
+  }
+
   protected readonly model = computed<RingModel>(() =>
     this.toRingModel(this.usage(), this.agentName()),
   );
+
+  protected readonly quotaRows = computed<ReadonlyArray<QuotaRow>>(() => {
+    const agent = this.agentId();
+    if (agent === null) return [];
+    const status = this.quotaState.agentStatusFor(agent, this.deviceId());
+    if (status === undefined || status._tag !== 'available') return [];
+    const activeModel = this.modelId();
+    const nowMs = Date.now();
+    return status.quota.windows
+      .filter((w) => matchesModel(w, activeModel))
+      .slice()
+      .sort((a, b) => a.remainingPercent - b.remainingPercent)
+      .map((w) => ({
+        id: w.id,
+        label: w.label,
+        remainingText: $localize`:@@session.contextRing.quotaRemaining:${Math.round(w.remainingPercent)}:percent:% left`,
+        resetText: formatResetCountdown(w.resetsAt, w.resetLabel, nowMs),
+        remainingPercent: w.remainingPercent,
+      }));
+  });
+
+  protected readonly quotaCue = computed<QuotaCue>(() => {
+    const tightest = this.quotaRows()[0];
+    if (tightest === undefined) return null;
+    if (tightest.remainingPercent <= 0) return 'destructive';
+    if (tightest.remainingPercent <= LOW_QUOTA_THRESHOLD) return 'attention';
+    return null;
+  });
+
+  protected openUsage(): void {
+    this.usageState.openUsage(this.deviceId());
+  }
 
   private formatExact(tokens: number): string {
     return this.exactFmt.format(tokens);
