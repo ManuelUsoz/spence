@@ -3617,6 +3617,42 @@
         <source>Could not reach the issue tracker.</source>
         <target>No se pudo conectar con el gestor de incidencias.</target>
       </trans-unit>
+      <trans-unit id="4336052756913792900" datatype="html">
+        <source>Resets soon</source>
+        <target>Se reinicia pronto</target>
+      </trans-unit>
+      <trans-unit id="2666088469121889286" datatype="html">
+        <source>Resets in <x id="PH" equiv-text="days"/>d <x id="PH_1" equiv-text="hours"/>h</source>
+        <target>Se reinicia en <x id="PH" equiv-text="days"/>d <x id="PH_1" equiv-text="hours"/>h</target>
+      </trans-unit>
+      <trans-unit id="4231048110650655857" datatype="html">
+        <source>Resets in <x id="PH" equiv-text="hours"/>h <x id="PH_1" equiv-text="minutes"/>m</source>
+        <target>Se reinicia en <x id="PH" equiv-text="hours"/>h <x id="PH_1" equiv-text="minutes"/>m</target>
+      </trans-unit>
+      <trans-unit id="4716582172308952216" datatype="html">
+        <source>Resets in <x id="PH" equiv-text="minutes"/>m</source>
+        <target>Se reinicia en <x id="PH" equiv-text="minutes"/>m</target>
+      </trans-unit>
+      <trans-unit id="2593099121948944885" datatype="html">
+        <source><x id="PH" equiv-text="agentName"/> <x id="PH_1" equiv-text="window.label"/> quota exhausted</source>
+        <target>Cuota de <x id="PH" equiv-text="agentName"/> (<x id="PH_1" equiv-text="window.label"/>) agotada</target>
+      </trans-unit>
+      <trans-unit id="8995022510938377217" datatype="html">
+        <source><x id="PH" equiv-text="agentName"/> <x id="PH_1" equiv-text="window.label"/> quota low (<x id="PH_2" equiv-text="remainingRounded"/>% left)</source>
+        <target>Cuota de <x id="PH" equiv-text="agentName"/> (<x id="PH_1" equiv-text="window.label"/>) baja (<x id="PH_2" equiv-text="remainingRounded"/>% restante)</target>
+      </trans-unit>
+      <trans-unit id="551482624127981971" datatype="html">
+        <source>0% remaining</source>
+        <target>0% restante</target>
+      </trans-unit>
+      <trans-unit id="6167169886314209069" datatype="html">
+        <source><x id="PH" equiv-text="remainingRounded"/>% remaining</source>
+        <target><x id="PH" equiv-text="remainingRounded"/>% restante</target>
+      </trans-unit>
+      <trans-unit id="369982276131275499" datatype="html">
+        <source>View usage</source>
+        <target>Ver uso</target>
+      </trans-unit>
       <trans-unit id="2021347152084730854" datatype="html">
         <source>Resize Panes</source>
         <target>Cambiar tamaño de paneles</target>
