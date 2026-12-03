@@ -376,4 +376,34 @@ describe('handoff helpers', () => {
     expect(extract).not.toContain('private body');
     expect(extract.match(/#123/g)).toHaveLength(1);
   });
+
+  it('folds MessageDelta events into parent messages and respects capTokens', () => {
+    const events: ReadonlyArray<TranscriptEvent> = [
+      {
+        seq: 1,
+        at,
+        item: {
+          _tag: 'Message',
+          id: msg1,
+          turnId: turn1,
+          role: 'user',
+          parts: [{ _tag: 'text', text: 'Implement' }],
+        },
+      },
+      {
+        seq: 2,
+        at,
+        item: {
+          _tag: 'MessageDelta',
+          id: msg1,
+          text: ' fast streaming chat',
+        },
+      },
+    ];
+    const extract = buildStructuredTranscriptExtract(events);
+    expect(extract).toContain('Goal: Implement fast streaming chat');
+
+    const capped = buildStructuredTranscriptExtract(events, 10);
+    expect(capped.length).toBeLessThanOrEqual(40);
+  });
 });

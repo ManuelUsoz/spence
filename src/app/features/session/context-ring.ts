@@ -20,6 +20,7 @@ import { UsageState } from '../../core/usage-state';
 
 const LOW_QUOTA_THRESHOLD = 15;
 const QUOTA_CACHE_TTL_MS = 3 * 60_000;
+const USAGE_QUOTA_REFRESH_COOLDOWN_MS = 15_000;
 
 interface RingModel {
   readonly measured: boolean;
@@ -166,6 +167,7 @@ export class ContextRing {
   });
 
   private lastUsage: ContextUsage | undefined;
+  private lastUsageRefreshAt = 0;
 
   constructor() {
     effect(() => {
@@ -178,11 +180,15 @@ export class ContextRing {
       untracked(() => {
         if (this.quotaState.loadingFor(device)) return;
         const snapshot = this.quotaState.snapshotFor(device);
+        const now = Date.now();
         const isMissing = snapshot === null && this.quotaState.errorFor(device) === null;
-        const isStale = snapshot !== null && Date.now() - snapshot.fetchedAt >= QUOTA_CACHE_TTL_MS;
+        const isStale = snapshot !== null && now - snapshot.fetchedAt >= QUOTA_CACHE_TTL_MS;
         const turnFinished =
-          usageChanged && (usage._tag === 'reported' || usage._tag === 'countOnly');
+          usageChanged &&
+          (usage._tag === 'reported' || usage._tag === 'countOnly') &&
+          now - this.lastUsageRefreshAt >= USAGE_QUOTA_REFRESH_COOLDOWN_MS;
         if (isMissing || isStale || turnFinished) {
+          if (turnFinished) this.lastUsageRefreshAt = now;
           void this.quotaState.load(device);
         }
       });

@@ -198,8 +198,22 @@ const putStep = (steps: ReadonlyArray<Step>, step: Step): ReadonlyArray<Step> =>
     ? steps.map((known) => (known.id === step.id ? mergeIncomingStep(known, step) : known))
     : [...steps, step];
 
-const patchStepDelta = (steps: ReadonlyArray<Step>, delta: StepDelta): ReadonlyArray<Step> =>
-  steps.map((known) => (known.id === delta.id ? applyStepDelta(known, delta) : known));
+const patchStepDelta = (steps: ReadonlyArray<Step>, delta: StepDelta): ReadonlyArray<Step> => {
+  const lastIndex = steps.length - 1;
+  const last = steps[lastIndex];
+  if (last !== undefined && last.id === delta.id) {
+    const next = steps.slice();
+    next[lastIndex] = applyStepDelta(last, delta);
+    return next;
+  }
+  const index = steps.findIndex((known) => known.id === delta.id);
+  if (index === -1) return steps;
+  const target = steps[index];
+  if (target === undefined) return steps;
+  const next = steps.slice();
+  next[index] = applyStepDelta(target, delta);
+  return next;
+};
 
 /** The Turn's work after one Transcript item that happened at `at`. */
 const foldWork = (work: TurnWork, item: TranscriptItem, at: number): TurnWork => {
@@ -210,10 +224,13 @@ const foldWork = (work: TurnWork, item: TranscriptItem, at: number): TurnWork =>
       return think(work, at, item.text, '');
     case 'Step':
       return { ...stopThinking(work, at), steps: putStep(work.steps, item), activity: 'step' };
-    case 'StepDelta':
-      return { ...work, steps: patchStepDelta(work.steps, item) };
+    case 'StepDelta': {
+      const steps = patchStepDelta(work.steps, item);
+      return steps === work.steps ? work : { ...work, steps };
+    }
     case 'Message':
     case 'MessageDelta':
+      if (work.activity === 'writing' && work.thinkingSince === null) return work;
       return { ...stopThinking(work, at), activity: 'writing' };
     case 'Plan':
       return { ...work, plan: item };
@@ -257,12 +274,20 @@ const turnOf = (thread: Thread, item: TranscriptItem): TurnId | null => {
       return item.turnId;
     case 'Message':
       return item.role === 'agent' ? item.turnId : null;
-    case 'MessageDelta':
+    case 'MessageDelta': {
+      const last = thread.messages.at(-1);
+      if (last !== undefined && last.id === item.id) {
+        return last.role === 'agent' ? thread.running : null;
+      }
       return thread.messages.some((message) => message.id === item.id && message.role === 'agent')
         ? thread.running
         : null;
-    case 'StepDelta':
+    }
+    case 'StepDelta': {
+      const last = thread.steps.at(-1);
+      if (last !== undefined && last.id === item.id) return last.turnId;
       return thread.steps.find((step) => step.id === item.id)?.turnId ?? thread.running;
+    }
     case 'ThoughtDelta':
     case 'Plan':
       return thread.running;
@@ -283,7 +308,9 @@ const withWork = (thread: Thread, item: TranscriptItem, at: number): Thread => {
   const turnId = turnOf(thread, item);
   const work = turnId === null ? undefined : thread.work.get(turnId);
   if (turnId === null || work === undefined) return thread;
-  return { ...thread, work: new Map(thread.work).set(turnId, foldWork(work, item, at)) };
+  const updated = foldWork(work, item, at);
+  if (updated === work) return thread;
+  return { ...thread, work: new Map(thread.work).set(turnId, updated) };
 };
 
 const textOf = (parts: ReadonlyArray<MessagePart>): string =>
@@ -314,6 +341,27 @@ const replacePermission = (
   return next;
 };
 
+const patchMessageDelta = (
+  messages: ReadonlyArray<ThreadMessage>,
+  id: MessageId,
+  text: string,
+): ReadonlyArray<ThreadMessage> => {
+  const lastIndex = messages.length - 1;
+  const last = messages[lastIndex];
+  if (last !== undefined && last.id === id) {
+    const next = messages.slice();
+    next[lastIndex] = { ...last, text: last.text + text };
+    return next;
+  }
+  const index = messages.findIndex((message) => message.id === id);
+  if (index === -1) return messages;
+  const target = messages[index];
+  if (target === undefined) return messages;
+  const next = messages.slice();
+  next[index] = { ...target, text: target.text + text };
+  return next;
+};
+
 /** Folds one stream item into the thread. A Transcript event at or below `lastSeq` was seen already. */
 export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread => {
   if (streamed._tag === 'Live') {
@@ -330,9 +378,9 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
       permissionMode: thread.permissionMode,
       generation: streamed.generation,
     };
-    return streamed.events.reduce(
-      (acc, event) => foldThread(acc, { _tag: 'Transcript', event }),
+    return foldThreadBatch(
       base,
+      streamed.events.map((event) => ({ _tag: 'Transcript', event }) as const),
     );
   }
   const { seq, at, item } = streamed.event;
@@ -388,9 +436,7 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
     case 'MessageDelta':
       return {
         ...withWork(next, item, at),
-        messages: thread.messages.map((message) =>
-          message.id === item.id ? { ...message, text: message.text + item.text } : message,
-        ),
+        messages: patchMessageDelta(thread.messages, item.id, item.text),
       };
     case 'ContextCleared':
       return {
@@ -432,6 +478,354 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
     case 'HandoffBoundary':
       return { ...next, asides: putAside(thread, item, seq) };
   }
+};
+
+/**
+ * Folds a batch of stream items into `thread` in O(items) with at most one copy of each modified collection,
+ * producing an immutable `Thread` identical to reducing `foldThread` over `items`.
+ */
+export const foldThreadBatch = (
+  thread: Thread,
+  items: ReadonlyArray<SessionStreamItem>,
+): Thread => {
+  if (items.length === 0) return thread;
+  if (items.length === 1) {
+    const only = items[0];
+    return only === undefined ? thread : foldThread(thread, only);
+  }
+
+  let live = thread.live;
+  let permissionMode = thread.permissionMode;
+  let running = thread.running;
+  let lastSeq = thread.lastSeq;
+  let generation = thread.generation;
+
+  let messages: Array<ThreadMessage> | null = null;
+  let outcomes: Map<TurnId, TurnOutcome> | null = null;
+  let dividers: Array<ThreadDivider> | null = null;
+  let steps: Array<ThreadStep> | null = null;
+  let permissions: Array<ThreadPermission> | null = null;
+  let work: Map<TurnId, TurnWork> | null = null;
+  let asides: Array<ThreadAside> | null = null;
+
+  let msgIndexById: Map<MessageId, number> | null = null;
+  let stepIndexById: Map<StepId, number> | null = null;
+  let permIndexById: Map<PermissionRequestId, number> | null = null;
+  let asideIndexByKey: Map<string, number> | null = null;
+  let mutated = false;
+
+  const ensureMessages = (): Array<ThreadMessage> => {
+    if (messages === null) messages = thread.messages.slice();
+    return messages;
+  };
+  const currentMessages = (): ReadonlyArray<ThreadMessage> => messages ?? thread.messages;
+
+  const ensureSteps = (): Array<ThreadStep> => {
+    if (steps === null) steps = thread.steps.slice();
+    return steps;
+  };
+  const currentSteps = (): ReadonlyArray<ThreadStep> => steps ?? thread.steps;
+
+  const ensureWork = (): Map<TurnId, TurnWork> => {
+    if (work === null) work = new Map(thread.work);
+    return work;
+  };
+  const currentWork = (): ReadonlyMap<TurnId, TurnWork> => work ?? thread.work;
+
+  const ensureOutcomes = (): Map<TurnId, TurnOutcome> => {
+    if (outcomes === null) outcomes = new Map(thread.outcomes);
+    return outcomes;
+  };
+
+  const ensureDividers = (): Array<ThreadDivider> => {
+    if (dividers === null) dividers = thread.dividers.slice();
+    return dividers;
+  };
+
+  const ensurePermissions = (): Array<ThreadPermission> => {
+    if (permissions === null) permissions = thread.permissions.slice();
+    return permissions;
+  };
+
+  const ensureAsides = (): Array<ThreadAside> => {
+    if (asides === null) asides = thread.asides.slice();
+    return asides;
+  };
+
+  const findMessageIndex = (id: MessageId): number => {
+    const list = currentMessages();
+    const lastIdx = list.length - 1;
+    if (lastIdx >= 0 && list[lastIdx]?.id === id) return lastIdx;
+    if (msgIndexById === null) {
+      msgIndexById = new Map();
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        if (m !== undefined) msgIndexById.set(m.id, i);
+      }
+    }
+    return msgIndexById.get(id) ?? -1;
+  };
+
+  const findStepIndex = (id: StepId): number => {
+    const list = currentSteps();
+    const lastIdx = list.length - 1;
+    if (lastIdx >= 0 && list[lastIdx]?.id === id) return lastIdx;
+    if (stepIndexById === null) {
+      stepIndexById = new Map();
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (s !== undefined) stepIndexById.set(s.id, i);
+      }
+    }
+    return stepIndexById.get(id) ?? -1;
+  };
+
+  const applyWorkItem = (item: TranscriptItem, at: number): void => {
+    if (item._tag === 'TurnStarted') {
+      ensureWork().set(item.turnId, startWork(at, item.workflow));
+      return;
+    }
+    let turnId: TurnId | null = null;
+    switch (item._tag) {
+      case 'TurnEnded':
+      case 'Thought':
+      case 'Step':
+        turnId = item.turnId;
+        break;
+      case 'Message':
+        turnId = item.role === 'agent' ? item.turnId : null;
+        break;
+      case 'MessageDelta': {
+        const idx = findMessageIndex(item.id);
+        const msg = idx === -1 ? undefined : currentMessages()[idx];
+        turnId = msg !== undefined && msg.role === 'agent' ? running : null;
+        break;
+      }
+      case 'StepDelta': {
+        const idx = findStepIndex(item.id);
+        const step = idx === -1 ? undefined : currentSteps()[idx];
+        turnId = step?.turnId ?? running;
+        break;
+      }
+      case 'ThoughtDelta':
+      case 'Plan':
+        turnId = running;
+        break;
+      case 'PermissionRequest':
+      case 'Compaction':
+      case 'Notice':
+      case 'ContextCleared':
+      case 'HandoffBoundary':
+        turnId = null;
+        break;
+    }
+    if (turnId === null) return;
+    const existing = currentWork().get(turnId);
+    if (existing === undefined) return;
+    const updated = foldWork(existing, item, at);
+    if (updated !== existing) {
+      ensureWork().set(turnId, updated);
+    }
+  };
+
+  const applyEvent = (seq: number, at: number, item: TranscriptItem): void => {
+    if (seq <= lastSeq) return;
+    lastSeq = seq;
+    mutated = true;
+    switch (item._tag) {
+      case 'TurnStarted':
+        applyWorkItem(item, at);
+        running = item.turnId;
+        return;
+      case 'TurnEnded': {
+        applyWorkItem(item, at);
+        const duplicateDetail =
+          item.outcome._tag === 'failed' && item.outcome.reason === 'agentError'
+            ? item.outcome.detail.trim()
+            : null;
+        const list = currentMessages();
+        const last = list.at(-1);
+        if (
+          duplicateDetail !== null &&
+          duplicateDetail.length > 0 &&
+          last !== undefined &&
+          last.turnId === item.turnId &&
+          last.role === 'agent' &&
+          last.images.length === 0 &&
+          last.text.trim() === duplicateDetail
+        ) {
+          const popped = ensureMessages().pop();
+          if (popped !== undefined && msgIndexById !== null) msgIndexById.delete(popped.id);
+        }
+        if (running === item.turnId) running = null;
+        ensureOutcomes().set(item.turnId, item.outcome);
+        return;
+      }
+      case 'Message': {
+        applyWorkItem(item, at);
+        const nextMsg: ThreadMessage = {
+          id: item.id,
+          turnId: item.turnId,
+          role: item.role,
+          text: textOf(item.parts),
+          images: imagesOf(item.parts),
+          pullRequests: item.parts.filter(
+            (part): part is PullRequestPart => part._tag === 'pullRequest',
+          ),
+          issues: item.parts.filter((part): part is IssuePart => part._tag === 'issue'),
+          quotes: item.parts.filter((part): part is QuotePart => part._tag === 'quote'),
+          steer: item.steer === true,
+          ...(item.from === undefined ? {} : { from: item.from }),
+        };
+        const arr = ensureMessages();
+        const idx = arr.length;
+        arr.push(nextMsg);
+        if (msgIndexById !== null) msgIndexById.set(nextMsg.id, idx);
+        return;
+      }
+      case 'MessageDelta': {
+        applyWorkItem(item, at);
+        const idx = findMessageIndex(item.id);
+        if (idx !== -1) {
+          const arr = ensureMessages();
+          const target = arr[idx];
+          if (target !== undefined) {
+            arr[idx] = { ...target, text: target.text + item.text };
+          }
+        }
+        return;
+      }
+      case 'ContextCleared':
+        ensureDividers().push({ beforeIndex: currentMessages().length, reason: item.reason });
+        return;
+      case 'Step': {
+        applyWorkItem(item, at);
+        const idx = findStepIndex(item.id);
+        const arr = ensureSteps();
+        if (idx === -1) {
+          const newIdx = arr.length;
+          arr.push(item);
+          if (stepIndexById !== null) stepIndexById.set(item.id, newIdx);
+        } else {
+          arr[idx] = mergeIncomingStep(arr[idx], item);
+        }
+        return;
+      }
+      case 'StepDelta': {
+        applyWorkItem(item, at);
+        const idx = findStepIndex(item.id);
+        if (idx !== -1) {
+          const arr = ensureSteps();
+          const target = arr[idx];
+          if (target !== undefined) arr[idx] = applyStepDelta(target, item);
+        }
+        return;
+      }
+      case 'PermissionRequest': {
+        const req: ThreadPermission = {
+          turnId: item.turnId,
+          stepId: item.stepId,
+          id: item.id,
+          options: item.options,
+          state: item.state,
+          ...(item.workflowSource === undefined ? {} : { workflowSource: item.workflowSource }),
+        };
+        const arr = ensurePermissions();
+        if (permIndexById === null) {
+          permIndexById = new Map();
+          for (let i = 0; i < arr.length; i++) {
+            const p = arr[i];
+            if (p !== undefined) permIndexById.set(p.id, i);
+          }
+        }
+        const idx = permIndexById.get(req.id);
+        if (idx === undefined) {
+          permIndexById.set(req.id, arr.length);
+          arr.push(req);
+        } else {
+          arr[idx] = req;
+        }
+        return;
+      }
+      case 'Thought':
+      case 'ThoughtDelta':
+      case 'Plan':
+        applyWorkItem(item, at);
+        return;
+      case 'Notice':
+      case 'Compaction':
+      case 'HandoffBoundary': {
+        const key =
+          item._tag === 'Compaction'
+            ? item.id
+            : item._tag === 'HandoffBoundary'
+              ? `handoff-${seq}`
+              : `notice-${seq}`;
+        const arr = ensureAsides();
+        if (asideIndexByKey === null) {
+          asideIndexByKey = new Map();
+          for (let i = 0; i < arr.length; i++) {
+            const a = arr[i];
+            if (a !== undefined) asideIndexByKey.set(a.key, i);
+          }
+        }
+        const idx = asideIndexByKey.get(key);
+        if (idx !== undefined) {
+          const existing = arr[idx];
+          if (existing !== undefined) arr[idx] = { ...existing, item };
+        } else {
+          asideIndexByKey.set(key, arr.length);
+          arr.push({ key, afterMessage: currentMessages().at(-1)?.id ?? null, item });
+        }
+        return;
+      }
+    }
+  };
+
+  for (const streamed of items) {
+    if (streamed._tag === 'Live') {
+      live = streamed.state;
+      permissionMode = streamed.state.options.permissionMode;
+      mutated = true;
+    } else if (streamed._tag === 'TranscriptReset') {
+      messages = [];
+      outcomes = new Map();
+      dividers = [];
+      steps = [];
+      permissions = [];
+      work = new Map();
+      asides = [];
+      msgIndexById = new Map();
+      stepIndexById = new Map();
+      permIndexById = new Map();
+      asideIndexByKey = new Map();
+      running = null;
+      lastSeq = 0;
+      generation = streamed.generation;
+      mutated = true;
+      for (const event of streamed.events) {
+        applyEvent(event.seq, event.at, event.item);
+      }
+    } else {
+      applyEvent(streamed.event.seq, streamed.event.at, streamed.event.item);
+    }
+  }
+
+  if (!mutated) return thread;
+  return {
+    live,
+    permissionMode,
+    messages: messages ?? thread.messages,
+    running,
+    outcomes: outcomes ?? thread.outcomes,
+    dividers: dividers ?? thread.dividers,
+    steps: steps ?? thread.steps,
+    permissions: permissions ?? thread.permissions,
+    lastSeq,
+    generation,
+    work: work ?? thread.work,
+    asides: asides ?? thread.asides,
+  };
 };
 
 export const permissionMark = (
@@ -518,6 +912,8 @@ export const currentPlanEntry = (plan: Plan): Plan['entries'][number] | undefine
 export const completedPlanCount = (plan: Plan): number =>
   plan.entries.filter((entry) => entry.status === 'completed').length;
 
+const MAX_LCS_CELLS = 250_000;
+
 /** Lines in a diff, preserving repeated lines and their order. */
 export const diffLines = (
   before: string | undefined,
@@ -525,39 +921,88 @@ export const diffLines = (
 ): ReadonlyArray<{ mark: '-' | '+' | ' '; text: string }> => {
   const oldLines = before === undefined ? [] : before.split('\n');
   const newLines = after.split('\n');
-  const lengths = Array.from({ length: oldLines.length + 1 }, () =>
-    Array<number>(newLines.length + 1).fill(0),
-  );
-  for (let i = oldLines.length - 1; i >= 0; i--) {
-    for (let j = newLines.length - 1; j >= 0; j--) {
-      const row = lengths[i];
-      if (row === undefined) continue;
-      row[j] =
-        oldLines[i] === newLines[j]
-          ? 1 + (lengths[i + 1]?.[j + 1] ?? 0)
-          : Math.max(lengths[i + 1]?.[j] ?? 0, row[j + 1] ?? 0);
+
+  let prefix = 0;
+  const minLen = Math.min(oldLines.length, newLines.length);
+  while (prefix < minLen && oldLines[prefix] === newLines[prefix]) {
+    prefix += 1;
+  }
+
+  let oldEnd = oldLines.length;
+  let newEnd = newLines.length;
+  while (oldEnd > prefix && newEnd > prefix && oldLines[oldEnd - 1] === newLines[newEnd - 1]) {
+    oldEnd -= 1;
+    newEnd -= 1;
+  }
+
+  const result: { mark: '-' | '+' | ' '; text: string }[] = [];
+  for (let p = 0; p < prefix; p++) {
+    const text = oldLines[p];
+    if (text !== undefined) result.push({ mark: ' ', text });
+  }
+
+  const midOldLen = oldEnd - prefix;
+  const midNewLen = newEnd - prefix;
+
+  if (midOldLen === 0) {
+    for (let j = prefix; j < newEnd; j++) {
+      const text = newLines[j];
+      if (text !== undefined) result.push({ mark: '+', text });
+    }
+  } else if (midNewLen === 0) {
+    for (let i = prefix; i < oldEnd; i++) {
+      const text = oldLines[i];
+      if (text !== undefined) result.push({ mark: '-', text });
+    }
+  } else if (midOldLen * midNewLen > MAX_LCS_CELLS) {
+    for (let i = prefix; i < oldEnd; i++) {
+      const text = oldLines[i];
+      if (text !== undefined) result.push({ mark: '-', text });
+    }
+    for (let j = prefix; j < newEnd; j++) {
+      const text = newLines[j];
+      if (text !== undefined) result.push({ mark: '+', text });
+    }
+  } else {
+    const stride = midNewLen + 1;
+    const lengths = new Int32Array((midOldLen + 1) * stride);
+    for (let i = midOldLen - 1; i >= 0; i--) {
+      const oldLine = oldLines[prefix + i];
+      const rowOffset = i * stride;
+      const nextRowOffset = (i + 1) * stride;
+      for (let j = midNewLen - 1; j >= 0; j--) {
+        lengths[rowOffset + j] =
+          oldLine === newLines[prefix + j]
+            ? 1 + (lengths[nextRowOffset + j + 1] ?? 0)
+            : Math.max(lengths[nextRowOffset + j] ?? 0, lengths[rowOffset + j + 1] ?? 0);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < midOldLen || j < midNewLen) {
+      const oldLine = i < midOldLen ? oldLines[prefix + i] : undefined;
+      const newLine = j < midNewLen ? newLines[prefix + j] : undefined;
+      if (oldLine !== undefined && oldLine === newLine) {
+        result.push({ mark: ' ', text: oldLine });
+        i++;
+        j++;
+      } else if (
+        oldLine !== undefined &&
+        (newLine === undefined ||
+          (lengths[(i + 1) * stride + j] ?? 0) >= (lengths[i * stride + j + 1] ?? 0))
+      ) {
+        result.push({ mark: '-', text: oldLine });
+        i++;
+      } else if (newLine !== undefined) {
+        result.push({ mark: '+', text: newLine });
+        j++;
+      }
     }
   }
-  const result: { mark: '-' | '+' | ' '; text: string }[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < oldLines.length || j < newLines.length) {
-    const oldLine = oldLines[i];
-    const newLine = newLines[j];
-    if (oldLine !== undefined && oldLine === newLine) {
-      result.push({ mark: ' ', text: oldLine });
-      i++;
-      j++;
-    } else if (
-      oldLine !== undefined &&
-      (newLine === undefined || (lengths[i + 1]?.[j] ?? 0) >= (lengths[i]?.[j + 1] ?? 0))
-    ) {
-      result.push({ mark: '-', text: oldLine });
-      i++;
-    } else if (newLine !== undefined) {
-      result.push({ mark: '+', text: newLine });
-      j++;
-    }
+
+  for (let s = oldEnd; s < oldLines.length; s++) {
+    const text = oldLines[s];
+    if (text !== undefined) result.push({ mark: ' ', text });
   }
   return result;
 };
@@ -722,35 +1167,29 @@ export type ThreadRow =
   | { readonly type: 'verifyAgain'; readonly turnId: TurnId; readonly originalTurnId: TurnId }
   | { readonly type: 'fork'; readonly turnId: TurnId; readonly fork: ForkTarget };
 
-/** `true` when a later user Message belongs to the same Turn (a Steer joined it). */
-const hasLaterUserMessage = (thread: Thread, index: number): boolean => {
-  const message = thread.messages[index];
-  if (message === undefined) return false;
-  return thread.messages
-    .slice(index + 1)
-    .some((later) => later.role === 'user' && later.turnId === message.turnId);
-};
-
 const appendTurnEndRows = (
   rows: ThreadRow[],
   thread: Thread,
   turnId: TurnId,
-  forks: ReadonlyArray<ForkTarget>,
+  retryByTurn: ReadonlyMap<TurnId, { readonly turnId: TurnId; readonly originalTurnId: TurnId }>,
+  workersByTurn: ReadonlyMap<TurnId, ReadonlyArray<WorkerInfo>>,
+  forksByTurn: ReadonlyMap<TurnId, ReadonlyArray<ForkTarget>>,
 ): void => {
   const outcome = thread.outcomes.get(turnId);
   if (outcome !== undefined && outcome._tag !== 'done') {
     rows.push({ type: 'outcome', turnId, outcome });
   }
-  const retry = thread.live?.verificationRetries?.find((choice) => choice.turnId === turnId);
+  const retry = retryByTurn.get(turnId);
   if (retry !== undefined) rows.push({ type: 'verifyAgain', ...retry });
   const work = thread.work.get(turnId);
   if (work !== undefined && work.endedAt !== null) {
     rows.push({ type: 'receipt', turnId });
   }
-  const workers = (thread.live?.workers ?? []).filter((worker) => worker.turnId === turnId);
-  if (workers.length > 0) rows.push({ type: 'workers', turnId, workers });
-  for (const fork of forks) {
-    if (fork.sourceTurnId === turnId) {
+  const workers = workersByTurn.get(turnId);
+  if (workers !== undefined && workers.length > 0) rows.push({ type: 'workers', turnId, workers });
+  const turnForks = forksByTurn.get(turnId);
+  if (turnForks !== undefined) {
+    for (const fork of turnForks) {
       rows.push({ type: 'fork', turnId, fork });
     }
   }
@@ -761,20 +1200,69 @@ export const threadRows = (
   thread: Thread,
   forks: ReadonlyArray<ForkTarget> = [],
 ): ReadonlyArray<ThreadRow> => {
+  const agentCountByTurn = new Map<TurnId, number>();
+  const lastUserIndexByTurn = new Map<TurnId, number>();
+  for (let i = 0; i < thread.messages.length; i++) {
+    const msg = thread.messages[i];
+    if (msg === undefined) continue;
+    if (msg.role === 'agent') {
+      agentCountByTurn.set(msg.turnId, (agentCountByTurn.get(msg.turnId) ?? 0) + 1);
+    } else {
+      lastUserIndexByTurn.set(msg.turnId, i);
+    }
+  }
+
+  const asidesByAfterMessage = new Map<MessageId | null, ThreadAside[]>();
+  for (const aside of thread.asides) {
+    const list = asidesByAfterMessage.get(aside.afterMessage);
+    if (list === undefined) {
+      asidesByAfterMessage.set(aside.afterMessage, [aside]);
+    } else {
+      list.push(aside);
+    }
+  }
+
+  const retryByTurn = new Map<TurnId, { readonly turnId: TurnId; readonly originalTurnId: TurnId }>();
+  for (const retry of thread.live?.verificationRetries ?? []) {
+    if (!retryByTurn.has(retry.turnId)) retryByTurn.set(retry.turnId, retry);
+  }
+
+  const workersByTurn = new Map<TurnId, WorkerInfo[]>();
+  for (const worker of thread.live?.workers ?? []) {
+    if (worker.turnId === undefined) continue;
+    const list = workersByTurn.get(worker.turnId);
+    if (list === undefined) {
+      workersByTurn.set(worker.turnId, [worker]);
+    } else {
+      list.push(worker);
+    }
+  }
+
+  const forksByTurn = new Map<TurnId, ForkTarget[]>();
+  for (const fork of forks) {
+    const list = forksByTurn.get(fork.sourceTurnId);
+    if (list === undefined) {
+      forksByTurn.set(fork.sourceTurnId, [fork]);
+    } else {
+      list.push(fork);
+    }
+  }
+
   const rows: ThreadRow[] = [];
   const emittedTurns = new Set<TurnId>();
-  for (const aside of thread.asides) {
-    if (aside.afterMessage === null) rows.push({ type: 'aside', aside });
+  const leadingAsides = asidesByAfterMessage.get(null);
+  if (leadingAsides !== undefined) {
+    for (const aside of leadingAsides) {
+      rows.push({ type: 'aside', aside });
+    }
   }
+
   for (let i = 0; i < thread.messages.length; i++) {
     let message = thread.messages[i];
     if (message === undefined) continue;
     const turnOfMessage = message.turnId;
     // Long Turns fold their older updates one by one instead, so they stay separate rows.
-    if (
-      message.role === 'agent' &&
-      thread.messages.filter((m) => m.role === 'agent' && m.turnId === turnOfMessage).length <= 5
-    ) {
+    if (message.role === 'agent' && (agentCountByTurn.get(turnOfMessage) ?? 0) <= 5) {
       const ids = [message.id];
       let text = message.text;
       let next = thread.messages[i + 1];
@@ -785,7 +1273,7 @@ export const threadRows = (
         next.from === undefined &&
         message.from === undefined &&
         next.images.length === 0 &&
-        !thread.asides.some((aside) => aside.afterMessage === thread.messages[i]?.id)
+        !asidesByAfterMessage.has(thread.messages[i]?.id ?? null)
       ) {
         ids.push(next.id);
         text = text.trim() === '' ? next.text : `${text}\n\n${next.text}`;
@@ -799,27 +1287,29 @@ export const threadRows = (
     if (
       message.role === 'user' &&
       thread.running === message.turnId &&
-      !hasLaterUserMessage(thread, i)
+      lastUserIndexByTurn.get(message.turnId) === i
     ) {
       rows.push({ type: 'ticker', turnId: message.turnId });
     }
-    const afterMessageAsides = thread.asides.filter(
-      (aside) => aside.afterMessage === thread.messages[i]?.id,
-    );
-    for (const aside of afterMessageAsides) {
-      if (aside.item._tag === 'Notice') rows.push({ type: 'aside', aside });
+    const afterMessageAsides = asidesByAfterMessage.get(thread.messages[i]?.id ?? null);
+    if (afterMessageAsides !== undefined) {
+      for (const aside of afterMessageAsides) {
+        if (aside.item._tag === 'Notice') rows.push({ type: 'aside', aside });
+      }
     }
     if (isLastMessageOfTurn(thread, i)) {
-      appendTurnEndRows(rows, thread, message.turnId, forks);
+      appendTurnEndRows(rows, thread, message.turnId, retryByTurn, workersByTurn, forksByTurn);
     }
-    for (const aside of afterMessageAsides) {
-      if (aside.item._tag !== 'Notice') rows.push({ type: 'aside', aside });
+    if (afterMessageAsides !== undefined) {
+      for (const aside of afterMessageAsides) {
+        if (aside.item._tag !== 'Notice') rows.push({ type: 'aside', aside });
+      }
     }
   }
   for (const turnId of thread.outcomes.keys()) {
     if (!emittedTurns.has(turnId)) {
       emittedTurns.add(turnId);
-      appendTurnEndRows(rows, thread, turnId, forks);
+      appendTurnEndRows(rows, thread, turnId, retryByTurn, workersByTurn, forksByTurn);
     }
   }
   if (thread.running !== null && !emittedTurns.has(thread.running)) {

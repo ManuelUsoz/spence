@@ -28,6 +28,9 @@ export const contextNudgeState = (
   return { percent: Math.round(pct), used: usage.used };
 };
 
+/** Conservative character-based token estimate (~4 chars/token) for attachment and budget hints. */
+export const estimateTokens = (chars: number): number => (chars <= 0 ? 0 : Math.ceil(chars / 4));
+
 /** Formats a byte count into a compact human-readable size (`B`, `KB`, `MB`). */
 export const formatByteSize = (bytes: number): string => {
   if (bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;

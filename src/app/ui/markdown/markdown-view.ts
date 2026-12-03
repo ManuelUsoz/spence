@@ -406,7 +406,9 @@ export class MarkdownView {
   private scheduled = false;
   private updatingDom = false;
   private lastSelection: SelectionSnapshot | null = null;
-  private readonly observer: MutationObserver;
+  private observer: MutationObserver | null = null;
+  private selectionTrackingActive = false;
+  private detachTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly blocks = computed<ReadonlyArray<MarkdownBlock>>(() => {
     const precomputed = this.precomputedBlocks();
@@ -420,10 +422,13 @@ export class MarkdownView {
     // Streamed deltas arrive in bursts: parse the latest accumulated text once per microtask, never each delta.
     effect(() => {
       const text = this.text();
-      if (this.settled()) {
+      const isSettled = this.settled();
+      if (isSettled) {
         this.updateShown(text);
+        this.scheduleDetachSelectionTracking();
         return;
       }
+      this.attachSelectionTracking();
       this.pendingText = text;
       if (this.scheduled) return;
       this.scheduled = true;
@@ -441,6 +446,18 @@ export class MarkdownView {
       this.shownText();
       this.updatingDom = false;
     });
+    this.destroyRef.onDestroy(() => {
+      this.detachSelectionTracking();
+    });
+  }
+
+  private attachSelectionTracking(): void {
+    if (this.detachTimer !== undefined) {
+      clearTimeout(this.detachTimer);
+      this.detachTimer = undefined;
+    }
+    if (this.selectionTrackingActive) return;
+    this.selectionTrackingActive = true;
     this.observer = new MutationObserver(() => this.restoreIfLost());
     this.observer.observe(this.host.nativeElement, {
       subtree: true,
@@ -448,10 +465,31 @@ export class MarkdownView {
       characterData: true,
     });
     document.addEventListener('selectionchange', this.trackSelection);
-    this.destroyRef.onDestroy(() => {
+  }
+
+  private scheduleDetachSelectionTracking(): void {
+    if (!this.selectionTrackingActive) return;
+    if (this.detachTimer !== undefined) clearTimeout(this.detachTimer);
+    // Keep tracking briefly across the settled transition so an active selection survives the final render.
+    this.detachTimer = setTimeout(() => {
+      this.detachTimer = undefined;
+      if (this.settled()) this.detachSelectionTracking();
+    }, 150);
+  }
+
+  private detachSelectionTracking(): void {
+    if (this.detachTimer !== undefined) {
+      clearTimeout(this.detachTimer);
+      this.detachTimer = undefined;
+    }
+    if (this.observer !== null) {
       this.observer.disconnect();
+      this.observer = null;
+    }
+    if (this.selectionTrackingActive) {
       document.removeEventListener('selectionchange', this.trackSelection);
-    });
+      this.selectionTrackingActive = false;
+    }
   }
 
   private updateShown(text: string): void {

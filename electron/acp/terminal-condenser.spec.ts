@@ -24,4 +24,26 @@ describe('condenseTerminalOutput', () => {
     const raw = 'line\nline\nerror: failed at line 42\n';
     expect(condenseTerminalOutput(raw)).toBe('line\nline\nerror: failed at line 42\n');
   });
+
+  it('collapses 4+ consecutive progress lines keeping the final update', () => {
+    const raw = [
+      'Downloading 10%',
+      'Downloading 25%',
+      'Downloading 50%',
+      'Downloading 75%',
+      'Downloading 100%',
+      'Done',
+    ].join('\n');
+    expect(condenseTerminalOutput(raw)).toBe(
+      '... (4 progress updates omitted)\nDownloading 100%\nDone',
+    );
+  });
+
+  it('middle-truncates long output when maxChars is exceeded, keeping head and tail', () => {
+    const lines = Array.from({ length: 100 }, (_, i) => `log line number ${i} with some content`);
+    const condensed = condenseTerminalOutput(lines.join('\n'), { maxChars: 400 });
+    expect(condensed).toContain('log line number 0');
+    expect(condensed).toContain('log line number 99');
+    expect(condensed).toMatch(/\.\.\. \(\d+ lines, ~\d+ tokens omitted\)/);
+  });
 });

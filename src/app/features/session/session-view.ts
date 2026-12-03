@@ -120,7 +120,7 @@ import { Ticker } from './ticker';
 import { ThreadAsideComponent } from './thread-aside';
 import {
   emptyThread,
-  foldThread,
+  foldThreadBatch,
   runningWork,
   threadRows,
   turnWork,
@@ -601,10 +601,7 @@ function greetingFor(hour: number): string {
         @for (row of rows(); track rowIndex($index, row)) {
           @switch (row.type) {
             @case ('message') {
-              @for (
-                divider of dividersAt(thread().messages.indexOf(row.message));
-                track divider.beforeIndex
-              ) {
+              @for (divider of dividersForMessage(row.message.id); track divider.beforeIndex) {
                 <div
                   class="text-muted-foreground flex items-center gap-3 text-xs"
                   data-testid="context-divider"
@@ -3789,6 +3786,32 @@ export class SessionView implements OnInit {
     void this.runtime.run(openExternal(url), { signal: this.aborts.signal });
   }
 
+  private static readonly EMPTY_DIVIDERS: ReadonlyArray<ThreadDivider> = [];
+
+  private readonly dividersByMessageId = computed<
+    ReadonlyMap<MessageId, ReadonlyArray<ThreadDivider>>
+  >(() => {
+    const { dividers, messages } = this.thread();
+    if (dividers.length === 0) return new Map();
+    const byId = new Map<MessageId, ThreadDivider[]>();
+    for (const divider of dividers) {
+      const msg = messages[divider.beforeIndex];
+      if (msg === undefined) continue;
+      const list = byId.get(msg.id);
+      if (list === undefined) {
+        byId.set(msg.id, [divider]);
+      } else {
+        list.push(divider);
+      }
+    }
+    return byId;
+  });
+
+  /** Dividers that belong before the Message with `id`, in O(1). */
+  protected dividersForMessage(id: MessageId): ReadonlyArray<ThreadDivider> {
+    return this.dividersByMessageId().get(id) ?? SessionView.EMPTY_DIVIDERS;
+  }
+
   /** Dividers that belong before the Message at `index`. */
   protected dividersAt(index: number): ReadonlyArray<ThreadDivider> {
     return this.thread().dividers.filter((divider) => divider.beforeIndex === index);
@@ -6075,24 +6098,64 @@ export class SessionView implements OnInit {
     }
   }
 
+  private pendingStreamItems: Array<SessionStreamItem> = [];
+  private streamFlushScheduled = false;
+
+  private flushPendingStreamItems(): void {
+    this.streamFlushScheduled = false;
+    if (this.pendingStreamItems.length === 0 || this.aborts.signal.aborted) {
+      this.pendingStreamItems = [];
+      return;
+    }
+    const batch = this.pendingStreamItems;
+    this.pendingStreamItems = [];
+    this.thread.update((thread) => foldThreadBatch(thread, batch));
+    this.updateTicker(this.thread().running !== null);
+  }
+
   private async subscribe(): Promise<void> {
     this.rewindReview.set(null);
     this.checkpoints.set([]);
     void this.refreshCheckpoints(this.sessionId());
+    const isStreamDelta = (item: SessionStreamItem): boolean =>
+      item._tag === 'Transcript' &&
+      (item.event.item._tag === 'MessageDelta' ||
+        item.event.item._tag === 'ThoughtDelta' ||
+        item.event.item._tag === 'StepDelta');
+
     const exit = await this.runtime.run(
       follow(
         this.sessionId(),
-        () => this.thread().lastSeq,
+        () => {
+          const pending = this.pendingStreamItems;
+          for (let i = pending.length - 1; i >= 0; i--) {
+            const candidate = pending[i];
+            if (candidate?._tag === 'Transcript') return candidate.event.seq;
+          }
+          return this.thread().lastSeq;
+        },
         (item) => {
           this.following.set('following');
+          if (isStreamDelta(item)) {
+            this.pendingStreamItems.push(item);
+            if (!this.streamFlushScheduled) {
+              this.streamFlushScheduled = true;
+              queueMicrotask(() => this.flushPendingStreamItems());
+            }
+            return;
+          }
           if (item._tag === 'Live') {
             this.tabs.applyLive(this.sessionId(), item.state);
             if (item.state.runningTurn !== undefined) {
               this.sentTurn = item.state.runningTurn;
             }
           }
+          const batch =
+            this.pendingStreamItems.length > 0 ? [...this.pendingStreamItems, item] : [item];
+          this.pendingStreamItems = [];
+          this.streamFlushScheduled = false;
           const previousSeq = this.thread().lastSeq;
-          this.thread.update((thread) => foldThread(thread, item));
+          this.thread.update((thread) => foldThreadBatch(thread, batch));
           if (item._tag === 'TranscriptReset') {
             void this.refreshCheckpoints(this.sessionId());
           }
@@ -6120,6 +6183,7 @@ export class SessionView implements OnInit {
       ),
       { signal: this.aborts.signal },
     );
+    this.flushPendingStreamItems();
     if (Exit.isFailure(exit) && !this.aborts.signal.aborted) {
       this.following.set('failed');
       if (sessionGone(exit.cause)) this.gone.emit();
@@ -6128,8 +6192,8 @@ export class SessionView implements OnInit {
 
   private updateTicker(running: boolean): void {
     if (running) {
-      this.now.set(Date.now());
       if (this.ticker === undefined) {
+        this.now.set(Date.now());
         this.ticker = setInterval(() => this.now.set(Date.now()), TICKER_INTERVAL_MS);
       }
     } else {

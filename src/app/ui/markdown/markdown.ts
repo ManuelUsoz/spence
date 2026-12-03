@@ -565,18 +565,121 @@ export const parseMarkdown = (
 
 /** Parsed settled replies, keyed by their exact text, so scrolling and re-rendering do not parse again. */
 const settled = new Map<string, ReadonlyArray<MarkdownBlock>>();
-const SETTLED_CACHE_LIMIT = 64;
+const SETTLED_CACHE_LIMIT = 256;
 
-/** The tree for a reply; only settled replies are cached. */
+/** Cached stable prefixes for actively streaming replies so only the trailing block is reparsed. */
+const streamPrefixCache = new Map<string, ReadonlyArray<MarkdownBlock>>();
+const STREAM_PREFIX_CACHE_LIMIT = 32;
+
+const REFERENCE_DEFINITION = /^[ \t]{0,3}\[[^\]]+\]:/m;
+const FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+
+const splitStableMarkdownPrefix = (
+  text: string,
+  richHtml: boolean,
+): { readonly prefix: string; readonly tail: string } => {
+  if (text.length < 128 || REFERENCE_DEFINITION.test(text)) {
+    return { prefix: '', tail: text };
+  }
+
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLen = 0;
+  let detailsDepth = 0;
+  let lastSafeSplit = -1;
+  let offset = 0;
+
+  while (offset < text.length) {
+    const nl = text.indexOf('\n', offset);
+    const lineEnd = nl === -1 ? text.length : nl;
+    const line = text.slice(offset, lineEnd);
+    const trimmed = line.trim();
+
+    if (fenceChar !== null) {
+      const closeMatch = FENCE_LINE.exec(line);
+      if (
+        closeMatch !== null &&
+        closeMatch[1] !== undefined &&
+        closeMatch[1][0] === fenceChar &&
+        closeMatch[1].length >= fenceLen &&
+        line.slice(closeMatch[0].length).trim() === ''
+      ) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+    } else {
+      const openMatch = FENCE_LINE.exec(line);
+      if (openMatch !== null && openMatch[1] !== undefined) {
+        const ch = openMatch[1][0];
+        if (ch === '`' || ch === '~') {
+          fenceChar = ch;
+          fenceLen = openMatch[1].length;
+        }
+      } else if (richHtml) {
+        if (/<details(?:\s+[^>]*)?>/i.test(trimmed)) detailsDepth += 1;
+        if (/<\/details\s*>/i.test(trimmed)) detailsDepth = Math.max(0, detailsDepth - 1);
+      }
+
+      if (trimmed === '' && fenceChar === null && detailsDepth === 0 && nl !== -1) {
+        const nextOffset = nl + 1;
+        if (nextOffset < text.length) {
+          const nextChar = text[nextOffset];
+          // Avoid splitting right before indented continuations (lists/code) or blank runs.
+          if (nextChar !== ' ' && nextChar !== '\t' && nextChar !== '\n' && nextChar !== '\r') {
+            lastSafeSplit = nextOffset;
+          }
+        }
+      }
+    }
+
+    if (nl === -1) break;
+    offset = nl + 1;
+  }
+
+  if (lastSafeSplit <= 0) return { prefix: '', tail: text };
+  return { prefix: text.slice(0, lastSafeSplit), tail: text.slice(lastSafeSplit) };
+};
+
+const getOrParseStreamPrefix = (
+  prefix: string,
+  options?: MarkdownParseOptions,
+): ReadonlyArray<MarkdownBlock> => {
+  const key = `${options?.richHtml === true ? '1:' : '0:'}${prefix}`;
+  const cached = streamPrefixCache.get(key);
+  if (cached !== undefined) {
+    streamPrefixCache.delete(key);
+    streamPrefixCache.set(key, cached);
+    return cached;
+  }
+  const blocks = parseMarkdown(prefix, options);
+  streamPrefixCache.set(key, blocks);
+  if (streamPrefixCache.size > STREAM_PREFIX_CACHE_LIMIT) {
+    const oldest = streamPrefixCache.keys().next().value;
+    if (oldest !== undefined) streamPrefixCache.delete(oldest);
+  }
+  return blocks;
+};
+
+/** The tree for a reply; settled replies are LRU-cached, and streaming replies reuse stable prefix blocks. */
 export const markdownBlocks = (
   text: string,
   isSettled: boolean,
   options?: MarkdownParseOptions,
 ): ReadonlyArray<MarkdownBlock> => {
-  if (!isSettled) return parseMarkdown(text, options);
+  if (!isSettled) {
+    const { prefix, tail } = splitStableMarkdownPrefix(text, options?.richHtml === true);
+    if (prefix === '') return parseMarkdown(text, options);
+    const prefixBlocks = getOrParseStreamPrefix(prefix, options);
+    if (tail === '') return prefixBlocks;
+    const tailBlocks = parseMarkdown(tail, options);
+    return [...prefixBlocks, ...tailBlocks];
+  }
   const key = `${options?.richHtml === true ? '1:' : '0:'}${text}`;
   const cached = settled.get(key);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    settled.delete(key);
+    settled.set(key, cached);
+    return cached;
+  }
   const blocks = parseMarkdown(text, options);
   settled.set(key, blocks);
   if (settled.size > SETTLED_CACHE_LIMIT) {
@@ -586,7 +689,8 @@ export const markdownBlocks = (
   return blocks;
 };
 
-/** Clears the settled-reply cache (tests). */
+/** Clears the settled-reply and streaming-prefix caches (tests). */
 export const clearMarkdownCache = (): void => {
   settled.clear();
+  streamPrefixCache.clear();
 };

@@ -116,6 +116,15 @@ const isDecisionLine = (text: string): boolean =>
 const isVerificationStep = (step: Step): boolean =>
   step.kind === 'execute' && /\b(test|verify|lint|typecheck|build|spec|check)\b/i.test(step.title);
 
+/** Trims a handoff summary to fit within `capTokens` while preserving leading sections. */
+export const fitSummaryToBudget = (text: string, capTokens: number): string => {
+  if (capTokens <= 0) return '';
+  if (estimateSummaryTokens(text) <= capTokens) return text;
+  const maxChars = Math.max(1, capTokens * CHARS_PER_TOKEN);
+  if (maxChars <= 1) return text.slice(0, maxChars);
+  return `${text.slice(0, maxChars - 1).trimEnd()}…`;
+};
+
 /**
  * Deterministically builds a structured Transcript extract for Summary handoff review:
  * goal, decisions/constraints, relevant files, completed and outstanding work, verification results,
@@ -123,6 +132,7 @@ const isVerificationStep = (step: Step): boolean =>
  */
 export const buildStructuredTranscriptExtract = (
   events: ReadonlyArray<TranscriptEvent>,
+  capTokens?: number,
 ): string => {
   const userGoals: string[] = [];
   const decisions: string[] = [];
@@ -135,25 +145,31 @@ export const buildStructuredTranscriptExtract = (
   const issues = new Map<string, string>();
   const outcomes = new Map<TurnId, TurnEnded['outcome']>();
   const latestTurnMessages = new Map<TurnId, string[]>();
+  const deltasByMessageId = new Map<string, string>();
 
   for (const event of events) {
     if (event.item._tag === 'TurnEnded') {
       outcomes.set(event.item.turnId, event.item.outcome);
+    } else if (event.item._tag === 'MessageDelta') {
+      deltasByMessageId.set(
+        event.item.id,
+        (deltasByMessageId.get(event.item.id) ?? '') + event.item.text,
+      );
     }
   }
 
   for (const event of events) {
     const item = event.item;
-    if (item._tag === 'Thought' || item._tag === 'ThoughtDelta') {
-      // Private Thoughts are strictly excluded from Summary handoffs.
+    if (item._tag === 'Thought' || item._tag === 'ThoughtDelta' || item._tag === 'MessageDelta') {
+      // Private Thoughts are strictly excluded; MessageDeltas are folded into their parent Message.
       continue;
     }
     if (item._tag === 'Message') {
       const textParts = item.parts
         .filter((part) => part._tag === 'text')
-        .map((part) => part.text.trim())
-        .filter((text) => text.length > 0);
-      const joined = textParts.join(' ').trim();
+        .map((part) => part.text);
+      const deltaSuffix = deltasByMessageId.get(item.id) ?? '';
+      const joined = `${textParts.join(' ')}${deltaSuffix}`.trim();
       const imageCount = item.parts.filter((part) => part._tag === 'image').length;
       if (imageCount > 0) {
         imageNotes.push(
@@ -233,7 +249,8 @@ export const buildStructuredTranscriptExtract = (
     `Pull requests referenced: ${pullRequests.size > 0 ? [...pullRequests.values()].join('; ') : 'None.'}`,
     'Missing information: Review and add any local context or uncommitted notes before confirming.',
   ];
-  return lines.join('\n');
+  const extract = lines.join('\n');
+  return capTokens === undefined ? extract : fitSummaryToBudget(extract, capTokens);
 };
 
 /** Prompt sent to an isolated tool-free ACP session when `supportsIsolatedSummary` is true. */

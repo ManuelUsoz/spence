@@ -782,6 +782,13 @@ export const selectedOutcome = (optionId: string): RequestPermissionOutcome => (
 /** The ACP answer for a request nobody will answer: the Turn was cancelled or ended. */
 export const cancelledOutcome: RequestPermissionOutcome = { outcome: 'cancelled' };
 
+const compactPromptText = (text: string): string =>
+  text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 const toBlock = (part: MessagePart): ContentBlock => {
   switch (part._tag) {
     case 'text':
@@ -814,7 +821,7 @@ const toBlock = (part: MessagePart): ContentBlock => {
         part.cachedFetchedAt === undefined
           ? ''
           : `[cached snapshot · fetched at ${part.cachedFetchedAt}; offline/unreachable]\n`;
-      const context = [
+      const metaLines: Array<string> = [
         `${part.type} #${part.ref.key}: ${part.title}`,
         `URL: ${part.url}`,
         `State: ${part.state}`,
@@ -825,11 +832,14 @@ const toBlock = (part: MessagePart): ContentBlock => {
         `Milestone: ${part.milestone ?? ''}`,
         `Created: ${part.createdAt}`,
         `Updated: ${part.updatedAt}`,
+      ];
+      const context = [
+        ...metaLines,
         '',
-        part.body,
+        compactPromptText(part.body),
         ...(part.omittedComments > 0 ? [`[${part.omittedComments} older comments omitted]`] : []),
         ...part.comments.map(
-          (comment) => `${comment.author} · ${comment.createdAt}\n${comment.body}`,
+          (comment) => `${comment.author} · ${comment.createdAt}\n${compactPromptText(comment.body)}`,
         ),
       ].join('\n');
       return { type: 'text', text: `<issue_context>\n${cached}${context}\n</issue_context>` };
@@ -837,7 +847,7 @@ const toBlock = (part: MessagePart): ContentBlock => {
     case 'pullRequest':
       return {
         type: 'text',
-        text: `<pull_request_context>\n${part.snapshot}\n</pull_request_context>`,
+        text: `<pull_request_context>\n${compactPromptText(part.snapshot)}\n</pull_request_context>`,
       };
     case 'quote':
       return {

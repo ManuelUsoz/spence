@@ -21,6 +21,7 @@ import {
   diffStats,
   emptyThread,
   foldThread,
+  foldThreadBatch,
   formatElapsed,
   formatStepDuration,
   isLastMessageOfTurn,
@@ -685,5 +686,56 @@ describe('foldThread TranscriptReset', () => {
     expect(reset.live).toBe(initial.live);
     expect(reset.outcomes.has(turnId)).toBe(true);
     expect(reset.outcomes.has(turn2)).toBe(false);
+  });
+});
+
+describe('foldThreadBatch and fast diffLines', () => {
+  it('produces identical Thread state to folding items one by one over thousands of deltas', () => {
+    const msgId = MessageId.make('m-batch');
+    const items: Array<SessionStreamItem> = [
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 1,
+          at: 1000,
+          item: { _tag: 'TurnStarted', turnId, permissionMode: 'auto' },
+        },
+      },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 2,
+          at: 1001,
+          item: { _tag: 'Message', id: msgId, turnId, role: 'agent', parts: [{ _tag: 'text', text: 'Start:' }] },
+        },
+      },
+      ...Array.from({ length: 500 }, (_, i): SessionStreamItem => ({
+        _tag: 'Transcript',
+        event: {
+          seq: i + 3,
+          at: 1002 + i,
+          item: { _tag: 'MessageDelta', id: msgId, text: ` ${i}` },
+        },
+      })),
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 503,
+          at: 2000,
+          item: { _tag: 'TurnEnded', turnId, outcome: { _tag: 'done' } },
+        },
+      },
+    ];
+    const sequential = items.reduce((acc, item) => foldThread(acc, item), emptyThread);
+    const batched = foldThreadBatch(emptyThread, items);
+    expect(batched).toEqual(sequential);
+  });
+
+  it('diffs a small edit in a large file quickly via prefix/suffix trimming', () => {
+    const beforeLines = Array.from({ length: 2000 }, (_, i) => `line-${i}`);
+    const afterLines = [...beforeLines];
+    afterLines[1000] = 'line-1000-edited';
+    const stats = diffStats(beforeLines.join('\n'), afterLines.join('\n'));
+    expect(stats).toEqual({ added: 1, removed: 1 });
   });
 });

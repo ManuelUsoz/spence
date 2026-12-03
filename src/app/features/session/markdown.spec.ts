@@ -99,6 +99,16 @@ const x = 1;
     expect(markdownBlocks(assembled, false)).toEqual(markdownBlocks(whole, true));
   });
 
+  it('reuses cached prefix blocks while streaming long multi-paragraph replies', () => {
+    const intro = 'Paragraph one with enough text to exceed the streaming prefix threshold. '.repeat(3);
+    const first = `${intro}\n\nSecond paragraph streaming`;
+    const second = `${intro}\n\nSecond paragraph streaming more words`;
+    const blocksA = markdownBlocks(first, false);
+    const blocksB = markdownBlocks(second, false);
+    expect(blocksA[0]).toBe(blocksB[0]);
+    expect(blocksB).toEqual(parseMarkdown(second));
+  });
+
   it('keeps raw HTML as literal text, including script-like content', () => {
     const tree = parseMarkdown('<b>Hello</b>\n\n<script>alert("x")</script>');
     const paragraph = tree[0];

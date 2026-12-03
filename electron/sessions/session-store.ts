@@ -21,6 +21,7 @@ import { WorkflowKind, WorkflowTarget } from '../../src/shared/settings/settings
 import { PermissionMode, ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
 import { layerStoreUserData, Store, type VersionedFile } from '../store/store';
 import { FeedbackEntry } from '../feedback/feedback';
+import { capOutputTail } from '../../src/shared/sessions/output-tail';
 import {
   applyStatusFold,
   createMutableStatusFold,
@@ -293,11 +294,95 @@ const handoffsFile = (id: SessionId): VersionedFile<HandoffAttemptsData> => ({
 interface Entry {
   meta: SessionMeta;
   lastSeq: number;
+  /** Written events cached in memory so replay never re-reads and re-parses `transcript.jsonl`. */
+  stored: Array<StoredEvent>;
   /** Appended, not yet written. */
   pending: Array<TranscriptEvent>;
   metaDirty: boolean;
   fold: MutableStatusFold;
 }
+
+/** Coalesces adjacent `MessageDelta`, `ThoughtDelta`, and `StepDelta` items with the same `id`. */
+export const coalesceTranscriptItems = (
+  items: ReadonlyArray<TranscriptItem>,
+): ReadonlyArray<TranscriptItem> => {
+  if (items.length <= 1) return items;
+  const out: Array<TranscriptItem> = [];
+  for (const item of items) {
+    const prev = out.at(-1);
+    if (prev !== undefined) {
+      if (prev._tag === 'MessageDelta' && item._tag === 'MessageDelta' && prev.id === item.id) {
+        out[out.length - 1] = { ...prev, text: prev.text + item.text };
+        continue;
+      }
+      if (prev._tag === 'ThoughtDelta' && item._tag === 'ThoughtDelta' && prev.id === item.id) {
+        out[out.length - 1] = { ...prev, text: prev.text + item.text };
+        continue;
+      }
+      if (prev._tag === 'StepDelta' && item._tag === 'StepDelta' && prev.id === item.id) {
+        const capped = capOutputTail(prev.output + item.output);
+        out[out.length - 1] = {
+          ...prev,
+          output: capped.text,
+          ...(prev.truncated === true || item.truncated === true || capped.truncated
+            ? { truncated: true }
+            : {}),
+        };
+        continue;
+      }
+    }
+    out.push(item);
+  }
+  return out;
+};
+
+/** Coalesces adjacent delta events with the same `id` on full replay (`afterSeq === 0`), keeping the last `seq`/`at`. */
+const coalesceReplayEvents = (
+  events: ReadonlyArray<TranscriptEvent>,
+): ReadonlyArray<TranscriptEvent> => {
+  if (events.length <= 1) return events;
+  const out: Array<TranscriptEvent> = [];
+  for (const event of events) {
+    const prev = out.at(-1);
+    if (prev !== undefined) {
+      const p = prev.item;
+      const c = event.item;
+      if (p._tag === 'MessageDelta' && c._tag === 'MessageDelta' && p.id === c.id) {
+        out[out.length - 1] = {
+          seq: event.seq,
+          at: event.at,
+          item: { ...p, text: p.text + c.text },
+        };
+        continue;
+      }
+      if (p._tag === 'ThoughtDelta' && c._tag === 'ThoughtDelta' && p.id === c.id) {
+        out[out.length - 1] = {
+          seq: event.seq,
+          at: event.at,
+          item: { ...p, text: p.text + c.text },
+        };
+        continue;
+      }
+      if (p._tag === 'StepDelta' && c._tag === 'StepDelta' && p.id === c.id) {
+        const capped = capOutputTail(p.output + c.output);
+        out[out.length - 1] = {
+          seq: event.seq,
+          at: event.at,
+          item: {
+            ...p,
+            output: capped.text,
+            ...(p.truncated === true || c.truncated === true || capped.truncated
+              ? { truncated: true }
+              : {}),
+          },
+        };
+        continue;
+      }
+    }
+    out.push(event);
+  }
+  return out;
+};
 
 const notFound = (id: SessionId) =>
   new SessionError({ reason: 'NotFound', detail: `no Session ${id}` });
@@ -392,6 +477,7 @@ export const layerSessionStore = Layer.effect(
       const entry: Entry = {
         meta,
         lastSeq: stored.at(-1)?.seq ?? 0,
+        stored: [...stored],
         pending: [],
         metaDirty: false,
         fold,
@@ -412,7 +498,10 @@ export const layerSessionStore = Layer.effect(
         const stored = yield* Effect.forEach(batch, storeEvent(blobs(id)));
         if (entry.metaDirty) yield* store.writeVersioned(metaFile(id), entry.meta);
         entry.metaDirty = false;
-        yield* store.appendLines(transcriptFile(id), StoredEvent, stored);
+        if (stored.length > 0) {
+          yield* store.appendLines(transcriptFile(id), StoredEvent, stored);
+          entry.stored.push(...stored);
+        }
         entry.pending.splice(0, batch.length);
       }).pipe(Effect.uninterruptible);
 
@@ -433,6 +522,7 @@ export const layerSessionStore = Layer.effect(
           entries.set(meta.id, {
             meta,
             lastSeq: 0,
+            stored: [],
             pending: [],
             metaDirty: false,
             fold: createMutableStatusFold(),
@@ -453,9 +543,10 @@ export const layerSessionStore = Layer.effect(
       lock(
         Effect.gen(function* () {
           const entry = yield* loadOrDie(id);
-          if (items.length === 0) return [];
+          const coalesced = coalesceTranscriptItems(items);
+          if (coalesced.length === 0) return [];
           const at = yield* Clock.currentTimeMillis;
-          const events = items.map((item): TranscriptEvent => {
+          const events = coalesced.map((item): TranscriptEvent => {
             applyStatusFold(entry.fold, item);
             return { seq: ++entry.lastSeq, at, item };
           });
@@ -490,8 +581,7 @@ export const layerSessionStore = Layer.effect(
           const entry = yield* loadOrDie(id);
           // Flush any pending events first so stored transcript is complete before truncation.
           yield* write(id, entry);
-          const written = yield* readStored(id);
-          const kept = written.filter((event) => event.seq <= keepUpToSeq);
+          const kept = entry.stored.filter((event) => event.seq <= keepUpToSeq);
           const generation = (entry.meta.transcriptGeneration ?? 0) + 1;
           const now = Timestamp.make(yield* Clock.currentTimeMillis);
           const { contextUsage: _dropUsage, memoryLost: _dropLost, ...restMeta } = entry.meta;
@@ -500,6 +590,7 @@ export const layerSessionStore = Layer.effect(
             transcriptGeneration: generation,
             lastActivityAt: now,
           };
+          entry.stored = [...kept];
           entry.pending = [];
           entry.lastSeq = kept.at(-1)?.seq ?? 0;
           entry.fold = createMutableStatusFold();
@@ -516,12 +607,12 @@ export const layerSessionStore = Layer.effect(
       lock(
         Effect.gen(function* () {
           const entry = yield* loadOrDie(id);
-          const written = yield* readStored(id);
           const inlined = yield* Effect.forEach(
-            written.filter((event) => event.seq > afterSeq),
+            entry.stored.filter((event) => event.seq > afterSeq),
             inlineEvent(blobs(id)),
           );
-          return [...inlined, ...entry.pending.filter((event) => event.seq > afterSeq)];
+          const combined = [...inlined, ...entry.pending.filter((event) => event.seq > afterSeq)];
+          return afterSeq === 0 ? coalesceReplayEvents(combined) : combined;
         }),
       );
 
@@ -536,8 +627,7 @@ export const layerSessionStore = Layer.effect(
             item._tag === tag &&
             (item._tag === 'Notice' ? item.sent?.id === exchange : item.turnId === exchange);
           if (entry.pending.some(matches)) return true;
-          const stored = yield* readStored(id).pipe(Effect.orDie);
-          return stored.some(matches);
+          return entry.stored.some(matches);
         }),
       );
 
@@ -700,6 +790,7 @@ export const layerSessionStore = Layer.effect(
           const entry: Entry = {
             meta: worker,
             lastSeq: 0,
+            stored: [],
             pending: [],
             metaDirty: true,
             fold: createMutableStatusFold(),

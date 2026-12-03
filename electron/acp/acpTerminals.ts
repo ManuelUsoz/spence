@@ -445,7 +445,9 @@ export const makeTerminalRegistry = (
   ): Effect.fn.Return<TerminalOutputResponse, RequestError> {
     const terminal = yield* requireTerminal(params.sessionId, params.terminalId);
     return {
-      output: condenseTerminalOutput(decodeTailBuffer(terminal.tailBuf)),
+      output: condenseTerminalOutput(decodeTailBuffer(terminal.tailBuf), {
+        maxChars: terminal.byteLimit,
+      }),
       truncated: terminal.tailTruncated,
       ...(terminal.exitStatus === undefined ? {} : { exitStatus: terminal.exitStatus }),
     };
