@@ -10,6 +10,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmAutocompleteList {
 	constructor() {
-		classes(() => 'no-scrollbar max-h-[calc(--spacing(72)---spacing(9))] scroll-py-1 p-1 data-empty:p-0 overflow-y-auto overscroll-contain');
+		classes(() => 'no-scrollbar max-h-[calc(--spacing(72)---spacing(9))] scroll-py-1.5 p-1.5 data-empty:p-0 overflow-y-auto overscroll-contain');
 	}
 }

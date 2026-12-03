@@ -11,6 +11,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmSidebarGroupContent {
 	constructor() {
-		classes(() => 'text-xs w-full');
+		classes(() => 'text-sm w-full');
 	}
 }

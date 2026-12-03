@@ -16,6 +16,6 @@ export class HlmDropdownMenuLabel {
 	});
 
 	constructor() {
-		classes(() => 'text-muted-foreground px-2 py-1.5 text-xs data-inset:ps-7.5 block');
+		classes(() => 'text-muted-foreground px-3 py-2.5 text-xs data-inset:ps-9.5 block');
 	}
 }

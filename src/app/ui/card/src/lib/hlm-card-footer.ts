@@ -8,6 +8,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmCardFooter {
 	constructor() {
-		classes(() => 'rounded-b-lg px-(--card-spacing) [.border-t]:pt-(--card-spacing) flex items-center');
+		classes(() => 'rounded-b-4xl px-(--card-spacing) [.border-t]:pt-(--card-spacing) flex items-center');
 	}
 }

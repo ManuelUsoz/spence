@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCopy } from '@ng-icons/lucide';
+import { phosphorCheck, phosphorCopy } from '@ng-icons/phosphor-icons/regular';
 import { HlmButton, provideBrnButtonConfig } from '@ui/button';
 import { classes } from '@ui/utils';
 
@@ -9,7 +9,7 @@ import { classes } from '@ui/utils';
 	selector: 'button[hlmCodeBlockCopyButton]',
 	exportAs: 'hlmCodeBlockCopyButton',
 	imports: [NgIcon],
-	providers: [provideIcons({ lucideCopy, lucideCheck }), provideBrnButtonConfig({ variant: 'ghost', size: 'icon-xs' })],
+	providers: [provideIcons({ phosphorCopy, phosphorCheck }), provideBrnButtonConfig({ variant: 'ghost', size: 'icon-xs' })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	hostDirectives: [{ directive: HlmButton, inputs: ['variant', 'size'] }],
 	host: {
@@ -32,7 +32,7 @@ import { classes } from '@ui/utils';
 export class HlmCodeBlockCopyButton {
 	protected readonly _copied = signal(false);
 
-	protected readonly _icon = computed(() => (this._copied() ? 'lucideCheck' : 'lucideCopy'));
+	protected readonly _icon = computed(() => (this._copied() ? 'phosphorCheck' : 'phosphorCopy'));
 
 	public readonly value = input<string>('');
 	public readonly copyText = input<string>('Copy');
@@ -41,7 +41,7 @@ export class HlmCodeBlockCopyButton {
 	protected readonly _ariaLabel = computed(() => (this._copied() ? this.copiedText() : this.copyText()));
 
 	constructor() {
-		classes(() => '');
+		classes(() => 'hover:bg-foreground/5 dark:hover:bg-foreground/10');
 
 		effect((onCleanup) => {
 			if (!this._copied()) return;

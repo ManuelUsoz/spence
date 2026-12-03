@@ -10,6 +10,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmSheetDescription {
 	constructor() {
-		classes(() => 'text-muted-foreground text-xs/relaxed');
+		classes(() => 'text-muted-foreground text-sm');
 	}
 }

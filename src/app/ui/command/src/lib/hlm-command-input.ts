@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideSearch } from '@ng-icons/lucide';
+import { phosphorMagnifyingGlass } from '@ng-icons/phosphor-icons/regular';
 import { BrnCommandInput } from '@spartan-ng/brain/command';
 import { HlmInputGroupImports } from '@ui/input-group';
 import { classes } from '@ui/utils';
@@ -9,23 +9,23 @@ import { classes } from '@ui/utils';
 	selector: 'hlm-command-input',
 	exportAs: 'hlmCommandInput',
 	imports: [HlmInputGroupImports, NgIcon, BrnCommandInput],
-	providers: [provideIcons({ lucideSearch })],
+	providers: [provideIcons({ phosphorMagnifyingGlass })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	host: {
 		'data-slot': 'command-input-wrapper',
 	},
 	template: `
-		<hlm-input-group class="bg-input/20 dark:bg-input/30 h-8!">
+		<hlm-input-group class="bg-input/50 h-9">
 			<input
 				brnCommandInput
 				data-slot="command-input"
-				class="w-full text-xs/relaxed outline-hidden disabled:cursor-not-allowed disabled:opacity-50"
+				class="w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50"
 				[id]="inputId()"
 				[placeholder]="placeholder()"
 			/>
 
 			<hlm-input-group-addon>
-				<ng-icon name="lucideSearch" class="shrink-0 text-[length:--spacing(3.5)] opacity-50" />
+				<ng-icon name="phosphorMagnifyingGlass" class="shrink-0 text-[length:--spacing(4)] opacity-50" />
 			</hlm-input-group-addon>
 		</hlm-input-group>
 	`,

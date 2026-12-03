@@ -11,7 +11,7 @@ import {
 import { Effect, Stream } from 'effect';
 import { NgTemplateOutlet } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleDot } from '@ng-icons/lucide';
+import { phosphorRecord } from '@ng-icons/phosphor-icons/regular';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmBreadcrumbImports } from '@ui/breadcrumb';
 import { HlmButtonImports } from '@ui/button';
@@ -42,7 +42,7 @@ import { SettingsState } from './settings-state';
     NgIcon,
     NgTemplateOutlet,
   ],
-  providers: [provideIcons({ lucideCircleDot })],
+  providers: [provideIcons({ phosphorRecord })],
   host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -168,7 +168,7 @@ import { SettingsState } from './settings-state';
         current.status !== 'scope-missing'
       ) {
         <app-list-view-empty data-testid="issues-guidance">
-          <ng-icon empty-icon name="lucideCircleDot" size="22" aria-hidden="true" />
+          <ng-icon empty-icon name="phosphorRecord" size="22" aria-hidden="true" />
           <span empty-title>{{ guidanceTitle() }}</span>
           @if (current.status === 'unbound') {
             <p empty-description class="text-muted-foreground text-sm" i18n>

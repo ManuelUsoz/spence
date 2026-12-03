@@ -3,7 +3,7 @@ import type { ComponentType } from '@angular/cdk/portal';
 import { NgComponentOutlet } from '@angular/common';
 import { booleanAttribute, ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideX } from '@ng-icons/lucide';
+import { phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '@ui/button';
 
@@ -21,7 +21,7 @@ type HlmDialogContentContext = {
 	selector: 'hlm-dialog-content',
 	exportAs: 'hlmDialogContent',
 	imports: [NgComponentOutlet, HlmButton, HlmDialogClose, NgIcon],
-	providers: [provideIcons({ lucideX })],
+	providers: [provideIcons({ phosphorX })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	host: {
 		'data-slot': 'dialog-content',
@@ -35,9 +35,9 @@ type HlmDialogContentContext = {
 		}
 
 		@if (showCloseButton()) {
-			<button hlmBtn variant="ghost" size="icon-sm" class="absolute end-2 top-2" hlmDialogClose>
+			<button hlmBtn variant="ghost" size="icon-sm" class="bg-secondary absolute end-4 top-4" hlmDialogClose>
 				<span class="sr-only">{{ closeLabel() }}</span>
-				<ng-icon name="lucideX" />
+				<ng-icon name="phosphorX" />
 			</button>
 		}
 	`,
@@ -58,7 +58,7 @@ export class HlmDialogContent {
 
 	constructor() {
 		classes(() => [
-			'bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-xs/relaxed ring-1 duration-100 sm:max-w-sm relative mx-auto w-[calc(100vw-2rem)] outline-none sm:mx-0',
+			'bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/5 dark:ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-6 rounded-4xl p-6 text-sm shadow-xl ring-1 duration-100 sm:max-w-md relative mx-auto w-[calc(100vw-2rem)] outline-none sm:mx-0',
 			this._dynamicComponentClass,
 		]);
 	}

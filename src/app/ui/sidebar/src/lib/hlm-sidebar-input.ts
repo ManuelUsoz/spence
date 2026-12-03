@@ -13,6 +13,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmSidebarInput {
 	constructor() {
-		classes(() => 'bg-muted/20 dark:bg-muted/30 border-input h-8 w-full');
+		classes(() => 'bg-input/50 h-8 w-full shadow-none');
 	}
 }

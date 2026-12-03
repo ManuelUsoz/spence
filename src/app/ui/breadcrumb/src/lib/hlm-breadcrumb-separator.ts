@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronRight } from '@ng-icons/lucide';
+import { phosphorCaretRight } from '@ng-icons/phosphor-icons/regular';
 import { classes } from '@ui/utils';
 
 @Component({
@@ -8,7 +8,7 @@ import { classes } from '@ui/utils';
 	selector: '[hlmBreadcrumbSeparator]',
 	exportAs: 'hlmBreadcrumbSeparator',
 	imports: [NgIcon],
-	providers: [provideIcons({ lucideChevronRight })],
+	providers: [provideIcons({ phosphorCaretRight })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	host: {
 		'data-slot': 'breadcrumb-separator',
@@ -17,7 +17,7 @@ import { classes } from '@ui/utils';
 	},
 	template: `
 		<ng-content>
-			<ng-icon name="lucideChevronRight" />
+			<ng-icon name="phosphorCaretRight" />
 		</ng-content>
 	`,
 })

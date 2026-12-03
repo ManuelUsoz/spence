@@ -9,12 +9,11 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  lucideExternalLink,
-  lucideGitMerge,
-  lucideGitPullRequest,
-  lucideGitPullRequestClosed,
-  lucideGitPullRequestDraft,
-} from '@ng-icons/lucide';
+  phosphorArrowSquareOut,
+  phosphorGitDiff,
+  phosphorGitMerge,
+  phosphorGitPullRequest,
+} from '@ng-icons/phosphor-icons/regular';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
 import { parsePullRequestUrl } from '../../../shared/pull-requests/pr-url';
 import type {
@@ -39,15 +38,15 @@ const prStateLabel = (state: PullRequestState): string => {
 const prStateIcon = (state: PullRequestState | undefined): string => {
   switch (state) {
     case 'open':
-      return 'lucideGitPullRequest';
+      return 'phosphorGitPullRequest';
     case 'draft':
-      return 'lucideGitPullRequestDraft';
+      return 'phosphorGitDiff';
     case 'merged':
-      return 'lucideGitMerge';
+      return 'phosphorGitMerge';
     case 'closed':
-      return 'lucideGitPullRequestClosed';
+      return 'phosphorGitPullRequest';
     case undefined:
-      return 'lucideGitPullRequest';
+      return 'phosphorGitPullRequest';
   }
 };
 
@@ -97,11 +96,10 @@ const isRedundantLabel = (
   imports: [NgIcon],
   providers: [
     provideIcons({
-      lucideExternalLink,
-      lucideGitMerge,
-      lucideGitPullRequest,
-      lucideGitPullRequestClosed,
-      lucideGitPullRequestDraft,
+      phosphorArrowSquareOut,
+      phosphorGitDiff,
+      phosphorGitMerge,
+      phosphorGitPullRequest,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -136,7 +134,7 @@ const isRedundantLabel = (
         }
         @if (!matchesActiveProject()) {
           <ng-icon
-            name="lucideExternalLink"
+            name="phosphorArrowSquareOut"
             size="11"
             class="text-muted-foreground shrink-0"
             aria-hidden="true"

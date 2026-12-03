@@ -28,7 +28,7 @@ const DEFAULTS: SettingsValue = {
   pullRequests: DEFAULT_PULL_REQUEST_SETTINGS,
   language: 'system',
   theme: 'system',
-  fontPreset: 'goeist',
+  fontPreset: 'soft-serif',
   chatBackgroundMode: 'solid',
   chatBackgroundId: DEFAULT_WALLPAPER_ID,
   customWallpapers: [],

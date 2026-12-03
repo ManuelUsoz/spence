@@ -18,7 +18,7 @@ import {
   type Settings,
 } from '../../../../shared/settings/settings.rpc';
 import { ChatBackgrounds } from '../../../core/chat-backgrounds';
-import { fontPresetOf } from '../../../core/font-presets';
+import { DEFAULT_FONT_PRESET, fontPresetOf } from '../../../core/font-presets';
 import { FontPresetDialog } from './font-preset-dialog';
 import { SettingsRow } from './settings-row';
 import { SettingsStore } from './settings-store';
@@ -113,7 +113,7 @@ const createWallpaperId = (): string =>
       </app-settings-row>
       <app-font-preset-dialog
         [open]="fontsOpen()"
-        [current]="current.settings.fontPreset ?? 'goeist'"
+        [current]="current.settings.fontPreset ?? defaultFontPreset"
         (applied)="onFontPreset($event)"
         (closed)="fontsOpen.set(false)"
       />
@@ -427,6 +427,8 @@ export class SettingsGeneral {
   protected fontLabel(settings: Settings): string {
     return fontPresetOf(settings.fontPreset).label;
   }
+
+  protected readonly defaultFontPreset = DEFAULT_FONT_PRESET;
 
   protected onFontPreset(value: unknown): void {
     if (isFontPreset(value)) void this.store.change({ fontPreset: value });

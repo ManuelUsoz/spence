@@ -1,6 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleDot, lucideGauge, lucideGitBranch } from '@ng-icons/lucide';
+import {
+  phosphorChat,
+  phosphorGauge,
+  phosphorGearSix,
+  phosphorGitBranch,
+  phosphorGitPullRequest,
+  phosphorRecord,
+  phosphorTerminal,
+} from '@ng-icons/phosphor-icons/regular';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Keymap } from '../../core/keymap';
@@ -28,7 +36,17 @@ export interface RailNavItem {
 @Component({
   selector: 'app-workspace-rail',
   imports: [HlmKbdImports, HlmTooltipImports, NgIcon],
-  providers: [provideIcons({ lucideCircleDot, lucideGauge, lucideGitBranch })],
+  providers: [
+    provideIcons({
+      phosphorChat,
+      phosphorGauge,
+      phosphorGearSix,
+      phosphorGitBranch,
+      phosphorGitPullRequest,
+      phosphorRecord,
+      phosphorTerminal,
+    }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'relative z-20 flex h-full w-(--workspace-rail-width) shrink-0 bg-(--workspace-frame)',
@@ -55,56 +73,19 @@ export interface RailNavItem {
         >
           @switch (item.id) {
             @case ('sessions') {
-              <svg
-                class="size-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
+              <ng-icon name="phosphorChat" size="16" aria-hidden="true" />
             }
             @case ('worktrees') {
-              <ng-icon name="lucideGitBranch" size="16" aria-hidden="true" />
+              <ng-icon name="phosphorGitBranch" size="16" aria-hidden="true" />
             }
             @case ('terminals') {
-              <svg
-                class="size-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" x2="20" y1="19" y2="19" />
-              </svg>
+              <ng-icon name="phosphorTerminal" size="16" aria-hidden="true" />
             }
             @case ('issues') {
-              <ng-icon name="lucideCircleDot" size="16" aria-hidden="true" />
+              <ng-icon name="phosphorRecord" size="16" aria-hidden="true" />
             }
             @case ('pull-requests') {
-              <svg
-                class="size-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="18" cy="18" r="3" />
-                <circle cx="6" cy="6" r="3" />
-                <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-                <line x1="6" x2="6" y1="9" y2="21" />
-              </svg>
+              <ng-icon name="phosphorGitPullRequest" size="16" aria-hidden="true" />
               @if (item.badge !== undefined && item.badge > 0) {
                 <span
                   data-testid="rail-nav-pull-requests-badge"
@@ -137,7 +118,7 @@ export interface RailNavItem {
         "
         (click)="openUsage()"
       >
-        <ng-icon name="lucideGauge" size="16" aria-hidden="true" />
+        <ng-icon name="phosphorGauge" size="16" aria-hidden="true" />
       </button>
 
       <button
@@ -155,21 +136,7 @@ export interface RailNavItem {
         "
         (click)="settings.toggle()"
       >
-        <svg
-          class="size-4 shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
-          />
-          <circle cx="12" cy="12" r="3" />
-        </svg>
+        <ng-icon name="phosphorGearSix" size="16" aria-hidden="true" />
       </button>
     </nav>
 

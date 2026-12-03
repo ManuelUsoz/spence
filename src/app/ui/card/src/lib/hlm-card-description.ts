@@ -8,6 +8,6 @@ import { classes } from '@ui/utils';
 })
 export class HlmCardDescription {
 	constructor() {
-		classes(() => 'text-muted-foreground text-xs/relaxed');
+		classes(() => 'text-muted-foreground text-sm');
 	}
 }
