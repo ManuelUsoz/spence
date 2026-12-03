@@ -1946,6 +1946,26 @@
         <source>Could not copy Project files.</source>
         <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
+      <trans-unit id="session.contextRing.quotaResetsNow" datatype="html">
+        <source>Resets now</source>
+        <target>Se reinicia ahora</target>
+      </trans-unit>
+      <trans-unit id="session.contextRing.quotaResetsSoon" datatype="html">
+        <source>Resets in &lt;1m</source>
+        <target>Se reinicia en &lt;1m</target>
+      </trans-unit>
+      <trans-unit id="session.contextRing.quotaResetsIn" datatype="html">
+        <source>Resets in <x id="duration" equiv-text="duration"/></source>
+        <target>Se reinicia en <x id="duration" equiv-text="duration"/></target>
+      </trans-unit>
+      <trans-unit id="session.contextRing.quotaHeading" datatype="html">
+        <source>Quota</source>
+        <target>Cuota</target>
+      </trans-unit>
+      <trans-unit id="session.contextRing.quotaRemaining" datatype="html">
+        <source><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% left</source>
+        <target><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% restante</target>
+      </trans-unit>
       <trans-unit id="session.contextRing.exactValues" datatype="html">
         <source>Exact values: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</source>
         <target>Valores exactos: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</target>

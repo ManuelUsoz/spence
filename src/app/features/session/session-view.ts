@@ -2067,7 +2067,7 @@ function greetingFor(hour: number): string {
                   [usage]="contextUsage()"
                   [agentName]="agentName()"
                   [agentId]="activeAgent()"
-                  [modelId]="model()"
+                  [modelId]="model()?.value"
                   [deviceId]="owningDeviceId()"
                 />
                 @if (running() || compacting()) {
