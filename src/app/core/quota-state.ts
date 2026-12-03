@@ -1,7 +1,7 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Cause, Effect, Predicate } from 'effect';
 import type { AgentId } from '../../shared/agents/agents.rpc';
-import type { DeviceId } from '../../shared/devices/devices.rpc';
+import { DeviceId } from '../../shared/devices/devices.rpc';
 import {
   agentIdOfQuotaStatus,
   type AgentQuotaStatus,
@@ -13,6 +13,14 @@ import { EffectRuntime } from './effect-runtime';
 
 const LOCAL_KEY = '__local__';
 const keyOf = (deviceId: DeviceId | null): string => deviceId ?? LOCAL_KEY;
+const deviceIdOfKey = (key: string): DeviceId | null =>
+  key === LOCAL_KEY ? null : DeviceId.make(key);
+
+/** A cached Quota snapshot paired with its owning Device (`null` for Local). */
+export interface QuotaDeviceSnapshot {
+  readonly deviceId: DeviceId | null;
+  readonly snapshot: QuotaSnapshot;
+}
 
 /** Classified failure when fetching a Device's Quota snapshot. */
 export interface QuotaLoadError {
@@ -48,6 +56,14 @@ export class QuotaState {
   private readonly snapshots = signal<ReadonlyMap<string, QuotaSnapshot>>(new Map());
   private readonly loadingKeys = signal<ReadonlySet<string>>(new Set());
   private readonly errors = signal<ReadonlyMap<string, QuotaLoadError>>(new Map());
+
+  /** All cached Quota snapshots across Local and Paired devices. */
+  readonly entries = computed<ReadonlyArray<QuotaDeviceSnapshot>>(() =>
+    Array.from(this.snapshots().entries(), ([key, snapshot]) => ({
+      deviceId: deviceIdOfKey(key),
+      snapshot,
+    })),
+  );
 
   snapshotFor(deviceId: DeviceId | null = null): QuotaSnapshot | null {
     return this.snapshots().get(keyOf(deviceId)) ?? null;
