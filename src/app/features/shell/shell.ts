@@ -49,6 +49,7 @@ import { type DeviceProject, ProjectsState } from './projects-state';
 import { SendToSessionDialog } from './send-to-session-dialog';
 import { SessionConfirmDialog } from './session-confirm-dialog';
 import { AgentInstallNotifications } from './agent-install-notifications';
+import { LowQuotaNotifications } from './low-quota-notifications';
 import { SessionNotifications } from './session-notifications';
 import { SessionsState } from './sessions-state';
 import { SettingsPage } from './settings/settings-page';
@@ -101,7 +102,7 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     SessionConfirmDialog,
     SendToSessionDialog,
   ],
-  providers: [SessionNotifications, AgentInstallNotifications],
+  providers: [SessionNotifications, AgentInstallNotifications, LowQuotaNotifications],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div hlmSidebarWrapper class="h-svh min-h-0 flex-col overflow-hidden bg-(--workspace-frame)">
@@ -310,6 +311,7 @@ export class Shell {
   protected readonly fonts = inject(FontPresets);
   protected readonly notifications = inject(SessionNotifications);
   protected readonly installNotifications = inject(AgentInstallNotifications);
+  protected readonly lowQuotaNotifications = inject(LowQuotaNotifications);
   private readonly browser = inject(BrowserPaneState);
   private readonly document = inject(DOCUMENT);
   protected readonly settings = inject(SettingsState);
