@@ -35,7 +35,7 @@ const availableStatus = (
   _tag: 'available',
   quota: {
     agentId,
-    plan: 'Max',
+    subscriptionLabel: 'Max',
     windows: [...windows],
     fetchedAt: Date.now(),
   },

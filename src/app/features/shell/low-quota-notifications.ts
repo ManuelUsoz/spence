@@ -3,6 +3,7 @@ import { toast } from '@ui/toast';
 import type { AgentId } from '../../../shared/agents/agents.rpc';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
 import type { QuotaWindow } from '../../../shared/quota/quota.rpc';
+import { formatAgentName, formatResetCountdown } from '../../core/quota-format';
 import { QuotaState } from '../../core/quota-state';
 import { UsageState } from '../../core/usage-state';
 import { SettingsState } from './settings-state';
@@ -11,33 +12,6 @@ const LOW_QUOTA_THRESHOLD_PERCENT = 15;
 const EXHAUSTED_THRESHOLD_PERCENT = 0;
 
 type QuotaThreshold = 'low' | 'exhausted';
-
-const AGENT_NAMES: Readonly<Record<string, string>> = {
-  antigravity: 'Antigravity',
-  claude: 'Claude',
-  codex: 'Codex',
-};
-
-const formatAgentName = (agentId: AgentId): string =>
-  AGENT_NAMES[agentId] ?? agentId.charAt(0).toUpperCase() + agentId.slice(1);
-
-const formatResetText = (window: QuotaWindow, nowMs: number): string | null => {
-  if (window.resetsAt !== undefined) {
-    const targetMs = Date.parse(window.resetsAt);
-    if (!Number.isNaN(targetMs)) {
-      const diffMs = targetMs - nowMs;
-      if (diffMs <= 0) return $localize`Resets soon`;
-      const totalMinutes = Math.ceil(diffMs / 60_000);
-      const days = Math.floor(totalMinutes / (24 * 60));
-      const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-      const minutes = totalMinutes % 60;
-      if (days > 0) return $localize`Resets in ${days}d ${hours}h`;
-      if (hours > 0) return $localize`Resets in ${hours}h ${minutes}m`;
-      return $localize`Resets in ${minutes}m`;
-    }
-  }
-  return window.resetLabel ?? null;
-};
 
 const cycleKeyOf = (
   deviceId: DeviceId | null,
@@ -117,7 +91,7 @@ export class LowQuotaNotifications {
       threshold === 'exhausted'
         ? $localize`${agentName} ${window.label} quota exhausted`
         : $localize`${agentName} ${window.label} quota low (${remainingRounded}% left)`;
-    const resetText = formatResetText(window, nowMs);
+    const resetText = formatResetCountdown(window, nowMs);
     const description =
       resetText ??
       (threshold === 'exhausted'

@@ -1,4 +1,4 @@
-import { Clock, Context, Data, Effect, Layer, Option } from 'effect';
+import { Clock, Context, Effect, Layer, Option, Schema } from 'effect';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import type { AgentQuota, QuotaExtraUsage, QuotaWindow } from '../../src/shared/quota/quota.rpc';
 import { execStdout, system32 } from '../agents/exec';
@@ -7,17 +7,21 @@ import { MergedPath, PathSources } from '../agents/merged-path';
 import { resolveExecutable, resolveNativeOverride } from '../agents/resolve';
 import { parseSemver, qualifyVersion } from '../agents/version';
 import { Settings } from '../settings/settings';
+import { clampPercent, isRecord, readFiniteNumber, readNonEmptyString } from './parse';
 import type { QuotaAdapter, QuotaAdapterResult } from './port';
 
 export const ANTIGRAVITY_AGENT_ID = AgentId.make('antigravity');
 export const ANTIGRAVITY_QUOTA_MIN_VERSION = '1.5.22';
 
-export class AntigravityExecError extends Data.TaggedError('AntigravityExecError')<{
-  readonly reason: 'ExecFailed';
-  readonly detail: string;
-  readonly stderr?: string;
-  readonly code?: number;
-}> {}
+export class AntigravityExecError extends Schema.TaggedError<AntigravityExecError>()(
+  'AntigravityExecError',
+  {
+    reason: Schema.Literals(['ExecFailed']),
+    detail: Schema.String,
+    stderr: Schema.optionalKey(Schema.String),
+    code: Schema.optionalKey(Schema.Number),
+  },
+) {}
 
 export interface AntigravityExecShape {
   readonly resolveBinary: Effect.Effect<Option.Option<string>>;
@@ -103,43 +107,16 @@ export const layerAntigravityExecLive = Layer.effect(
   }),
 );
 
-const clampPercent = (n: number): number => Math.max(0, Math.min(100, Math.round(n)));
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
-const readString = (
-  obj: Record<string, unknown>,
-  ...keys: ReadonlyArray<string>
-): string | undefined => {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === 'string' && val.trim() !== '') return val.trim();
-  }
-  return undefined;
-};
-
-const readNumber = (
-  obj: Record<string, unknown>,
-  ...keys: ReadonlyArray<string>
-): number | undefined => {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === 'number' && Number.isFinite(val)) return val;
-  }
-  return undefined;
-};
-
 const parseWindow = (raw: unknown, index: number): QuotaWindow | undefined => {
   if (!isRecord(raw)) return undefined;
-  const remainingRaw = readNumber(
+  const remainingRaw = readFiniteNumber(
     raw,
     'remainingPercent',
     'remaining_percent',
     'remainingPercentage',
     'remaining_percentage',
   );
-  const usedRaw = readNumber(
+  const usedRaw = readFiniteNumber(
     raw,
     'usedPercent',
     'used_percent',
@@ -155,15 +132,24 @@ const parseWindow = (raw: unknown, index: number): QuotaWindow | undefined => {
   const usedPercent =
     usedRaw !== undefined ? clampPercent(usedRaw) : clampPercent(100 - remainingPercent);
 
-  const modelId = readString(raw, 'modelId', 'model_id', 'model');
-  const modelLabel = readString(raw, 'modelLabel', 'model_label', 'modelName', 'model_name');
+  const modelId = readNonEmptyString(raw, 'modelId', 'model_id', 'model');
+  const modelLabel = readNonEmptyString(
+    raw,
+    'modelLabel',
+    'model_label',
+    'modelName',
+    'model_name',
+  );
   const label =
-    readString(raw, 'label', 'name', 'title') ?? modelLabel ?? modelId ?? `Window ${index + 1}`;
+    readNonEmptyString(raw, 'label', 'name', 'title') ??
+    modelLabel ??
+    modelId ??
+    `Window ${index + 1}`;
   const id =
-    readString(raw, 'id', 'key') ??
+    readNonEmptyString(raw, 'id', 'key') ??
     (modelId !== undefined ? `model:${modelId}` : `window-${index}`);
-  const resetsAt = readString(raw, 'resetsAt', 'resets_at', 'resetAt', 'reset_at');
-  const resetLabel = readString(raw, 'resetLabel', 'reset_label', 'resetIn', 'reset_in');
+  const resetsAt = readNonEmptyString(raw, 'resetsAt', 'resets_at', 'resetAt', 'reset_at');
+  const resetLabel = readNonEmptyString(raw, 'resetLabel', 'reset_label', 'resetIn', 'reset_in');
 
   const scope =
     modelId !== undefined
@@ -188,10 +174,10 @@ const parseWindow = (raw: unknown, index: number): QuotaWindow | undefined => {
 const parseExtraUsage = (raw: unknown): QuotaExtraUsage | undefined => {
   if (!isRecord(raw)) return undefined;
   const enabled = typeof raw['enabled'] === 'boolean' ? raw['enabled'] : true;
-  const usedAmount = readNumber(raw, 'usedAmount', 'used_amount', 'used');
-  const limitAmount = readNumber(raw, 'limitAmount', 'limit_amount', 'limit');
-  const currency = readString(raw, 'currency');
-  const label = readString(raw, 'label', 'name');
+  const usedAmount = readFiniteNumber(raw, 'usedAmount', 'used_amount', 'used');
+  const limitAmount = readFiniteNumber(raw, 'limitAmount', 'limit_amount', 'limit');
+  const currency = readNonEmptyString(raw, 'currency');
+  const label = readNonEmptyString(raw, 'label', 'name');
   return {
     enabled,
     ...(usedAmount !== undefined ? { usedAmount } : {}),
@@ -217,7 +203,13 @@ export const parseAntigravityUsageJson = (
     return { _tag: 'transient', detail: 'Unexpected payload returned by agy usage --json.' };
   }
 
-  const plan = readString(parsed, 'plan', 'tier', 'subscription', 'subscriptionTier');
+  const subscriptionLabel = readNonEmptyString(
+    parsed,
+    'plan',
+    'tier',
+    'subscription',
+    'subscriptionTier',
+  );
   const rawWindows = Array.isArray(parsed['windows'])
     ? parsed['windows']
     : Array.isArray(parsed['models'])
@@ -236,7 +228,7 @@ export const parseAntigravityUsageJson = (
 
   const quota: AgentQuota = {
     agentId: ANTIGRAVITY_AGENT_ID,
-    ...(plan !== undefined ? { plan } : {}),
+    ...(subscriptionLabel !== undefined ? { subscriptionLabel } : {}),
     windows,
     ...(extraUsage !== undefined ? { extraUsage } : {}),
     fetchedAt,
@@ -285,43 +277,47 @@ const classifyExecError = (
   return { _tag: 'transient', detail: err.detail };
 };
 
-export const makeAntigravityQuotaAdapter = (exec: AntigravityExecShape): QuotaAdapter => ({
-  agentId: ANTIGRAVITY_AGENT_ID,
-  fetch: Effect.gen(function* () {
-    const binaryOption = yield* exec.resolveBinary;
-    if (Option.isNone(binaryOption)) {
-      return { _tag: 'notInstalled' };
-    }
-    const binaryPath = binaryOption.value;
+export const makeAntigravityQuotaAdapter: Effect.Effect<QuotaAdapter, never, AntigravityExec> =
+  Effect.gen(function* () {
+    const exec = yield* AntigravityExec;
+    return {
+      agentId: ANTIGRAVITY_AGENT_ID,
+      fetch: Effect.gen(function* () {
+        const binaryOption = yield* exec.resolveBinary;
+        if (Option.isNone(binaryOption)) {
+          return { _tag: 'notInstalled' };
+        }
+        const binaryPath = binaryOption.value;
 
-    const versionOption = yield* exec.checkVersion(binaryPath);
-    const installedVersion = Option.getOrUndefined(versionOption);
-    if (installedVersion !== undefined) {
-      const qualified = qualifyVersion(installedVersion, {
-        kind: 'min',
-        version: ANTIGRAVITY_QUOTA_MIN_VERSION,
-      });
-      if (qualified !== 'qualified') {
-        return {
-          _tag: 'updateRequired',
-          minimumVersion: ANTIGRAVITY_QUOTA_MIN_VERSION,
-          installedVersion,
-        };
-      }
-    }
+        const versionOption = yield* exec.checkVersion(binaryPath);
+        const installedVersion = Option.getOrUndefined(versionOption);
+        if (installedVersion !== undefined) {
+          const qualified = qualifyVersion(installedVersion, {
+            kind: 'min',
+            version: ANTIGRAVITY_QUOTA_MIN_VERSION,
+          });
+          if (qualified !== 'qualified') {
+            return {
+              _tag: 'updateRequired',
+              minimumVersion: ANTIGRAVITY_QUOTA_MIN_VERSION,
+              installedVersion,
+            };
+          }
+        }
 
-    const stdoutResult = yield* exec.runUsage(binaryPath).pipe(
-      Effect.map((stdout) => ({ _tag: 'stdout' as const, stdout })),
-      Effect.catchTag('AntigravityExecError', (err) =>
-        Effect.succeed({ _tag: 'err' as const, err }),
-      ),
-    );
+        const stdoutResult = yield* exec.runUsage(binaryPath).pipe(
+          Effect.map((stdout) => ({ _tag: 'stdout' as const, stdout })),
+          Effect.catchTag('AntigravityExecError', (err) =>
+            Effect.succeed({ _tag: 'err' as const, err }),
+          ),
+        );
 
-    if (stdoutResult._tag === 'err') {
-      return classifyExecError(stdoutResult.err, installedVersion);
-    }
+        if (stdoutResult._tag === 'err') {
+          return classifyExecError(stdoutResult.err, installedVersion);
+        }
 
-    const now = yield* Clock.currentTimeMillis;
-    return parseAntigravityUsageJson(stdoutResult.stdout, now);
-  }),
-});
+        const now = yield* Clock.currentTimeMillis;
+        return parseAntigravityUsageJson(stdoutResult.stdout, now);
+      }),
+    };
+  });

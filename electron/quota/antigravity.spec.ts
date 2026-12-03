@@ -1,36 +1,38 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Effect, Option } from 'effect';
+import { Effect, Layer, Option } from 'effect';
 import {
   ANTIGRAVITY_QUOTA_MIN_VERSION,
+  AntigravityExec,
   AntigravityExecError,
   makeAntigravityQuotaAdapter,
   type AntigravityExecShape,
 } from './antigravity';
 
-const stubExec = (overrides: Partial<AntigravityExecShape> = {}): AntigravityExecShape => ({
-  resolveBinary: Effect.succeed(Option.some('/usr/local/bin/agy')),
-  checkVersion: () => Effect.succeed(Option.some('1.5.22')),
-  runUsage: () => Effect.succeed(JSON.stringify({ plan: 'Pro', windows: [] })),
-  ...overrides,
-});
+const stubExecLayer = (overrides: Partial<AntigravityExecShape> = {}) =>
+  Layer.succeed(AntigravityExec, {
+    resolveBinary: Effect.succeed(Option.some('/usr/local/bin/agy')),
+    checkVersion: () => Effect.succeed(Option.some('1.5.22')),
+    runUsage: () => Effect.succeed(JSON.stringify({ plan: 'Pro', windows: [] })),
+    ...overrides,
+  });
+
+const fetchWith = (overrides: Partial<AntigravityExecShape> = {}) =>
+  makeAntigravityQuotaAdapter.pipe(
+    Effect.flatMap((adapter) => adapter.fetch),
+    Effect.provide(stubExecLayer(overrides)),
+  );
 
 describe('AntigravityQuotaAdapter', () => {
   it.effect('returns notInstalled when agy binary is not found', () =>
     Effect.gen(function* () {
-      const adapter = makeAntigravityQuotaAdapter(
-        stubExec({ resolveBinary: Effect.succeed(Option.none()) }),
-      );
-      const res = yield* adapter.fetch;
+      const res = yield* fetchWith({ resolveBinary: Effect.succeed(Option.none()) });
       expect(res).toEqual({ _tag: 'notInstalled' });
     }),
   );
 
   it.effect('returns updateRequired when agy version is older than 1.5.22', () =>
     Effect.gen(function* () {
-      const adapter = makeAntigravityQuotaAdapter(
-        stubExec({ checkVersion: () => Effect.succeed(Option.some('1.5.21')) }),
-      );
-      const res = yield* adapter.fetch;
+      const res = yield* fetchWith({ checkVersion: () => Effect.succeed(Option.some('1.5.21')) });
       expect(res).toEqual({
         _tag: 'updateRequired',
         minimumVersion: ANTIGRAVITY_QUOTA_MIN_VERSION,
@@ -65,13 +67,10 @@ describe('AntigravityQuotaAdapter', () => {
         },
       };
 
-      const adapter = makeAntigravityQuotaAdapter(
-        stubExec({ runUsage: () => Effect.succeed(JSON.stringify(payload)) }),
-      );
-      const res = yield* adapter.fetch;
+      const res = yield* fetchWith({ runUsage: () => Effect.succeed(JSON.stringify(payload)) });
       expect(res._tag).toBe('ok');
       if (res._tag === 'ok') {
-        expect(res.quota.plan).toBe('Google AI Ultra');
+        expect(res.quota.subscriptionLabel).toBe('Google AI Ultra');
         expect(res.quota.windows).toHaveLength(2);
         expect(res.quota.windows[0]).toMatchObject({
           id: '5h',
@@ -99,32 +98,26 @@ describe('AntigravityQuotaAdapter', () => {
 
   it.effect('maps auth errors to needsLogin and 429 to rateLimited', () =>
     Effect.gen(function* () {
-      const authAdapter = makeAntigravityQuotaAdapter(
-        stubExec({
-          runUsage: () =>
-            Effect.fail(
-              new AntigravityExecError({
-                reason: 'ExecFailed',
-                detail: '401 Unauthenticated: please sign in',
-              }),
-            ),
-        }),
-      );
-      const authRes = yield* authAdapter.fetch;
+      const authRes = yield* fetchWith({
+        runUsage: () =>
+          Effect.fail(
+            new AntigravityExecError({
+              reason: 'ExecFailed',
+              detail: '401 Unauthenticated: please sign in',
+            }),
+          ),
+      });
       expect(authRes._tag).toBe('needsLogin');
 
-      const rateAdapter = makeAntigravityQuotaAdapter(
-        stubExec({
-          runUsage: () =>
-            Effect.fail(
-              new AntigravityExecError({
-                reason: 'ExecFailed',
-                detail: 'HTTP 429 Too Many Requests',
-              }),
-            ),
-        }),
-      );
-      const rateRes = yield* rateAdapter.fetch;
+      const rateRes = yield* fetchWith({
+        runUsage: () =>
+          Effect.fail(
+            new AntigravityExecError({
+              reason: 'ExecFailed',
+              detail: 'HTTP 429 Too Many Requests',
+            }),
+          ),
+      });
       expect(rateRes._tag).toBe('rateLimited');
     }),
   );

@@ -1,24 +1,14 @@
 import { Effect, Layer } from 'effect';
 import { QuotaRpcs } from '../../src/shared/quota/quota.rpc';
-import { Agents } from '../agents/agents';
 import { layerMergedPathMain } from '../agents/e2e-agent';
 import { layerPathSources } from '../agents/merged-path';
+import { layerAntigravityExecLive, makeAntigravityQuotaAdapter } from '../quota/antigravity';
 import {
-  AntigravityExec,
-  layerAntigravityExecLive,
-  makeAntigravityQuotaAdapter,
-} from '../quota/antigravity';
-import {
-  ClaudeCredentials,
-  ClaudeHttp,
   layerClaudeCredentialsLive,
   layerClaudeHttpLive,
   makeClaudeQuotaAdapter,
 } from '../quota/claude';
 import {
-  CODEX_AGENT_ID,
-  CodexCredentialReader,
-  CodexHttpTransport,
   layerCodexCredentialReaderLive,
   layerCodexHttpTransportLive,
   makeCodexQuotaAdapter,
@@ -30,26 +20,7 @@ import { layerAgentsMain } from './agents';
 
 const layerQuotaAdaptersLive = Layer.effect(
   QuotaAdapters,
-  Effect.gen(function* () {
-    const agents = yield* Agents;
-    const agyExec = yield* AntigravityExec;
-    const claudeCredentials = yield* ClaudeCredentials;
-    const claudeHttp = yield* ClaudeHttp;
-    const codexCredentials = yield* CodexCredentialReader;
-    const codexTransport = yield* CodexHttpTransport;
-    const isCodexInstalled = agents.list.pipe(
-      Effect.map((listed) => listed.some((a) => a.id === CODEX_AGENT_ID && a.installed)),
-    );
-    return [
-      makeAntigravityQuotaAdapter(agyExec),
-      makeClaudeQuotaAdapter(claudeCredentials, claudeHttp),
-      makeCodexQuotaAdapter({
-        isInstalled: isCodexInstalled,
-        credentials: codexCredentials,
-        transport: codexTransport,
-      }),
-    ];
-  }),
+  Effect.all([makeAntigravityQuotaAdapter, makeClaudeQuotaAdapter, makeCodexQuotaAdapter]),
 ).pipe(
   Layer.provide(
     Layer.mergeAll(

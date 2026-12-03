@@ -34,7 +34,7 @@ describe('Quota over Remote', () => {
       Effect.gen(function* () {
         const hostQuota: AgentQuota = {
           agentId: ANTIGRAVITY,
-          plan: 'Host Ultra',
+          subscriptionLabel: 'Host Ultra',
           windows: [
             {
               id: '5h',
@@ -48,7 +48,7 @@ describe('Quota over Remote', () => {
         };
         const localQuota: AgentQuota = {
           agentId: ANTIGRAVITY,
-          plan: 'Local Pro',
+          subscriptionLabel: 'Local Pro',
           windows: [
             {
               id: '5h',

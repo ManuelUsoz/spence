@@ -15,7 +15,7 @@ const ANTIGRAVITY = AgentId.make('antigravity');
 
 const sampleQuota = (remainingPercent: number, fetchedAt = 1000): AgentQuota => ({
   agentId: ANTIGRAVITY,
-  plan: 'Pro',
+  subscriptionLabel: 'Pro',
   windows: [
     {
       id: 'primary',

@@ -1,9 +1,11 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import {
   CLAUDE_AGENT_ID,
   CLAUDE_OAUTH_BETA_HEADER,
   CLAUDE_USAGE_ENDPOINT,
+  ClaudeCredentials,
+  ClaudeHttp,
   ClaudeHttpError,
   makeClaudeQuotaAdapter,
   parseClaudeCredentialsJson,
@@ -12,58 +14,54 @@ import {
   type ClaudeHttpShape,
 } from './claude';
 
-const stubCredentials = (
-  overrides: Partial<ClaudeCredentialsShape> = {},
-): ClaudeCredentialsShape => ({
-  isInstalled: Effect.succeed(true),
-  read: Effect.succeed({
-    _tag: 'oauth',
-    credentials: { accessToken: 'test-token', subscriptionType: 'pro' },
-  }),
-  ...overrides,
-});
-
-const stubHttp = (overrides: Partial<ClaudeHttpShape> = {}): ClaudeHttpShape => ({
-  get: () => Effect.succeed({ status: 200, body: '{}' }),
-  ...overrides,
-});
+const fetchWith = (
+  credentialsOverrides: Partial<ClaudeCredentialsShape> = {},
+  httpOverrides: Partial<ClaudeHttpShape> = {},
+) =>
+  makeClaudeQuotaAdapter.pipe(
+    Effect.flatMap((adapter) => adapter.fetch),
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.succeed(ClaudeCredentials, {
+          isInstalled: Effect.succeed(true),
+          read: Effect.succeed({
+            _tag: 'oauth' as const,
+            credentials: { accessToken: 'test-token', subscriptionType: 'pro' },
+          }),
+          ...credentialsOverrides,
+        }),
+        Layer.succeed(ClaudeHttp, {
+          get: () => Effect.succeed({ status: 200, body: '{}' }),
+          ...httpOverrides,
+        }),
+      ),
+    ),
+  );
 
 describe('ClaudeQuotaAdapter', () => {
   it.effect('returns notInstalled when Claude is not installed', () =>
     Effect.gen(function* () {
-      const adapter = makeClaudeQuotaAdapter(
-        stubCredentials({ isInstalled: Effect.succeed(false) }),
-        stubHttp(),
-      );
-      const res = yield* adapter.fetch;
+      const res = yield* fetchWith({ isInstalled: Effect.succeed(false) });
       expect(res).toEqual({ _tag: 'notInstalled' });
     }),
   );
 
   it.effect('returns needsLogin when OAuth credentials are missing', () =>
     Effect.gen(function* () {
-      const adapter = makeClaudeQuotaAdapter(
-        stubCredentials({ read: Effect.succeed({ _tag: 'missing' }) }),
-        stubHttp(),
-      );
-      const res = yield* adapter.fetch;
+      const res = yield* fetchWith({ read: Effect.succeed({ _tag: 'missing' }) });
       expect(res._tag).toBe('needsLogin');
     }),
   );
 
   it.effect('returns noSubscriptionQuota when only ANTHROPIC_API_KEY is configured', () =>
     Effect.gen(function* () {
-      const adapter = makeClaudeQuotaAdapter(
-        stubCredentials({ read: Effect.succeed({ _tag: 'apiKeyOnly' }) }),
-        stubHttp(),
-      );
-      const res = yield* adapter.fetch;
+      const res = yield* fetchWith({ read: Effect.succeed({ _tag: 'apiKeyOnly' }) });
       expect(res._tag).toBe('noSubscriptionQuota');
     }),
   );
 
   it.effect(
-    'sends OAuth bearer + anthropic-beta headers and normalizes windows, plan, and extra usage',
+    'sends OAuth bearer + anthropic-beta headers and normalizes windows, subscriptionLabel, and extra usage',
     () =>
       Effect.gen(function* () {
         let captured: ClaudeHttpRequest | undefined;
@@ -92,8 +90,8 @@ describe('ClaudeQuotaAdapter', () => {
           },
         };
 
-        const adapter = makeClaudeQuotaAdapter(
-          stubCredentials({
+        const res = yield* fetchWith(
+          {
             read: Effect.succeed({
               _tag: 'oauth',
               credentials: {
@@ -102,16 +100,15 @@ describe('ClaudeQuotaAdapter', () => {
                 rateLimitTier: 'default_claude_max_20x',
               },
             }),
-          }),
-          stubHttp({
+          },
+          {
             get: (req) => {
               captured = req;
               return Effect.succeed({ status: 200, body: JSON.stringify(payload) });
             },
-          }),
+          },
         );
 
-        const res = yield* adapter.fetch;
         expect(captured).toEqual({
           url: CLAUDE_USAGE_ENDPOINT,
           headers: {
@@ -124,7 +121,7 @@ describe('ClaudeQuotaAdapter', () => {
         expect(res._tag).toBe('ok');
         if (res._tag === 'ok') {
           expect(res.quota.agentId).toBe(CLAUDE_AGENT_ID);
-          expect(res.quota.plan).toBe('Max 20x');
+          expect(res.quota.subscriptionLabel).toBe('Max 20x');
           expect(res.quota.windows).toHaveLength(4);
           expect(res.quota.windows[0]).toEqual({
             id: 'five_hour',
@@ -170,24 +167,20 @@ describe('ClaudeQuotaAdapter', () => {
 
   it.effect('maps HTTP 401 to needsLogin', () =>
     Effect.gen(function* () {
-      const adapter = makeClaudeQuotaAdapter(
-        stubCredentials(),
-        stubHttp({ get: () => Effect.succeed({ status: 401, body: '{"error":"unauthorized"}' }) }),
+      const res = yield* fetchWith(
+        {},
+        { get: () => Effect.succeed({ status: 401, body: '{"error":"unauthorized"}' }) },
       );
-      const res = yield* adapter.fetch;
       expect(res._tag).toBe('needsLogin');
     }),
   );
 
   it.effect('maps HTTP 429 to rateLimited and parses Retry-After seconds', () =>
     Effect.gen(function* () {
-      const adapter = makeClaudeQuotaAdapter(
-        stubCredentials(),
-        stubHttp({
-          get: () => Effect.succeed({ status: 429, body: '', retryAfter: '90' }),
-        }),
+      const res = yield* fetchWith(
+        {},
+        { get: () => Effect.succeed({ status: 429, body: '', retryAfter: '90' }) },
       );
-      const res = yield* adapter.fetch;
       expect(res._tag).toBe('rateLimited');
       if (res._tag === 'rateLimited') {
         expect(res.retryAfterMs).toBe(90_000);
@@ -197,26 +190,25 @@ describe('ClaudeQuotaAdapter', () => {
 
   it.effect('maps HTTP 5xx, network errors, and invalid JSON to transient', () =>
     Effect.gen(function* () {
-      const serverErrAdapter = makeClaudeQuotaAdapter(
-        stubCredentials(),
-        stubHttp({ get: () => Effect.succeed({ status: 503, body: 'unavailable' }) }),
-      );
-      expect((yield* serverErrAdapter.fetch)._tag).toBe('transient');
+      expect(
+        (yield* fetchWith({}, { get: () => Effect.succeed({ status: 503, body: 'unavailable' }) }))
+          ._tag,
+      ).toBe('transient');
 
-      const networkErrAdapter = makeClaudeQuotaAdapter(
-        stubCredentials(),
-        stubHttp({
-          get: () =>
-            Effect.fail(new ClaudeHttpError({ reason: 'NetworkError', detail: 'ECONNRESET' })),
-        }),
-      );
-      expect((yield* networkErrAdapter.fetch)._tag).toBe('transient');
+      expect(
+        (yield* fetchWith(
+          {},
+          {
+            get: () =>
+              Effect.fail(new ClaudeHttpError({ reason: 'NetworkError', detail: 'ECONNRESET' })),
+          },
+        ))._tag,
+      ).toBe('transient');
 
-      const badJsonAdapter = makeClaudeQuotaAdapter(
-        stubCredentials(),
-        stubHttp({ get: () => Effect.succeed({ status: 200, body: 'not-json' }) }),
-      );
-      expect((yield* badJsonAdapter.fetch)._tag).toBe('transient');
+      expect(
+        (yield* fetchWith({}, { get: () => Effect.succeed({ status: 200, body: 'not-json' }) }))
+          ._tag,
+      ).toBe('transient');
     }),
   );
 

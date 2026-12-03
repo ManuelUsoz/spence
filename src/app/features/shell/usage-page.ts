@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  LOCALE_ID,
+} from '@angular/core';
 import { AgentTile } from '@ui/agent-tile';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
@@ -12,40 +19,19 @@ import {
   agentIdOfQuotaStatus,
   type AgentQuotaStatus,
   type QuotaExtraUsage,
+  type QuotaStaleInfo,
   type QuotaWindow,
 } from '../../../shared/quota/quota.rpc';
+import {
+  formatAgentName,
+  formatCompactDuration,
+  formatResetCountdown,
+} from '../../core/quota-format';
 import { QuotaState } from '../../core/quota-state';
 import { RemoteDevices } from '../../core/remote-devices';
 import { UsageState } from '../../core/usage-state';
 
 const LOCAL_DEVICE_VALUE = '__local__';
-
-const AGENT_NAMES: Readonly<Record<string, string>> = {
-  antigravity: 'Antigravity',
-  claude: 'Claude',
-  codex: 'Codex',
-};
-
-const formatAgentName = (agentId: AgentId): string =>
-  AGENT_NAMES[agentId] ?? agentId.charAt(0).toUpperCase() + agentId.slice(1);
-
-const formatResetCountdown = (window: QuotaWindow, nowMs: number): string | null => {
-  if (window.resetsAt !== undefined) {
-    const targetMs = Date.parse(window.resetsAt);
-    if (!Number.isNaN(targetMs)) {
-      const diffMs = targetMs - nowMs;
-      if (diffMs <= 0) return 'Resets soon';
-      const totalMinutes = Math.ceil(diffMs / 60_000);
-      const days = Math.floor(totalMinutes / (24 * 60));
-      const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-      const minutes = totalMinutes % 60;
-      if (days > 0) return `Resets in ${days}d ${hours}h`;
-      if (hours > 0) return `Resets in ${hours}h ${minutes}m`;
-      return `Resets in ${minutes}m`;
-    }
-  }
-  return window.resetLabel ?? null;
-};
 
 const formatExtraUsage = (extra: QuotaExtraUsage): string => {
   const currency = extra.currency ?? 'USD';
@@ -244,8 +230,10 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                           <app-agent-tile [agentId]="id" [name]="name" size="md" />
                           <h3 hlmCardTitle class="truncate text-sm font-medium">{{ name }}</h3>
                         </div>
-                        @if (status.quota.plan; as plan) {
-                          <span hlmBadge variant="secondary" class="shrink-0">{{ plan }}</span>
+                        @if (status.quota.subscriptionLabel; as subscriptionLabel) {
+                          <span hlmBadge variant="secondary" class="shrink-0">{{
+                            subscriptionLabel
+                          }}</span>
                         }
                       </div>
 
@@ -341,11 +329,7 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                             [attr.data-testid]="'quota-stale-' + id"
                           >
                             <span class="text-attention">
-                              {{
-                                stale.reason === 'rateLimited'
-                                  ? 'Rate limited — showing cached reading'
-                                  : 'Refresh failed — showing cached reading'
-                              }}
+                              {{ staleMessage(status.quota.fetchedAt, stale) }}
                             </span>
                             <button
                               hlmBtn
@@ -489,6 +473,15 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
                 }
               }
             </div>
+          } @else if (error() === null) {
+            <section hlmCard data-testid="usage-empty">
+              <div hlmCardHeader class="pb-2">
+                <h3 hlmCardTitle class="text-sm font-medium" i18n>No Agents available</h3>
+              </div>
+              <div hlmCardContent class="text-muted-foreground text-sm" i18n>
+                No Subscription quota sources were found for this Device.
+              </div>
+            </section>
           }
         }
       </section>
@@ -499,6 +492,11 @@ export class UsagePage {
   protected readonly usageState = inject(UsageState);
   protected readonly quotaState = inject(QuotaState);
   protected readonly remoteDevices = inject(RemoteDevices);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly timeFmt = new Intl.DateTimeFormat(this.locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 
   protected readonly localDeviceValue = LOCAL_DEVICE_VALUE;
   protected readonly pairedDevices = this.remoteDevices.connections;
@@ -633,6 +631,17 @@ export class UsagePage {
 
   protected resetText(window: QuotaWindow): string | null {
     return formatResetCountdown(window, Date.now());
+  }
+
+  protected staleMessage(fetchedAt: number, stale: QuotaStaleInfo): string {
+    const time = this.timeFmt.format(new Date(fetchedAt));
+    const retryPart =
+      stale.retryAfterMs !== undefined && stale.retryAfterMs > 0
+        ? $localize`:@@usage.staleRetryIn: · retry in ${formatCompactDuration(stale.retryAfterMs)}:duration:`
+        : '';
+    return stale.reason === 'rateLimited'
+      ? $localize`:@@usage.staleRateLimited:Rate limited — cached from ${time}:time:${retryPart}:retryPart:`
+      : $localize`:@@usage.staleFailed:Refresh failed — cached from ${time}:time:${retryPart}:retryPart:`;
   }
 
   protected extraUsageText(extra: QuotaExtraUsage): string {

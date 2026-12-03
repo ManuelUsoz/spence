@@ -48,7 +48,7 @@ export type QuotaExtraUsage = typeof QuotaExtraUsage.Type;
 export const AgentQuota = Schema.Struct({
   agentId: AgentId,
   /** Subscription tier label (e.g. "Pro", "Max", "Plus"), when reported by the vendor. */
-  plan: Schema.optionalKey(Schema.String),
+  subscriptionLabel: Schema.optionalKey(Schema.String),
   windows: Schema.Array(QuotaWindow),
   extraUsage: Schema.optionalKey(QuotaExtraUsage),
   /** Epoch milliseconds when this reading was fetched. */

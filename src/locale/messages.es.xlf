@@ -234,6 +234,18 @@
         <source>Shift</source>
         <target>Mayús</target>
       </trans-unit>
+      <trans-unit id="quota.resetsNow" datatype="html">
+        <source>Resets now</source>
+        <target>Se reinicia ahora</target>
+      </trans-unit>
+      <trans-unit id="quota.resetsSoon" datatype="html">
+        <source>Resets in &lt;1m</source>
+        <target>Se reinicia en &lt;1m</target>
+      </trans-unit>
+      <trans-unit id="quota.resetsIn" datatype="html">
+        <source>Resets in <x id="duration" equiv-text="duration"/></source>
+        <target>Se reinicia en <x id="duration" equiv-text="duration"/></target>
+      </trans-unit>
       <trans-unit id="3012906865384504293" datatype="html">
         <source>Image</source>
         <target>Imagen</target>
@@ -1946,18 +1958,6 @@
         <source>Could not copy Project files.</source>
         <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.quotaResetsNow" datatype="html">
-        <source>Resets now</source>
-        <target>Se reinicia ahora</target>
-      </trans-unit>
-      <trans-unit id="session.contextRing.quotaResetsSoon" datatype="html">
-        <source>Resets in &lt;1m</source>
-        <target>Se reinicia en &lt;1m</target>
-      </trans-unit>
-      <trans-unit id="session.contextRing.quotaResetsIn" datatype="html">
-        <source>Resets in <x id="duration" equiv-text="duration"/></source>
-        <target>Se reinicia en <x id="duration" equiv-text="duration"/></target>
-      </trans-unit>
       <trans-unit id="session.contextRing.quotaHeading" datatype="html">
         <source>Quota</source>
         <target>Cuota</target>
@@ -3636,22 +3636,6 @@
       <trans-unit id="8756186494746993163" datatype="html">
         <source>Could not reach the issue tracker.</source>
         <target>No se pudo conectar con el gestor de incidencias.</target>
-      </trans-unit>
-      <trans-unit id="4336052756913792900" datatype="html">
-        <source>Resets soon</source>
-        <target>Se reinicia pronto</target>
-      </trans-unit>
-      <trans-unit id="2666088469121889286" datatype="html">
-        <source>Resets in <x id="PH" equiv-text="days"/>d <x id="PH_1" equiv-text="hours"/>h</source>
-        <target>Se reinicia en <x id="PH" equiv-text="days"/>d <x id="PH_1" equiv-text="hours"/>h</target>
-      </trans-unit>
-      <trans-unit id="4231048110650655857" datatype="html">
-        <source>Resets in <x id="PH" equiv-text="hours"/>h <x id="PH_1" equiv-text="minutes"/>m</source>
-        <target>Se reinicia en <x id="PH" equiv-text="hours"/>h <x id="PH_1" equiv-text="minutes"/>m</target>
-      </trans-unit>
-      <trans-unit id="4716582172308952216" datatype="html">
-        <source>Resets in <x id="PH" equiv-text="minutes"/>m</source>
-        <target>Se reinicia en <x id="PH" equiv-text="minutes"/>m</target>
       </trans-unit>
       <trans-unit id="2593099121948944885" datatype="html">
         <source><x id="PH" equiv-text="agentName"/> <x id="PH_1" equiv-text="window.label"/> quota exhausted</source>
@@ -5419,6 +5403,26 @@
       <trans-unit id="1519954996184640001" datatype="html">
         <source>Error</source>
         <target>Error</target>
+      </trans-unit>
+      <trans-unit id="3888367889753042684" datatype="html">
+        <source>No Agents available</source>
+        <target>No hay Agentes disponibles</target>
+      </trans-unit>
+      <trans-unit id="3928846203486301832" datatype="html">
+        <source> No Subscription quota sources were found for this Device. </source>
+        <target> No se encontraron fuentes de cuota de suscripción para este Dispositivo. </target>
+      </trans-unit>
+      <trans-unit id="usage.staleRetryIn" datatype="html">
+        <source> · retry in <x id="duration" equiv-text="formatCompactDuration(stale.retryAfterMs)"/></source>
+        <target> · reintento en <x id="duration" equiv-text="formatCompactDuration(stale.retryAfterMs)"/></target>
+      </trans-unit>
+      <trans-unit id="usage.staleRateLimited" datatype="html">
+        <source>Rate limited — cached from <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></source>
+        <target>Límite de solicitudes — en caché desde <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></target>
+      </trans-unit>
+      <trans-unit id="usage.staleFailed" datatype="html">
+        <source>Refresh failed — cached from <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></source>
+        <target>Error al actualizar — en caché desde <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></target>
       </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>

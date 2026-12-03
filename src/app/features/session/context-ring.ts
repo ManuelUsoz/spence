@@ -14,10 +14,12 @@ import type { AgentId } from '../../../shared/agents/agents.rpc';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
 import type { QuotaWindow } from '../../../shared/quota/quota.rpc';
 import type { ContextUsage, ContextUsageReading } from '../../../shared/sessions/sessions.rpc';
+import { formatResetCountdown } from '../../core/quota-format';
 import { QuotaState } from '../../core/quota-state';
 import { UsageState } from '../../core/usage-state';
 
 const LOW_QUOTA_THRESHOLD = 15;
+const QUOTA_CACHE_TTL_MS = 3 * 60_000;
 
 interface RingModel {
   readonly measured: boolean;
@@ -45,44 +47,6 @@ const matchesModel = (window: QuotaWindow, modelId: string | null | undefined): 
   if (window.scope._tag === 'all') return true;
   if (modelId === null || modelId === undefined || modelId === '') return false;
   return window.scope.modelId.toLowerCase() === modelId.toLowerCase();
-};
-
-const formatResetCountdown = (
-  resetsAt: string | undefined,
-  resetLabel: string | undefined,
-  nowMs: number,
-): string | null => {
-  if (resetsAt !== undefined && resetsAt !== '') {
-    const targetMs = Date.parse(resetsAt);
-    if (!Number.isNaN(targetMs)) {
-      const diffMs = Math.max(0, targetMs - nowMs);
-      if (diffMs === 0) {
-        return $localize`:@@session.contextRing.quotaResetsNow:Resets now`;
-      }
-      if (diffMs < 60_000) {
-        return $localize`:@@session.contextRing.quotaResetsSoon:Resets in <1m`;
-      }
-      const totalMinutes = Math.ceil(diffMs / 60_000);
-      const days = Math.floor(totalMinutes / (24 * 60));
-      const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-      const minutes = totalMinutes % 60;
-      const duration =
-        days > 0
-          ? hours > 0
-            ? `${days}d ${hours}h`
-            : `${days}d`
-          : hours > 0
-            ? minutes > 0
-              ? `${hours}h ${minutes}m`
-              : `${hours}h`
-            : `${minutes}m`;
-      return $localize`:@@session.contextRing.quotaResetsIn:Resets in ${duration}:duration:`;
-    }
-  }
-  if (resetLabel !== undefined && resetLabel !== '') {
-    return resetLabel;
-  }
-  return null;
 };
 
 /**
@@ -201,17 +165,24 @@ export class ContextRing {
     maximumFractionDigits: 2,
   });
 
+  private lastUsage: ContextUsage | undefined;
+
   constructor() {
     effect(() => {
       const agent = this.agentId();
       const device = this.deviceId();
+      const usage = this.usage();
+      const usageChanged = this.lastUsage !== undefined && this.lastUsage !== usage;
+      this.lastUsage = usage;
       if (agent === null) return;
       untracked(() => {
-        if (
-          this.quotaState.snapshotFor(device) === null &&
-          !this.quotaState.loadingFor(device) &&
-          this.quotaState.errorFor(device) === null
-        ) {
+        if (this.quotaState.loadingFor(device)) return;
+        const snapshot = this.quotaState.snapshotFor(device);
+        const isMissing = snapshot === null && this.quotaState.errorFor(device) === null;
+        const isStale = snapshot !== null && Date.now() - snapshot.fetchedAt >= QUOTA_CACHE_TTL_MS;
+        const turnFinished =
+          usageChanged && (usage._tag === 'reported' || usage._tag === 'countOnly');
+        if (isMissing || isStale || turnFinished) {
           void this.quotaState.load(device);
         }
       });
@@ -237,7 +208,7 @@ export class ContextRing {
         id: w.id,
         label: w.label,
         remainingText: $localize`:@@session.contextRing.quotaRemaining:${Math.round(w.remainingPercent)}:percent:% left`,
-        resetText: formatResetCountdown(w.resetsAt, w.resetLabel, nowMs),
+        resetText: formatResetCountdown(w, nowMs),
         remainingPercent: w.remainingPercent,
       }));
   });

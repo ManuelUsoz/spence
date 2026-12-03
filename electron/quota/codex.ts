@@ -1,9 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { Clock, Context, Data, Effect, Layer } from 'effect';
+import { Clock, Context, Effect, Layer, Schema } from 'effect';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import type { AgentQuota, QuotaExtraUsage, QuotaWindow } from '../../src/shared/quota/quota.rpc';
+import { Agents } from '../agents/agents';
+import {
+  clampPercent,
+  isRecord,
+  parseRetryAfterMs,
+  readFiniteNumber,
+  readNonEmptyString,
+} from './parse';
 import type { QuotaAdapter, QuotaAdapterResult } from './port';
 
 export const CODEX_AGENT_ID = AgentId.make('codex');
@@ -39,10 +47,10 @@ export interface CodexHttpResponse {
   readonly retryAfterHeader?: string;
 }
 
-export class CodexHttpError extends Data.TaggedError('CodexHttpError')<{
-  readonly reason: 'NetworkError' | 'Timeout';
-  readonly detail: string;
-}> {}
+export class CodexHttpError extends Schema.TaggedError<CodexHttpError>()('CodexHttpError', {
+  reason: Schema.Literals(['NetworkError', 'Timeout']),
+  detail: Schema.String,
+}) {}
 
 export interface CodexHttpTransportShape {
   readonly fetchUsage: (
@@ -55,39 +63,6 @@ export class CodexHttpTransport extends Context.Service<
   CodexHttpTransport,
   CodexHttpTransportShape
 >()('quota/CodexHttpTransport') {}
-
-export interface CodexQuotaAdapterDeps {
-  readonly isInstalled: Effect.Effect<boolean>;
-  readonly credentials: CodexCredentialReaderShape;
-  readonly transport: CodexHttpTransportShape;
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
-const readNonEmptyString = (
-  obj: Record<string, unknown>,
-  ...keys: ReadonlyArray<string>
-): string | undefined => {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === 'string' && val.trim() !== '') return val.trim();
-  }
-  return undefined;
-};
-
-const readFiniteNumber = (
-  obj: Record<string, unknown>,
-  ...keys: ReadonlyArray<string>
-): number | undefined => {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === 'number' && Number.isFinite(val)) return val;
-  }
-  return undefined;
-};
-
-const clampPercent = (n: number): number => Math.max(0, Math.min(100, Math.round(n)));
 
 /** Resolve the local Codex auth file path (`$CODEX_HOME/auth.json` or `~/.codex/auth.json`). */
 export const resolveCodexAuthPath = (
@@ -318,7 +293,9 @@ export const parseCodexUsageResponse = (body: string, fetchedAt: number): QuotaA
     return { _tag: 'transient', detail: 'Unexpected payload returned by Codex quota endpoint.' };
   }
 
-  const plan = formatPlanLabel(readNonEmptyString(parsed, 'plan_type', 'planType', 'plan'));
+  const subscriptionLabel = formatPlanLabel(
+    readNonEmptyString(parsed, 'plan_type', 'planType', 'plan'),
+  );
   const windows: Array<QuotaWindow> = [];
 
   const rateLimit = isRecord(parsed['rate_limit']) ? parsed['rate_limit'] : undefined;
@@ -359,7 +336,7 @@ export const parseCodexUsageResponse = (body: string, fetchedAt: number): QuotaA
 
   const quota: AgentQuota = {
     agentId: CODEX_AGENT_ID,
-    ...(plan !== undefined ? { plan } : {}),
+    ...(subscriptionLabel !== undefined ? { subscriptionLabel } : {}),
     windows,
     ...(extraUsage !== undefined ? { extraUsage } : {}),
     fetchedAt,
@@ -368,91 +345,87 @@ export const parseCodexUsageResponse = (body: string, fetchedAt: number): QuotaA
   return { _tag: 'ok', quota };
 };
 
-export const parseRetryAfterMs = (header: string | undefined, now: number): number | undefined => {
-  if (header === undefined) return undefined;
-  const trimmed = header.trim();
-  if (trimmed === '') return undefined;
-  const seconds = Number(trimmed);
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return Math.round(seconds * 1000);
-  }
-  const dateMs = Date.parse(trimmed);
-  if (Number.isFinite(dateMs)) {
-    return Math.max(0, dateMs - now);
-  }
-  return undefined;
-};
+export const makeCodexQuotaAdapter: Effect.Effect<
+  QuotaAdapter,
+  never,
+  Agents | CodexCredentialReader | CodexHttpTransport
+> = Effect.gen(function* () {
+  const agents = yield* Agents;
+  const credentials = yield* CodexCredentialReader;
+  const transport = yield* CodexHttpTransport;
+  return {
+    agentId: CODEX_AGENT_ID,
+    fetch: Effect.gen(function* () {
+      const installed = yield* agents.list.pipe(
+        Effect.map((listed) => listed.some((a) => a.id === CODEX_AGENT_ID && a.installed)),
+      );
+      if (!installed) {
+        return { _tag: 'notInstalled' };
+      }
 
-export const makeCodexQuotaAdapter = (deps: CodexQuotaAdapterDeps): QuotaAdapter => ({
-  agentId: CODEX_AGENT_ID,
-  fetch: Effect.gen(function* () {
-    const installed = yield* deps.isInstalled;
-    if (!installed) {
-      return { _tag: 'notInstalled' };
-    }
+      const auth = yield* credentials.read;
+      switch (auth._tag) {
+        case 'missing':
+          return {
+            _tag: 'needsLogin',
+            detail: auth.detail ?? 'Codex is not signed in. Sign in with ChatGPT to view quota.',
+          };
+        case 'apiKey':
+          return {
+            _tag: 'noSubscriptionQuota',
+            detail: 'API key — no subscription quota',
+          };
+        case 'unreadable':
+          return {
+            _tag: 'transient',
+            detail: auth.detail,
+          };
+        case 'oauth':
+          break;
+      }
 
-    const auth = yield* deps.credentials.read;
-    switch (auth._tag) {
-      case 'missing':
+      const responseResult = yield* transport
+        .fetchUsage({
+          url: CODEX_USAGE_URL,
+          accessToken: auth.accessToken,
+          ...(auth.accountId !== undefined ? { accountId: auth.accountId } : {}),
+        })
+        .pipe(
+          Effect.map((response) => ({ _tag: 'ok' as const, response })),
+          Effect.catchTag('CodexHttpError', (err) => Effect.succeed({ _tag: 'err' as const, err })),
+        );
+
+      if (responseResult._tag === 'err') {
+        return { _tag: 'transient', detail: responseResult.err.detail };
+      }
+
+      const { status, body, retryAfterHeader } = responseResult.response;
+      const now = yield* Clock.currentTimeMillis;
+
+      if (status === 401 || status === 403) {
         return {
           _tag: 'needsLogin',
-          detail: auth.detail ?? 'Codex is not signed in. Sign in with ChatGPT to view quota.',
+          detail: 'Codex session expired or unauthorized. Sign in to Codex again.',
         };
-      case 'apiKey':
+      }
+
+      if (status === 429) {
+        const retryAfterMs = parseRetryAfterMs(retryAfterHeader, now);
         return {
-          _tag: 'noSubscriptionQuota',
-          detail: 'API key — no subscription quota',
+          _tag: 'rateLimited',
+          detail: 'Codex quota endpoint rate-limited (HTTP 429).',
+          ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
         };
-      case 'unreadable':
+      }
+
+      if (status < 200 || status >= 300) {
         return {
           _tag: 'transient',
-          detail: auth.detail,
+          detail: `Codex quota request failed (HTTP ${status}).`,
         };
-      case 'oauth':
-        break;
-    }
+      }
 
-    const responseResult = yield* deps.transport
-      .fetchUsage({
-        url: CODEX_USAGE_URL,
-        accessToken: auth.accessToken,
-        ...(auth.accountId !== undefined ? { accountId: auth.accountId } : {}),
-      })
-      .pipe(
-        Effect.map((response) => ({ _tag: 'ok' as const, response })),
-        Effect.catchTag('CodexHttpError', (err) => Effect.succeed({ _tag: 'err' as const, err })),
-      );
-
-    if (responseResult._tag === 'err') {
-      return { _tag: 'transient', detail: responseResult.err.detail };
-    }
-
-    const { status, body, retryAfterHeader } = responseResult.response;
-    const now = yield* Clock.currentTimeMillis;
-
-    if (status === 401 || status === 403) {
-      return {
-        _tag: 'needsLogin',
-        detail: 'Codex session expired or unauthorized. Sign in to Codex again.',
-      };
-    }
-
-    if (status === 429) {
-      const retryAfterMs = parseRetryAfterMs(retryAfterHeader, now);
-      return {
-        _tag: 'rateLimited',
-        detail: 'Codex quota endpoint rate-limited (HTTP 429).',
-        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-      };
-    }
-
-    if (status < 200 || status >= 300) {
-      return {
-        _tag: 'transient',
-        detail: `Codex quota request failed (HTTP ${status}).`,
-      };
-    }
-
-    return parseCodexUsageResponse(body, now);
-  }),
+      return parseCodexUsageResponse(body, now);
+    }),
+  };
 });

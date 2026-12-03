@@ -1,12 +1,19 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Clock, Context, Data, Effect, Layer } from 'effect';
+import { Clock, Context, Effect, Layer, Schema } from 'effect';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import type { AgentQuota, QuotaExtraUsage, QuotaWindow } from '../../src/shared/quota/quota.rpc';
 import { Agents } from '../agents/agents';
 import { execStdout } from '../agents/exec';
 import { PathSources } from '../agents/merged-path';
+import {
+  clampPercent,
+  isRecord,
+  parseRetryAfterMs,
+  readFiniteNumber,
+  readNonEmptyString,
+} from './parse';
 import type { QuotaAdapter, QuotaAdapterResult } from './port';
 
 export const CLAUDE_AGENT_ID = AgentId.make('claude');
@@ -47,10 +54,10 @@ export interface ClaudeHttpResponse {
   readonly retryAfter?: string;
 }
 
-export class ClaudeHttpError extends Data.TaggedError('ClaudeHttpError')<{
-  readonly reason: 'NetworkError';
-  readonly detail: string;
-}> {}
+export class ClaudeHttpError extends Schema.TaggedError<ClaudeHttpError>()('ClaudeHttpError', {
+  reason: Schema.Literals(['NetworkError']),
+  detail: Schema.String,
+}) {}
 
 export interface ClaudeHttpShape {
   readonly get: (request: ClaudeHttpRequest) => Effect.Effect<ClaudeHttpResponse, ClaudeHttpError>;
@@ -60,33 +67,6 @@ export interface ClaudeHttpShape {
 export class ClaudeHttp extends Context.Service<ClaudeHttp, ClaudeHttpShape>()(
   'quota/ClaudeHttp',
 ) {}
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
-const readNonEmptyString = (
-  obj: Record<string, unknown>,
-  ...keys: ReadonlyArray<string>
-): string | undefined => {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === 'string' && val.trim() !== '') return val.trim();
-  }
-  return undefined;
-};
-
-const readFiniteNumber = (
-  obj: Record<string, unknown>,
-  ...keys: ReadonlyArray<string>
-): number | undefined => {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === 'number' && Number.isFinite(val)) return val;
-  }
-  return undefined;
-};
-
-const clampPercent = (n: number): number => Math.max(0, Math.min(100, Math.round(n)));
 
 /** Parse Claude's `.credentials.json` or macOS Keychain JSON payload in memory. */
 export const parseClaudeCredentialsJson = (raw: string): ClaudeOAuthCredentials | undefined => {
@@ -112,7 +92,7 @@ export const parseClaudeCredentialsJson = (raw: string): ClaudeOAuthCredentials 
   };
 };
 
-const formatPlanLabel = (credentials: ClaudeOAuthCredentials): string | undefined => {
+const formatSubscriptionLabel = (credentials: ClaudeOAuthCredentials): string | undefined => {
   const tier = credentials.rateLimitTier?.toLowerCase() ?? '';
   if (tier.includes('max_20x')) return 'Max 20x';
   if (tier.includes('max_5x')) return 'Max 5x';
@@ -125,25 +105,6 @@ const formatPlanLabel = (credentials: ClaudeOAuthCredentials): string | undefine
   if (lower === 'team') return 'Team';
   if (lower === 'enterprise') return 'Enterprise';
   return sub.charAt(0).toUpperCase() + sub.slice(1);
-};
-
-const parseRetryAfterMs = (header: string | undefined, nowMs: number): number | undefined => {
-  if (header === undefined) return undefined;
-  const trimmed = header.trim();
-  if (trimmed === '') return undefined;
-
-  const seconds = Number(trimmed);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    return Math.round(seconds * 1000);
-  }
-
-  const parsedDate = Date.parse(trimmed);
-  if (Number.isFinite(parsedDate)) {
-    const delta = parsedDate - nowMs;
-    return delta > 0 ? delta : undefined;
-  }
-
-  return undefined;
 };
 
 const parseWindowEntry = (
@@ -208,7 +169,7 @@ const parseExtraUsage = (raw: unknown): QuotaExtraUsage | undefined => {
 export const parseClaudeUsageJson = (
   body: string,
   fetchedAt: number,
-  plan?: string,
+  subscriptionLabel?: string,
 ): QuotaAdapterResult => {
   let parsed: unknown;
   try {
@@ -252,7 +213,7 @@ export const parseClaudeUsageJson = (
 
   const quota: AgentQuota = {
     agentId: CLAUDE_AGENT_ID,
-    ...(plan !== undefined ? { plan } : {}),
+    ...(subscriptionLabel !== undefined ? { subscriptionLabel } : {}),
     windows,
     ...(extraUsage !== undefined ? { extraUsage } : {}),
     fetchedAt,
@@ -261,84 +222,91 @@ export const parseClaudeUsageJson = (
   return { _tag: 'ok', quota };
 };
 
-export const makeClaudeQuotaAdapter = (
-  credentials: ClaudeCredentialsShape,
-  http: ClaudeHttpShape,
-): QuotaAdapter => ({
-  agentId: CLAUDE_AGENT_ID,
-  fetch: Effect.gen(function* () {
-    const installed = yield* credentials.isInstalled;
-    if (!installed) {
-      return { _tag: 'notInstalled' };
-    }
+export const makeClaudeQuotaAdapter: Effect.Effect<
+  QuotaAdapter,
+  never,
+  ClaudeCredentials | ClaudeHttp
+> = Effect.gen(function* () {
+  const credentials = yield* ClaudeCredentials;
+  const http = yield* ClaudeHttp;
+  return {
+    agentId: CLAUDE_AGENT_ID,
+    fetch: Effect.gen(function* () {
+      const installed = yield* credentials.isInstalled;
+      if (!installed) {
+        return { _tag: 'notInstalled' };
+      }
 
-    const lookup = yield* credentials.read;
-    switch (lookup._tag) {
-      case 'missing':
+      const lookup = yield* credentials.read;
+      switch (lookup._tag) {
+        case 'missing':
+          return {
+            _tag: 'needsLogin',
+            detail: 'Sign in to Claude Code with a Claude subscription to view quota.',
+          };
+        case 'apiKeyOnly':
+          return {
+            _tag: 'noSubscriptionQuota',
+            detail: 'API key — no subscription quota.',
+          };
+        case 'error':
+          return {
+            _tag: 'transient',
+            detail: lookup.detail,
+          };
+        case 'oauth':
+          break;
+      }
+
+      const responseResult = yield* http
+        .get({
+          url: CLAUDE_USAGE_ENDPOINT,
+          headers: {
+            Authorization: `Bearer ${lookup.credentials.accessToken}`,
+            'anthropic-beta': CLAUDE_OAUTH_BETA_HEADER,
+            Accept: 'application/json',
+          },
+        })
+        .pipe(
+          Effect.map((response) => ({ _tag: 'response' as const, response })),
+          Effect.catchTag('ClaudeHttpError', (err) =>
+            Effect.succeed({ _tag: 'err' as const, err }),
+          ),
+        );
+
+      if (responseResult._tag === 'err') {
+        return { _tag: 'transient', detail: responseResult.err.detail };
+      }
+
+      const { response } = responseResult;
+      const now = yield* Clock.currentTimeMillis;
+
+      if (response.status === 401) {
         return {
           _tag: 'needsLogin',
-          detail: 'Sign in to Claude Code with a Claude subscription to view quota.',
+          detail: 'Claude OAuth session expired or revoked. Sign in again in Claude Code.',
         };
-      case 'apiKeyOnly':
+      }
+
+      if (response.status === 429) {
+        const retryAfterMs = parseRetryAfterMs(response.retryAfter, now);
         return {
-          _tag: 'noSubscriptionQuota',
-          detail: 'API key — no subscription quota.',
+          _tag: 'rateLimited',
+          detail: 'Claude quota endpoint rate-limited (HTTP 429).',
+          ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
         };
-      case 'error':
+      }
+
+      if (response.status < 200 || response.status >= 300) {
         return {
           _tag: 'transient',
-          detail: lookup.detail,
+          detail: `Claude quota request failed (HTTP ${response.status}).`,
         };
-      case 'oauth':
-        break;
-    }
+      }
 
-    const responseResult = yield* http
-      .get({
-        url: CLAUDE_USAGE_ENDPOINT,
-        headers: {
-          Authorization: `Bearer ${lookup.credentials.accessToken}`,
-          'anthropic-beta': CLAUDE_OAUTH_BETA_HEADER,
-          Accept: 'application/json',
-        },
-      })
-      .pipe(
-        Effect.map((response) => ({ _tag: 'response' as const, response })),
-        Effect.catchTag('ClaudeHttpError', (err) => Effect.succeed({ _tag: 'err' as const, err })),
-      );
-
-    if (responseResult._tag === 'err') {
-      return { _tag: 'transient', detail: responseResult.err.detail };
-    }
-
-    const { response } = responseResult;
-    const now = yield* Clock.currentTimeMillis;
-
-    if (response.status === 401) {
-      return {
-        _tag: 'needsLogin',
-        detail: 'Claude OAuth session expired or revoked. Sign in again in Claude Code.',
-      };
-    }
-
-    if (response.status === 429) {
-      const retryAfterMs = parseRetryAfterMs(response.retryAfter, now);
-      return {
-        _tag: 'rateLimited',
-        detail: 'Claude quota endpoint rate-limited (HTTP 429).',
-        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-      };
-    }
-
-    if (response.status < 200 || response.status >= 300) {
-      return {
-        _tag: 'transient',
-        detail: `Claude quota request failed (HTTP ${response.status}).`,
-      };
-    }
-
-    return parseClaudeUsageJson(response.body, now, formatPlanLabel(lookup.credentials));
-  }),
+      return parseClaudeUsageJson(response.body, now, formatSubscriptionLabel(lookup.credentials));
+    }),
+  };
 });
 
 const readCredentialsFile = (): Effect.Effect<string | undefined> =>

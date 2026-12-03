@@ -59,7 +59,7 @@ describe('UsagePage', () => {
           _tag: 'available',
           quota: {
             agentId: ANTIGRAVITY,
-            plan: 'Google AI Ultra',
+            subscriptionLabel: 'Google AI Ultra',
             windows: [
               {
                 id: '5h',
@@ -141,9 +141,14 @@ describe('UsagePage', () => {
     expect(calls).toBe(2);
   });
 
-  it('renders updateRequired naming 1.5.22+ and stale-while-error with Retry', async () => {
+  it('renders updateRequired naming 1.5.22+ and stale-while-error with timestamp, backoff duration, and Retry', async () => {
+    const cachedAt = new Date('2026-12-03T14:35:00').getTime();
+    const expectedTime = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(cachedAt));
     const snapshot: QuotaSnapshot = {
-      fetchedAt: Date.now(),
+      fetchedAt: cachedAt,
       agents: [
         {
           _tag: 'updateRequired',
@@ -155,7 +160,7 @@ describe('UsagePage', () => {
           _tag: 'available',
           quota: {
             agentId: CLAUDE,
-            plan: 'Max',
+            subscriptionLabel: 'Max',
             windows: [
               {
                 id: '5h',
@@ -165,13 +170,13 @@ describe('UsagePage', () => {
                 remainingPercent: 60,
               },
             ],
-            fetchedAt: Date.now(),
+            fetchedAt: cachedAt,
           },
           stale: {
             reason: 'rateLimited',
             detail: '429',
-            retryAfterMs: 60_000,
-            failedAt: Date.now(),
+            retryAfterMs: 120_000,
+            failedAt: cachedAt + 10_000,
           },
         },
       ],
@@ -196,9 +201,11 @@ describe('UsagePage', () => {
     expect(el.querySelector('[data-testid="quota-card-antigravity"]')?.textContent).toContain(
       '1.5.22+',
     );
-    expect(el.querySelector('[data-testid="quota-stale-claude"]')?.textContent).toContain(
-      'Rate limited',
-    );
+    const staleText = el.querySelector('[data-testid="quota-stale-claude"]')?.textContent ?? '';
+    expect(staleText).toContain('Rate limited');
+    expect(staleText).toContain(expectedTime);
+    expect(staleText).toContain('retry in 2m');
+    expect(staleText).toContain('Retry');
   });
 
   it('shows Device switcher when Paired devices exist, routes Quota fetches & Refresh to the selected Remote device, and handles offline state', async () => {
@@ -213,7 +220,7 @@ describe('UsagePage', () => {
           _tag: 'available',
           quota: {
             agentId: ANTIGRAVITY,
-            plan: 'Local Plan',
+            subscriptionLabel: 'Local Plan',
             windows: [
               {
                 id: '5h',
@@ -235,7 +242,7 @@ describe('UsagePage', () => {
           _tag: 'available',
           quota: {
             agentId: ANTIGRAVITY,
-            plan: 'Studio Ultra',
+            subscriptionLabel: 'Studio Ultra',
             windows: [
               {
                 id: '5h',
@@ -377,5 +384,27 @@ describe('UsagePage', () => {
     expect(unsupportedCard).not.toBeNull();
     expect(unsupportedCard?.textContent).toContain('Update required');
     expect(unsupportedCard?.textContent).toContain('older version of Spence');
+  });
+
+  it('renders an explicit empty state when no Agents are returned', async () => {
+    const handlers = QuotaRpcs.toLayer({
+      'Quota.snapshot': () => Effect.succeed({ fetchedAt: Date.now(), agents: [] }),
+      'Quota.forAgent': ({ agentId }) => Effect.succeed({ _tag: 'notInstalled' as const, agentId }),
+    });
+
+    TestBed.configureTestingModule({
+      imports: [UsagePage],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const fixture = TestBed.createComponent(UsagePage);
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="usage-empty"]')?.textContent).toContain(
+      'No Agents available',
+    );
   });
 });
