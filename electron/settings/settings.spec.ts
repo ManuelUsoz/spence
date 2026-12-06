@@ -401,4 +401,64 @@ describe('Settings', () => {
       }),
     ),
   );
+
+  it.effect('persists pullRequests.metaReview and preserves it across unrelated PR updates', () =>
+    withSettings(() =>
+      Effect.gen(function* () {
+        const settings = yield* Settings;
+        const initial = yield* settings.get;
+        expect(initial.pullRequests?.metaReview).toStrictEqual({
+          enabled: true,
+          autoRunOnOpen: false,
+          agentId: 'claude',
+          model: 'lastUsed',
+        });
+
+        const updated = yield* settings.update({
+          pullRequests: {
+            draftingEnabled: true,
+            draftingAgent: 'claude',
+            draftingModel: 'lastUsed',
+            autoUpdateBaseBranchAfterMerge: true,
+            worktreeBranchPattern: 'pr/{number}',
+            metaReview: {
+              enabled: true,
+              autoRunOnOpen: true,
+              agentId: 'codex',
+              model: 'gpt-5',
+              effort: 'high',
+              customInstructions: 'Focus on security',
+            },
+          },
+        });
+        expect(updated.pullRequests?.metaReview).toStrictEqual({
+          enabled: true,
+          autoRunOnOpen: true,
+          agentId: 'codex',
+          model: 'gpt-5',
+          effort: 'high',
+          customInstructions: 'Focus on security',
+        });
+
+        const afterDraftingChange = yield* settings.update({
+          pullRequests: {
+            draftingEnabled: false,
+            draftingAgent: 'claude',
+            draftingModel: 'lastUsed',
+            autoUpdateBaseBranchAfterMerge: true,
+            worktreeBranchPattern: 'pr/{number}',
+          },
+        });
+        expect(afterDraftingChange.pullRequests?.draftingEnabled).toBe(false);
+        expect(afterDraftingChange.pullRequests?.metaReview).toStrictEqual({
+          enabled: true,
+          autoRunOnOpen: true,
+          agentId: 'codex',
+          model: 'gpt-5',
+          effort: 'high',
+          customInstructions: 'Focus on security',
+        });
+      }),
+    ),
+  );
 });

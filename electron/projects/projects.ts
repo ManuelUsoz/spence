@@ -7,6 +7,7 @@ import {
   ProjectsError,
   Timestamp,
   type Project,
+  type ProjectMetaReviewOverride,
   type ProjectSettingsPatch,
 } from '../../src/shared/projects/projects.rpc';
 import { layerSessionStoreLive, SessionStore } from '../sessions/session-store';
@@ -109,6 +110,17 @@ const applyPatch = (settings: ProjectSettings, patch: ProjectSettingsPatch): Pro
   if (patch.issueTracker !== undefined) {
     const { issueTracker: _cleared, ...rest } = next;
     next = patch.issueTracker === null ? rest : { ...rest, issueTracker: patch.issueTracker };
+  }
+  if (patch.prMetaReview !== undefined) {
+    const { prMetaReview: _cleared, ...rest } = next;
+    if (patch.prMetaReview === null) {
+      next = rest;
+    } else {
+      const cleaned = Object.fromEntries(
+        Object.entries(patch.prMetaReview).filter(([, v]) => v !== undefined),
+      ) as ProjectMetaReviewOverride;
+      next = Object.keys(cleaned).length === 0 ? rest : { ...rest, prMetaReview: cleaned };
+    }
   }
   return next;
 };
