@@ -5,7 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect } from 'vitest';
-import { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { AgentId } from '../../src/shared/agents/agents.rpc';
+import { ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
+import type { MetaReviewRecord } from '../../src/shared/pull-requests/meta-review';
 import {
   PullRequestNumber,
   type HostCapabilities,
@@ -226,6 +228,65 @@ describe('PrStore', () => {
           yield* prStore.evictAll();
           expect(existsSync(path.join(root, 'pull-requests'))).toBe(false);
           expect(yield* prStore.loadSummaries(p2)).toBeNull();
+        }),
+      ),
+  );
+
+  it.effect(
+    'persists meta-reviews-lru.json, retains latest + previous per PR, and evicts on evictProject/evictAll',
+    () =>
+      withTempPrStore((root) =>
+        Effect.gen(function* () {
+          const prStore = yield* PrStore;
+          const p1 = ProjectId.make('proj-meta-1');
+          const p2 = ProjectId.make('proj-meta-2');
+          const prNum = PullRequestNumber.make(7);
+
+          const makeRecord = (headSha: string): MetaReviewRecord => ({
+            headSha,
+            generatedAt: Timestamp.make(1_700_000_000_000),
+            agentId: AgentId.make('claude'),
+            model: 'claude-sonnet-4',
+            summary: {
+              overview: `Review for ${headSha}`,
+              riskLevel: 'low',
+              verificationChecklist: ['Check tests'],
+            },
+            files: [],
+          });
+
+          yield* prStore.saveMetaReview(p1, prNum, makeRecord('sha-1'));
+          yield* prStore.saveMetaReview(p1, prNum, makeRecord('sha-2'));
+          yield* prStore.saveMetaReview(p1, prNum, makeRecord('sha-3'));
+
+          expect(
+            existsSync(
+              path.join(root, 'pull-requests', 'projects', 'proj-meta-1', 'meta-reviews-lru.json'),
+            ),
+          ).toBe(true);
+
+          // sha-1 was evicted (retains only latest + immediate previous per PR)
+          const lookup1 = yield* prStore.getMetaReview(p1, prNum, 'sha-1');
+          expect(lookup1.current).toBeNull();
+          expect(lookup1.latest?.headSha).toBe('sha-3');
+
+          const lookup2 = yield* prStore.getMetaReview(p1, prNum, 'sha-2');
+          expect(lookup2.current?.headSha).toBe('sha-2');
+          expect(lookup2.latest?.headSha).toBe('sha-3');
+
+          const lookup3 = yield* prStore.getMetaReview(p1, prNum, 'sha-3');
+          expect(lookup3.current?.headSha).toBe('sha-3');
+          expect(lookup3.latest?.headSha).toBe('sha-3');
+
+          yield* prStore.saveMetaReview(p2, prNum, makeRecord('sha-p2'));
+          yield* prStore.evictProject(p1);
+          expect((yield* prStore.getMetaReview(p1, prNum, 'sha-3')).latest).toBeNull();
+          expect((yield* prStore.getMetaReview(p2, prNum, 'sha-p2')).current?.headSha).toBe(
+            'sha-p2',
+          );
+
+          yield* prStore.evictAll();
+          expect((yield* prStore.getMetaReview(p2, prNum, 'sha-p2')).latest).toBeNull();
         }),
       ),
   );

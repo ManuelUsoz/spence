@@ -16,6 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Timestamp, type Project, type ProjectId } from '../../src/shared/projects/projects.rpc';
 import {
+  type MetaReviewLookupResult,
+  type MetaReviewRecord,
+} from '../../src/shared/pull-requests/meta-review';
+import {
   GitHostError,
   type CreatePrBlocker,
   type CreatePrPreparation,
@@ -43,10 +47,16 @@ import {
   type WorktreePullRequestLink,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 import { TurnId } from '../../src/shared/sessions/sessions.rpc';
+import { resolveMetaReviewSettings } from '../../src/shared/settings/meta-review-settings';
 import { DEFAULT_PULL_REQUEST_SETTINGS } from '../../src/shared/settings/settings.rpc';
 import { AcpClient } from '../acp/acpSessionManager';
 import { runIsolatedToolFreePrompt } from '../acp/tool-free-prompt';
 import { catalog } from '../agents/catalog';
+import {
+  buildMetaReviewPrompt,
+  decodeMetaReviewReply,
+  readRepoRulesExcerpts,
+} from './meta-review';
 import { MergedPath } from '../agents/merged-path';
 import { Projects } from '../projects/projects';
 import { Settings } from '../settings/settings';
@@ -205,6 +215,17 @@ export interface PullRequestsServiceShape {
     projectId: ProjectId,
     number: PullRequestNumber,
   ) => Effect.Effect<PullRequestDiff, GitHostError>;
+  readonly getMetaReview: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly headSha: string;
+  }) => Effect.Effect<MetaReviewLookupResult, GitHostError>;
+  readonly runMetaReview: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly headSha: string;
+    readonly mode?: 'initial' | 're-review';
+  }) => Effect.Effect<MetaReviewRecord, GitHostError>;
   readonly getSnapshotInputs: (
     projectId: ProjectId,
     number: PullRequestNumber,
@@ -1936,6 +1957,113 @@ export const layerPullRequestsService = Layer.effect(
       return detail;
     });
 
+    const getMetaReview: PullRequestsServiceShape['getMetaReview'] = Effect.fn(
+      'PullRequests.getMetaReview',
+    )(function* (input) {
+      return yield* prStore.getMetaReview(input.projectId, input.number, input.headSha);
+    });
+
+    const runMetaReview: PullRequestsServiceShape['runMetaReview'] = Effect.fn(
+      'PullRequests.runMetaReview',
+    )(function* (input): Effect.fn.Return<MetaReviewRecord, GitHostError> {
+      const { project } = yield* resolveProjectAndRemote(input.projectId);
+      const settings =
+        settingsService !== undefined
+          ? yield* settingsService.get
+          : { pullRequests: DEFAULT_PULL_REQUEST_SETTINGS };
+      const metaSettings = resolveMetaReviewSettings(settings, project.settings);
+      if (!metaSettings.enabled) {
+        return yield* new GitHostError({
+          reason: 'ValidationFailed',
+          detail: 'Pull request Meta-review is disabled in Settings.',
+        });
+      }
+      if (acpClient === undefined) {
+        return yield* new GitHostError({
+          reason: 'UnsupportedCapability',
+          detail: 'Agent runtime is unavailable for Pull request Meta-review.',
+        });
+      }
+
+      const entry = catalog.find((c) => c.id === metaSettings.agentId) ?? catalog[0];
+      if (entry === undefined) {
+        return yield* new GitHostError({
+          reason: 'UnsupportedCapability',
+          detail: 'No Meta-review Agent is configured.',
+        });
+      }
+
+      const detail = yield* getDetail(input.projectId, input.number);
+      const diff = yield* getDiff(input.projectId, input.number);
+      const repoRules = yield* readRepoRulesExcerpts(project.path);
+      const built = buildMetaReviewPrompt({
+        detail,
+        diff,
+        repoRules,
+        ...(metaSettings.customInstructions !== undefined
+          ? { customInstructions: metaSettings.customInstructions }
+          : {}),
+      });
+
+      const resolvedEffort =
+        metaSettings.effort !== undefined && metaSettings.effort !== 'lastUsed'
+          ? metaSettings.effort
+          : undefined;
+
+      const turnId = TurnId.make(`pr-meta-review-${randomUUID()}`);
+      const result = yield* runIsolatedToolFreePrompt(
+        entry,
+        turnId,
+        project.path,
+        [{ _tag: 'text', text: built.promptText }],
+        {
+          model: metaSettings.model,
+          ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+        },
+      ).pipe(
+        Effect.provideService(AcpClient, acpClient),
+        Effect.mapError(
+          (err) =>
+            new GitHostError({
+              reason: 'HostError',
+              detail: err instanceof Error ? err.message : "Couldn't run Meta-review.",
+            }),
+        ),
+      );
+
+      if (
+        result.unexpectedAction ||
+        Exit.isFailure(result.promptExit) ||
+        result.replyText.length === 0
+      ) {
+        return yield* new GitHostError({
+          reason: 'HostError',
+          detail: "Couldn't run Meta-review.",
+        });
+      }
+
+      const now = Timestamp.make(yield* Clock.currentTimeMillis);
+      const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
+      const prior = yield* prStore.getMetaReview(input.projectId, input.number, targetHeadSha);
+      const previousHeadSha =
+        prior.latest !== null && prior.latest.headSha !== targetHeadSha
+          ? prior.latest.headSha
+          : undefined;
+
+      const record = decodeMetaReviewReply(result.replyText, {
+        headSha: targetHeadSha,
+        ...(previousHeadSha !== undefined ? { previousHeadSha } : {}),
+        generatedAt: now,
+        agentId: entry.id,
+        model: metaSettings.model,
+        ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+        overflowPaths: built.overflowPaths,
+      });
+
+      yield* prStore.saveMetaReview(input.projectId, input.number, record);
+      return record;
+    });
+
     return {
       changes: Stream.fromPubSub(pubsub),
       setActiveView,
@@ -1945,6 +2073,8 @@ export const layerPullRequestsService = Layer.effect(
       unpinNumber,
       getDetail,
       getDiff,
+      getMetaReview,
+      runMetaReview,
       getSnapshotInputs,
       prepareCreate,
       draftCreate,

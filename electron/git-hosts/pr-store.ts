@@ -1,18 +1,24 @@
 import { Context, Effect, Layer, Schema, Semaphore } from 'effect';
 import { Timestamp, type ProjectId } from '../../src/shared/projects/projects.rpc';
 import {
+  MetaReviewRecord,
+  type MetaReviewLookupResult,
+} from '../../src/shared/pull-requests/meta-review';
+import {
   HostCapabilities,
   PullRequestDetail,
+  PullRequestNumber,
   PullRequestSummary,
   RemoteRepoRef,
   WorktreePullRequestLink,
   type PullRequestDiff,
-  type PullRequestNumber,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 import { Store, type VersionedFile } from '../store/store';
 
 export const DETAILS_LRU_CAPACITY = 20;
 export const DIFFS_LRU_CAPACITY = 15;
+export const META_REVIEWS_LRU_CAPACITY = 40;
+export const META_REVIEWS_PER_PR_CAPACITY = 2;
 
 const StoredProjectSummaries = Schema.Struct({
   repo: RemoteRepoRef,
@@ -30,6 +36,17 @@ const StoredProjectDetails = Schema.Struct({
 });
 type StoredProjectDetails = typeof StoredProjectDetails.Type;
 
+const StoredMetaReviewEntry = Schema.Struct({
+  number: PullRequestNumber,
+  record: MetaReviewRecord,
+});
+type StoredMetaReviewEntry = typeof StoredMetaReviewEntry.Type;
+
+const StoredProjectMetaReviews = Schema.Struct({
+  entries: Schema.Array(StoredMetaReviewEntry),
+});
+type StoredProjectMetaReviews = typeof StoredProjectMetaReviews.Type;
+
 const summariesFile = (projectId: ProjectId): VersionedFile<StoredProjectSummaries | null> => ({
   file: `pull-requests/projects/${projectId}/summaries.json`,
   version: 1,
@@ -43,6 +60,14 @@ const detailsFile = (projectId: ProjectId): VersionedFile<StoredProjectDetails> 
   version: 1,
   migrations: [],
   schema: StoredProjectDetails,
+  initial: () => ({ entries: [] }),
+});
+
+const metaReviewsFile = (projectId: ProjectId): VersionedFile<StoredProjectMetaReviews> => ({
+  file: `pull-requests/projects/${projectId}/meta-reviews-lru.json`,
+  version: 1,
+  migrations: [],
+  schema: StoredProjectMetaReviews,
   initial: () => ({ entries: [] }),
 });
 
@@ -63,6 +88,16 @@ export interface PrStoreShape {
     headSha: string,
   ) => Effect.Effect<PullRequestDiff | null>;
   readonly putDiff: (projectId: ProjectId, diff: PullRequestDiff) => Effect.Effect<void>;
+  readonly getMetaReview: (
+    projectId: ProjectId,
+    number: PullRequestNumber,
+    headSha: string,
+  ) => Effect.Effect<MetaReviewLookupResult>;
+  readonly saveMetaReview: (
+    projectId: ProjectId,
+    number: PullRequestNumber,
+    record: MetaReviewRecord,
+  ) => Effect.Effect<void>;
   readonly evictProject: (projectId: ProjectId) => Effect.Effect<void>;
   readonly evictAll: () => Effect.Effect<void>;
 }
@@ -83,6 +118,7 @@ export const layerPrStore = Layer.effect(
       { readonly projectId: ProjectId; readonly diff: PullRequestDiff }
     >();
     const detailMemCache = new Map<ProjectId, ReadonlyArray<PullRequestDetail>>();
+    const metaReviewMemCache = new Map<ProjectId, ReadonlyArray<StoredMetaReviewEntry>>();
 
     const loadSummaries: PrStoreShape['loadSummaries'] = Effect.fnUntraced(function* (projectId) {
       return yield* store
@@ -167,10 +203,53 @@ export const layerPrStore = Layer.effect(
         }
       });
 
+    const getMetaReview: PrStoreShape['getMetaReview'] = (projectId, number, headSha) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          let entries = metaReviewMemCache.get(projectId);
+          if (entries === undefined) {
+            const current = yield* store
+              .readVersioned(metaReviewsFile(projectId))
+              .pipe(Effect.catchTag('StoreError', () => Effect.succeed({ entries: [] })));
+            entries = current.entries;
+            metaReviewMemCache.set(projectId, entries);
+          }
+          const forPr = entries.filter((entry) => entry.number === number);
+          const current =
+            forPr.find((entry) => entry.record.headSha === headSha)?.record ?? null;
+          const latest = forPr[forPr.length - 1]?.record ?? null;
+          return { current, latest };
+        }),
+      );
+
+    const saveMetaReview: PrStoreShape['saveMetaReview'] = (projectId, number, record) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          let entries = metaReviewMemCache.get(projectId);
+          if (entries === undefined) {
+            const current = yield* store
+              .readVersioned(metaReviewsFile(projectId))
+              .pipe(Effect.catchTag('StoreError', () => Effect.succeed({ entries: [] })));
+            entries = current.entries;
+          }
+          const otherPrs = entries.filter((entry) => entry.number !== number);
+          const samePr = entries.filter(
+            (entry) => entry.number === number && entry.record.headSha !== record.headSha,
+          );
+          const retainedForPr = [...samePr, { number, record }].slice(
+            -META_REVIEWS_PER_PR_CAPACITY,
+          );
+          const next = [...otherPrs, ...retainedForPr].slice(-META_REVIEWS_LRU_CAPACITY);
+          metaReviewMemCache.set(projectId, next);
+          yield* store.writeVersioned(metaReviewsFile(projectId), { entries: next });
+        }),
+      );
+
     const evictProject: PrStoreShape['evictProject'] = (projectId) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
           detailMemCache.delete(projectId);
+          metaReviewMemCache.delete(projectId);
           for (const [key, entry] of diffCache.entries()) {
             if (entry.projectId === projectId) {
               diffCache.delete(key);
@@ -184,6 +263,7 @@ export const layerPrStore = Layer.effect(
       lock.withPermits(1)(
         Effect.gen(function* () {
           detailMemCache.clear();
+          metaReviewMemCache.clear();
           diffCache.clear();
           yield* store.removeDir('pull-requests');
         }),
@@ -196,6 +276,8 @@ export const layerPrStore = Layer.effect(
       saveDetail,
       getDiff,
       putDiff,
+      getMetaReview,
+      saveMetaReview,
       evictProject,
       evictAll,
     };

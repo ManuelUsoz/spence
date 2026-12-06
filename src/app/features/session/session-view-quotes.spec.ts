@@ -167,6 +167,8 @@ describe('SessionView response quoting', () => {
           'PullRequests.updateLocalBaseBranch': () => Effect.die('unused'),
           'PullRequests.switchToBaseBranch': () => Effect.die('unused'),
           'PullRequests.getPostMergeStatus': () => Effect.die('unused'),
+          'PullRequests.getMetaReview': () => Effect.die('unused'),
+          'PullRequests.runMetaReview': () => Effect.die('unused'),
         }),
       ),
     );

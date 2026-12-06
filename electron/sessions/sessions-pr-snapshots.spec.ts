@@ -87,6 +87,8 @@ const makePrServiceLayer = (
     unpinNumber: () => Effect.void,
     getDetail: () => Effect.die('unused'),
     getDiff: () => Effect.die('unused'),
+    getMetaReview: () => Effect.die('unused'),
+    runMetaReview: () => Effect.die('unused'),
     getSnapshotInputs,
     prepareCreate: () => Effect.die('unused'),
     draftCreate: () => Effect.die('unused'),

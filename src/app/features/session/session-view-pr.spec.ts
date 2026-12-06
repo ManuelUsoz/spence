@@ -295,6 +295,8 @@ describe('SessionView PR attachments & @ picker', () => {
           'PullRequests.updateLocalBaseBranch': () => Effect.die('unused'),
           'PullRequests.switchToBaseBranch': () => Effect.die('unused'),
           'PullRequests.getPostMergeStatus': () => Effect.die('unused'),
+          'PullRequests.getMetaReview': () => Effect.die('unused'),
+          'PullRequests.runMetaReview': () => Effect.die('unused'),
         }),
       ),
     );

@@ -5,7 +5,9 @@ import {
   triageDiffFiles,
   type DiffTriageBadge,
   type DiffTriageInput,
+  type TriagedDiffFile,
 } from '../../../shared/pull-requests/diff-triage';
+import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requests/meta-review';
 
 @Component({
   selector: 'app-pr-triage-sidebar',
@@ -102,6 +104,16 @@ import {
                                 >{{ badgeLabel(badge) }}</span
                               >
                             }
+                            @if (isTooLarge(entry.file.path)) {
+                              <span
+                                hlmBadge
+                                variant="outline"
+                                class="px-1.5 py-0 text-[10px] font-normal"
+                                data-testid="pr-triage-badge-too-large"
+                                i18n
+                                >Too large</span
+                              >
+                            }
                           </span>
                           <span class="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
                             <span class="text-diff-add">+{{ entry.file.additions }}</span>
@@ -188,11 +200,23 @@ import {
 export class PrTriageSidebar {
   readonly files = input.required<ReadonlyArray<DiffTriageInput>>();
   readonly activeFilePath = input<string | null>(null);
+  readonly metaReview = input<MetaReviewRecord | null>(null);
   readonly selectFile = output<string>();
 
   protected readonly filterQuery = signal('');
   protected readonly needsReviewOpen = signal(true);
   protected readonly safeToSkimOpen = signal(true);
+
+  private readonly metaFileMap = computed(() => {
+    const map = new Map<string, MetaReviewFile>();
+    const record = this.metaReview();
+    if (record !== null) {
+      for (const file of record.files) {
+        map.set(file.path, file);
+      }
+    }
+    return map;
+  });
 
   private readonly filteredFiles = computed(() => {
     const q = this.filterQuery().trim().toLowerCase();
@@ -201,11 +225,33 @@ export class PrTriageSidebar {
     return all.filter((f) => f.path.toLowerCase().includes(q));
   });
 
-  private readonly triaged = computed(() => triageDiffFiles(this.filteredFiles()));
+  private readonly triaged = computed(() => {
+    const base = triageDiffFiles(this.filteredFiles());
+    const metaMap = this.metaFileMap();
+    if (metaMap.size === 0) return base;
+
+    const needsReview: Array<TriagedDiffFile<DiffTriageInput>> = [];
+    const safeToSkim: Array<TriagedDiffFile<DiffTriageInput>> = [];
+    for (const entry of [...base.needsReview, ...base.safeToSkim]) {
+      const override = metaMap.get(entry.file.path)?.priority;
+      const effectiveGroup = override ?? entry.group;
+      const updated: TriagedDiffFile<DiffTriageInput> = { ...entry, group: effectiveGroup };
+      if (effectiveGroup === 'safe-to-skim') {
+        safeToSkim.push(updated);
+      } else {
+        needsReview.push(updated);
+      }
+    }
+    return { needsReview, safeToSkim };
+  });
 
   protected readonly needsReview = computed(() => this.triaged().needsReview);
   protected readonly safeToSkim = computed(() => this.triaged().safeToSkim);
   protected readonly filteredCount = computed(() => this.filteredFiles().length);
+
+  protected isTooLarge(path: string): boolean {
+    return this.metaFileMap().get(path)?.skippedReason === 'too-large';
+  }
 
   protected fileName(path: string): string {
     const normalized = path.replace(/\\/g, '/');

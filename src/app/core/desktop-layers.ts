@@ -336,6 +336,10 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
     Effect.die('PullRequests.resolveThread is not served in this test'),
   'PullRequests.unresolveThread': () =>
     Effect.die('PullRequests.unresolveThread is not served in this test'),
+  'PullRequests.getMetaReview': () =>
+    Effect.die('PullRequests.getMetaReview is not served in this test'),
+  'PullRequests.runMetaReview': () =>
+    Effect.die('PullRequests.runMetaReview is not served in this test'),
 });
 
 /** Terminals handlers that die: lets tests of other domains build `DesktopRpcs`. */

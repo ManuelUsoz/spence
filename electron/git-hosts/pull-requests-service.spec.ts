@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Duration, Effect, Layer } from 'effect';
+import { Duration, Effect, Layer, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -21,10 +21,12 @@ import {
   type PullRequestSummary,
   type RemoteRepoRef,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
+import type { MetaReviewRecord } from '../../src/shared/pull-requests/meta-review';
 import {
   DEFAULT_PULL_REQUEST_SETTINGS,
   type Settings as AppSettings,
 } from '../../src/shared/settings/settings.rpc';
+import { AcpClient } from '../acp/acpSessionManager';
 import { Projects } from '../projects/projects';
 import { Settings } from '../settings/settings';
 import { layerWindowFocus, WindowFocus } from '../sessions/window-focus';
@@ -279,6 +281,7 @@ const makeHarness = (options: {
   const summariesMap = new Map<ProjectId, StoredProjectSummaries>();
   const detailsMap = new Map<string, PullRequestDetail>();
   const diffsMap = new Map<string, PullRequestDiff>();
+  const metaReviewsMap = new Map<string, MetaReviewRecord[]>();
   const prStoreLayer = Layer.succeed(PrStore, {
     loadSummaries: (pid) => Effect.sync(() => summariesMap.get(pid) ?? null),
     saveSummaries: (pid, data) => Effect.sync(() => void summariesMap.set(pid, data)),
@@ -288,6 +291,19 @@ const makeHarness = (options: {
     getDiff: (pid, num, sha) => Effect.sync(() => diffsMap.get(`${pid}:${num}:${sha}`) ?? null),
     putDiff: (pid, diff) =>
       Effect.sync(() => void diffsMap.set(`${pid}:${diff.ref.number}:${diff.headSha}`, diff)),
+    getMetaReview: (pid, num, sha) =>
+      Effect.sync(() => {
+        const list = metaReviewsMap.get(`${pid}:${num}`) ?? [];
+        const current = list.find((r) => r.headSha === sha) ?? null;
+        const latest = list[list.length - 1] ?? null;
+        return { current, latest };
+      }),
+    saveMetaReview: (pid, num, record) =>
+      Effect.sync(() => {
+        const key = `${pid}:${num}`;
+        const prev = (metaReviewsMap.get(key) ?? []).filter((r) => r.headSha !== record.headSha);
+        metaReviewsMap.set(key, [...prev, record].slice(-2));
+      }),
     evictProject: (pid) =>
       Effect.sync(() => {
         summariesMap.delete(pid);
@@ -956,6 +972,109 @@ describe('PullRequestsService polling & lifecycle', () => {
             threadId: ReviewThreadId.make('thr-1'),
           });
           expect(t2.unresolvedThreadCount).toBe(1);
+        }).pipe(
+          Effect.provide(layer),
+          Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
+        );
+      }),
+  );
+
+  it.effect(
+    'runs local Meta-review via AcpClient, caches result, and clears on evictProject',
+    () =>
+      Effect.gen(function* () {
+        const storeRoot = yield* Effect.promise(() =>
+          mkdtemp(path.join(tmpdir(), 'spence-pr-meta-svc-')),
+        );
+        const num = PullRequestNumber.make(42);
+        const replyJson = JSON.stringify({
+          summary: {
+            overview: 'Adds Meta-review support.',
+            riskLevel: 'low',
+            verificationChecklist: ['Check Guided/Raw toggle'],
+          },
+          files: [
+            {
+              path: 'src/app.ts',
+              priority: 'needs-review',
+              brief: 'Wires Meta-review.',
+              findings: [
+                {
+                  id: 'f-1',
+                  severity: 'suggestion',
+                  category: 'maintainability',
+                  status: 'new',
+                  title: 'Extract helper',
+                  explanation: 'Simplifies the handler.',
+                  anchor: { side: 'RIGHT', startLine: 10, endLine: 12 },
+                },
+              ],
+            },
+          ],
+        });
+
+        const fakeAcp = {
+          connect: () =>
+            Effect.succeed({
+              newSession: () =>
+                Effect.succeed({
+                  sessionId: 'sess-1',
+                  configOptions: [],
+                  modes: [],
+                  commands: [],
+                  events: Stream.fromIterable([
+                    {
+                      _tag: 'Update' as const,
+                      update: {
+                        sessionUpdate: 'agent_message_chunk' as const,
+                        content: { type: 'text' as const, text: replyJson },
+                      },
+                    },
+                    { _tag: 'PromptEnded' as const },
+                  ]),
+                  prompt: () => Effect.succeed({ stopReason: 'end_turn' as const }),
+                  cancel: Effect.void,
+                  close: Effect.void,
+                  setConfigOption: () => Effect.succeed([]),
+                  setMode: () => Effect.void,
+                }),
+              loadSession: () => Effect.die('unused'),
+              close: Effect.void,
+            }),
+        };
+
+        const baseLayer = makeHarness({
+          storeRoot,
+          listForRepo: () => Effect.succeed({ notModified: false, summaries: [makeSummary(42)] }),
+        });
+        const layer = baseLayer.pipe(
+          Layer.provideMerge(Layer.succeed(AcpClient, fakeAcp as unknown as typeof AcpClient.Service)),
+        );
+
+        yield* Effect.gen(function* () {
+          const svc = yield* PullRequestsService;
+          const before = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+          });
+          expect(before.current).toBeNull();
+
+          const record = yield* svc.runMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+          });
+          expect(record.summary.overview).toBe('Adds Meta-review support.');
+          expect(record.summary.riskLevel).toBe('low');
+          expect(record.files[0]?.findings[0]?.title).toBe('Extract helper');
+
+          const after = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+          });
+          expect(after.current?.summary.overview).toBe('Adds Meta-review support.');
         }).pipe(
           Effect.provide(layer),
           Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),

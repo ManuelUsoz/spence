@@ -1,8 +1,10 @@
 import type { PromptResponse } from '@agentclientprotocol/sdk';
 import { Deferred, Effect, type Exit, Fiber, type Scope, Stream } from 'effect';
 import { randomUUID } from 'node:crypto';
+import type { Effort } from '../../src/shared/agents/agents.rpc';
 import type { MessagePart, Step, TurnId } from '../../src/shared/sessions/sessions.rpc';
 import type { CatalogEntry } from '../agents/catalog';
+import { agentValue } from '../sessions/session-options';
 import type { AcpError } from './acpErrors';
 import { cancelledOutcome, foldUpdate, openTurn, toAcpPrompt } from './acpMappers';
 import type { AcpSession } from './acpSession';
@@ -93,7 +95,7 @@ export const runIsolatedToolFreePrompt = Effect.fn('Acp.runIsolatedToolFreePromp
   turnId: TurnId,
   cwd: string,
   parts: ReadonlyArray<MessagePart>,
-  options?: { readonly model?: string },
+  options?: { readonly model?: string; readonly effort?: Effort },
 ) {
   const acpClient = yield* AcpClient;
 
@@ -112,9 +114,18 @@ export const runIsolatedToolFreePrompt = Effect.fn('Acp.runIsolatedToolFreePromp
       ) {
         yield* session.setConfigOption('model', options.model).pipe(Effect.ignore);
       }
+      if (options?.effort !== undefined) {
+        const resolved = agentValue(session.configOptions, entry.effort, 'effort', options.effort);
+        if (resolved !== undefined) {
+          yield* session.setConfigOption(resolved.configId, resolved.value).pipe(Effect.ignore);
+        }
+      }
 
       return yield* Effect.ensuring(
-        runToolFreePrompt(session, turnId, cwd, parts, scope),
+        Effect.onInterrupt(
+          runToolFreePrompt(session, turnId, cwd, parts, scope),
+          () => session.cancel.pipe(Effect.ignore),
+        ),
         session.close.pipe(Effect.ignore),
       );
     }),

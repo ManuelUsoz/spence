@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { ProjectId, Timestamp } from '../projects/projects.rpc';
+import { MetaReviewLookupResult, MetaReviewRecord } from './meta-review';
 
 /** Supported external Git host kinds. */
 export const GitHostKind = Schema.Literals(['github']).annotate({
@@ -885,6 +886,25 @@ export const PullRequestsRpcs = RpcGroup.make(
       threadId: ReviewThreadId,
     },
     success: PullRequestDetail,
+    error: GitHostError,
+  }),
+  Rpc.make('PullRequests.getMetaReview', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      headSha: Schema.String,
+    },
+    success: MetaReviewLookupResult,
+    error: GitHostError,
+  }),
+  Rpc.make('PullRequests.runMetaReview', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      headSha: Schema.String,
+      mode: Schema.optionalKey(Schema.Literals(['initial', 're-review'])),
+    },
+    success: MetaReviewRecord,
     error: GitHostError,
   }),
 );

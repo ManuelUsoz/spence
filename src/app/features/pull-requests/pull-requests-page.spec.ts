@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { Effect, Layer, Stream } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
-import { ProjectId } from '../../../shared/projects/projects.rpc';
+import { AgentId } from '../../../shared/agents/agents.rpc';
+import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
+import type {
+  MetaReviewLookupResult,
+  MetaReviewRecord,
+} from '../../../shared/pull-requests/meta-review';
 import {
   CheckRunId,
   CommentId,
@@ -190,6 +195,14 @@ const setupPage = (
   overrides: {
     readonly getDetail?: (num: PullRequestNumber) => Effect.Effect<PullRequestDetail, GitHostError>;
     readonly getDiff?: (num: PullRequestNumber) => Effect.Effect<PullRequestDiff, GitHostError>;
+    readonly getMetaReview?: (input: {
+      readonly number: PullRequestNumber;
+      readonly headSha: string;
+    }) => Effect.Effect<MetaReviewLookupResult, GitHostError>;
+    readonly runMetaReview?: (input: {
+      readonly number: PullRequestNumber;
+      readonly headSha: string;
+    }) => Effect.Effect<MetaReviewRecord, GitHostError>;
     readonly lookupByNumber?: (
       num: PullRequestNumber,
     ) => Effect.Effect<PullRequestSummary, GitHostError>;
@@ -286,6 +299,14 @@ const setupPage = (
           overrides.getDiff
             ? overrides.getDiff(number)
             : Effect.fail(new GitHostError({ reason: 'NotFound', detail: 'Not found' })),
+        'PullRequests.getMetaReview': ({ number, headSha }) =>
+          overrides.getMetaReview
+            ? overrides.getMetaReview({ number, headSha })
+            : Effect.succeed({ current: null, latest: null }),
+        'PullRequests.runMetaReview': ({ number, headSha }) =>
+          overrides.runMetaReview
+            ? overrides.runMetaReview({ number, headSha })
+            : Effect.fail(new GitHostError({ reason: 'HostError', detail: 'Not mocked' })),
         'PullRequests.prepareCreate': () => Effect.die('unused'),
         'PullRequests.draftCreate': () => Effect.die('unused'),
         'PullRequests.create': () => Effect.die('unused'),
@@ -1283,5 +1304,124 @@ describe('PullRequestsPage', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+  });
+
+  it('runs on-demand Meta-review, renders summary/briefs/findings, and toggles Guided | Raw', async () => {
+    const s1 = makeSummary(88, { title: 'Meta-review tracer bullet' });
+    const detail = makeDetail(s1);
+    const diff = makeDiff(s1);
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const metaRecord: MetaReviewRecord = {
+      headSha: s1.headSha,
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Updates app.ts with a new constant value.',
+        riskLevel: 'low',
+        verificationChecklist: ['Confirm constant value is expected'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Bumps x from 1 to 2.',
+          findings: [
+            {
+              id: 'f-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Check magic number',
+              explanation: 'Changing x to 2 may affect callers.',
+              suggestedAction: 'Document why 2 is used.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+          ],
+        },
+        {
+          path: 'assets/logo.png',
+          priority: 'safe-to-skim',
+          brief: 'Skipped due to size.',
+          skippedReason: 'too-large',
+          findings: [],
+        },
+      ],
+    };
+
+    let runCalls = 0;
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: null, latest: null }),
+      runMetaReview: () => {
+        runCalls += 1;
+        return Effect.succeed(metaRecord);
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-88"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="pr-diff-mode-toggle"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+    expect(runCalls).toBe(0);
+
+    // Click Run Meta-review
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-run"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(runCalls).toBe(1);
+    expect(el.querySelector('[data-testid="pr-meta-review-overview"]')?.textContent).toContain(
+      'Updates app.ts with a new constant value.',
+    );
+    expect(el.querySelector('[data-testid="pr-meta-review-checklist"]')?.textContent).toContain(
+      'Confirm constant value is expected',
+    );
+    expect(el.querySelector('[data-testid="pr-diff-file-brief"]')?.textContent).toContain(
+      'Bumps x from 1 to 2.',
+    );
+    expect(el.querySelector('[data-testid="pr-finding-title"]')?.textContent).toContain(
+      'Check magic number',
+    );
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).not.toBeNull();
+
+    // Switch to Raw -> hides summary card, file briefs, and inline findings
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-diff-mode-raw"]')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).toBeNull();
+    expect(el.querySelector('[data-testid="pr-diff-file-brief"]')).toBeNull();
+    expect(el.querySelector('[data-testid="pr-finding-card"]')).toBeNull();
+
+    // Switch back to Guided -> restores them
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-diff-mode-guided"]')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-diff-file-brief"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-finding-card"]')).not.toBeNull();
   });
 });

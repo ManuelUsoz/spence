@@ -119,6 +119,8 @@ const setupForm = async (options?: {
       'PullRequests.deletePendingReview': () => Effect.die('unused'),
       'PullRequests.resolveThread': () => Effect.die('unused'),
       'PullRequests.unresolveThread': () => Effect.die('unused'),
+      'PullRequests.getMetaReview': () => Effect.die('unused'),
+      'PullRequests.runMetaReview': () => Effect.die('unused'),
     }),
     SettingsRpcs.toLayer({
       'Settings.get': () =>

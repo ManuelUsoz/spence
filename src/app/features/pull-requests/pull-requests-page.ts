@@ -42,6 +42,10 @@ import {
   type ReviewSubmitEvent,
   type ReviewThreadId,
 } from '../../../shared/pull-requests/pull-requests.rpc';
+import {
+  resolveMetaReviewSettings,
+  type ResolvedMetaReviewSettings,
+} from '../../../shared/settings/meta-review-settings';
 import { DesktopApi, type DesktopApiShape } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { PullRequestsState } from '../../core/pull-requests-state';
@@ -52,6 +56,7 @@ import {
   type PrConflictState,
   type PrDetailTab,
 } from './pr-detail-pane';
+import type { MetaReviewLoadState } from './pr-meta-review-summary';
 import { PrRenderClient } from './pr-render-client';
 import { formatCachedAge, formatResetTime, prStateLabel } from './pr-status';
 
@@ -570,6 +575,11 @@ type DetailLoadState =
                             [mutating]="mutating()"
                             [conflictState]="conflictState()"
                             [activeTab]="activeTab()"
+                            [metaReviewState]="metaReviewLoad()"
+                            [metaReviewEnabled]="metaReviewSettings().enabled"
+                            [diffMode]="diffMode()"
+                            (diffModeChange)="diffMode.set($event)"
+                            (runMetaReview)="handleRunMetaReview()"
                             (activeTabChange)="onActiveTabChange($event)"
                             (activeFileChange)="onActiveFileChange($event)"
                             (retryDiff)="reloadDiffOnly()"
@@ -648,6 +658,12 @@ export class PullRequestsPage {
   protected readonly extraSummaries = signal<ReadonlyArray<PullRequestSummary>>([]);
   protected readonly detailLoad = signal<DetailLoadState>({ status: 'idle' });
   protected readonly diffLoad = signal<DiffLoadState>({ status: 'loading' });
+  protected readonly diffMode = signal<'guided' | 'raw'>('guided');
+  protected readonly metaReviewLoad = signal<MetaReviewLoadState>({ status: 'idle' });
+  protected readonly metaReviewSettings = signal<ResolvedMetaReviewSettings>(
+    resolveMetaReviewSettings(undefined, undefined),
+  );
+  private metaReviewLoadSeq = 0;
   protected readonly merging = signal(false);
   protected readonly autoMergeBusy = signal(false);
   protected readonly updatingBase = signal(false);
@@ -795,10 +811,87 @@ export class PullRequestsPage {
     this.activeTab.set(tab);
     if (tab === 'files') {
       this.listCollapsed.set(true);
+      this.loadMetaReviewForCurrentPr();
     } else {
       this.listCollapsed.set(false);
       this.activeFilePath.set(null);
     }
+  }
+
+  private loadMetaReviewForCurrentPr(): void {
+    const pid = this.projectId();
+    const detailState = this.detailLoad();
+    if (pid === null || detailState.status !== 'loaded') return;
+    const detail = detailState.value;
+    const seq = ++this.metaReviewLoadSeq;
+    this.metaReviewLoad.set({ status: 'loading' });
+
+    const program = Effect.gen(function* () {
+      const api = yield* DesktopApi;
+      const [settings, projects, lookup] = yield* Effect.all([
+        api['Settings.get']().pipe(Effect.catch(() => Effect.succeed(undefined))),
+        api['Projects.list']().pipe(Effect.catch(() => Effect.succeed([]))),
+        api['PullRequests.getMetaReview']({
+          projectId: pid,
+          number: detail.ref.number,
+          headSha: detail.headSha,
+        }).pipe(Effect.catch(() => Effect.succeed({ current: null, latest: null }))),
+      ]);
+      const project = projects.find((p) => p.id === pid);
+      const resolved = resolveMetaReviewSettings(settings, project?.settings);
+      return { resolved, lookup };
+    });
+
+    void this.runtime.run(program).then((exit) => {
+      if (seq !== this.metaReviewLoadSeq) return;
+      if (!Exit.isSuccess(exit)) {
+        this.metaReviewLoad.set({ status: 'idle' });
+        return;
+      }
+      const result = exit.value;
+      this.metaReviewSettings.set(result.resolved);
+      if (result.lookup.current !== null) {
+        this.metaReviewLoad.set({ status: 'loaded', record: result.lookup.current });
+      } else if (result.resolved.enabled && result.resolved.autoRunOnOpen) {
+        this.handleRunMetaReview();
+      } else {
+        this.metaReviewLoad.set({ status: 'idle' });
+      }
+    });
+  }
+
+  protected handleRunMetaReview(): void {
+    const pid = this.projectId();
+    const detailState = this.detailLoad();
+    if (pid === null || detailState.status !== 'loaded') return;
+    const detail = detailState.value;
+    const seq = ++this.metaReviewLoadSeq;
+    this.metaReviewLoad.set({ status: 'running' });
+
+    const program = Effect.gen(function* () {
+      const api = yield* DesktopApi;
+      return yield* api['PullRequests.runMetaReview']({
+        projectId: pid,
+        number: detail.ref.number,
+        headSha: detail.headSha,
+      });
+    });
+
+    void this.runtime.run(program).then((exit) => {
+      if (seq !== this.metaReviewLoadSeq) return;
+      if (Exit.isSuccess(exit)) {
+        this.metaReviewLoad.set({ status: 'loaded', record: exit.value });
+        return;
+      }
+      const err = Cause.squash(exit.cause);
+      const detailMsg =
+        err instanceof GitHostError && err.detail.length > 0
+          ? err.detail
+          : err instanceof Error && err.message.length > 0
+            ? err.message
+            : $localize`Could not run Meta-review.`;
+      this.metaReviewLoad.set({ status: 'failed', detail: detailMsg });
+    });
   }
 
   protected onActiveFileChange(path: string | null): void {

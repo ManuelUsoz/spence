@@ -19,6 +19,7 @@ import { HlmInputImports } from '@ui/input';
 import { MarkdownView } from '@ui/markdown';
 import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
+import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
 import type {
   AddCommentTarget,
@@ -43,6 +44,7 @@ import type {
 import { Keymap } from '../../core/keymap';
 import { initialsOf } from '../../core/text-initials';
 import { PrDiffView } from './pr-diff-view';
+import { PrMetaReviewSummary, type MetaReviewLoadState } from './pr-meta-review-summary';
 import type { PrRenderClient } from './pr-render-client';
 import { PrTriageSidebar } from './pr-triage-sidebar';
 import {
@@ -101,8 +103,10 @@ type ConfirmPrompt =
     HlmInputImports,
     HlmSelectImports,
     HlmTextareaImports,
+    HlmToggleGroupImports,
     MarkdownView,
     PrDiffView,
+    PrMetaReviewSummary,
     PrTriageSidebar,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1285,6 +1289,27 @@ type ConfirmPrompt =
       </div>
     } @else {
       <div role="tabpanel" data-testid="pr-tabpanel-files" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-muted-foreground text-xs" i18n>Changes view</div>
+          <hlm-toggle-group
+            type="single"
+            variant="outline"
+            size="sm"
+            [value]="diffMode()"
+            (valueChange)="onDiffModeToggle($event)"
+            aria-label="Diff display mode"
+            i18n-aria-label
+            data-testid="pr-diff-mode-toggle"
+          >
+            <button hlmToggleGroupItem value="guided" data-testid="pr-diff-mode-guided" i18n>
+              Guided
+            </button>
+            <button hlmToggleGroupItem value="raw" data-testid="pr-diff-mode-raw" i18n>
+              Raw
+            </button>
+          </hlm-toggle-group>
+        </div>
+
         <!-- Changed Files & Diff -->
         <section class="space-y-2" data-testid="pr-diff-section">
           @switch (diffState().status) {
@@ -1309,9 +1334,17 @@ type ConfirmPrompt =
                       class="sticky top-0 max-h-[calc(100vh-12rem)] rounded-lg border"
                       [files]="loadedDiff.diff.files"
                       [activeFilePath]="activeFilePath()"
+                      [metaReview]="activeMetaReview()"
                       (selectFile)="onTriageSelectFile($event)"
                     />
-                    <div class="min-w-0 flex-1">
+                    <div class="min-w-0 flex-1 space-y-4">
+                      @if (diffMode() === 'guided') {
+                        <app-pr-meta-review-summary
+                          [state]="metaReviewState()"
+                          [enabled]="metaReviewEnabled()"
+                          (runReview)="runMetaReview.emit()"
+                        />
+                      }
                       <app-pr-diff-view
                         [diff]="loadedDiff.diff"
                         [threads]="detail().reviewThreads"
@@ -1325,6 +1358,8 @@ type ConfirmPrompt =
                         [canResolveThreads]="detail().actions.canResolveThreads"
                         [viewerLogin]="detail().viewerLogin ?? null"
                         [mutating]="mutating()"
+                        [mode]="diffMode()"
+                        [metaReview]="activeMetaReview()"
                         (openLink)="openLink.emit($event)"
                         (addInlineComment)="onInlineComment($event)"
                         (replyToThread)="onReplyToThread($event)"
@@ -1547,6 +1582,23 @@ export class PrDetailPane {
     readonly threadId: ReviewThreadId;
     readonly resolved: boolean;
   }>();
+
+  readonly metaReviewState = input<MetaReviewLoadState>({ status: 'idle' });
+  readonly metaReviewEnabled = input<boolean>(true);
+  readonly diffMode = input<'guided' | 'raw'>('guided');
+  readonly diffModeChange = output<'guided' | 'raw'>();
+  readonly runMetaReview = output<void>();
+
+  protected readonly activeMetaReview = computed(() => {
+    const state = this.metaReviewState();
+    return state.status === 'loaded' ? state.record : null;
+  });
+
+  protected onDiffModeToggle(value: unknown): void {
+    if (value === 'guided' || value === 'raw') {
+      this.diffModeChange.emit(value);
+    }
+  }
 
   protected readonly activeFilePath = signal<string | null>(null);
   private readonly diffView = viewChild(PrDiffView);

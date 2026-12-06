@@ -15,6 +15,11 @@ import { HlmButtonImports } from '@ui/button';
 import { MarkdownView } from '@ui/markdown';
 import { HlmTextareaImports } from '@ui/textarea';
 import type {
+  MetaReviewFile,
+  MetaReviewFinding,
+  MetaReviewRecord,
+} from '../../../shared/pull-requests/meta-review';
+import type {
   CommentId,
   PullRequestDiff,
   PullRequestDiffFile,
@@ -22,6 +27,7 @@ import type {
   ReviewThread,
   ReviewThreadId,
 } from '../../../shared/pull-requests/pull-requests.rpc';
+import { PrFindingCard } from './pr-finding-card';
 import type { PrRenderClient } from './pr-render-client';
 import type {
   HighlightToken,
@@ -44,7 +50,7 @@ export interface DiffCommentSelection {
 
 @Component({
   selector: 'app-pr-diff-view',
-  imports: [HlmBadgeImports, HlmButtonImports, HlmTextareaImports, MarkdownView],
+  imports: [HlmBadgeImports, HlmButtonImports, HlmTextareaImports, MarkdownView, PrFindingCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', 'data-testid': 'pr-diff-view' },
   template: `
@@ -69,6 +75,7 @@ export interface DiffCommentSelection {
           @for (file of files(); track file.path) {
             @let expanded = isExpanded(file.path);
             @let rendered = renderedFiles().get(file.path) ?? null;
+            @let metaFile = mode() === 'guided' ? metaFileFor(file.path) : null;
             <section
               class="border-border/60 bg-card overflow-hidden rounded-lg border"
               [attr.data-diff-file]="file.path"
@@ -96,12 +103,32 @@ export interface DiffCommentSelection {
                   <span hlmBadge variant="outline" class="shrink-0 text-[10px] capitalize">{{
                     file.status
                   }}</span>
+                  @if (metaFile?.skippedReason === 'too-large') {
+                    <span
+                      hlmBadge
+                      variant="secondary"
+                      class="shrink-0 text-[10px]"
+                      data-testid="pr-diff-file-too-large"
+                      i18n
+                    >
+                      Too large
+                    </span>
+                  }
                 </div>
                 <div class="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
                   <span class="text-diff-add">+{{ file.additions }}</span>
                   <span class="text-diff-del">−{{ file.deletions }}</span>
                 </div>
               </button>
+
+              @if (metaFile !== null && metaFile.brief.length > 0) {
+                <p
+                  class="border-border/60 bg-muted/20 text-muted-foreground border-t px-3 py-2 text-xs leading-relaxed"
+                  data-testid="pr-diff-file-brief"
+                >
+                  {{ metaFile.brief }}
+                </p>
+              }
 
               @if (expanded) {
                 <div class="border-border/60 border-t">
@@ -162,7 +189,34 @@ export interface DiffCommentSelection {
                       </div>
                     }
 
+                    @if (metaFile !== null) {
+                      @let fileFindings = unanchoredFindingsFor(file, metaFile);
+                      @if (fileFindings.length > 0) {
+                        <div
+                          class="border-border/60 space-y-2 border-b p-3"
+                          data-testid="pr-diff-file-findings"
+                        >
+                          @for (finding of fileFindings; track finding.id) {
+                            <app-pr-finding-card [finding]="finding" />
+                          }
+                        </div>
+                      }
+                    }
+
                     @for (hunk of rendered.hunks; track $index) {
+                      @if (metaFile !== null) {
+                        @let hunkFindings = findingsForHunk(file, $index, metaFile);
+                        @if (hunkFindings.length > 0) {
+                          <div
+                            class="border-border/60 space-y-2 border-b p-3"
+                            data-testid="pr-diff-hunk-findings"
+                          >
+                            @for (finding of hunkFindings; track finding.id) {
+                              <app-pr-finding-card [finding]="finding" />
+                            }
+                          </div>
+                        }
+                      }
                       <div
                         class="bg-tray text-muted-foreground border-border/60 border-b px-3 py-1 font-mono text-[11px]"
                       >
@@ -558,6 +612,56 @@ export class PrDiffView {
   readonly supportsThreadResolution = input<boolean>(false);
   readonly canResolveThreads = input<boolean>(false);
   readonly viewerLogin = input<string | null>(null);
+  readonly mode = input<'guided' | 'raw'>('guided');
+  readonly metaReview = input<MetaReviewRecord | null>(null);
+
+  private readonly metaFilesByPath = computed(() => {
+    const map = new Map<string, MetaReviewFile>();
+    const record = this.metaReview();
+    if (record !== null) {
+      for (const file of record.files) {
+        map.set(file.path, file);
+      }
+    }
+    return map;
+  });
+
+  protected metaFileFor(path: string): MetaReviewFile | null {
+    return this.metaFilesByPath().get(path) ?? null;
+  }
+
+  private findingMatchesHunk(
+    file: PullRequestDiffFile,
+    hunkIndex: number,
+    finding: MetaReviewFinding,
+  ): boolean {
+    const anchor = finding.anchor;
+    if (anchor === undefined) return false;
+    const hunk = file.hunks[hunkIndex];
+    if (hunk === undefined) return false;
+    const start = anchor.side === 'LEFT' ? hunk.oldStart : hunk.newStart;
+    const count = anchor.side === 'LEFT' ? hunk.oldLines : hunk.newLines;
+    const end = start + Math.max(count, 1) - 1;
+    return anchor.startLine <= end && anchor.endLine >= start;
+  }
+
+  protected findingsForHunk(
+    file: PullRequestDiffFile,
+    hunkIndex: number,
+    metaFile: MetaReviewFile,
+  ): ReadonlyArray<MetaReviewFinding> {
+    return metaFile.findings.filter((finding) => this.findingMatchesHunk(file, hunkIndex, finding));
+  }
+
+  protected unanchoredFindingsFor(
+    file: PullRequestDiffFile,
+    metaFile: MetaReviewFile,
+  ): ReadonlyArray<MetaReviewFinding> {
+    return metaFile.findings.filter((finding) => {
+      if (finding.anchor === undefined) return true;
+      return !file.hunks.some((_hunk, idx) => this.findingMatchesHunk(file, idx, finding));
+    });
+  }
   readonly mutating = input<boolean>(false);
 
   readonly openLink = output<string>();
