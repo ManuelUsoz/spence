@@ -10,6 +10,7 @@ import {
   CoordinatorSettings,
   CustomWallpaper,
   DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  DEFAULT_META_REVIEW_SETTINGS,
   DEFAULT_PULL_REQUEST_SETTINGS,
   DEFAULT_WALLPAPER_ID,
   DivideAndConquerSettings,
@@ -163,6 +164,10 @@ const applyPatch = (
           pullRequests: {
             ...(stored.pullRequests ?? DEFAULT_PULL_REQUEST_SETTINGS),
             ...pullRequests,
+            metaReview:
+              pullRequests.metaReview ??
+              stored.pullRequests?.metaReview ??
+              DEFAULT_META_REVIEW_SETTINGS,
           },
         }),
   };

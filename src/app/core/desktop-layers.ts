@@ -308,6 +308,8 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
   'PullRequests.unpinNumber': () => Effect.void,
   'PullRequests.getDetail': () => Effect.die('PullRequests.getDetail is not served in this test'),
   'PullRequests.getDiff': () => Effect.die('PullRequests.getDiff is not served in this test'),
+  'PullRequests.listViewedFiles': () => Effect.succeed({}),
+  'PullRequests.setFileViewed': () => Effect.void,
   'PullRequests.prepareCreate': () =>
     Effect.die('PullRequests.prepareCreate is not served in this test'),
   'PullRequests.draftCreate': () =>
@@ -336,6 +338,11 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
     Effect.die('PullRequests.resolveThread is not served in this test'),
   'PullRequests.unresolveThread': () =>
     Effect.die('PullRequests.unresolveThread is not served in this test'),
+  'PullRequests.getMetaReview': () =>
+    Effect.die('PullRequests.getMetaReview is not served in this test'),
+  'PullRequests.runMetaReview': () =>
+    Effect.die('PullRequests.runMetaReview is not served in this test'),
+  'PullRequests.reviewFile': () => Effect.die('PullRequests.reviewFile is not served in this test'),
 });
 
 /** Terminals handlers that die: lets tests of other domains build `DesktopRpcs`. */

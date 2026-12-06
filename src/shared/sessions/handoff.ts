@@ -165,9 +165,7 @@ export const buildStructuredTranscriptExtract = (
       continue;
     }
     if (item._tag === 'Message') {
-      const textParts = item.parts
-        .filter((part) => part._tag === 'text')
-        .map((part) => part.text);
+      const textParts = item.parts.filter((part) => part._tag === 'text').map((part) => part.text);
       const deltaSuffix = deltasByMessageId.get(item.id) ?? '';
       const joined = `${textParts.join(' ')}${deltaSuffix}`.trim();
       const imageCount = item.parts.filter((part) => part._tag === 'image').length;

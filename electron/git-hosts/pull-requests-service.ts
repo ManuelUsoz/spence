@@ -5,8 +5,10 @@ import {
   Effect,
   Exit,
   Fiber,
+  FileSystem,
   Layer,
   Option,
+  Path,
   PubSub,
   Scope,
   Semaphore,
@@ -15,6 +17,10 @@ import {
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Timestamp, type Project, type ProjectId } from '../../src/shared/projects/projects.rpc';
+import {
+  type MetaReviewLookupResult,
+  type MetaReviewRecord,
+} from '../../src/shared/pull-requests/meta-review';
 import {
   GitHostError,
   type CreatePrBlocker,
@@ -40,13 +46,28 @@ import {
   type ReviewThreadId,
   type SwitchToBaseResult,
   type SyncStatus,
+  type ViewedFileEntry,
   type WorktreePullRequestLink,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 import { TurnId } from '../../src/shared/sessions/sessions.rpc';
+import {
+  resolveMetaReviewSettings,
+  type ResolvedMetaReviewSettings,
+} from '../../src/shared/settings/meta-review-settings';
 import { DEFAULT_PULL_REQUEST_SETTINGS } from '../../src/shared/settings/settings.rpc';
 import { AcpClient } from '../acp/acpSessionManager';
 import { runIsolatedToolFreePrompt } from '../acp/tool-free-prompt';
 import { catalog } from '../agents/catalog';
+import {
+  buildMetaReviewPrompt,
+  buildSingleFileMetaReviewPrompt,
+  decodeMetaReviewReply,
+  decodeSingleFileMetaReviewReply,
+  mergeMetaReviewFile,
+  readRepoRulesExcerpts,
+  type RepoRuleExcerpt,
+} from './meta-review';
+import { layerNodeReadFileSystem } from '../store/fs';
 import { MergedPath } from '../agents/merged-path';
 import { Projects } from '../projects/projects';
 import { Settings } from '../settings/settings';
@@ -205,6 +226,34 @@ export interface PullRequestsServiceShape {
     projectId: ProjectId,
     number: PullRequestNumber,
   ) => Effect.Effect<PullRequestDiff, GitHostError>;
+  readonly getMetaReview: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly headSha: string;
+  }) => Effect.Effect<MetaReviewLookupResult, GitHostError>;
+  readonly runMetaReview: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly headSha: string;
+    readonly mode?: 'initial' | 're-review';
+  }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+  readonly reviewFile: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly headSha: string;
+    readonly path: string;
+  }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+  readonly listViewedFiles: (
+    projectId: ProjectId,
+    number: PullRequestNumber,
+  ) => Effect.Effect<Record<string, ViewedFileEntry>>;
+  readonly setFileViewed: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly path: string;
+    readonly patchHash: string;
+    readonly viewed: boolean;
+  }) => Effect.Effect<void>;
   readonly getSnapshotInputs: (
     projectId: ProjectId,
     number: PullRequestNumber,
@@ -551,6 +600,8 @@ export const layerPullRequestsService = Layer.effect(
     const localBranchOpt = yield* Effect.serviceOption(LocalBranchCoordinator);
     const sessionCheckerOpt = yield* Effect.serviceOption(WorktreeSessionChecker);
     const settingsOpt = yield* Effect.serviceOption(Settings);
+    const fsOpt = yield* Effect.serviceOption(FileSystem.FileSystem);
+    const pathOpt = yield* Effect.serviceOption(Path.Path);
 
     const pubsub = yield* PubSub.unbounded<ProjectPullRequestsState>();
     const syncLock = yield* Semaphore.make(1);
@@ -1936,6 +1987,269 @@ export const layerPullRequestsService = Layer.effect(
       return detail;
     });
 
+    const getMetaReview: PullRequestsServiceShape['getMetaReview'] = Effect.fn(
+      'PullRequests.getMetaReview',
+    )(function* (input) {
+      return yield* prStore.getMetaReview(input.projectId, input.number, input.headSha);
+    });
+
+    const readRepoRules = (projectPath: string) =>
+      readRepoRulesExcerpts(projectPath).pipe(
+        Effect.provide(
+          Layer.merge(
+            Option.isSome(fsOpt)
+              ? Layer.succeed(FileSystem.FileSystem, fsOpt.value)
+              : layerNodeReadFileSystem,
+            Option.isSome(pathOpt) ? Layer.succeed(Path.Path, pathOpt.value) : Path.layer,
+          ),
+        ),
+      );
+
+    const executeMetaReviewPrompt = Effect.fnUntraced(function* <A>(params: {
+      readonly projectId: ProjectId;
+      readonly turnIdPrefix: string;
+      readonly failureDetail: string;
+      readonly prepare: (ctx: {
+        readonly project: Project;
+        readonly metaSettings: ResolvedMetaReviewSettings;
+        readonly repoRules: ReadonlyArray<RepoRuleExcerpt>;
+      }) => Effect.Effect<{ readonly promptText: string; readonly meta: A }, GitHostError>;
+    }) {
+      const { project } = yield* resolveProjectAndRemote(params.projectId);
+      const settings =
+        settingsService !== undefined
+          ? yield* settingsService.get
+          : { pullRequests: DEFAULT_PULL_REQUEST_SETTINGS };
+      const metaSettings = resolveMetaReviewSettings(settings, project.settings);
+      if (!metaSettings.enabled) {
+        return yield* new GitHostError({
+          reason: 'ValidationFailed',
+          detail: 'Pull request Meta-review is disabled in Settings.',
+        });
+      }
+      if (acpClient === undefined) {
+        return yield* new GitHostError({
+          reason: 'UnsupportedCapability',
+          detail: 'Agent runtime is unavailable for Pull request Meta-review.',
+        });
+      }
+
+      const entry = catalog.find((c) => c.id === metaSettings.agentId) ?? catalog[0];
+      if (entry === undefined) {
+        return yield* new GitHostError({
+          reason: 'UnsupportedCapability',
+          detail: 'No Meta-review Agent is configured.',
+        });
+      }
+
+      const repoRules = yield* readRepoRules(project.path);
+      const { promptText, meta } = yield* params.prepare({ project, metaSettings, repoRules });
+
+      const resolvedEffort =
+        metaSettings.effort !== undefined && metaSettings.effort !== 'lastUsed'
+          ? metaSettings.effort
+          : undefined;
+
+      const turnId = TurnId.make(`${params.turnIdPrefix}-${randomUUID()}`);
+      const result = yield* runIsolatedToolFreePrompt(
+        entry,
+        turnId,
+        project.path,
+        [{ _tag: 'text', text: promptText }],
+        {
+          model: metaSettings.model,
+          ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+        },
+      ).pipe(
+        Effect.provideService(AcpClient, acpClient),
+        Effect.mapError(
+          (err) =>
+            new GitHostError({
+              reason: 'HostError',
+              detail: err instanceof Error ? err.message : params.failureDetail,
+            }),
+        ),
+      );
+
+      if (
+        result.unexpectedAction ||
+        Exit.isFailure(result.promptExit) ||
+        result.replyText.length === 0
+      ) {
+        return yield* new GitHostError({
+          reason: 'HostError',
+          detail: params.failureDetail,
+        });
+      }
+
+      return {
+        replyText: result.replyText,
+        entry,
+        metaSettings,
+        resolvedEffort,
+        meta,
+      };
+    });
+
+    const runMetaReview: PullRequestsServiceShape['runMetaReview'] = Effect.fn(
+      'PullRequests.runMetaReview',
+    )(function* (input): Effect.fn.Return<MetaReviewRecord, GitHostError> {
+      const { replyText, entry, metaSettings, resolvedEffort, meta } =
+        yield* executeMetaReviewPrompt({
+          projectId: input.projectId,
+          turnIdPrefix: 'pr-meta-review',
+          failureDetail: "Couldn't run Meta-review.",
+          prepare: Effect.fnUntraced(function* ({
+            project,
+            metaSettings: resolvedSettings,
+            repoRules,
+          }) {
+            const detail = yield* getDetail(input.projectId, input.number);
+            const diff = yield* getDiff(input.projectId, input.number);
+            const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
+            const prior = yield* prStore.getMetaReview(
+              input.projectId,
+              input.number,
+              targetHeadSha,
+            );
+            const hasOlderPrior = prior.latest !== null && prior.latest.headSha !== targetHeadSha;
+            const previousReview = hasOlderPrior
+              ? (prior.latest ?? undefined)
+              : input.mode === 're-review'
+                ? (prior.latest ?? undefined)
+                : undefined;
+            const previousHeadSha = hasOlderPrior
+              ? (prior.latest?.headSha ?? undefined)
+              : undefined;
+
+            const rawCommitDelta =
+              previousHeadSha !== undefined
+                ? yield* runGit(project.path, ['diff', `${previousHeadSha}..${targetHeadSha}`])
+                : null;
+            const commitDelta =
+              rawCommitDelta !== null && rawCommitDelta.trim().length > 0
+                ? rawCommitDelta
+                : undefined;
+
+            const built = buildMetaReviewPrompt({
+              detail,
+              diff,
+              repoRules,
+              ...(resolvedSettings.customInstructions !== undefined
+                ? { customInstructions: resolvedSettings.customInstructions }
+                : {}),
+              ...(previousReview !== undefined ? { previousReview } : {}),
+              ...(commitDelta !== undefined ? { commitDelta } : {}),
+            });
+
+            return {
+              promptText: built.promptText,
+              meta: { targetHeadSha, previousHeadSha, overflowPaths: built.overflowPaths },
+            };
+          }),
+        });
+
+      const now = Timestamp.make(yield* Clock.currentTimeMillis);
+      const record = decodeMetaReviewReply(replyText, {
+        headSha: meta.targetHeadSha,
+        ...(meta.previousHeadSha !== undefined ? { previousHeadSha: meta.previousHeadSha } : {}),
+        generatedAt: now,
+        agentId: entry.id,
+        model: metaSettings.model,
+        ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+        overflowPaths: meta.overflowPaths,
+      });
+
+      yield* prStore.saveMetaReview(input.projectId, input.number, record);
+      return record;
+    });
+
+    const reviewFile: PullRequestsServiceShape['reviewFile'] = Effect.fn('PullRequests.reviewFile')(
+      function* (input): Effect.fn.Return<MetaReviewRecord, GitHostError> {
+        const { replyText, entry, metaSettings, resolvedEffort, meta } =
+          yield* executeMetaReviewPrompt({
+            projectId: input.projectId,
+            turnIdPrefix: 'pr-meta-review-file',
+            failureDetail: "Couldn't review file.",
+            prepare: Effect.fnUntraced(function* ({ metaSettings: resolvedSettings, repoRules }) {
+              const detail = yield* getDetail(input.projectId, input.number);
+              const diff = yield* getDiff(input.projectId, input.number);
+              const diffFile = diff.files.find((f) => f.path === input.path);
+              if (diffFile === undefined) {
+                return yield* new GitHostError({
+                  reason: 'NotFound',
+                  detail: `File not found in Pull request diff: ${input.path}`,
+                });
+              }
+
+              const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
+              const lookup = yield* prStore.getMetaReview(
+                input.projectId,
+                input.number,
+                targetHeadSha,
+              );
+              const existing = lookup.current ?? lookup.latest;
+
+              const promptText = buildSingleFileMetaReviewPrompt({
+                detail,
+                file: diffFile,
+                ...(existing !== null ? { summaryOverview: existing.summary.overview } : {}),
+                repoRules,
+                ...(resolvedSettings.customInstructions !== undefined
+                  ? { customInstructions: resolvedSettings.customInstructions }
+                  : {}),
+              });
+
+              return {
+                promptText,
+                meta: { diffFilePath: diffFile.path, targetHeadSha, existing },
+              };
+            }),
+          });
+
+        const fileResult = decodeSingleFileMetaReviewReply(replyText, meta.diffFilePath);
+        const now = Timestamp.make(yield* Clock.currentTimeMillis);
+        const baseRecord: MetaReviewRecord =
+          meta.existing !== null && meta.existing.headSha === meta.targetHeadSha
+            ? meta.existing
+            : {
+                headSha: meta.targetHeadSha,
+                generatedAt: now,
+                agentId: entry.id,
+                model: metaSettings.model,
+                ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+                summary: {
+                  overview: meta.existing?.summary.overview ?? '',
+                  riskLevel: meta.existing?.summary.riskLevel ?? 'medium',
+                  verificationChecklist: meta.existing?.summary.verificationChecklist ?? [],
+                },
+                files: meta.existing?.files ?? [],
+              };
+
+        const updated = mergeMetaReviewFile(baseRecord, fileResult);
+        yield* prStore.saveMetaReview(input.projectId, input.number, updated);
+        return updated;
+      },
+    );
+
+    const listViewedFiles: PullRequestsServiceShape['listViewedFiles'] = (projectId, number) =>
+      prStore.getViewedFiles(projectId, number);
+
+    const setFileViewed: PullRequestsServiceShape['setFileViewed'] = Effect.fnUntraced(function* ({
+      projectId,
+      number,
+      path,
+      patchHash,
+      viewed,
+    }) {
+      if (!viewed) {
+        yield* prStore.setFileViewed(projectId, number, path, null);
+        return;
+      }
+      const viewedAt = Timestamp.make(yield* Clock.currentTimeMillis);
+      yield* prStore.setFileViewed(projectId, number, path, { patchHash, viewedAt });
+    });
+
     return {
       changes: Stream.fromPubSub(pubsub),
       setActiveView,
@@ -1945,6 +2259,11 @@ export const layerPullRequestsService = Layer.effect(
       unpinNumber,
       getDetail,
       getDiff,
+      getMetaReview,
+      runMetaReview,
+      reviewFile,
+      listViewedFiles,
+      setFileViewed,
       getSnapshotInputs,
       prepareCreate,
       draftCreate,

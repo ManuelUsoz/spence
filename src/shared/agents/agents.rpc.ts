@@ -21,6 +21,30 @@ export const Model = Schema.Struct({
 }).annotate({ identifier: 'Model' });
 export type Model = typeof Model.Type;
 
+/**
+ * An Agent's default Model for new Sessions: `'lastUsed'` (what it last ran with), or a pinned Model id. A plain
+ * string, not a union of `'lastUsed'` and string: the binary wire format cannot tell such union members apart.
+ */
+export const ModelDefault = Schema.String.annotate({
+  identifier: 'ModelDefault',
+});
+export type ModelDefault = typeof ModelDefault.Type;
+
+/**
+ * Default Agent for new Sessions: `'lastUsed'` (the Agent a Turn last started with), or a pinned `AgentId`. A plain
+ * string, not a union of `'lastUsed'` and string: the binary wire format cannot tell such union members apart.
+ */
+export const AgentDefault = Schema.String.annotate({
+  identifier: 'AgentDefault',
+});
+export type AgentDefault = typeof AgentDefault.Type;
+
+/** An Agent's default Effort for new Sessions: what it last ran with, or a pinned level. */
+export const EffortDefault = Schema.Union([Schema.Literal('lastUsed'), Effort]).annotate({
+  identifier: 'EffortDefault',
+});
+export type EffortDefault = typeof EffortDefault.Type;
+
 /** What an Agent accepts as Images in one Message. */
 export const ImageLimits = Schema.Struct({
   /** Largest Image, measured as its base64 payload. */

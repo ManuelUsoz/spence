@@ -3,11 +3,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HlmAlertDialogImports } from '@ui/alert-dialog';
 import { HlmBadgeImports } from '@ui/badge';
@@ -15,10 +17,14 @@ import { HlmButtonImports } from '@ui/button';
 import { HlmDialogImports } from '@ui/dialog';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmInputImports } from '@ui/input';
+import { HlmKbdImports } from '@ui/kbd';
 import { MarkdownView } from '@ui/markdown';
 import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
+import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
+import { computePatchHash } from '../../../shared/pull-requests/diff-triage';
+import type { MetaReviewFinding } from '../../../shared/pull-requests/meta-review';
 import type {
   AddCommentTarget,
   CheckRun,
@@ -38,11 +44,14 @@ import type {
   ReviewSubmitEvent,
   ReviewThread,
   ReviewThreadId,
+  ViewedFileEntry,
 } from '../../../shared/pull-requests/pull-requests.rpc';
-import { Keymap } from '../../core/keymap';
+import { isTextInputTarget, Keymap } from '../../core/keymap';
 import { initialsOf } from '../../core/text-initials';
 import { PrDiffView } from './pr-diff-view';
+import { PrMetaReviewSummary, type MetaReviewLoadState } from './pr-meta-review-summary';
 import type { PrRenderClient } from './pr-render-client';
+import { PrTriageSidebar } from './pr-triage-sidebar';
 import {
   checkRollupLabel,
   isNonBlockingCheck,
@@ -97,10 +106,14 @@ type ConfirmPrompt =
     HlmDialogImports,
     HlmDropdownMenuImports,
     HlmInputImports,
+    HlmKbdImports,
     HlmSelectImports,
     HlmTextareaImports,
+    HlmToggleGroupImports,
     MarkdownView,
     PrDiffView,
+    PrMetaReviewSummary,
+    PrTriageSidebar,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block space-y-4 px-4 py-5 sm:px-8', 'data-testid': 'pr-detail-pane' },
@@ -1282,6 +1295,25 @@ type ConfirmPrompt =
       </div>
     } @else {
       <div role="tabpanel" data-testid="pr-tabpanel-files" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-muted-foreground text-xs" i18n>Changes view</div>
+          <hlm-toggle-group
+            type="single"
+            variant="outline"
+            size="sm"
+            [value]="diffMode()"
+            (valueChange)="onDiffModeToggle($event)"
+            aria-label="Diff display mode"
+            i18n-aria-label
+            data-testid="pr-diff-mode-toggle"
+          >
+            <button hlmToggleGroupItem value="guided" data-testid="pr-diff-mode-guided" i18n>
+              Guided
+            </button>
+            <button hlmToggleGroupItem value="raw" data-testid="pr-diff-mode-raw" i18n>Raw</button>
+          </hlm-toggle-group>
+        </div>
+
         <!-- Changed Files & Diff -->
         <section class="space-y-2" data-testid="pr-diff-section">
           @switch (diffState().status) {
@@ -1301,38 +1333,98 @@ type ConfirmPrompt =
             @case ('loaded') {
               @if (diffState(); as loadedDiff) {
                 @if (loadedDiff.status === 'loaded') {
-                  <app-pr-diff-view
-                    [diff]="loadedDiff.diff"
-                    [threads]="detail().reviewThreads"
-                    [renderClient]="renderClient()"
-                    [isAllowedLink]="isAllowedLink"
-                    [canComment]="detail().actions.canReview"
-                    [supportsPendingReviews]="capabilities()?.supportsPendingReviews ?? true"
-                    [hasPendingReview]="pendingReview() !== null"
-                    [pendingReviewId]="pendingReview()?.id ?? null"
-                    [supportsThreadResolution]="capabilities()?.supportsThreadResolution ?? true"
-                    [canResolveThreads]="detail().actions.canResolveThreads"
-                    [viewerLogin]="detail().viewerLogin ?? null"
-                    [mutating]="mutating()"
-                    (openLink)="openLink.emit($event)"
-                    (addInlineComment)="onInlineComment($event)"
-                    (replyToThread)="onReplyToThread($event)"
-                    (editComment)="
-                      editComment.emit({
-                        commentId: $event.commentId,
-                        kind: 'review',
-                        body: $event.body,
-                      })
-                    "
-                    (deleteComment)="confirmDeleteComment($event.commentId, 'review', $event.label)"
-                    (resolveThread)="resolveThread.emit($event)"
-                    (activeFileChange)="activeFileChange.emit($event)"
-                  />
+                  <div
+                    class="flex min-h-0 min-w-0 items-start gap-4"
+                    data-testid="pr-changes-workspace"
+                  >
+                    <app-pr-triage-sidebar
+                      class="sticky top-0 max-h-[calc(100vh-12rem)] rounded-lg border"
+                      [files]="loadedDiff.diff.files"
+                      [activeFilePath]="activeFilePath()"
+                      [metaReview]="activeMetaReview()"
+                      [viewedPaths]="viewedPaths()"
+                      (selectFile)="onTriageSelectFile($event)"
+                      (toggleFileViewed)="onToggleFileViewed($event)"
+                    />
+                    <div class="min-w-0 flex-1 space-y-4">
+                      @if (diffMode() === 'guided') {
+                        <app-pr-meta-review-summary
+                          [state]="metaReviewState()"
+                          [enabled]="metaReviewEnabled()"
+                          (runReview)="runMetaReview.emit()"
+                          (deepReview)="deepReviewInSession.emit()"
+                        />
+                      }
+                      <app-pr-diff-view
+                        [diff]="loadedDiff.diff"
+                        [threads]="detail().reviewThreads"
+                        [viewedPaths]="viewedPaths()"
+                        [reviewingFilePaths]="reviewingFilePaths()"
+                        (toggleFileViewed)="onToggleFileViewed($event)"
+                        [renderClient]="renderClient()"
+                        [isAllowedLink]="isAllowedLink"
+                        [canComment]="detail().actions.canReview"
+                        [supportsPendingReviews]="capabilities()?.supportsPendingReviews ?? true"
+                        [hasPendingReview]="pendingReview() !== null"
+                        [pendingReviewId]="pendingReview()?.id ?? null"
+                        [supportsThreadResolution]="
+                          capabilities()?.supportsThreadResolution ?? true
+                        "
+                        [canResolveThreads]="detail().actions.canResolveThreads"
+                        [viewerLogin]="detail().viewerLogin ?? null"
+                        [mutating]="mutating()"
+                        [mode]="diffMode()"
+                        [metaReview]="activeMetaReview()"
+                        (openLink)="openLink.emit($event)"
+                        (referenceFinding)="referenceFinding.emit($event)"
+                        (reviewFile)="reviewFile.emit($event)"
+                        (addInlineComment)="onInlineComment($event)"
+                        (replyToThread)="onReplyToThread($event)"
+                        (editComment)="
+                          editComment.emit({
+                            commentId: $event.commentId,
+                            kind: 'review',
+                            body: $event.body,
+                          })
+                        "
+                        (deleteComment)="
+                          confirmDeleteComment($event.commentId, 'review', $event.label)
+                        "
+                        (resolveThread)="resolveThread.emit($event)"
+                        (activeFileChange)="onDiffActiveFileChange($event)"
+                      />
+                    </div>
+                  </div>
                 }
               }
             }
           }
         </section>
+
+        <div
+          class="border-border/60 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-3 font-sans text-xs"
+          data-testid="pr-changes-shortcut-strip"
+        >
+          <span class="inline-flex items-center gap-1.5">
+            <span hlmKbdGroup>
+              <kbd hlmKbd class="font-mono font-normal">J</kbd>
+              <kbd hlmKbd class="font-mono font-normal">K</kbd>
+            </span>
+            <span i18n>Files</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <kbd hlmKbd class="font-mono font-normal">M</kbd>
+            <span i18n>Next finding</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <kbd hlmKbd class="font-mono font-normal">R</kbd>
+            <span i18n>Guided/Raw</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <kbd hlmKbd class="font-mono font-normal">V</kbd>
+            <span i18n>Viewed</span>
+          </span>
+        </div>
       </div>
     }
 
@@ -1469,9 +1561,11 @@ type ConfirmPrompt =
 })
 export class PrDetailPane {
   private readonly keymap = inject(Keymap);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly detail = input.required<PullRequestDetail>();
   readonly diffState = input.required<DiffLoadState>();
+  readonly viewedFiles = input<Readonly<Record<string, ViewedFileEntry>>>({});
   readonly renderClient = input.required<PrRenderClient>();
   readonly selectedThreadId = input<ReviewThreadId | null>(null);
   readonly selectedCheckId = input<CheckRunId | null>(null);
@@ -1486,6 +1580,7 @@ export class PrDetailPane {
   readonly mutating = input<boolean>(false);
   readonly conflictState = input<PrConflictState | null>(null);
   readonly activeTab = input<PrDetailTab>('overview');
+  readonly reviewingFilePaths = input<ReadonlySet<string>>(new Set());
 
   readonly activeTabChange = output<PrDetailTab>();
   readonly activeFileChange = output<string | null>();
@@ -1508,6 +1603,12 @@ export class PrDetailPane {
   readonly startSession = output<void>();
   readonly referenceThread = output<ReviewThread>();
   readonly referenceCheck = output<CheckRun>();
+  readonly referenceFinding = output<{
+    readonly path: string;
+    readonly finding: MetaReviewFinding;
+  }>();
+  readonly deepReviewInSession = output<void>();
+  readonly reviewFile = output<string>();
   readonly saveEdit = output<{
     readonly revision: PullRequestRevision;
     readonly patch: PullRequestUpdatePatch;
@@ -1534,6 +1635,67 @@ export class PrDetailPane {
     readonly threadId: ReviewThreadId;
     readonly resolved: boolean;
   }>();
+
+  readonly metaReviewState = input<MetaReviewLoadState>({ status: 'idle' });
+  readonly metaReviewEnabled = input<boolean>(true);
+  readonly diffMode = input<'guided' | 'raw'>('guided');
+  readonly diffModeChange = output<'guided' | 'raw'>();
+  readonly runMetaReview = output<void>();
+
+  protected readonly activeMetaReview = computed(() => {
+    const state = this.metaReviewState();
+    return state.status === 'loaded' ? state.record : null;
+  });
+
+  protected onDiffModeToggle(value: unknown): void {
+    if (value === 'guided' || value === 'raw') {
+      this.diffModeChange.emit(value);
+    }
+  }
+
+  protected readonly activeFilePath = signal<string | null>(null);
+  private readonly activeFindingId = signal<string | null>(null);
+  private readonly diffView = viewChild(PrDiffView);
+
+  readonly toggleFileViewed = output<{
+    readonly path: string;
+    readonly patchHash: string;
+    readonly viewed: boolean;
+  }>();
+
+  protected readonly viewedPaths = computed<ReadonlySet<string>>(() => {
+    const state = this.diffState();
+    if (state.status !== 'loaded') return new Set();
+    const map = this.viewedFiles();
+    const result = new Set<string>();
+    for (const file of state.diff.files) {
+      const entry = map[file.path];
+      if (entry !== undefined && entry.patchHash === computePatchHash(file)) {
+        result.add(file.path);
+      }
+    }
+    return result;
+  });
+
+  protected onToggleFileViewed(path: string): void {
+    const state = this.diffState();
+    if (state.status !== 'loaded') return;
+    const file = state.diff.files.find((f) => f.path === path);
+    if (file === undefined) return;
+    const patchHash = computePatchHash(file);
+    const nextViewed = !this.viewedPaths().has(path);
+    this.toggleFileViewed.emit({ path, patchHash, viewed: nextViewed });
+  }
+
+  protected onDiffActiveFileChange(path: string | null): void {
+    this.activeFilePath.set(path);
+    this.activeFileChange.emit(path);
+  }
+
+  protected onTriageSelectFile(path: string): void {
+    this.activeFilePath.set(path);
+    this.diffView()?.focusFile(path);
+  }
 
   protected readonly confirmMergeOpen = signal(false);
   protected readonly commitTitle = signal('');
@@ -1766,6 +1928,114 @@ export class PrDetailPane {
       const release = this.keymap.pushModal({ onEscape: () => this.confirmPrompt.set(null) });
       onCleanup(release);
     });
+
+    this.registerChangesShortcuts();
+  }
+
+  private registerChangesShortcuts(): void {
+    const isChangesActive = (): boolean => this.activeTab() === 'files';
+
+    this.keymap.register({
+      binding: { key: 'j' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        return this.stepActiveFile(1);
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'k' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        return this.stepActiveFile(-1);
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'm' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        return this.jumpToNextFinding();
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'r' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        this.diffModeChange.emit(this.diffMode() === 'guided' ? 'raw' : 'guided');
+        return true;
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'v' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        const state = this.diffState();
+        if (state.status !== 'loaded' || state.diff.files.length === 0) return false;
+        const path = this.activeFilePath() ?? state.diff.files[0]?.path ?? null;
+        if (path === null) return false;
+        this.onToggleFileViewed(path);
+        return true;
+      },
+    });
+  }
+
+  private stepActiveFile(delta: 1 | -1): boolean {
+    const state = this.diffState();
+    if (state.status !== 'loaded' || state.diff.files.length === 0) return false;
+    const files = state.diff.files;
+    const current = this.activeFilePath();
+    const currentIndex = current === null ? -1 : files.findIndex((f) => f.path === current);
+    const nextIndex =
+      currentIndex < 0 ? 0 : Math.max(0, Math.min(files.length - 1, currentIndex + delta));
+    const target = files[nextIndex];
+    if (target === undefined) return false;
+    this.activeFilePath.set(target.path);
+    this.diffView()?.focusFile(target.path, { instant: true });
+    return true;
+  }
+
+  private jumpToNextFinding(): boolean {
+    const state = this.diffState();
+    const record = this.activeMetaReview();
+    if (state.status !== 'loaded' || record === null) return false;
+
+    const metaByPath = new Map(record.files.map((file) => [file.path, file] as const));
+    const orderedFindings: Array<{ readonly path: string; readonly findingId: string }> = [];
+    for (const diffFile of state.diff.files) {
+      const metaFile = metaByPath.get(diffFile.path);
+      if (metaFile === undefined) continue;
+      for (const finding of metaFile.findings) {
+        orderedFindings.push({ path: diffFile.path, findingId: finding.id });
+      }
+    }
+    if (orderedFindings.length === 0) return false;
+
+    const currentIndex = orderedFindings.findIndex(
+      (item) => item.findingId === this.activeFindingId(),
+    );
+    const next = orderedFindings[(currentIndex + 1) % orderedFindings.length];
+    if (next === undefined) return false;
+
+    if (this.diffMode() === 'raw') {
+      this.diffModeChange.emit('guided');
+    }
+    this.activeFindingId.set(next.findingId);
+    this.activeFilePath.set(next.path);
+    this.diffView()?.focusFinding(next.path, next.findingId, { instant: true });
+    return true;
   }
 
   protected checkConclusionLabel(check: CheckRun): string {

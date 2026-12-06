@@ -3,6 +3,8 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
+  inject,
   input,
   output,
   signal,
@@ -13,6 +15,11 @@ import { HlmButtonImports } from '@ui/button';
 import { MarkdownView } from '@ui/markdown';
 import { HlmTextareaImports } from '@ui/textarea';
 import type {
+  MetaReviewFile,
+  MetaReviewFinding,
+  MetaReviewRecord,
+} from '../../../shared/pull-requests/meta-review';
+import type {
   CommentId,
   PullRequestDiff,
   PullRequestDiffFile,
@@ -20,6 +27,7 @@ import type {
   ReviewThread,
   ReviewThreadId,
 } from '../../../shared/pull-requests/pull-requests.rpc';
+import { PrFindingCard } from './pr-finding-card';
 import type { PrRenderClient } from './pr-render-client';
 import type {
   HighlightToken,
@@ -42,7 +50,7 @@ export interface DiffCommentSelection {
 
 @Component({
   selector: 'app-pr-diff-view',
-  imports: [HlmBadgeImports, HlmButtonImports, HlmTextareaImports, MarkdownView],
+  imports: [HlmBadgeImports, HlmButtonImports, HlmTextareaImports, MarkdownView, PrFindingCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', 'data-testid': 'pr-diff-view' },
   template: `
@@ -67,19 +75,26 @@ export interface DiffCommentSelection {
           @for (file of files(); track file.path) {
             @let expanded = isExpanded(file.path);
             @let rendered = renderedFiles().get(file.path) ?? null;
+            @let metaFile = mode() === 'guided' ? metaFileFor(file.path) : null;
+            @let viewed = viewedPaths().has(file.path);
             <section
-              class="border-border/60 bg-card overflow-hidden rounded-lg border"
+              class="border-border/60 bg-card overflow-hidden rounded-lg border transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+              [class.opacity-65]="viewed"
+              [attr.data-diff-file]="file.path"
+              [attr.data-viewed]="viewed ? 'true' : null"
               [attr.data-testid]="'pr-diff-file-' + file.path"
             >
-              <button
-                type="button"
-                class="hover:bg-accent/50 focus-visible:ring-ring flex w-full items-center justify-between gap-3 px-3 py-2 text-left outline-none focus-visible:ring-2"
+              <div
+                class="flex w-full items-center justify-between gap-2 pr-3"
                 [class.bg-accent/30]="activeFilePath() === file.path"
-                [attr.aria-expanded]="expanded"
-                [attr.data-testid]="'pr-diff-file-toggle-' + file.path"
-                (click)="toggleFile(file)"
               >
-                <div class="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  class="hover:bg-accent/50 focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left outline-none focus-visible:ring-2"
+                  [attr.aria-expanded]="expanded"
+                  [attr.data-testid]="'pr-diff-file-toggle-' + file.path"
+                  (click)="toggleFile(file)"
+                >
                   <span class="text-muted-foreground w-3 shrink-0 text-xs" aria-hidden="true">{{
                     expanded ? '▾' : '▸'
                   }}</span>
@@ -93,12 +108,72 @@ export interface DiffCommentSelection {
                   <span hlmBadge variant="outline" class="shrink-0 text-[10px] capitalize">{{
                     file.status
                   }}</span>
+                  @if (metaFile?.skippedReason === 'too-large') {
+                    <span
+                      hlmBadge
+                      variant="secondary"
+                      class="shrink-0 text-[10px]"
+                      data-testid="pr-diff-file-too-large"
+                      i18n
+                    >
+                      Too large
+                    </span>
+                  }
+                </button>
+                <div class="flex shrink-0 items-center gap-2.5">
+                  @if (
+                    mode() === 'guided' &&
+                    metaReview() !== null &&
+                    file.noPreviewReason === undefined
+                  ) {
+                    @let reviewing = reviewingFilePaths().has(file.path);
+                    <button
+                      hlmBtn
+                      type="button"
+                      [variant]="metaFile?.skippedReason === 'too-large' ? 'outline' : 'ghost'"
+                      size="sm"
+                      class="h-6 px-2 text-xs transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                      [disabled]="reviewing"
+                      data-testid="pr-diff-review-file"
+                      (click)="reviewFile.emit(file.path)"
+                    >
+                      @if (reviewing) {
+                        <span i18n>Reviewing…</span>
+                      } @else {
+                        <span i18n>Review this file</span>
+                      }
+                    </button>
+                  }
+                  <div class="flex items-center gap-2 font-mono text-xs tabular-nums">
+                    <span class="text-diff-add">+{{ file.additions }}</span>
+                    <span class="text-diff-del">−{{ file.deletions }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="focus-visible:ring-ring inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
+                    [class]="
+                      viewed
+                        ? 'border-primary/40 bg-primary/10 text-foreground'
+                        : 'border-border/60 text-muted-foreground hover:bg-accent/50 hover:text-foreground bg-background'
+                    "
+                    [attr.aria-pressed]="viewed"
+                    data-testid="pr-file-viewed-toggle"
+                    (click)="onToggleViewed(file.path, viewed)"
+                  >
+                    <span aria-hidden="true">{{ viewed ? '✓' : '○' }}</span>
+                    <span i18n>Viewed</span>
+                  </button>
                 </div>
-                <div class="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
-                  <span class="text-diff-add">+{{ file.additions }}</span>
-                  <span class="text-diff-del">−{{ file.deletions }}</span>
-                </div>
-              </button>
+              </div>
+
+              @if (metaFile !== null && metaFile.brief.length > 0) {
+                <p
+                  class="border-border/60 bg-muted/20 text-muted-foreground border-t px-3 py-2 text-xs leading-relaxed"
+                  data-testid="pr-diff-file-brief"
+                >
+                  {{ metaFile.brief }}
+                </p>
+              }
 
               @if (expanded) {
                 <div class="border-border/60 border-t">
@@ -159,7 +234,48 @@ export interface DiffCommentSelection {
                       </div>
                     }
 
+                    @if (metaFile !== null) {
+                      @let fileFindings = unanchoredFindingsFor(file, metaFile);
+                      @if (fileFindings.length > 0) {
+                        <div
+                          class="border-border/60 space-y-2 border-b p-3"
+                          data-testid="pr-diff-file-findings"
+                        >
+                          @for (finding of fileFindings; track finding.id) {
+                            <app-pr-finding-card
+                              [finding]="finding"
+                              [canDraftComment]="canComment()"
+                              (draftComment)="draftCommentFromFinding(file, finding)"
+                              (referenceInSession)="
+                                referenceFinding.emit({ path: file.path, finding })
+                              "
+                            />
+                          }
+                        </div>
+                      }
+                    }
+
                     @for (hunk of rendered.hunks; track $index) {
+                      @if (metaFile !== null) {
+                        @let hunkFindings = findingsForHunk(file, $index, metaFile);
+                        @if (hunkFindings.length > 0) {
+                          <div
+                            class="border-border/60 space-y-2 border-b p-3"
+                            data-testid="pr-diff-hunk-findings"
+                          >
+                            @for (finding of hunkFindings; track finding.id) {
+                              <app-pr-finding-card
+                                [finding]="finding"
+                                [canDraftComment]="canComment()"
+                                (draftComment)="draftCommentFromFinding(file, finding)"
+                                (referenceInSession)="
+                                  referenceFinding.emit({ path: file.path, finding })
+                                "
+                              />
+                            }
+                          </div>
+                        }
+                      }
                       <div
                         class="bg-tray text-muted-foreground border-border/60 border-b px-3 py-1 font-mono text-[11px]"
                       >
@@ -542,6 +658,8 @@ export interface DiffCommentSelection {
   `,
 })
 export class PrDiffView {
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+
   readonly diff = input.required<PullRequestDiff>();
   readonly threads = input<ReadonlyArray<ReviewThread>>([]);
   readonly renderClient = input.required<PrRenderClient>();
@@ -553,9 +671,66 @@ export class PrDiffView {
   readonly supportsThreadResolution = input<boolean>(false);
   readonly canResolveThreads = input<boolean>(false);
   readonly viewerLogin = input<string | null>(null);
+  readonly mode = input<'guided' | 'raw'>('guided');
+  readonly metaReview = input<MetaReviewRecord | null>(null);
+
+  private readonly metaFilesByPath = computed(() => {
+    const map = new Map<string, MetaReviewFile>();
+    const record = this.metaReview();
+    if (record !== null) {
+      for (const file of record.files) {
+        map.set(file.path, file);
+      }
+    }
+    return map;
+  });
+
+  protected metaFileFor(path: string): MetaReviewFile | null {
+    return this.metaFilesByPath().get(path) ?? null;
+  }
+
+  private findingMatchesHunk(
+    file: PullRequestDiffFile,
+    hunkIndex: number,
+    finding: MetaReviewFinding,
+  ): boolean {
+    const anchor = finding.anchor;
+    if (anchor === undefined) return false;
+    const hunk = file.hunks[hunkIndex];
+    if (hunk === undefined) return false;
+    const start = anchor.side === 'LEFT' ? hunk.oldStart : hunk.newStart;
+    const count = anchor.side === 'LEFT' ? hunk.oldLines : hunk.newLines;
+    const end = start + Math.max(count, 1) - 1;
+    return anchor.startLine <= end && anchor.endLine >= start;
+  }
+
+  protected findingsForHunk(
+    file: PullRequestDiffFile,
+    hunkIndex: number,
+    metaFile: MetaReviewFile,
+  ): ReadonlyArray<MetaReviewFinding> {
+    return metaFile.findings.filter((finding) => this.findingMatchesHunk(file, hunkIndex, finding));
+  }
+
+  protected unanchoredFindingsFor(
+    file: PullRequestDiffFile,
+    metaFile: MetaReviewFile,
+  ): ReadonlyArray<MetaReviewFinding> {
+    return metaFile.findings.filter((finding) => {
+      if (finding.anchor === undefined) return true;
+      return !file.hunks.some((_hunk, idx) => this.findingMatchesHunk(file, idx, finding));
+    });
+  }
   readonly mutating = input<boolean>(false);
+  readonly viewedPaths = input<ReadonlySet<string>>(new Set());
+  readonly reviewingFilePaths = input<ReadonlySet<string>>(new Set());
 
   readonly openLink = output<string>();
+  readonly referenceFinding = output<{
+    readonly path: string;
+    readonly finding: MetaReviewFinding;
+  }>();
+  readonly reviewFile = output<string>();
   readonly addInlineComment = output<{
     readonly path: string;
     readonly line: number;
@@ -573,6 +748,7 @@ export class PrDiffView {
     readonly resolved: boolean;
   }>();
   readonly activeFileChange = output<string | null>();
+  readonly toggleFileViewed = output<string>();
 
   protected readonly resolvedLabel = $localize`Resolved`;
   protected readonly unresolvedLabel = $localize`Unresolved`;
@@ -608,7 +784,13 @@ export class PrDiffView {
       const client = this.renderClient();
       const gen = ++this.renderGeneration;
 
-      const initialExpanded = new Set(currentDiff.files.slice(0, 3).map((f) => f.path));
+      const initialViewed = untracked(() => this.viewedPaths());
+      const initialExpanded = new Set(
+        currentDiff.files
+          .filter((f) => !initialViewed.has(f.path))
+          .slice(0, 3)
+          .map((f) => f.path),
+      );
       this.expandedPaths.set(initialExpanded);
       this.renderedFiles.set(new Map());
       const firstPath = currentDiff.files[0]?.path ?? null;
@@ -622,8 +804,76 @@ export class PrDiffView {
     });
   }
 
+  focusFile(path: string, options?: { readonly instant?: boolean }): void {
+    const file = this.files().find((f) => f.path === path);
+    if (file === undefined) return;
+
+    this.ensureFileExpanded(file);
+
+    this.activeFilePath.set(path);
+    this.activeFileChange.emit(path);
+
+    const behavior: ScrollBehavior = options?.instant === true ? 'auto' : 'smooth';
+    this.scrollToFileSection(path, behavior);
+  }
+
+  focusFinding(path: string, findingId: string, options?: { readonly instant?: boolean }): void {
+    const file = this.files().find((f) => f.path === path);
+    if (file === undefined) return;
+
+    this.ensureFileExpanded(file);
+
+    this.activeFilePath.set(path);
+    this.activeFileChange.emit(path);
+
+    const behavior: ScrollBehavior = options?.instant === true ? 'auto' : 'smooth';
+    const findings = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      'article[data-finding-id]',
+    );
+    for (const el of findings) {
+      if (el.getAttribute('data-finding-id') === findingId) {
+        el.scrollIntoView?.({ block: 'center', behavior });
+        return;
+      }
+    }
+    this.scrollToFileSection(path, behavior);
+  }
+
+  private ensureFileExpanded(file: PullRequestDiffFile): void {
+    const current = this.expandedPaths();
+    if (!current.has(file.path)) {
+      const next = new Set(current);
+      next.add(file.path);
+      this.expandedPaths.set(next);
+      const already = untracked(() => this.renderedFiles().get(file.path));
+      if (already === undefined && file.noPreviewReason === undefined) {
+        void this.renderOneFile(this.renderClient(), file, this.threads(), this.renderGeneration);
+      }
+    }
+  }
+
+  private scrollToFileSection(path: string, behavior: ScrollBehavior): void {
+    const sections =
+      this.hostEl.nativeElement.querySelectorAll<HTMLElement>('section[data-diff-file]');
+    for (const section of sections) {
+      if (section.getAttribute('data-diff-file') === path) {
+        section.scrollIntoView?.({ block: 'start', behavior });
+        break;
+      }
+    }
+  }
+
   protected isExpanded(path: string): boolean {
     return this.expandedPaths().has(path);
+  }
+
+  protected onToggleViewed(path: string, currentlyViewed: boolean): void {
+    if (!currentlyViewed && this.expandedPaths().has(path)) {
+      const next = new Set(this.expandedPaths());
+      next.delete(path);
+      this.expandedPaths.set(next);
+    }
+    this.toggleFileViewed.emit(path);
   }
 
   protected toggleFile(file: PullRequestDiffFile): void {
@@ -713,6 +963,63 @@ export class PrDiffView {
       endLine: anchor.lineNumber,
     });
     this.inlineDraftBody.set('');
+  }
+
+  protected draftCommentFromFinding(file: PullRequestDiffFile, finding: MetaReviewFinding): void {
+    const rendered = this.renderedFiles().get(file.path) ?? null;
+    if (rendered === null) return;
+
+    let target: DiffCommentSelection | null = null;
+    const anchor = finding.anchor;
+    if (anchor !== undefined) {
+      for (const hunk of rendered.hunks) {
+        for (const line of hunk.lines) {
+          const linePos = this.lineAnchor(line);
+          if (
+            linePos !== null &&
+            linePos.side === anchor.side &&
+            linePos.lineNumber === anchor.endLine
+          ) {
+            target = {
+              path: file.path,
+              side: anchor.side,
+              startLine: Math.min(anchor.startLine, anchor.endLine),
+              endLine: anchor.endLine,
+            };
+            break;
+          }
+        }
+        if (target !== null) break;
+      }
+    }
+
+    if (target === null) {
+      for (const hunk of rendered.hunks) {
+        for (const line of hunk.lines) {
+          const linePos = this.lineAnchor(line);
+          if (linePos !== null) {
+            target = {
+              path: file.path,
+              side: linePos.side,
+              startLine: linePos.lineNumber,
+              endLine: linePos.lineNumber,
+            };
+            break;
+          }
+        }
+        if (target !== null) break;
+      }
+    }
+
+    if (target === null) return;
+
+    const parts: string[] = [`**${finding.title}**`, '', finding.explanation];
+    if (finding.suggestedAction !== undefined && finding.suggestedAction.trim().length > 0) {
+      parts.push('', `**Suggested action:** ${finding.suggestedAction.trim()}`);
+    }
+
+    this.commentSelection.set(target);
+    this.inlineDraftBody.set(parts.join('\n'));
   }
 
   protected isSelectionEnd(path: string, line: RenderedDiffLine): boolean {

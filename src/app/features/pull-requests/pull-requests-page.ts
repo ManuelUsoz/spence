@@ -20,7 +20,7 @@ import { ListFilter, ListFilterSelect, type ListFilterOption } from '@ui/list-fi
 import { ListViewEmpty } from '@ui/list-view-empty';
 import { HlmPopoverImports } from '@ui/popover';
 import { toast } from '@ui/toast';
-import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import { Timestamp, type ProjectId } from '../../../shared/projects/projects.rpc';
 import {
   GitHostError,
   PullRequestNumber,
@@ -41,7 +41,13 @@ import {
   type ReviewId,
   type ReviewSubmitEvent,
   type ReviewThreadId,
+  type ViewedFileEntry,
 } from '../../../shared/pull-requests/pull-requests.rpc';
+import type { MetaReviewFinding } from '../../../shared/pull-requests/meta-review';
+import {
+  resolveMetaReviewSettings,
+  type ResolvedMetaReviewSettings,
+} from '../../../shared/settings/meta-review-settings';
 import { DesktopApi, type DesktopApiShape } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { PullRequestsState } from '../../core/pull-requests-state';
@@ -52,6 +58,7 @@ import {
   type PrConflictState,
   type PrDetailTab,
 } from './pr-detail-pane';
+import type { MetaReviewLoadState } from './pr-meta-review-summary';
 import { PrRenderClient } from './pr-render-client';
 import { formatCachedAge, formatResetTime, prStateLabel } from './pr-status';
 
@@ -95,6 +102,21 @@ type DetailLoadState =
       class="border-border/60 flex h-12 min-w-0 shrink-0 items-center justify-between gap-3 border-b px-4"
       data-testid="pull-requests-header"
     >
+      @if (activeTab() === 'files' && selectedNumber() !== null && !createMode()) {
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="text-muted-foreground hover:text-foreground -ml-1 h-7 shrink-0 gap-1 rounded-lg px-2 text-xs font-normal transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+          data-testid="pr-list-toggle"
+          [attr.aria-expanded]="!listCollapsed()"
+          (click)="togglePrList()"
+        >
+          <span aria-hidden="true">{{ listCollapsed() ? '‹' : '›' }}</span>
+          <span i18n>Pull requests</span>
+        </button>
+      }
       <nav hlmBreadcrumb aria-label="Breadcrumb" i18n-aria-label class="min-w-0 flex-1">
         <ol hlmBreadcrumbList class="flex-nowrap items-center text-sm">
           @if (projectName(); as name) {
@@ -402,84 +424,86 @@ type DetailLoadState =
       } @else {
         <!-- Unified Master-Detail Frame (ChangesFrame geometry) -->
         <div class="@container flex min-h-0 min-w-0 flex-1" data-testid="pull-requests-view">
-          <aside
-            class="border-border/60 flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
-            [attr.data-view]="narrowPane()"
-            data-testid="pr-list-pane"
-          >
-            @if (filteredSummaries().length === 0) {
-              <p class="text-muted-foreground p-6 text-center text-sm" i18n>
-                No matching Pull requests.
-              </p>
-            } @else {
-              <ul class="flex w-full max-w-3xl flex-col gap-1 p-2">
-                @for (pr of filteredSummaries(); track pr.ref.number) {
-                  @let selected = selectedNumber() === pr.ref.number && !createMode();
-                  <li>
-                    <div
-                      class="flex items-center gap-2 rounded-lg transition-colors"
-                      [class]="selected ? 'bg-accent/70' : 'hover:bg-accent/40'"
-                    >
-                      <button
-                        type="button"
-                        class="focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                        [attr.data-testid]="'pr-list-item-' + pr.ref.number"
-                        [attr.aria-current]="selected ? 'true' : null"
-                        (click)="selectPr(pr.ref.number)"
+          @if (!listCollapsed()) {
+            <aside
+              class="border-border/60 flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
+              [attr.data-view]="narrowPane()"
+              data-testid="pr-list-pane"
+            >
+              @if (filteredSummaries().length === 0) {
+                <p class="text-muted-foreground p-6 text-center text-sm" i18n>
+                  No matching Pull requests.
+                </p>
+              } @else {
+                <ul class="flex w-full max-w-3xl flex-col gap-1 p-2">
+                  @for (pr of filteredSummaries(); track pr.ref.number) {
+                    @let selected = selectedNumber() === pr.ref.number && !createMode();
+                    <li>
+                      <div
+                        class="flex items-center gap-2 rounded-lg transition-colors"
+                        [class]="selected ? 'bg-accent/70' : 'hover:bg-accent/40'"
                       >
-                        <span
-                          class="line-clamp-2 text-sm font-medium wrap-anywhere"
-                          [title]="pr.title"
-                        >
-                          {{ pr.title }}
-                        </span>
-                        <span
-                          class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
-                        >
-                          <span class="font-mono tabular-nums">#{{ pr.ref.number }}</span>
-                          <span aria-hidden="true">·</span>
-                          <span class="shrink-0">{{ prStateLabel(pr.state) }}</span>
-                          <span aria-hidden="true">·</span>
-                          <span class="min-w-0 truncate">{{ pr.author.login }}</span>
-                          @if (pr.commentCount > 0) {
-                            <span aria-hidden="true">·</span>
-                            <span class="shrink-0 tabular-nums" i18n>{pr.commentCount, plural,
-                              =1 {1 comment}
-                              other {{{ pr.commentCount }} comments}
-                            }</span>
-                          }
-                          @if (
-                            (pr.state === 'open' || pr.state === 'draft') &&
-                            pr.checkRollup === 'failing'
-                          ) {
-                            <span aria-hidden="true">·</span>
-                            <span class="text-destructive shrink-0" i18n>Checks failing</span>
-                          }
-                          @if (pr.isPinned) {
-                            <span aria-hidden="true">·</span>
-                            <span class="shrink-0" i18n>Pinned</span>
-                          }
-                        </span>
-                      </button>
-
-                      @if (pr.isPinned) {
                         <button
                           type="button"
-                          class="text-muted-foreground hover:text-foreground mr-2 shrink-0 px-1 text-xs"
-                          aria-label="Unpin Pull request"
-                          i18n-aria-label
-                          [attr.data-testid]="'pr-unpin-' + pr.ref.number"
-                          (click)="unpinPr(pr.ref.number)"
+                          class="focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                          [attr.data-testid]="'pr-list-item-' + pr.ref.number"
+                          [attr.aria-current]="selected ? 'true' : null"
+                          (click)="selectPr(pr.ref.number)"
                         >
-                          ×
+                          <span
+                            class="line-clamp-2 text-sm font-medium wrap-anywhere"
+                            [title]="pr.title"
+                          >
+                            {{ pr.title }}
+                          </span>
+                          <span
+                            class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+                          >
+                            <span class="font-mono tabular-nums">#{{ pr.ref.number }}</span>
+                            <span aria-hidden="true">·</span>
+                            <span class="shrink-0">{{ prStateLabel(pr.state) }}</span>
+                            <span aria-hidden="true">·</span>
+                            <span class="min-w-0 truncate">{{ pr.author.login }}</span>
+                            @if (pr.commentCount > 0) {
+                              <span aria-hidden="true">·</span>
+                              <span class="shrink-0 tabular-nums" i18n>{pr.commentCount, plural,
+                                =1 {1 comment}
+                                other {{{ pr.commentCount }} comments}
+                              }</span>
+                            }
+                            @if (
+                              (pr.state === 'open' || pr.state === 'draft') &&
+                              pr.checkRollup === 'failing'
+                            ) {
+                              <span aria-hidden="true">·</span>
+                              <span class="text-destructive shrink-0" i18n>Checks failing</span>
+                            }
+                            @if (pr.isPinned) {
+                              <span aria-hidden="true">·</span>
+                              <span class="shrink-0" i18n>Pinned</span>
+                            }
+                          </span>
                         </button>
-                      }
-                    </div>
-                  </li>
-                }
-              </ul>
-            }
-          </aside>
+
+                        @if (pr.isPinned) {
+                          <button
+                            type="button"
+                            class="text-muted-foreground hover:text-foreground mr-2 shrink-0 px-1 text-xs"
+                            aria-label="Unpin Pull request"
+                            i18n-aria-label
+                            [attr.data-testid]="'pr-unpin-' + pr.ref.number"
+                            (click)="unpinPr(pr.ref.number)"
+                          >
+                            ×
+                          </button>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              }
+            </aside>
+          }
 
           @if (createMode() || selectedNumber() !== null) {
             <section
@@ -539,6 +563,7 @@ type DetailLoadState =
                           <app-pr-detail-pane
                             [detail]="loaded.value"
                             [diffState]="diffLoad()"
+                            [viewedFiles]="viewedFiles()"
                             [renderClient]="renderClient"
                             [selectedThreadId]="prState.selectedThreadId()"
                             [selectedCheckId]="prState.selectedCheckId()"
@@ -553,8 +578,18 @@ type DetailLoadState =
                             [mutating]="mutating()"
                             [conflictState]="conflictState()"
                             [activeTab]="activeTab()"
+                            [metaReviewState]="metaReviewLoad()"
+                            [metaReviewEnabled]="metaReviewSettings().enabled"
+                            [reviewingFilePaths]="reviewingFilePaths()"
+                            [diffMode]="diffMode()"
+                            (diffModeChange)="diffMode.set($event)"
+                            (runMetaReview)="handleRunMetaReview()"
+                            (reviewFile)="handleReviewFile($event)"
+                            (deepReviewInSession)="deepReviewInSession(loaded.value)"
+                            (referenceFinding)="referenceFindingInSession(loaded.value, $event)"
                             (activeTabChange)="onActiveTabChange($event)"
                             (activeFileChange)="onActiveFileChange($event)"
+                            (toggleFileViewed)="onToggleFileViewed($event)"
                             (retryDiff)="reloadDiffOnly()"
                             (openLink)="openExternal($event)"
                             (mergeRequested)="onMergeRequested($event)"
@@ -613,6 +648,7 @@ export class PullRequestsPage {
   protected readonly createMode = signal(false);
   protected readonly createWorktreePath = signal<string | null>(null);
   protected readonly narrowPane = signal<'list' | 'viewer'>('list');
+  protected readonly listCollapsed = signal(false);
   protected readonly activeTab = signal<PrDetailTab>('overview');
   protected readonly activeFilePath = signal<string | null>(null);
   protected readonly filterOptionLabel = $localize`Pull request filters`;
@@ -630,6 +666,14 @@ export class PullRequestsPage {
   protected readonly extraSummaries = signal<ReadonlyArray<PullRequestSummary>>([]);
   protected readonly detailLoad = signal<DetailLoadState>({ status: 'idle' });
   protected readonly diffLoad = signal<DiffLoadState>({ status: 'loading' });
+  protected readonly diffMode = signal<'guided' | 'raw'>('guided');
+  protected readonly metaReviewLoad = signal<MetaReviewLoadState>({ status: 'idle' });
+  protected readonly reviewingFilePaths = signal<ReadonlySet<string>>(new Set());
+  protected readonly metaReviewSettings = signal<ResolvedMetaReviewSettings>(
+    resolveMetaReviewSettings(undefined, undefined),
+  );
+  private metaReviewLoadSeq = 0;
+  protected readonly viewedFiles = signal<Readonly<Record<string, ViewedFileEntry>>>({});
   protected readonly merging = signal(false);
   protected readonly autoMergeBusy = signal(false);
   protected readonly updatingBase = signal(false);
@@ -748,6 +792,7 @@ export class PullRequestsPage {
     this.createWorktreePath.set(null);
     this.createMode.set(true);
     this.activeTab.set('overview');
+    this.listCollapsed.set(false);
     this.activeFilePath.set(null);
     this.narrowPane.set('viewer');
   }
@@ -757,6 +802,7 @@ export class PullRequestsPage {
     this.createWorktreePath.set(null);
     this.prState.clearCreateRequest();
     this.activeTab.set('overview');
+    this.listCollapsed.set(false);
     this.activeFilePath.set(null);
     this.narrowPane.set('list');
     this.prState.selectedPrNumber.set(null);
@@ -767,11 +813,187 @@ export class PullRequestsPage {
     });
   }
 
+  protected togglePrList(): void {
+    this.listCollapsed.update((collapsed) => !collapsed);
+  }
+
   protected onActiveTabChange(tab: PrDetailTab): void {
     this.activeTab.set(tab);
-    if (tab === 'overview') {
+    if (tab === 'files') {
+      this.listCollapsed.set(true);
+      this.loadMetaReviewForCurrentPr();
+    } else {
+      this.listCollapsed.set(false);
       this.activeFilePath.set(null);
     }
+  }
+
+  private loadMetaReviewForCurrentPr(): void {
+    const pid = this.projectId();
+    const detailState = this.detailLoad();
+    if (pid === null || detailState.status !== 'loaded') return;
+    const detail = detailState.value;
+    const seq = ++this.metaReviewLoadSeq;
+    this.metaReviewLoad.set({ status: 'loading' });
+
+    const program = Effect.gen(function* () {
+      const api = yield* DesktopApi;
+      const [settings, projects, lookup] = yield* Effect.all([
+        api['Settings.get']().pipe(Effect.catchCause(() => Effect.succeed(undefined))),
+        api['Projects.list']().pipe(Effect.catchCause(() => Effect.succeed([]))),
+        api['PullRequests.getMetaReview']({
+          projectId: pid,
+          number: detail.ref.number,
+          headSha: detail.headSha,
+        }).pipe(Effect.catchCause(() => Effect.succeed({ current: null, latest: null }))),
+      ]);
+      const project = projects.find((p) => p.id === pid);
+      const resolved = resolveMetaReviewSettings(settings, project?.settings);
+      return { resolved, lookup };
+    });
+
+    void this.runtime.run(program).then((exit) => {
+      if (seq !== this.metaReviewLoadSeq) return;
+      if (!Exit.isSuccess(exit)) {
+        this.metaReviewLoad.set({ status: 'idle' });
+        return;
+      }
+      const result = exit.value;
+      this.metaReviewSettings.set(result.resolved);
+      if (result.lookup.current !== null) {
+        this.metaReviewLoad.set({ status: 'loaded', record: result.lookup.current, stale: false });
+      } else if (result.lookup.latest !== null) {
+        this.metaReviewLoad.set({
+          status: 'loaded',
+          record: result.lookup.latest,
+          stale: result.lookup.latest.headSha !== detail.headSha,
+        });
+      } else if (result.resolved.enabled && result.resolved.autoRunOnOpen) {
+        this.handleRunMetaReview();
+      } else {
+        this.metaReviewLoad.set({ status: 'idle' });
+      }
+    });
+  }
+
+  protected handleRunMetaReview(): void {
+    const pid = this.projectId();
+    const detailState = this.detailLoad();
+    if (pid === null || detailState.status !== 'loaded') return;
+    const detail = detailState.value;
+    const mode: 'initial' | 're-review' =
+      this.metaReviewLoad().status === 'loaded' ? 're-review' : 'initial';
+    const seq = ++this.metaReviewLoadSeq;
+    this.metaReviewLoad.set({ status: 'running' });
+
+    const program = Effect.gen(function* () {
+      const api = yield* DesktopApi;
+      return yield* api['PullRequests.runMetaReview']({
+        projectId: pid,
+        number: detail.ref.number,
+        headSha: detail.headSha,
+        mode,
+      });
+    });
+
+    void this.runtime.run(program).then((exit) => {
+      if (seq !== this.metaReviewLoadSeq) return;
+      if (Exit.isSuccess(exit)) {
+        this.metaReviewLoad.set({ status: 'loaded', record: exit.value, stale: false });
+        return;
+      }
+      const err = Cause.squash(exit.cause);
+      const detailMsg =
+        err instanceof GitHostError && err.detail.length > 0
+          ? err.detail
+          : err instanceof Error && err.message.length > 0
+            ? err.message
+            : $localize`Could not run Meta-review.`;
+      this.metaReviewLoad.set({ status: 'failed', detail: detailMsg });
+    });
+  }
+
+  protected handleReviewFile(path: string): void {
+    const pid = this.projectId();
+    const detailState = this.detailLoad();
+    if (pid === null || detailState.status !== 'loaded') return;
+    if (this.reviewingFilePaths().has(path)) return;
+
+    const detail = detailState.value;
+    const seq = this.metaReviewLoadSeq;
+    this.reviewingFilePaths.update((prev) => {
+      const next = new Set(prev);
+      next.add(path);
+      return next;
+    });
+
+    const program = Effect.gen(function* () {
+      const api = yield* DesktopApi;
+      return yield* api['PullRequests.reviewFile']({
+        projectId: pid,
+        number: detail.ref.number,
+        headSha: detail.headSha,
+        path,
+      });
+    });
+
+    void this.runtime.run(program).then((exit) => {
+      this.reviewingFilePaths.update((prev) => {
+        if (!prev.has(path)) return prev;
+        const next = new Set(prev);
+        next.delete(path);
+        return next;
+      });
+      if (seq !== this.metaReviewLoadSeq) return;
+      if (Exit.isSuccess(exit)) {
+        this.metaReviewLoad.set({ status: 'loaded', record: exit.value });
+        return;
+      }
+      const err = Cause.squash(exit.cause);
+      const detailMsg =
+        err instanceof GitHostError && err.detail.length > 0
+          ? err.detail
+          : err instanceof Error && err.message.length > 0
+            ? err.message
+            : $localize`Could not review file.`;
+      toast.error(detailMsg);
+    });
+  }
+
+  protected referenceFindingInSession(
+    detail: PullRequestDetail,
+    payload: { readonly path: string; readonly finding: MetaReviewFinding },
+  ): void {
+    const pid = this.projectId();
+    if (pid === null) return;
+    this.prState.referenceInSession({
+      kind: 'pullRequest',
+      projectId: pid,
+      ref: detail.ref,
+      title: `${detail.title} — [${payload.finding.severity}] ${payload.finding.title}`,
+      state: detail.state,
+      headSha: detail.headSha,
+      url: detail.url,
+      path: payload.path,
+      line: payload.finding.anchor?.startLine ?? null,
+    });
+  }
+
+  protected deepReviewInSession(detail: PullRequestDetail): void {
+    const pid = this.projectId();
+    if (pid === null) return;
+    const state = this.metaReviewLoad();
+    const suffix =
+      state.status === 'loaded' ? ` — Meta-review (${state.record.summary.riskLevel} risk)` : '';
+    this.prState.referenceInSession({
+      kind: 'pullRequest',
+      projectId: pid,
+      ref: detail.ref,
+      title: `${detail.title}${suffix}`,
+      state: detail.state,
+      headSha: detail.headSha,
+      url: detail.url,
+    });
   }
 
   protected onActiveFileChange(path: string | null): void {
@@ -826,6 +1048,7 @@ export class PullRequestsPage {
     const num = this.selectedNumber();
     if (pid === null || num === null) return;
     this.diffLoad.set({ status: 'loading' });
+    this.loadViewedFiles(pid, num, this.loadSeq);
     void this.runtime.run(
       DesktopApi.use((api) => api['PullRequests.getDiff']({ projectId: pid, number: num })).pipe(
         Effect.exit,
@@ -842,12 +1065,67 @@ export class PullRequestsPage {
     );
   }
 
+  protected onToggleFileViewed(event: {
+    readonly path: string;
+    readonly patchHash: string;
+    readonly viewed: boolean;
+  }): void {
+    const pid = this.projectId();
+    const num = this.selectedNumber();
+    if (pid === null || num === null) return;
+
+    this.viewedFiles.update((prev) => {
+      const next: Record<string, ViewedFileEntry> = { ...prev };
+      if (event.viewed) {
+        next[event.path] = {
+          patchHash: event.patchHash,
+          viewedAt: Timestamp.make(Date.now()),
+        };
+      } else {
+        delete next[event.path];
+      }
+      return next;
+    });
+
+    void this.runtime.run(
+      DesktopApi.use((api) =>
+        api['PullRequests.setFileViewed']({
+          projectId: pid,
+          number: num,
+          path: event.path,
+          patchHash: event.patchHash,
+          viewed: event.viewed,
+        }),
+      ).pipe(Effect.ignore),
+    );
+  }
+
+  private loadViewedFiles(pid: ProjectId, num: PullRequestNumber, seq: number): void {
+    void this.runtime.run(
+      DesktopApi.use((api) =>
+        api['PullRequests.listViewedFiles']({ projectId: pid, number: num }),
+      ).pipe(
+        Effect.exit,
+        Effect.tap((exit) =>
+          Effect.sync(() => {
+            if (seq !== this.loadSeq) return;
+            if (Exit.isSuccess(exit)) {
+              this.viewedFiles.set(exit.value);
+            }
+          }),
+        ),
+      ),
+    );
+  }
+
   private fetchPr(pid: ProjectId, num: PullRequestNumber, bypassEtag = false): void {
     const seq = ++this.loadSeq;
     this.detailLoad.set({ status: 'loading' });
     this.diffLoad.set({ status: 'loading' });
+    this.viewedFiles.set({});
     this.lastBaseUpdate.set(null);
     this.postMergeStatus.set(null);
+    this.loadViewedFiles(pid, num, seq);
 
     void this.runtime.run(
       DesktopApi.use((api) =>
@@ -865,6 +1143,9 @@ export class PullRequestsPage {
               this.detailLoad.set({ status: 'loaded', value: exit.value });
               if (exit.value.state === 'merged') {
                 this.loadPostMergeStatus(pid, exit.value.baseRef, exit.value.headRef);
+              }
+              if (this.activeTab() === 'files') {
+                this.loadMetaReviewForCurrentPr();
               }
             } else {
               this.detailLoad.set({

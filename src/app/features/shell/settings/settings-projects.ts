@@ -11,12 +11,18 @@ import {
   type ElementRef,
 } from '@angular/core';
 import { Cause, Option } from 'effect';
+import { HlmButton } from '@ui/button';
 import { HlmInputImports } from '@ui/input';
 import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
 import { toast } from '@ui/toast';
 import type { DeviceId } from '../../../../shared/devices/devices.rpc';
-import type { PermissionMode, ProjectId } from '../../../../shared/projects/projects.rpc';
+import type {
+  PermissionMode,
+  ProjectId,
+  ProjectMetaReviewOverride,
+} from '../../../../shared/projects/projects.rpc';
+import { DEFAULT_META_REVIEW_SETTINGS } from '../../../../shared/settings/settings.rpc';
 import { DesktopApi } from '../../../core/desktop-api';
 import { onDevice } from '../../../core/device-scope';
 import { EffectRuntime } from '../../../core/effect-runtime';
@@ -61,9 +67,18 @@ const setWorktreeFiles = (
     onDevice(device),
   );
 
+const setPrMetaReview = (
+  id: ProjectId,
+  prMetaReview: ProjectMetaReviewOverride | null,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { prMetaReview } })).pipe(
+    onDevice(device),
+  );
+
 @Component({
   selector: 'app-settings-projects',
-  imports: [HlmInputImports, HlmSelectImports, HlmTextareaImports, ProjectIssueTracker],
+  imports: [HlmButton, HlmInputImports, HlmSelectImports, HlmTextareaImports, ProjectIssueTracker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 class="mt-9 mb-1.5 text-sm font-semibold" i18n>Projects</h2>
@@ -229,6 +244,181 @@ const setWorktreeFiles = (
                 "
                 (keydown.enter)="targetRemoteInput.blur()"
               />
+            </div>
+            <div class="flex flex-col gap-2" data-testid="project-meta-review-section">
+              @let metaOverride = project.settings.prMetaReview;
+              @let globalMeta = globalMetaReview();
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-muted-foreground text-xs" i18n>Pull request Meta-review</span>
+                @if (metaOverride !== undefined) {
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-testid="project-meta-review-reset"
+                    (click)="resetMetaReview(project.id, project.device)"
+                    i18n
+                  >
+                    Reset to global
+                  </button>
+                }
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="flex flex-col gap-1">
+                  <label
+                    class="text-muted-foreground text-xs"
+                    [for]="'project-meta-enabled-' + project.id"
+                    i18n
+                  >
+                    Enabled
+                  </label>
+                  <hlm-select
+                    data-testid="project-meta-review-enabled"
+                    [value]="boolOverrideValue(metaOverride?.enabled)"
+                    (valueChange)="
+                      changeMetaBool(project.id, project.device, metaOverride, 'enabled', $event)
+                    "
+                  >
+                    <hlm-select-trigger [buttonId]="'project-meta-enabled-' + project.id">
+                      {{ boolOverrideLabel(metaOverride?.enabled, globalMeta.enabled) }}
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      <hlm-select-item value="inherit" data-value="inherit">
+                        {{ boolOverrideLabel(undefined, globalMeta.enabled) }}
+                      </hlm-select-item>
+                      <hlm-select-item value="on" data-value="on" i18n>Enabled</hlm-select-item>
+                      <hlm-select-item value="off" data-value="off" i18n>Disabled</hlm-select-item>
+                    </hlm-select-content>
+                  </hlm-select>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label
+                    class="text-muted-foreground text-xs"
+                    [for]="'project-meta-autorun-' + project.id"
+                    i18n
+                  >
+                    Auto-run on open
+                  </label>
+                  <hlm-select
+                    data-testid="project-meta-review-auto-run"
+                    [value]="boolOverrideValue(metaOverride?.autoRunOnOpen)"
+                    (valueChange)="
+                      changeMetaBool(
+                        project.id,
+                        project.device,
+                        metaOverride,
+                        'autoRunOnOpen',
+                        $event
+                      )
+                    "
+                  >
+                    <hlm-select-trigger [buttonId]="'project-meta-autorun-' + project.id">
+                      {{ boolOverrideLabel(metaOverride?.autoRunOnOpen, globalMeta.autoRunOnOpen) }}
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      <hlm-select-item value="inherit" data-value="inherit">
+                        {{ boolOverrideLabel(undefined, globalMeta.autoRunOnOpen) }}
+                      </hlm-select-item>
+                      <hlm-select-item value="on" data-value="on" i18n>Enabled</hlm-select-item>
+                      <hlm-select-item value="off" data-value="off" i18n>Disabled</hlm-select-item>
+                    </hlm-select-content>
+                  </hlm-select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="flex flex-col gap-1">
+                  <label
+                    class="text-muted-foreground text-xs"
+                    [for]="'project-meta-agent-' + project.id"
+                    i18n
+                  >
+                    Agent
+                  </label>
+                  <hlm-select
+                    data-testid="project-meta-review-agent"
+                    [value]="metaOverride?.agentId ?? 'inherit'"
+                    (valueChange)="
+                      changeMetaAgent(project.id, project.device, metaOverride, $event)
+                    "
+                  >
+                    <hlm-select-trigger [buttonId]="'project-meta-agent-' + project.id">
+                      {{ agentOverrideLabel(metaOverride?.agentId, globalMeta.agentId) }}
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      <hlm-select-item value="inherit" data-value="inherit">
+                        {{ agentOverrideLabel(undefined, globalMeta.agentId) }}
+                      </hlm-select-item>
+                      @for (agent of availableAgents(); track agent.id) {
+                        <hlm-select-item [value]="agent.id" [attr.data-value]="agent.id">
+                          {{ agent.name }}
+                        </hlm-select-item>
+                      }
+                    </hlm-select-content>
+                  </hlm-select>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label
+                    class="text-muted-foreground text-xs"
+                    [for]="'project-meta-effort-' + project.id"
+                    i18n
+                  >
+                    Effort
+                  </label>
+                  <hlm-select
+                    data-testid="project-meta-review-effort"
+                    [value]="metaOverride?.effort ?? 'inherit'"
+                    (valueChange)="
+                      changeMetaEffort(project.id, project.device, metaOverride, $event)
+                    "
+                  >
+                    <hlm-select-trigger [buttonId]="'project-meta-effort-' + project.id">
+                      {{ effortOverrideLabel(metaOverride?.effort) }}
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      <hlm-select-item value="inherit" data-value="inherit" i18n
+                        >Inherit from global</hlm-select-item
+                      >
+                      <hlm-select-item value="lastUsed" data-value="lastUsed" i18n
+                        >Last used</hlm-select-item
+                      >
+                      <hlm-select-item value="low" data-value="low" i18n>Low</hlm-select-item>
+                      <hlm-select-item value="medium" data-value="medium" i18n
+                        >Medium</hlm-select-item
+                      >
+                      <hlm-select-item value="high" data-value="high" i18n>High</hlm-select-item>
+                      <hlm-select-item value="max" data-value="max" i18n>Max</hlm-select-item>
+                    </hlm-select-content>
+                  </hlm-select>
+                </div>
+              </div>
+              <div class="flex flex-col gap-1">
+                <label
+                  class="text-muted-foreground text-xs"
+                  [for]="'project-meta-instructions-' + project.id"
+                  i18n
+                >
+                  Custom instructions
+                </label>
+                <textarea
+                  #metaInstructionsInput
+                  hlmTextarea
+                  [id]="'project-meta-instructions-' + project.id"
+                  class="min-h-14 text-xs"
+                  data-testid="project-meta-review-instructions"
+                  placeholder="Inherit from global"
+                  i18n-placeholder
+                  [value]="metaOverride?.customInstructions ?? ''"
+                  (blur)="
+                    changeMetaInstructions(
+                      project.id,
+                      project.device,
+                      metaOverride,
+                      metaInstructionsInput.value
+                    )
+                  "
+                ></textarea>
+              </div>
             </div>
             @if (project.device === undefined) {
               <app-project-issue-tracker data-project-issue-tracker [project]="project" />
@@ -408,5 +598,149 @@ export class SettingsProjects {
     } finally {
       this.savingWorktreeFiles.update((ids) => new Set([...ids].filter((saved) => saved !== id)));
     }
+  }
+
+  protected globalMetaReview() {
+    return this.store?.loaded()?.settings.pullRequests?.metaReview ?? DEFAULT_META_REVIEW_SETTINGS;
+  }
+
+  protected availableAgents() {
+    return this.store?.loaded()?.agents ?? [];
+  }
+
+  protected boolOverrideValue(value: boolean | undefined): 'inherit' | 'on' | 'off' {
+    if (value === undefined) return 'inherit';
+    return value ? 'on' : 'off';
+  }
+
+  protected boolOverrideLabel(value: boolean | undefined, globalValue: boolean): string {
+    if (value === true) return $localize`Enabled`;
+    if (value === false) return $localize`Disabled`;
+    return globalValue ? $localize`Inherit from global (On)` : $localize`Inherit from global (Off)`;
+  }
+
+  protected agentOverrideLabel(agentId: string | undefined, globalAgentId: string): string {
+    if (agentId === undefined) {
+      const globalName =
+        this.availableAgents().find((a) => a.id === globalAgentId)?.name ?? globalAgentId;
+      return $localize`Inherit from global (${globalName})`;
+    }
+    return this.availableAgents().find((a) => a.id === agentId)?.name ?? agentId;
+  }
+
+  protected effortOverrideLabel(effort: ProjectMetaReviewOverride['effort']): string {
+    switch (effort) {
+      case undefined:
+        return $localize`Inherit from global`;
+      case 'lastUsed':
+        return $localize`Last used`;
+      case 'low':
+        return $localize`Low`;
+      case 'medium':
+        return $localize`Medium`;
+      case 'high':
+        return $localize`High`;
+      case 'max':
+        return $localize`Max`;
+    }
+  }
+
+  protected async resetMetaReview(id: ProjectId, device: DeviceId | undefined): Promise<void> {
+    await this.saveMetaReview(id, device, null);
+  }
+
+  protected async changeMetaBool(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ProjectMetaReviewOverride | undefined,
+    field: 'enabled' | 'autoRunOnOpen',
+    rawValue: unknown,
+  ): Promise<void> {
+    if (rawValue !== 'inherit' && rawValue !== 'on' && rawValue !== 'off') return;
+    const nextValue = rawValue === 'inherit' ? undefined : rawValue === 'on';
+    if (current?.[field] === nextValue) return;
+    const next: ProjectMetaReviewOverride = { ...(current ?? {}) };
+    if (nextValue === undefined) {
+      delete (next as Record<string, unknown>)[field];
+    } else {
+      (next as Record<string, unknown>)[field] = nextValue;
+    }
+    await this.saveMetaReview(id, device, Object.keys(next).length === 0 ? null : next);
+  }
+
+  protected async changeMetaAgent(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ProjectMetaReviewOverride | undefined,
+    rawValue: unknown,
+  ): Promise<void> {
+    const value = typeof rawValue === 'string' ? rawValue : undefined;
+    if (value === undefined) return;
+    const nextAgent = value === 'inherit' ? undefined : value;
+    if (current?.agentId === nextAgent) return;
+    const next: ProjectMetaReviewOverride = { ...(current ?? {}) };
+    if (nextAgent === undefined) {
+      delete (next as Record<string, unknown>)['agentId'];
+      delete (next as Record<string, unknown>)['model'];
+    } else {
+      (next as Record<string, unknown>)['agentId'] = nextAgent;
+      (next as Record<string, unknown>)['model'] = 'lastUsed';
+    }
+    await this.saveMetaReview(id, device, Object.keys(next).length === 0 ? null : next);
+  }
+
+  protected async changeMetaEffort(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ProjectMetaReviewOverride | undefined,
+    rawValue: unknown,
+  ): Promise<void> {
+    if (
+      rawValue !== 'inherit' &&
+      rawValue !== 'lastUsed' &&
+      rawValue !== 'low' &&
+      rawValue !== 'medium' &&
+      rawValue !== 'high' &&
+      rawValue !== 'max'
+    ) {
+      return;
+    }
+    const nextEffort = rawValue === 'inherit' ? undefined : rawValue;
+    if (current?.effort === nextEffort) return;
+    const next: ProjectMetaReviewOverride = { ...(current ?? {}) };
+    if (nextEffort === undefined) {
+      delete (next as Record<string, unknown>)['effort'];
+    } else {
+      (next as Record<string, unknown>)['effort'] = nextEffort;
+    }
+    await this.saveMetaReview(id, device, Object.keys(next).length === 0 ? null : next);
+  }
+
+  protected async changeMetaInstructions(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ProjectMetaReviewOverride | undefined,
+    rawValue: string,
+  ): Promise<void> {
+    const trimmed = rawValue.trim();
+    const currentTrimmed = (current?.customInstructions ?? '').trim();
+    if (trimmed === currentTrimmed) return;
+    const next: ProjectMetaReviewOverride = { ...(current ?? {}) };
+    if (trimmed.length === 0) {
+      delete (next as Record<string, unknown>)['customInstructions'];
+    } else {
+      (next as Record<string, unknown>)['customInstructions'] = trimmed;
+    }
+    await this.saveMetaReview(id, device, Object.keys(next).length === 0 ? null : next);
+  }
+
+  private async saveMetaReview(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    override: ProjectMetaReviewOverride | null,
+  ): Promise<void> {
+    const exit = await this.runtime.run(setPrMetaReview(id, override, device));
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not change the Project settings.`);
   }
 }

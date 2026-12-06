@@ -839,7 +839,8 @@ const toBlock = (part: MessagePart): ContentBlock => {
         compactPromptText(part.body),
         ...(part.omittedComments > 0 ? [`[${part.omittedComments} older comments omitted]`] : []),
         ...part.comments.map(
-          (comment) => `${comment.author} · ${comment.createdAt}\n${compactPromptText(comment.body)}`,
+          (comment) =>
+            `${comment.author} · ${comment.createdAt}\n${compactPromptText(comment.body)}`,
         ),
       ].join('\n');
       return { type: 'text', text: `<issue_context>\n${cached}${context}\n</issue_context>` };

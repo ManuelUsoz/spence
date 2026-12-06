@@ -279,6 +279,8 @@ describe('SessionView PR attachments & @ picker', () => {
           'PullRequests.unpinNumber': () => Effect.void,
           'PullRequests.getDetail': () => Effect.die('unused'),
           'PullRequests.getDiff': () => Effect.die('unused'),
+          'PullRequests.listViewedFiles': () => Effect.succeed({}),
+          'PullRequests.setFileViewed': () => Effect.void,
           'PullRequests.prepareCreate': () => Effect.die('unused'),
           'PullRequests.draftCreate': () => Effect.die('unused'),
           'PullRequests.create': () => Effect.die('unused'),
@@ -295,6 +297,9 @@ describe('SessionView PR attachments & @ picker', () => {
           'PullRequests.updateLocalBaseBranch': () => Effect.die('unused'),
           'PullRequests.switchToBaseBranch': () => Effect.die('unused'),
           'PullRequests.getPostMergeStatus': () => Effect.die('unused'),
+          'PullRequests.getMetaReview': () => Effect.die('unused'),
+          'PullRequests.runMetaReview': () => Effect.die('unused'),
+          'PullRequests.reviewFile': () => Effect.die('unused'),
         }),
       ),
     );

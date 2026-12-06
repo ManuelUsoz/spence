@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { Effect, Layer, Stream } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
-import { ProjectId } from '../../../shared/projects/projects.rpc';
+import { AgentId } from '../../../shared/agents/agents.rpc';
+import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
+import type {
+  MetaReviewLookupResult,
+  MetaReviewRecord,
+} from '../../../shared/pull-requests/meta-review';
 import {
   CheckRunId,
   CommentId,
@@ -25,6 +30,7 @@ import {
 import { LinksRpcs } from '../../../shared/links/links.rpc';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
+import { Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import { PullRequestsPage } from './pull-requests-page';
 
@@ -190,6 +196,28 @@ const setupPage = (
   overrides: {
     readonly getDetail?: (num: PullRequestNumber) => Effect.Effect<PullRequestDetail, GitHostError>;
     readonly getDiff?: (num: PullRequestNumber) => Effect.Effect<PullRequestDiff, GitHostError>;
+    readonly getMetaReview?: (input: {
+      readonly number: PullRequestNumber;
+      readonly headSha: string;
+    }) => Effect.Effect<MetaReviewLookupResult, GitHostError>;
+    readonly runMetaReview?: (input: {
+      readonly number: PullRequestNumber;
+      readonly headSha: string;
+      readonly mode?: 'initial' | 're-review';
+    }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+    readonly reviewFile?: (input: {
+      readonly number: PullRequestNumber;
+      readonly headSha: string;
+      readonly path: string;
+    }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+    readonly listViewedFiles?: (
+      num: PullRequestNumber,
+    ) => Effect.Effect<Record<string, { readonly patchHash: string; readonly viewedAt: number }>>;
+    readonly setFileViewed?: (input: {
+      readonly path: string;
+      readonly patchHash: string;
+      readonly viewed: boolean;
+    }) => void;
     readonly lookupByNumber?: (
       num: PullRequestNumber,
     ) => Effect.Effect<PullRequestSummary, GitHostError>;
@@ -286,6 +314,24 @@ const setupPage = (
           overrides.getDiff
             ? overrides.getDiff(number)
             : Effect.fail(new GitHostError({ reason: 'NotFound', detail: 'Not found' })),
+        'PullRequests.getMetaReview': ({ number, headSha }) =>
+          overrides.getMetaReview
+            ? overrides.getMetaReview({ number, headSha })
+            : Effect.succeed({ current: null, latest: null }),
+        'PullRequests.runMetaReview': ({ number, headSha, mode }) =>
+          overrides.runMetaReview
+            ? overrides.runMetaReview({ number, headSha, ...(mode !== undefined ? { mode } : {}) })
+            : Effect.fail(new GitHostError({ reason: 'HostError', detail: 'Not mocked' })),
+        'PullRequests.reviewFile': ({ number, headSha, path }) =>
+          overrides.reviewFile
+            ? overrides.reviewFile({ number, headSha, path })
+            : Effect.fail(new GitHostError({ reason: 'HostError', detail: 'Not mocked' })),
+        'PullRequests.listViewedFiles': ({ number }) =>
+          overrides.listViewedFiles ? overrides.listViewedFiles(number) : Effect.succeed({}),
+        'PullRequests.setFileViewed': ({ path, patchHash, viewed }) =>
+          Effect.sync(() => {
+            overrides.setFileViewed?.({ path, patchHash, viewed });
+          }),
         'PullRequests.prepareCreate': () => Effect.die('unused'),
         'PullRequests.draftCreate': () => Effect.die('unused'),
         'PullRequests.create': () => Effect.die('unused'),
@@ -1119,5 +1165,917 @@ describe('PullRequestsPage', () => {
     // Review with body remains in Conversation; bodyless approval is omitted
     expect(el.querySelector('[data-testid="pr-review-rev-with-body"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-review-rev-empty-approval"]')).toBeNull();
+  });
+
+  it('collapses the PR list in the Files tab, toggles it on demand, and renders the triage sidebar with file navigation', async () => {
+    const s1 = makeSummary(77, { title: 'Changes workspace PR' });
+    const detail = makeDetail(s1);
+    const diff: PullRequestDiff = {
+      ...makeDiff(s1),
+      files: [
+        {
+          path: 'src/service.ts',
+          status: 'modified',
+          additions: 12,
+          deletions: 3,
+          hunks: [
+            {
+              header: '@@ -1,2 +1,3 @@',
+              oldStart: 1,
+              oldLines: 2,
+              newStart: 1,
+              newLines: 3,
+              lines: [
+                { kind: 'context', content: 'export const x = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'added', content: 'export const y = 2;', oldLine: null, newLine: 2 },
+              ],
+            },
+          ],
+          truncated: false,
+        },
+        {
+          path: 'src/service.spec.ts',
+          status: 'modified',
+          additions: 5,
+          deletions: 0,
+          hunks: [],
+          truncated: false,
+        },
+        {
+          path: 'package-lock.json',
+          status: 'modified',
+          additions: 120,
+          deletions: 40,
+          hunks: [],
+          truncated: false,
+        },
+        {
+          path: 'src/extra-collapsed.ts',
+          status: 'added',
+          additions: 8,
+          deletions: 0,
+          hunks: [
+            {
+              header: '@@ -0,0 +1,1 @@',
+              oldStart: 0,
+              oldLines: 0,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ kind: 'added', content: 'export const z = 3;', oldLine: null, newLine: 1 }],
+            },
+          ],
+          truncated: false,
+        },
+      ],
+    };
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+
+    // Select PR (Overview tab keeps PR list visible)
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-77"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+
+    // Switch to Files tab -> collapses PR list and shows toggle + triage sidebar
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).toBeNull();
+    const listToggle = el.querySelector<HTMLButtonElement>('[data-testid="pr-list-toggle"]');
+    expect(listToggle).not.toBeNull();
+    expect(listToggle?.getAttribute('aria-expanded')).toBe('false');
+
+    // Toggle PR list open and closed on demand
+    listToggle?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(listToggle?.getAttribute('aria-expanded')).toBe('true');
+
+    listToggle?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).toBeNull();
+
+    // Triage sidebar groups & badges
+    const sidebar = el.querySelector('[data-testid="pr-triage-sidebar"]');
+    expect(sidebar).not.toBeNull();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')?.textContent,
+    ).toContain('service.ts');
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')?.textContent,
+    ).toContain('service.spec.ts');
+    expect(sidebar?.querySelector('[data-testid="pr-triage-badge-test"]')).not.toBeNull();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-section-safe-to-skim"]')?.textContent,
+    ).toContain('package-lock.json');
+    expect(sidebar?.querySelector('[data-testid="pr-triage-badge-lockfile"]')).not.toBeNull();
+
+    // 4th file starts collapsed in PrDiffView; clicking it in the triage sidebar expands and highlights it
+    const fourthDiffToggle = el.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-diff-file-toggle-src/extra-collapsed.ts"]',
+    );
+    expect(fourthDiffToggle?.getAttribute('aria-expanded')).toBe('false');
+
+    const fourthSidebarBtn = sidebar?.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-triage-file-src/extra-collapsed.ts"]',
+    );
+    fourthSidebarBtn?.click();
+    fixture.detectChanges();
+
+    expect(fourthDiffToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(fourthSidebarBtn?.getAttribute('aria-current')).toBe('true');
+
+    // Filter files in sidebar
+    const filterInput = sidebar?.querySelector<HTMLInputElement>(
+      '[data-testid="pr-triage-filter"]',
+    );
+    expect(filterInput).not.toBeNull();
+    if (filterInput) {
+      filterInput.value = 'lock';
+      filterInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-file-count"]')?.textContent?.trim(),
+    ).toBe('1 / 4');
+    expect(sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')).toBeNull();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-file-package-lock.json"]'),
+    ).not.toBeNull();
+
+    // Returning to Overview restores PR list
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-overview"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+  });
+
+  it('tracks local Viewed state with live line progress counter, dims/collapses viewed files, and auto-resets when patch changes', async () => {
+    const s1 = makeSummary(50, { title: 'Viewed tracking PR' });
+    const detail = makeDetail(s1);
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const diff: PullRequestDiff = {
+      ref: s1.ref,
+      headSha: 'abc1234',
+      baseSha: 'def5678',
+      files: [
+        {
+          path: 'src/a.ts',
+          status: 'modified',
+          additions: 6,
+          deletions: 4,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,1 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ kind: 'added', content: 'export const a = 1;', oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+        {
+          path: 'src/b.ts',
+          status: 'modified',
+          additions: 15,
+          deletions: 5,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,1 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ kind: 'added', content: 'export const b = 2;', oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const savedCalls: Array<{ path: string; patchHash: string; viewed: boolean }> = [];
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      // Seed src/b.ts with a stale patchHash to verify auto-reset on diff change
+      listViewedFiles: () =>
+        Effect.succeed({
+          'src/b.ts': { patchHash: 'stale-hash-from-old-commit', viewedAt: 1_000 },
+        }),
+      setFileViewed: (input) => {
+        savedCalls.push({ path: input.path, patchHash: input.patchHash, viewed: input.viewed });
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-50"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const progressLabel = el.querySelector('[data-testid="pr-triage-progress-label"]');
+    // src/b.ts had a stale patchHash so it auto-resets to unviewed: 0 of 30 lines reviewed
+    expect(progressLabel?.textContent?.trim()).toBe('0 of 30 lines reviewed');
+
+    const fileASection = el.querySelector<HTMLElement>('[data-testid="pr-diff-file-src/a.ts"]');
+    const fileAToggle = el.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-diff-file-toggle-src/a.ts"]',
+    );
+    const fileAViewedBtn = fileASection?.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-file-viewed-toggle"]',
+    );
+    expect(fileAToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(fileASection?.getAttribute('data-viewed')).toBeNull();
+
+    // Mark src/a.ts (10 lines) as viewed -> collapses, dims, persists, and updates progress
+    fileAViewedBtn?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(fileASection?.getAttribute('data-viewed')).toBe('true');
+    expect(fileAToggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(progressLabel?.textContent?.trim()).toBe('10 of 30 lines reviewed');
+    expect(savedCalls.length).toBe(1);
+    expect(savedCalls[0]?.path).toBe('src/a.ts');
+    expect(savedCalls[0]?.viewed).toBe(true);
+    expect(savedCalls[0]?.patchHash).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('runs on-demand Meta-review, renders summary/briefs/findings, and toggles Guided | Raw', async () => {
+    const s1 = makeSummary(88, { title: 'Meta-review tracer bullet' });
+    const detail = makeDetail(s1);
+    const diff = makeDiff(s1);
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const metaRecord: MetaReviewRecord = {
+      headSha: s1.headSha,
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Updates app.ts with a new constant value.',
+        riskLevel: 'low',
+        verificationChecklist: ['Confirm constant value is expected'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Bumps x from 1 to 2.',
+          findings: [
+            {
+              id: 'f-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Check magic number',
+              explanation: 'Changing x to 2 may affect callers.',
+              suggestedAction: 'Document why 2 is used.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+          ],
+        },
+        {
+          path: 'assets/logo.png',
+          priority: 'safe-to-skim',
+          brief: 'Skipped due to size.',
+          skippedReason: 'too-large',
+          findings: [],
+        },
+      ],
+    };
+
+    let runCalls = 0;
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: null, latest: null }),
+      runMetaReview: () => {
+        runCalls += 1;
+        return Effect.succeed(metaRecord);
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-88"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="pr-diff-mode-toggle"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+    expect(runCalls).toBe(0);
+
+    // Click Run Meta-review
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-run"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(runCalls).toBe(1);
+    expect(el.querySelector('[data-testid="pr-meta-review-overview"]')?.textContent).toContain(
+      'Updates app.ts with a new constant value.',
+    );
+    expect(el.querySelector('[data-testid="pr-meta-review-checklist"]')?.textContent).toContain(
+      'Confirm constant value is expected',
+    );
+    expect(el.querySelector('[data-testid="pr-diff-file-brief"]')?.textContent).toContain(
+      'Bumps x from 1 to 2.',
+    );
+    expect(el.querySelector('[data-testid="pr-finding-title"]')?.textContent).toContain(
+      'Check magic number',
+    );
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).not.toBeNull();
+
+    // Switch to Raw -> hides summary card, file briefs, and inline findings
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-diff-mode-raw"]')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).toBeNull();
+    expect(el.querySelector('[data-testid="pr-diff-file-brief"]')).toBeNull();
+    expect(el.querySelector('[data-testid="pr-finding-card"]')).toBeNull();
+
+    // Switch back to Guided -> restores them
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-diff-mode-guided"]')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-diff-file-brief"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-finding-card"]')).not.toBeNull();
+  });
+
+  it('shows stale banner with Re-review button when headSha advances, then renders Since last review and finding status badges', async () => {
+    const s1 = makeSummary(89, { title: 'Incremental Meta-review PR' });
+    const detail: PullRequestDetail = { ...makeDetail(s1), headSha: 'newsha999' };
+    const diff: PullRequestDiff = {
+      ...makeDiff(s1),
+      headSha: 'newsha999',
+      files: [
+        {
+          path: 'src/app.ts',
+          status: 'modified',
+          additions: 3,
+          deletions: 1,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,3 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 3,
+              lines: [
+                { kind: 'context', content: 'export const x = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'added', content: 'export const y = 2;', oldLine: null, newLine: 2 },
+                { kind: 'added', content: 'export const z = 3;', oldLine: null, newLine: 3 },
+              ],
+            },
+          ],
+          truncated: false,
+        },
+      ],
+    };
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const staleRecord: MetaReviewRecord = {
+      headSha: 'oldsha111',
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Prior review on oldsha111.',
+        riskLevel: 'medium',
+        verificationChecklist: ['Check y'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Old brief.',
+          findings: [],
+        },
+      ],
+    };
+
+    const updatedRecord: MetaReviewRecord = {
+      headSha: 'newsha999',
+      previousHeadSha: 'oldsha111',
+      generatedAt: Timestamp.make(1_700_000_050_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Updated review on newsha999.',
+        riskLevel: 'low',
+        verificationChecklist: ['Verify z'],
+        sinceLastReview: 'Resolved null guard; one helper still open; added new test note.',
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Updated brief.',
+          findings: [
+            {
+              id: 'f-resolved',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'resolved',
+              title: 'Null guard fixed',
+              explanation: 'Fixed in latest commit.',
+              anchor: { side: 'RIGHT', startLine: 1, endLine: 1 },
+            },
+            {
+              id: 'f-open',
+              severity: 'suggestion',
+              category: 'maintainability',
+              status: 'still-open',
+              title: 'Extract helper',
+              explanation: 'Still duplicated.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+            {
+              id: 'f-new',
+              severity: 'note',
+              category: 'testing',
+              status: 'new',
+              title: 'Add z test',
+              explanation: 'New constant lacks coverage.',
+              anchor: { side: 'RIGHT', startLine: 3, endLine: 3 },
+            },
+          ],
+        },
+      ],
+    };
+
+    const capturedModes: Array<string | undefined> = [];
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: null, latest: staleRecord }),
+      runMetaReview: (p) => {
+        capturedModes.push(p.mode);
+        return Effect.succeed(updatedRecord);
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-89"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    // Stale latest record stays visible with quiet stale banner and Re-review button
+    expect(el.querySelector('[data-testid="pr-meta-review-overview"]')?.textContent).toContain(
+      'Prior review on oldsha111.',
+    );
+    const staleBanner = el.querySelector('[data-testid="pr-meta-review-stale-banner"]');
+    expect(staleBanner).not.toBeNull();
+    expect(staleBanner?.textContent).toContain('New commits since this review');
+    const rerunBtn = el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-rerun"]');
+    expect(rerunBtn).not.toBeNull();
+
+    // Click Re-review
+    rerunBtn?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(capturedModes).toEqual(['re-review']);
+    expect(el.querySelector('[data-testid="pr-meta-review-stale-banner"]')).toBeNull();
+    const sinceLast = el.querySelector('[data-testid="pr-meta-review-since-last"]');
+    expect(sinceLast).not.toBeNull();
+    expect(sinceLast?.textContent).toContain('Since last review');
+    expect(sinceLast?.textContent).toContain(
+      'Resolved null guard; one helper still open; added new test note.',
+    );
+
+    const statusBadges = Array.from(el.querySelectorAll('[data-testid="pr-finding-status"]')).map(
+      (n) => n.textContent?.trim(),
+    );
+    expect(statusBadges).toEqual(['Resolved', 'Still open', 'New']);
+  });
+
+  it('supports Finding Draft PR comment, Reference in Session, Deep review in Session, and per-file Review this file', async () => {
+    const s1 = makeSummary(90, {
+      title: 'Actionable meta-review PR',
+      headSha: 'sha-90',
+    });
+    const detail = makeDetail(s1);
+    const diff: PullRequestDiff = {
+      ref: s1.ref,
+      headSha: s1.headSha,
+      baseSha: 'base-90',
+      files: [
+        {
+          path: 'src/app.ts',
+          status: 'modified',
+          additions: 2,
+          deletions: 1,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,2 +1,3 @@',
+              oldStart: 1,
+              oldLines: 2,
+              newStart: 1,
+              newLines: 3,
+              lines: [
+                { kind: 'context', content: 'const a = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'removed', content: 'const x = 1;', oldLine: 2, newLine: null },
+                { kind: 'added', content: 'const x = 2;', oldLine: null, newLine: 2 },
+                { kind: 'added', content: 'export { a, x };', oldLine: null, newLine: 3 },
+              ],
+            },
+          ],
+        },
+        {
+          path: 'src/huge.ts',
+          status: 'modified',
+          additions: 500,
+          deletions: 10,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,2 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 2,
+              lines: [
+                { kind: 'context', content: 'export const big = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'added', content: 'export const big2 = 2;', oldLine: null, newLine: 2 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId: ProjectId.make('proj-1'),
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Timestamp.make(1_700_000_000_000),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const initialMeta: MetaReviewRecord = {
+      headSha: s1.headSha,
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Changes app.ts and huge.ts.',
+        riskLevel: 'medium',
+        verificationChecklist: ['Check x value'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Updates x.',
+          findings: [
+            {
+              id: 'f-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Check magic number',
+              explanation: 'Changing x to 2 may affect callers.',
+              suggestedAction: 'Document why 2 is used.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+          ],
+        },
+        {
+          path: 'src/huge.ts',
+          priority: 'needs-review',
+          brief: 'Skipped from initial pass due to diff size.',
+          skippedReason: 'too-large',
+          findings: [],
+        },
+      ],
+    };
+
+    const updatedMeta: MetaReviewRecord = {
+      ...initialMeta,
+      files: [
+        ...initialMeta.files.filter((f) => f.path !== 'src/huge.ts'),
+        {
+          path: 'src/huge.ts',
+          priority: 'needs-review',
+          brief: 'Reviewed huge.ts thoroughly.',
+          findings: [],
+        },
+      ],
+    };
+
+    const reviewFileCalls: string[] = [];
+    let addCommentCalls = 0;
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: initialMeta, latest: initialMeta }),
+      reviewFile: ({ path }) => {
+        reviewFileCalls.push(path);
+        return Effect.succeed(updatedMeta);
+      },
+      addComment: () => {
+        addCommentCalls += 1;
+        return Effect.succeed(detail);
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const prState = TestBed.inject(PullRequestsState);
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-90"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    // 1. Draft PR comment opens inline composer pre-filled without auto-submitting
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-finding-draft-comment"]')?.click();
+    fixture.detectChanges();
+
+    const inlineComposer = el.querySelector('[data-testid="pr-diff-inline-composer"]');
+    expect(inlineComposer).not.toBeNull();
+    const inlineInput = el.querySelector<HTMLTextAreaElement>(
+      '[data-testid="pr-diff-inline-input"]',
+    );
+    expect(inlineInput?.value).toContain('Check magic number');
+    expect(inlineInput?.value).toContain('Changing x to 2 may affect callers.');
+    expect(inlineInput?.value).toContain('Document why 2 is used.');
+    expect(addCommentCalls).toBe(0);
+
+    // 2. Review this file on overflow file clears Too large badge
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).not.toBeNull();
+    const hugeSection = el.querySelector<HTMLElement>('[data-testid="pr-diff-file-src/huge.ts"]');
+    hugeSection?.querySelector<HTMLButtonElement>('[data-testid="pr-diff-review-file"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(reviewFileCalls).toEqual(['src/huge.ts']);
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).toBeNull();
+    expect(hugeSection?.textContent).toContain('Reviewed huge.ts thoroughly.');
+
+    // 3. Reference in Session on a Finding
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-finding-reference-session"]')?.click();
+    fixture.detectChanges();
+
+    const findingAction = prState.consumeSessionAction();
+    expect(findingAction?._tag).toBe('referenceInSession');
+    if (findingAction?._tag === 'referenceInSession') {
+      expect(findingAction.attachment.path).toBe('src/app.ts');
+      expect(findingAction.attachment.line).toBe(2);
+      expect(findingAction.attachment.title).toContain('Check magic number');
+    }
+
+    // 4. Deep review in Session on PR Summary (re-open PR page after Reference in Session closed it)
+    prState.openPrPage(projectId, detail.ref.number);
+    await flush(fixture);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-deep-session"]')?.click();
+    fixture.detectChanges();
+
+    const deepAction = prState.consumeSessionAction();
+    expect(deepAction?._tag).toBe('referenceInSession');
+    if (deepAction?._tag === 'referenceInSession') {
+      expect(deepAction.attachment.title).toContain('Meta-review');
+    }
+  });
+
+  it('supports J/K, M, R, V keyboard shortcuts in Changes view and suppresses them in inputs and modals', async () => {
+    const summary = makeSummary(91);
+    const detail = makeDetail(summary);
+    const diff = makeDiff(summary);
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Timestamp.make(5_000),
+      summaries: [summary],
+      worktreeLinks: {},
+    };
+    const metaRecord: MetaReviewRecord = {
+      headSha: summary.headSha,
+      generatedAt: Timestamp.make(5_500),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4-5',
+      summary: {
+        overview: 'Keyboard nav test review.',
+        riskLevel: 'low',
+        verificationChecklist: ['Check shortcuts'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Updates x.',
+          findings: [
+            {
+              id: 'f-key-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Verify constant value',
+              explanation: 'Ensure x=2 is intended.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+          ],
+        },
+      ],
+    };
+
+    const viewedCalls: Array<{ path: string; viewed: boolean }> = [];
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: metaRecord, latest: metaRecord }),
+      setFileViewed: ({ path, viewed }) => {
+        viewedCalls.push({ path, viewed });
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const keymap = TestBed.inject(Keymap);
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-91"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    // Bottom shortcut strip is rendered
+    const strip = el.querySelector('[data-testid="pr-changes-shortcut-strip"]');
+    expect(strip).not.toBeNull();
+    expect(strip?.textContent).toContain('Files');
+    expect(strip?.textContent).toContain('Next finding');
+    expect(strip?.textContent).toContain('Guided/Raw');
+    expect(strip?.textContent).toContain('Viewed');
+
+    const dispatchKey = (key: string, target: EventTarget = document.body) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      fixture.detectChanges();
+    };
+
+    // J advances active file to assets/logo.png; K steps back to src/app.ts
+    dispatchKey('j');
+    expect(
+      el
+        .querySelector('[data-testid="pr-triage-file-assets/logo.png"]')
+        ?.getAttribute('data-active'),
+    ).toBe('true');
+
+    dispatchKey('k');
+    expect(
+      el.querySelector('[data-testid="pr-triage-file-src/app.ts"]')?.getAttribute('data-active'),
+    ).toBe('true');
+
+    // R toggles Guided -> Raw -> Guided
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+    dispatchKey('r');
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).toBeNull();
+    dispatchKey('r');
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+
+    // M jumps to the finding in src/app.ts (even after navigating to assets/logo.png)
+    dispatchKey('j');
+    expect(
+      el
+        .querySelector('[data-testid="pr-triage-file-assets/logo.png"]')
+        ?.getAttribute('data-active'),
+    ).toBe('true');
+    dispatchKey('m');
+    expect(
+      el.querySelector('[data-testid="pr-triage-file-src/app.ts"]')?.getAttribute('data-active'),
+    ).toBe('true');
+
+    // V toggles Viewed on the active file
+    dispatchKey('v');
+    await flush(fixture);
+    expect(viewedCalls).toEqual([{ path: 'src/app.ts', viewed: true }]);
+
+    // Suppressed when target is an input/textarea
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(textarea);
+    try {
+      dispatchKey('r', textarea);
+      expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+      dispatchKey('v', textarea);
+      expect(viewedCalls.length).toBe(1);
+    } finally {
+      textarea.remove();
+    }
+
+    // Suppressed when a modal is open via Keymap.pushModal
+    const releaseModal = keymap.pushModal();
+    try {
+      dispatchKey('r');
+      expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+      dispatchKey('v');
+      expect(viewedCalls.length).toBe(1);
+    } finally {
+      releaseModal();
+    }
   });
 });

@@ -1041,13 +1041,13 @@
         <source>Pushing &amp; creating…</source>
         <target state="translated">Enviando y creando…</target>
       </trans-unit>
-      <trans-unit id="5554949022015540852" datatype="html">
-        <source>Creating…</source>
-        <target state="translated">Creando…</target>
-      </trans-unit>
       <trans-unit id="5895314037334040" datatype="html">
         <source>Push &amp; create</source>
         <target state="translated">Enviar y crear</target>
+      </trans-unit>
+      <trans-unit id="5554949022015540852" datatype="html">
+        <source>Creating…</source>
+        <target state="translated">Creando…</target>
       </trans-unit>
       <trans-unit id="705141540857833584" datatype="html">
         <source>Create pull request</source>
@@ -1265,6 +1265,22 @@
         <source> Comment </source>
         <target state="translated"> Comentar </target>
       </trans-unit>
+      <trans-unit id="1926477620419384277" datatype="html">
+        <source>Changes view</source>
+        <target state="translated">Vista de cambios</target>
+      </trans-unit>
+      <trans-unit id="1796774406936272212" datatype="html">
+        <source>Diff display mode</source>
+        <target state="translated">Modo de visualización del diff</target>
+      </trans-unit>
+      <trans-unit id="1768021896010722321" datatype="html">
+        <source> Guided </source>
+        <target state="translated"> Guiado </target>
+      </trans-unit>
+      <trans-unit id="2091295268977103253" datatype="html">
+        <source>Raw</source>
+        <target state="translated">Sin procesar</target>
+      </trans-unit>
       <trans-unit id="4990629939000136195" datatype="html">
         <source>Loading changed files…</source>
         <target state="translated">Cargando archivos modificados…</target>
@@ -1272,6 +1288,18 @@
       <trans-unit id="7207542995464755991" datatype="html">
         <source>Could not load diff.</source>
         <target state="translated">No se pudo cargar el diff.</target>
+      </trans-unit>
+      <trans-unit id="4856542529005335354" datatype="html">
+        <source>Next finding</source>
+        <target state="translated">Siguiente hallazgo</target>
+      </trans-unit>
+      <trans-unit id="3131279866241840729" datatype="html">
+        <source>Guided/Raw</source>
+        <target state="translated">Guiado/Sin procesar</target>
+      </trans-unit>
+      <trans-unit id="5239159362317338509" datatype="html">
+        <source>Viewed</source>
+        <target state="translated">Visto</target>
       </trans-unit>
       <trans-unit id="6933917130302920891" datatype="html">
         <source>Finish review</source>
@@ -1457,6 +1485,18 @@
         <source>No changed files in this diff.</source>
         <target state="translated">No hay archivos modificados en este diff.</target>
       </trans-unit>
+      <trans-unit id="2304637823338996685" datatype="html">
+        <source> Too large </source>
+        <target state="translated"> Demasiado grande </target>
+      </trans-unit>
+      <trans-unit id="4961096773221862359" datatype="html">
+        <source>Reviewing…</source>
+        <target state="translated">Revisando…</target>
+      </trans-unit>
+      <trans-unit id="7836061995616564827" datatype="html">
+        <source>Review this file</source>
+        <target state="translated">Revisar este archivo</target>
+      </trans-unit>
       <trans-unit id="7379194047762795462" datatype="html">
         <source> Outdated or file-level review threads </source>
         <target state="translated"> Hilos de revisión desactualizados o a nivel de archivo </target>
@@ -1500,6 +1540,114 @@
       <trans-unit id="7571454467065323807" datatype="html">
         <source>Start review</source>
         <target state="translated">Iniciar revisión</target>
+      </trans-unit>
+      <trans-unit id="6567621941774137225" datatype="html">
+        <source>Suggested action:</source>
+        <target state="translated">Acción sugerida:</target>
+      </trans-unit>
+      <trans-unit id="4223876455427873792" datatype="html">
+        <source> Draft PR comment </source>
+        <target state="translated"> Redactar comentario de PR </target>
+      </trans-unit>
+      <trans-unit id="2437478124199610198" datatype="html">
+        <source>Critical</source>
+        <target state="translated">Crítico</target>
+      </trans-unit>
+      <trans-unit id="6759205696902713848" datatype="html">
+        <source>Warning</source>
+        <target state="translated">Advertencia</target>
+      </trans-unit>
+      <trans-unit id="703654473580242036" datatype="html">
+        <source>Suggestion</source>
+        <target state="translated">Sugerencia</target>
+      </trans-unit>
+      <trans-unit id="4388879716045736175" datatype="html">
+        <source>Note</source>
+        <target state="translated">Nota</target>
+      </trans-unit>
+      <trans-unit id="2323088545108932799" datatype="html">
+        <source>Correctness</source>
+        <target state="translated">Corrección</target>
+      </trans-unit>
+      <trans-unit id="1322586333669103999" datatype="html">
+        <source>Performance</source>
+        <target state="translated">Rendimiento</target>
+      </trans-unit>
+      <trans-unit id="8878700331247603166" datatype="html">
+        <source>Security</source>
+        <target state="translated">Seguridad</target>
+      </trans-unit>
+      <trans-unit id="9061703263384803656" datatype="html">
+        <source>Maintainability</source>
+        <target state="translated">Mantenibilidad</target>
+      </trans-unit>
+      <trans-unit id="8985868511640294928" datatype="html">
+        <source>Testing</source>
+        <target state="translated">Pruebas</target>
+      </trans-unit>
+      <trans-unit id="5280218112746407598" datatype="html">
+        <source>New</source>
+        <target state="translated">Nuevo</target>
+      </trans-unit>
+      <trans-unit id="8906443777485204163" datatype="html">
+        <source>Still open</source>
+        <target state="translated">Aún abierto</target>
+      </trans-unit>
+      <trans-unit id="6168922348636432718" datatype="html">
+        <source>Meta-review</source>
+        <target state="translated">Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="7900813062007434922" datatype="html">
+        <source> Deep review in Session </source>
+        <target state="translated"> Revisión profunda en Sesión </target>
+      </trans-unit>
+      <trans-unit id="3486642162001620453" datatype="html">
+        <source> Analyzing… </source>
+        <target state="translated"> Analizando… </target>
+      </trans-unit>
+      <trans-unit id="3564389286400522469" datatype="html">
+        <source>Re-run Meta-review</source>
+        <target state="translated">Volver a ejecutar Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="4950785886542251901" datatype="html">
+        <source>Run Meta-review</source>
+        <target state="translated">Ejecutar Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="1367812378453518803" datatype="html">
+        <source> Run a local, private AI Meta-review to summarize this Pull request, prioritize files, and surface potential issues. </source>
+        <target state="translated"> Ejecuta una Meta-revisión de IA local y privada para resumir este Pull request, priorizar archivos y detectar posibles problemas. </target>
+      </trans-unit>
+      <trans-unit id="454986178723456963" datatype="html">
+        <source> PR Meta-review is disabled in Settings. </source>
+        <target state="translated"> La Meta-revisión de PR está desactivada en Ajustes. </target>
+      </trans-unit>
+      <trans-unit id="3211903523959578492" datatype="html">
+        <source>New commits since this review</source>
+        <target state="translated">Nuevos commits desde esta revisión</target>
+      </trans-unit>
+      <trans-unit id="3852090962485881173" datatype="html">
+        <source> Re-review </source>
+        <target state="translated"> Volver a revisar </target>
+      </trans-unit>
+      <trans-unit id="2271644804960756527" datatype="html">
+        <source> Since last review </source>
+        <target state="translated"> Desde la última revisión </target>
+      </trans-unit>
+      <trans-unit id="8573953516811627152" datatype="html">
+        <source> Manual verification checklist </source>
+        <target state="translated"> Lista de verificación manual </target>
+      </trans-unit>
+      <trans-unit id="7153914313905045893" datatype="html">
+        <source>Low risk</source>
+        <target state="translated">Riesgo bajo</target>
+      </trans-unit>
+      <trans-unit id="7606113246280455585" datatype="html">
+        <source>Medium risk</source>
+        <target state="translated">Riesgo medio</target>
+      </trans-unit>
+      <trans-unit id="8550734601371961672" datatype="html">
+        <source>High risk</source>
+        <target state="translated">Riesgo alto</target>
       </trans-unit>
       <trans-unit id="4797214229335185452" datatype="html">
         <source>cached</source>
@@ -1605,6 +1753,70 @@
         <source>Dismissed</source>
         <target state="translated">Descartado</target>
       </trans-unit>
+      <trans-unit id="2681596876830174091" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ reviewedLines() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalLines() }}"/> lines reviewed</source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ reviewedLines() }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalLines() }}"/> líneas revisadas</target>
+      </trans-unit>
+      <trans-unit id="471975334195796300" datatype="html">
+        <source>Filter files…</source>
+        <target state="translated">Filtrar archivos…</target>
+      </trans-unit>
+      <trans-unit id="4024883731731881186" datatype="html">
+        <source>Filter changed files</source>
+        <target state="translated">Filtrar archivos modificados</target>
+      </trans-unit>
+      <trans-unit id="1161280438655109419" datatype="html">
+        <source> No matching files. </source>
+        <target state="translated"> No hay archivos coincidentes. </target>
+      </trans-unit>
+      <trans-unit id="8729582342971384106" datatype="html">
+        <source>Needs review</source>
+        <target state="translated">Requiere revisión</target>
+      </trans-unit>
+      <trans-unit id="5568967242038229403" datatype="html">
+        <source>Safe to skim</source>
+        <target state="translated">Seguro para revisar por encima</target>
+      </trans-unit>
+      <trans-unit id="6883851078283326576" datatype="html">
+        <source>Too large</source>
+        <target state="translated">Demasiado grande</target>
+      </trans-unit>
+      <trans-unit id="4091058919564040168" datatype="html">
+        <source>Unmark <x id="filePath" equiv-text="path"/> as viewed</source>
+        <target state="translated">Desmarcar <x id="filePath" equiv-text="path"/> como visto</target>
+      </trans-unit>
+      <trans-unit id="1965427854761023577" datatype="html">
+        <source>Mark <x id="filePath" equiv-text="path"/> as viewed</source>
+        <target state="translated">Marcar <x id="filePath" equiv-text="path"/> como visto</target>
+      </trans-unit>
+      <trans-unit id="3188907333428189937" datatype="html">
+        <source>lockfile</source>
+        <target state="translated">lockfile</target>
+      </trans-unit>
+      <trans-unit id="1608860531622786040" datatype="html">
+        <source>snapshot</source>
+        <target state="translated">snapshot</target>
+      </trans-unit>
+      <trans-unit id="4324062320221728476" datatype="html">
+        <source>rename only</source>
+        <target state="translated">solo renombrado</target>
+      </trans-unit>
+      <trans-unit id="5279549142599930734" datatype="html">
+        <source>generated</source>
+        <target state="translated">generado</target>
+      </trans-unit>
+      <trans-unit id="5010352321404587228" datatype="html">
+        <source>binary</source>
+        <target state="translated">binario</target>
+      </trans-unit>
+      <trans-unit id="4677175911030006427" datatype="html">
+        <source>test</source>
+        <target state="translated">prueba</target>
+      </trans-unit>
+      <trans-unit id="1019897759924590321" datatype="html">
+        <source>Pull requests</source>
+        <target state="translated">Pull requests</target>
+      </trans-unit>
       <trans-unit id="7172610509240246759" datatype="html">
         <source>Breadcrumb</source>
         <target>Ruta de navegación</target>
@@ -1612,10 +1824,6 @@
       <trans-unit id="2356843122274535765" datatype="html">
         <source> Pull requests </source>
         <target state="translated"> Pull requests </target>
-      </trans-unit>
-      <trans-unit id="1019897759924590321" datatype="html">
-        <source>Pull requests</source>
-        <target state="translated">Pull requests</target>
       </trans-unit>
       <trans-unit id="1416905217000585257" datatype="html">
         <source>New Pull request</source>
@@ -1669,9 +1877,9 @@
         <source> No matching Pull requests. </source>
         <target state="translated"> No hay Pull requests que coincidan. </target>
       </trans-unit>
-      <trans-unit id="6887242042077142786" datatype="html">
-        <source><x id="INTERPOLATION" equiv-text="{{ pr.commentCount }}"/> comments</source>
-        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ pr.commentCount }}"/> comentarios</target>
+      <trans-unit id="617788300400827437" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 comment} other {<x id="INTERPOLATION"/> comments}}</source>
+        <target state="translated">{VAR_PLURAL, plural, =1 {1 comentario} other {<x id="INTERPOLATION"/> comentarios}}</target>
       </trans-unit>
       <trans-unit id="8073638984473933978" datatype="html">
         <source>Unpin Pull request</source>
@@ -1728,6 +1936,14 @@
       <trans-unit id="6901351350701984332" datatype="html">
         <source>GitHub rate limit reached · resets at <x id="PH" equiv-text="time"/> · cached</source>
         <target state="translated">Límite de GitHub alcanzado · se restablece a las <x id="PH" equiv-text="time"/> · en caché</target>
+      </trans-unit>
+      <trans-unit id="4428619506877151138" datatype="html">
+        <source>Could not run Meta-review.</source>
+        <target state="translated">No se pudo ejecutar la Meta-revisión.</target>
+      </trans-unit>
+      <trans-unit id="7468265464533430176" datatype="html">
+        <source>Could not review file.</source>
+        <target state="translated">No se pudo revisar el archivo.</target>
       </trans-unit>
       <trans-unit id="1296243294491113691" datatype="html">
         <source>Could not load Pull request details.</source>
@@ -2770,9 +2986,17 @@
         <source>Remove quote</source>
         <target state="translated">Quitar cita</target>
       </trans-unit>
-      <trans-unit id="7723838518635781083" datatype="html">
-        <source> Pasted text · <x id="INTERPOLATION" equiv-text="{{ paste.lines }}"/> lines · <x id="INTERPOLATION_1" equiv-text="{{ paste.chars }}"/> chars </source>
-        <target state="translated"> Texto pegado · <x id="INTERPOLATION" equiv-text="{{ paste.lines }}"/> líneas · <x id="INTERPOLATION_1" equiv-text="{{ paste.chars }}"/> caracteres </target>
+      <trans-unit id="4007534723294022347" datatype="html">
+        <source>Pasted text</source>
+        <target state="translated">Texto pegado</target>
+      </trans-unit>
+      <trans-unit id="2784445736300171975" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 line} other {<x id="INTERPOLATION"/> lines}}</source>
+        <target state="translated">{VAR_PLURAL, plural, =1 {1 línea} other {<x id="INTERPOLATION"/> líneas}}</target>
+      </trans-unit>
+      <trans-unit id="8572237356719016301" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 char} other {<x id="INTERPOLATION"/> chars}}</source>
+        <target state="translated">{VAR_PLURAL, plural, =1 {1 carácter} other {<x id="INTERPOLATION"/> caracteres}}</target>
       </trans-unit>
       <trans-unit id="4836361216122695708" datatype="html">
         <source>Remove pasted text</source>
@@ -5044,6 +5268,46 @@
         <source>Auto (upstream → origin)</source>
         <target state="translated">Automático (upstream → origin)</target>
       </trans-unit>
+      <trans-unit id="5446998759270661780" datatype="html">
+        <source>Pull request Meta-review</source>
+        <target state="translated">Meta-revisión de Pull requests</target>
+      </trans-unit>
+      <trans-unit id="2910710530968735915" datatype="html">
+        <source> Reset to global </source>
+        <target state="translated"> Restablecer a global </target>
+      </trans-unit>
+      <trans-unit id="6151416851572883297" datatype="html">
+        <source> Enabled </source>
+        <target state="translated"> Activado </target>
+      </trans-unit>
+      <trans-unit id="4816216590591222133" datatype="html">
+        <source>Enabled</source>
+        <target state="translated">Activado</target>
+      </trans-unit>
+      <trans-unit id="5769292297914455214" datatype="html">
+        <source>Disabled</source>
+        <target state="translated">Desactivado</target>
+      </trans-unit>
+      <trans-unit id="68046157622082611" datatype="html">
+        <source> Auto-run on open </source>
+        <target state="translated"> Ejecutar automáticamente al abrir </target>
+      </trans-unit>
+      <trans-unit id="3921936630482954781" datatype="html">
+        <source> Agent </source>
+        <target state="translated"> Agente </target>
+      </trans-unit>
+      <trans-unit id="2623200237597663006" datatype="html">
+        <source> Effort </source>
+        <target state="translated"> Esfuerzo </target>
+      </trans-unit>
+      <trans-unit id="1656318004815304379" datatype="html">
+        <source>Inherit from global</source>
+        <target state="translated">Heredar de global</target>
+      </trans-unit>
+      <trans-unit id="2242885412612484044" datatype="html">
+        <source> Custom instructions </source>
+        <target state="translated"> Instrucciones personalizadas </target>
+      </trans-unit>
       <trans-unit id="8810139481158892708" datatype="html">
         <source>Could not load Projects.</source>
         <target state="translated">No se pudieron cargar los Proyectos.</target>
@@ -5071,6 +5335,18 @@
       <trans-unit id="5803823255378033552" datatype="html">
         <source>Edit Project files</source>
         <target state="translated">Editar los archivos del Proyecto</target>
+      </trans-unit>
+      <trans-unit id="1893898342142240363" datatype="html">
+        <source>Inherit from global (On)</source>
+        <target state="translated">Heredar de global (Activado)</target>
+      </trans-unit>
+      <trans-unit id="4385241936423552831" datatype="html">
+        <source>Inherit from global (Off)</source>
+        <target state="translated">Heredar de global (Desactivado)</target>
+      </trans-unit>
+      <trans-unit id="5516017254113396307" datatype="html">
+        <source>Inherit from global (<x id="PH" equiv-text="globalName"/>)</source>
+        <target state="translated">Heredar de global (<x id="PH" equiv-text="globalName"/>)</target>
       </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>
@@ -5111,6 +5387,50 @@
       <trans-unit id="329034809436946533" datatype="html">
         <source>Used for fork or colliding PR branches when starting a Session. Supports {number}, {headRef}, and {author}.</source>
         <target state="translated">Se usa para ramas de PR de forks o en colisión al iniciar una Sesión. Admite {number}, {headRef} y {author}.</target>
+      </trans-unit>
+      <trans-unit id="2357096670415109619" datatype="html">
+        <source> Configure the local AI Meta-review that summarizes Pull request diffs and highlights key review areas. </source>
+        <target state="translated"> Configura la Meta-revisión de IA local que resume los diffs de Pull requests y destaca las áreas clave de revisión. </target>
+      </trans-unit>
+      <trans-unit id="1588968626910504780" datatype="html">
+        <source>Enable Meta-review</source>
+        <target state="translated">Activar Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="1333783369198576831" datatype="html">
+        <source>Allow generating a local AI Meta-review when viewing Pull requests.</source>
+        <target state="translated">Permite generar una Meta-revisión de IA local al ver Pull requests.</target>
+      </trans-unit>
+      <trans-unit id="1145634362935962508" datatype="html">
+        <source>Auto-run on open</source>
+        <target state="translated">Ejecutar automáticamente al abrir</target>
+      </trans-unit>
+      <trans-unit id="7899840140978794659" datatype="html">
+        <source>Automatically start a Meta-review when opening a Pull request without a cached review.</source>
+        <target state="translated">Inicia automáticamente una Meta-revisión al abrir un Pull request sin una revisión en caché.</target>
+      </trans-unit>
+      <trans-unit id="7594174792764251287" datatype="html">
+        <source>Meta-review Agent</source>
+        <target state="translated">Agente de Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="1907370847101125529" datatype="html">
+        <source>Meta-review Model</source>
+        <target state="translated">Modelo de Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="4754152258116847579" datatype="html">
+        <source>Meta-review Effort</source>
+        <target state="translated">Esfuerzo de Meta-revisión</target>
+      </trans-unit>
+      <trans-unit id="6918592836496353772" datatype="html">
+        <source>Custom instructions</source>
+        <target state="translated">Instrucciones personalizadas</target>
+      </trans-unit>
+      <trans-unit id="215517775453165028" datatype="html">
+        <source> Optional guidance appended to every Meta-review prompt (e.g. security checks or team conventions). </source>
+        <target state="translated"> Guía opcional que se añade a cada prompt de Meta-revisión (p. ej., comprobaciones de seguridad o convenciones del equipo). </target>
+      </trans-unit>
+      <trans-unit id="7617242992132995369" datatype="html">
+        <source>Focus on backwards compatibility, error handling, and test coverage…</source>
+        <target state="translated">Enfócate en la compatibilidad hacia atrás, el manejo de errores y la cobertura de pruebas…</target>
       </trans-unit>
       <trans-unit id="2411953965595266064" datatype="html">
         <source>Agent is installed and ready.</source>

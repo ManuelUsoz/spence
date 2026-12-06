@@ -719,6 +719,12 @@ export const layerSessionStore = Layer.effect(
           ),
         );
 
+    /** True once a Session has been persisted on disk (not an unsaved draft). */
+    const isKept = (entry: Entry): boolean =>
+      entry.lastSeq > 0 ||
+      entry.meta.coordinatedStart === true ||
+      entry.meta.nativeWorkerId !== undefined;
+
     const keptMetas = Effect.gen(function* () {
       const metas = yield* Effect.forEach(
         yield* allIds,
@@ -726,13 +732,7 @@ export const layerSessionStore = Layer.effect(
           const entry = entries.get(id);
           // A draft with no events is not kept yet.
           if (entry !== undefined) {
-            return Effect.succeed(
-              entry.lastSeq === 0 &&
-                entry.meta.coordinatedStart !== true &&
-                entry.meta.nativeWorkerId === undefined
-                ? []
-                : [entry.meta],
-            );
+            return Effect.succeed(isKept(entry) ? [entry.meta] : []);
           }
           return readMeta(id, 'is not listed').pipe(
             Effect.map((meta) => (meta === undefined ? [] : [meta])),
@@ -811,7 +811,7 @@ export const layerSessionStore = Layer.effect(
         if (!isOldFolder(entry.meta.cwd)) return;
         entry.meta = { ...entry.meta, cwd: to };
         // A draft is written with its first event, already in the new folder.
-        if (entry.lastSeq === 0) return;
+        if (!isKept(entry)) return;
         entry.metaDirty = true;
         return yield* write(id, entry);
       }
@@ -835,7 +835,7 @@ export const layerSessionStore = Layer.effect(
           const entry = yield* loadOrDie(id);
           entry.meta = change(entry.meta);
           // A draft is written with its first event.
-          if (entry.lastSeq > 0) entry.metaDirty = true;
+          if (isKept(entry)) entry.metaDirty = true;
         }),
       );
 

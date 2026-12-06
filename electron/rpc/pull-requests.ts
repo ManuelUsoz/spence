@@ -188,6 +188,10 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     PullRequestsService.use((svc) => svc.getDetail(projectId, number, bypassEtag)),
   'PullRequests.getDiff': ({ projectId, number }) =>
     PullRequestsService.use((svc) => svc.getDiff(projectId, number)),
+  'PullRequests.listViewedFiles': ({ projectId, number }) =>
+    PullRequestsService.use((svc) => svc.listViewedFiles(projectId, number)),
+  'PullRequests.setFileViewed': (input) =>
+    PullRequestsService.use((svc) => svc.setFileViewed(input)),
   'PullRequests.prepareCreate': (input) =>
     PullRequestsService.use((svc) => svc.prepareCreate(input)),
   'PullRequests.draftCreate': (input) => PullRequestsService.use((svc) => svc.draftCreate(input)),
@@ -238,6 +242,11 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     PullRequestsService.use((svc) => svc.resolveThread(input)),
   'PullRequests.unresolveThread': (input) =>
     PullRequestsService.use((svc) => svc.unresolveThread(input)),
+  'PullRequests.getMetaReview': (input) =>
+    PullRequestsService.use((svc) => svc.getMetaReview(input)),
+  'PullRequests.runMetaReview': (input) =>
+    PullRequestsService.use((svc) => svc.runMetaReview(input)),
+  'PullRequests.reviewFile': (input) => PullRequestsService.use((svc) => svc.reviewFile(input)),
 });
 
 /** Local-only Pull requests & HostAuth handlers wired to production `HostAuth` and `PullRequestsService`. */

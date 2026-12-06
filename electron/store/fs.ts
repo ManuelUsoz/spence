@@ -1,4 +1,5 @@
-import { Effect, Schema } from 'effect';
+import { Effect, FileSystem, PlatformError, Schema } from 'effect';
+import { readFile } from 'node:fs/promises';
 
 /** `Missing`: the path is not there (`ENOENT`, or `ENOTDIR` when a parent is a file). */
 export class FsError extends Schema.TaggedError<FsError>()('FsError', {
@@ -24,3 +25,19 @@ export const tryFs = <A>(path: string, evaluate: () => Promise<A>): Effect.Effec
         : Effect.die(cause),
     ),
   );
+
+/** Node-backed `FileSystem` layer supporting `readFileString` for Effect services. */
+export const layerNodeReadFileSystem = FileSystem.layerNoop({
+  readFileString: (filePath, encoding) =>
+    Effect.tryPromise({
+      try: () => readFile(filePath, { encoding: (encoding ?? 'utf8') as BufferEncoding }),
+      catch: (cause) =>
+        PlatformError.systemError({
+          _tag: 'NotFound',
+          module: 'FileSystem',
+          method: 'readFileString',
+          pathOrDescriptor: filePath,
+          cause,
+        }),
+    }),
+});

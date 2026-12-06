@@ -97,6 +97,8 @@ const setupForm = async (options?: {
       'PullRequests.unpinNumber': () => Effect.void,
       'PullRequests.getDetail': () => Effect.die('unused'),
       'PullRequests.getDiff': () => Effect.die('unused'),
+      'PullRequests.listViewedFiles': () => Effect.succeed({}),
+      'PullRequests.setFileViewed': () => Effect.void,
       'PullRequests.prepareCreate': () => Effect.succeed(prep),
       'PullRequests.draftCreate':
         options?.draft ??
@@ -119,6 +121,9 @@ const setupForm = async (options?: {
       'PullRequests.deletePendingReview': () => Effect.die('unused'),
       'PullRequests.resolveThread': () => Effect.die('unused'),
       'PullRequests.unresolveThread': () => Effect.die('unused'),
+      'PullRequests.getMetaReview': () => Effect.die('unused'),
+      'PullRequests.runMetaReview': () => Effect.die('unused'),
+      'PullRequests.reviewFile': () => Effect.die('unused'),
     }),
     SettingsRpcs.toLayer({
       'Settings.get': () =>

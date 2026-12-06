@@ -5,7 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect } from 'vitest';
-import { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { AgentId } from '../../src/shared/agents/agents.rpc';
+import { ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
+import type { MetaReviewRecord } from '../../src/shared/pull-requests/meta-review';
 import {
   PullRequestNumber,
   type HostCapabilities,
@@ -205,6 +207,10 @@ describe('PrStore', () => {
           });
           yield* prStore.saveDetail(p1, makeDetail(1));
           yield* prStore.putDiff(p1, makeDiff(1));
+          yield* prStore.setFileViewed(p1, PullRequestNumber.make(1), 'src/a.ts', {
+            patchHash: 'abc123',
+            viewedAt: 1_000,
+          });
 
           yield* prStore.saveSummaries(p2, {
             repo,
@@ -215,18 +221,126 @@ describe('PrStore', () => {
             summaries: [makeSummary(2)],
             worktreeLinks: {},
           });
+          yield* prStore.setFileViewed(p2, PullRequestNumber.make(2), 'src/b.ts', {
+            patchHash: 'def456',
+            viewedAt: 2_000,
+          });
 
           yield* prStore.evictProject(p1);
           expect(existsSync(path.join(root, 'pull-requests', 'projects', 'proj-a'))).toBe(false);
           expect(yield* prStore.loadSummaries(p1)).toBeNull();
           expect(yield* prStore.getDetail(p1, PullRequestNumber.make(1))).toBeNull();
           expect(yield* prStore.getDiff(p1, PullRequestNumber.make(1), 'sha-1')).toBeNull();
+          expect(yield* prStore.getViewedFiles(p1, PullRequestNumber.make(1))).toEqual({});
           expect(existsSync(path.join(root, 'pull-requests', 'projects', 'proj-b'))).toBe(true);
+          expect(yield* prStore.getViewedFiles(p2, PullRequestNumber.make(2))).toEqual({
+            'src/b.ts': { patchHash: 'def456', viewedAt: 2_000 },
+          });
 
           yield* prStore.evictAll();
           expect(existsSync(path.join(root, 'pull-requests'))).toBe(false);
           expect(yield* prStore.loadSummaries(p2)).toBeNull();
+          expect(yield* prStore.getViewedFiles(p2, PullRequestNumber.make(2))).toEqual({});
         }),
       ),
+  );
+
+  it.effect(
+    'persists meta-reviews-lru.json, retains latest + previous per PR, and evicts on evictProject/evictAll',
+    () =>
+      withTempPrStore((root) =>
+        Effect.gen(function* () {
+          const prStore = yield* PrStore;
+          const p1 = ProjectId.make('proj-meta-1');
+          const p2 = ProjectId.make('proj-meta-2');
+          const prNum = PullRequestNumber.make(7);
+
+          const makeRecord = (headSha: string): MetaReviewRecord => ({
+            headSha,
+            generatedAt: Timestamp.make(1_700_000_000_000),
+            agentId: AgentId.make('claude'),
+            model: 'claude-sonnet-4',
+            summary: {
+              overview: `Review for ${headSha}`,
+              riskLevel: 'low',
+              verificationChecklist: ['Check tests'],
+            },
+            files: [],
+          });
+
+          yield* prStore.saveMetaReview(p1, prNum, makeRecord('sha-1'));
+          yield* prStore.saveMetaReview(p1, prNum, makeRecord('sha-2'));
+          yield* prStore.saveMetaReview(p1, prNum, makeRecord('sha-3'));
+
+          expect(
+            existsSync(
+              path.join(root, 'pull-requests', 'projects', 'proj-meta-1', 'meta-reviews-lru.json'),
+            ),
+          ).toBe(true);
+
+          // sha-1 was evicted (retains only latest + immediate previous per PR)
+          const lookup1 = yield* prStore.getMetaReview(p1, prNum, 'sha-1');
+          expect(lookup1.current).toBeNull();
+          expect(lookup1.latest?.headSha).toBe('sha-3');
+
+          const lookup2 = yield* prStore.getMetaReview(p1, prNum, 'sha-2');
+          expect(lookup2.current?.headSha).toBe('sha-2');
+          expect(lookup2.latest?.headSha).toBe('sha-3');
+
+          const lookup3 = yield* prStore.getMetaReview(p1, prNum, 'sha-3');
+          expect(lookup3.current?.headSha).toBe('sha-3');
+          expect(lookup3.latest?.headSha).toBe('sha-3');
+
+          yield* prStore.saveMetaReview(p2, prNum, makeRecord('sha-p2'));
+          yield* prStore.evictProject(p1);
+          expect((yield* prStore.getMetaReview(p1, prNum, 'sha-3')).latest).toBeNull();
+          expect((yield* prStore.getMetaReview(p2, prNum, 'sha-p2')).current?.headSha).toBe(
+            'sha-p2',
+          );
+
+          yield* prStore.evictAll();
+          expect((yield* prStore.getMetaReview(p2, prNum, 'sha-p2')).latest).toBeNull();
+        }),
+      ),
+  );
+
+  it.effect('persists and unmarks viewed files per PR in viewed-files.json', () =>
+    withTempPrStore((root) =>
+      Effect.gen(function* () {
+        const prStore = yield* PrStore;
+        const projectId = ProjectId.make('proj-viewed');
+        const pr1 = PullRequestNumber.make(10);
+        const pr2 = PullRequestNumber.make(11);
+
+        expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({});
+
+        yield* prStore.setFileViewed(projectId, pr1, 'src/a.ts', {
+          patchHash: 'hash-a',
+          viewedAt: 1_000,
+        });
+        yield* prStore.setFileViewed(projectId, pr2, 'src/b.ts', {
+          patchHash: 'hash-b',
+          viewedAt: 2_000,
+        });
+
+        expect(
+          existsSync(
+            path.join(root, 'pull-requests', 'projects', 'proj-viewed', 'viewed-files.json'),
+          ),
+        ).toBe(true);
+        expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({
+          'src/a.ts': { patchHash: 'hash-a', viewedAt: 1_000 },
+        });
+        expect(yield* prStore.getViewedFiles(projectId, pr2)).toEqual({
+          'src/b.ts': { patchHash: 'hash-b', viewedAt: 2_000 },
+        });
+
+        yield* prStore.setFileViewed(projectId, pr1, 'src/a.ts', null);
+        expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({});
+        expect(yield* prStore.getViewedFiles(projectId, pr2)).toEqual({
+          'src/b.ts': { patchHash: 'hash-b', viewedAt: 2_000 },
+        });
+      }),
+    ),
   );
 });

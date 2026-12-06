@@ -1,7 +1,16 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
-import { AgentId, Effort, Model } from '../agents/agents.rpc';
+import {
+  AgentDefault,
+  AgentId,
+  Effort,
+  EffortDefault,
+  Model,
+  ModelDefault,
+} from '../agents/agents.rpc';
 import { PermissionMode, ProjectId, Timestamp } from '../projects/projects.rpc';
+
+export { AgentDefault, EffortDefault, ModelDefault };
 
 /** The Language Setting: `system` follows the OS languages (see `pickLocale` in main). */
 export const Language = Schema.Literals(['system', 'en', 'es']).annotate({
@@ -72,30 +81,6 @@ export type AutoArchiveDays = typeof AutoArchiveDays.Type;
 
 /** The value Auto-archive takes when the user turns it on. */
 export const AUTO_ARCHIVE_DAYS_ON = 30;
-
-/**
- * An Agent's default Model for new Sessions: `'lastUsed'` (what it last ran with), or a pinned Model id. A plain
- * string, not a union of `'lastUsed'` and string: the binary wire format cannot tell such union members apart.
- */
-export const ModelDefault = Schema.String.annotate({
-  identifier: 'ModelDefault',
-});
-export type ModelDefault = typeof ModelDefault.Type;
-
-/**
- * Default Agent for new Sessions: `'lastUsed'` (the Agent a Turn last started with), or a pinned `AgentId`. A plain
- * string, not a union of `'lastUsed'` and string: the binary wire format cannot tell such union members apart.
- */
-export const AgentDefault = Schema.String.annotate({
-  identifier: 'AgentDefault',
-});
-export type AgentDefault = typeof AgentDefault.Type;
-
-/** An Agent's default Effort for new Sessions: what it last ran with, or a pinned level. */
-export const EffortDefault = Schema.Union([Schema.Literal('lastUsed'), Effort]).annotate({
-  identifier: 'EffortDefault',
-});
-export type EffortDefault = typeof EffortDefault.Type;
 
 /** One Agent's defaults as stored in `settings.json`. */
 export const AgentDefaults = Schema.Struct({
@@ -172,6 +157,24 @@ export const ExecutionSettings = Schema.Struct(executionFields).annotate({
 });
 export type ExecutionSettings = typeof ExecutionSettings.Type;
 
+/** Global Pull request Meta-review defaults stored under PullRequestSettings. */
+export const MetaReviewSettings = Schema.Struct({
+  enabled: Schema.Boolean,
+  autoRunOnOpen: Schema.Boolean,
+  agentId: AgentDefault,
+  model: ModelDefault,
+  effort: Schema.optional(EffortDefault),
+  customInstructions: Schema.optional(Schema.String),
+}).annotate({ identifier: 'MetaReviewSettings' });
+export type MetaReviewSettings = typeof MetaReviewSettings.Type;
+
+export const DEFAULT_META_REVIEW_SETTINGS: MetaReviewSettings = {
+  enabled: true,
+  autoRunOnOpen: false,
+  agentId: 'claude',
+  model: 'lastUsed',
+};
+
 /** Global Pull request defaults stored under Settings. */
 export const PullRequestSettings = Schema.Struct({
   draftingEnabled: Schema.Boolean,
@@ -179,6 +182,7 @@ export const PullRequestSettings = Schema.Struct({
   draftingModel: Schema.String,
   autoUpdateBaseBranchAfterMerge: Schema.Boolean,
   worktreeBranchPattern: Schema.String,
+  metaReview: Schema.optional(MetaReviewSettings),
 }).annotate({ identifier: 'PullRequestSettings' });
 export type PullRequestSettings = typeof PullRequestSettings.Type;
 
@@ -188,6 +192,7 @@ export const DEFAULT_PULL_REQUEST_SETTINGS: PullRequestSettings = {
   draftingModel: 'lastUsed',
   autoUpdateBaseBranchAfterMerge: true,
   worktreeBranchPattern: 'pr/{number}',
+  metaReview: DEFAULT_META_REVIEW_SETTINGS,
 };
 
 /** Default percentage of Context usage at which the Composer nudges to Compact or hand off. */

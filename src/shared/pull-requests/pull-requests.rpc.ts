@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { ProjectId, Timestamp } from '../projects/projects.rpc';
+import { MetaReviewLookupResult, MetaReviewRecord } from './meta-review';
 
 /** Supported external Git host kinds. */
 export const GitHostKind = Schema.Literals(['github']).annotate({
@@ -472,6 +473,13 @@ export const PullRequestDiff = Schema.Struct({
 }).annotate({ identifier: 'PullRequestDiff' });
 export type PullRequestDiff = typeof PullRequestDiff.Type;
 
+/** Local per-file viewed marker keyed by file path and invalidated when `patchHash` changes. */
+export const ViewedFileEntry = Schema.Struct({
+  patchHash: Schema.String,
+  viewedAt: Timestamp,
+}).annotate({ identifier: 'ViewedFileEntry' });
+export type ViewedFileEntry = typeof ViewedFileEntry.Type;
+
 /** Link between a local Worktree (by realpath/key) and its matching Pull request(s). */
 export const WorktreePullRequestLink = Schema.Struct({
   primary: PullRequestSummary,
@@ -726,6 +734,20 @@ export const PullRequestsRpcs = RpcGroup.make(
     success: PullRequestDiff,
     error: GitHostError,
   }),
+  Rpc.make('PullRequests.listViewedFiles', {
+    payload: { projectId: ProjectId, number: PullRequestNumber },
+    success: Schema.Record(Schema.String, ViewedFileEntry),
+  }),
+  Rpc.make('PullRequests.setFileViewed', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      path: Schema.String,
+      patchHash: Schema.String,
+      viewed: Schema.Boolean,
+    },
+    success: Schema.Void,
+  }),
   Rpc.make('PullRequests.prepareCreate', {
     payload: {
       projectId: ProjectId,
@@ -885,6 +907,35 @@ export const PullRequestsRpcs = RpcGroup.make(
       threadId: ReviewThreadId,
     },
     success: PullRequestDetail,
+    error: GitHostError,
+  }),
+  Rpc.make('PullRequests.getMetaReview', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      headSha: Schema.String,
+    },
+    success: MetaReviewLookupResult,
+    error: GitHostError,
+  }),
+  Rpc.make('PullRequests.runMetaReview', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      headSha: Schema.String,
+      mode: Schema.optionalKey(Schema.Literals(['initial', 're-review'])),
+    },
+    success: MetaReviewRecord,
+    error: GitHostError,
+  }),
+  Rpc.make('PullRequests.reviewFile', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      headSha: Schema.String,
+      path: Schema.String,
+    },
+    success: MetaReviewRecord,
     error: GitHostError,
   }),
 );

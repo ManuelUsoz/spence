@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Duration, Effect, Layer } from 'effect';
+import { Duration, Effect, Layer, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -21,10 +21,12 @@ import {
   type PullRequestSummary,
   type RemoteRepoRef,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
+import type { MetaReviewRecord } from '../../src/shared/pull-requests/meta-review';
 import {
   DEFAULT_PULL_REQUEST_SETTINGS,
   type Settings as AppSettings,
 } from '../../src/shared/settings/settings.rpc';
+import { AcpClient } from '../acp/acpSessionManager';
 import { Projects } from '../projects/projects';
 import { Settings } from '../settings/settings';
 import { layerWindowFocus, WindowFocus } from '../sessions/window-focus';
@@ -137,6 +139,7 @@ const makeHarness = (options: {
   readonly deletePendingReview?: GitHost['deletePendingReview'];
   readonly resolveThread?: GitHost['resolveThread'];
   readonly unresolveThread?: GitHost['unresolveThread'];
+  readonly getDiff?: GitHost['getDiff'];
 }) => {
   let accountStatus: HostAccount['status'] = 'connected';
   const fakeAuth: HostAuthShape = {
@@ -169,8 +172,10 @@ const makeHarness = (options: {
     getDetail:
       options.getDetail ??
       (({ number }) => Effect.succeed({ notModified: false, detail: makeDetail(Number(number)) })),
-    getDiff: ({ number, headSha, baseSha }) =>
-      Effect.succeed({ ref: { repo, number }, headSha, baseSha, files: [] }),
+    getDiff:
+      options.getDiff ??
+      (({ number, headSha, baseSha }) =>
+        Effect.succeed({ ref: { repo, number }, headSha, baseSha, files: [] })),
     create: ({ title, head, base, draft }) =>
       Effect.succeed(
         makeSummary(101, {
@@ -279,6 +284,11 @@ const makeHarness = (options: {
   const summariesMap = new Map<ProjectId, StoredProjectSummaries>();
   const detailsMap = new Map<string, PullRequestDetail>();
   const diffsMap = new Map<string, PullRequestDiff>();
+  const metaReviewsMap = new Map<string, MetaReviewRecord[]>();
+  const viewedMap = new Map<
+    string,
+    Record<string, { readonly patchHash: string; readonly viewedAt: number }>
+  >();
   const prStoreLayer = Layer.succeed(PrStore, {
     loadSummaries: (pid) => Effect.sync(() => summariesMap.get(pid) ?? null),
     saveSummaries: (pid, data) => Effect.sync(() => void summariesMap.set(pid, data)),
@@ -288,15 +298,45 @@ const makeHarness = (options: {
     getDiff: (pid, num, sha) => Effect.sync(() => diffsMap.get(`${pid}:${num}:${sha}`) ?? null),
     putDiff: (pid, diff) =>
       Effect.sync(() => void diffsMap.set(`${pid}:${diff.ref.number}:${diff.headSha}`, diff)),
+    getMetaReview: (pid, num, sha) =>
+      Effect.sync(() => {
+        const list = metaReviewsMap.get(`${pid}:${num}`) ?? [];
+        const current = list.find((r) => r.headSha === sha) ?? null;
+        const latest = list[list.length - 1] ?? null;
+        return { current, latest };
+      }),
+    saveMetaReview: (pid, num, record) =>
+      Effect.sync(() => {
+        const key = `${pid}:${num}`;
+        const prev = (metaReviewsMap.get(key) ?? []).filter((r) => r.headSha !== record.headSha);
+        metaReviewsMap.set(key, [...prev, record].slice(-2));
+      }),
+    getViewedFiles: (pid, num) =>
+      Effect.sync(() => ({ ...(viewedMap.get(`${pid}:${num}`) ?? {}) })),
+    setFileViewed: (pid, num, filePath, entry) =>
+      Effect.sync(() => {
+        const key = `${pid}:${num}`;
+        const next = { ...(viewedMap.get(key) ?? {}) };
+        if (entry === null) {
+          delete next[filePath];
+        } else {
+          next[filePath] = entry;
+        }
+        viewedMap.set(key, next);
+      }),
     evictProject: (pid) =>
       Effect.sync(() => {
         summariesMap.delete(pid);
+        for (const key of viewedMap.keys()) {
+          if (key.startsWith(`${pid}:`)) viewedMap.delete(key);
+        }
       }),
     evictAll: () =>
       Effect.sync(() => {
         summariesMap.clear();
         detailsMap.clear();
         diffsMap.clear();
+        viewedMap.clear();
       }),
   });
   return layerPullRequestsService.pipe(Layer.provideMerge(Layer.mergeAll(base, prStoreLayer)));
@@ -961,5 +1001,382 @@ describe('PullRequestsService polling & lifecycle', () => {
           Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
         );
       }),
+  );
+
+  it.effect('runs local Meta-review via AcpClient, caches result, and clears on evictProject', () =>
+    Effect.gen(function* () {
+      const storeRoot = yield* Effect.promise(() =>
+        mkdtemp(path.join(tmpdir(), 'spence-pr-meta-svc-')),
+      );
+      const num = PullRequestNumber.make(42);
+      const replyJson = JSON.stringify({
+        summary: {
+          overview: 'Adds Meta-review support.',
+          riskLevel: 'low',
+          verificationChecklist: ['Check Guided/Raw toggle'],
+        },
+        files: [
+          {
+            path: 'src/app.ts',
+            priority: 'needs-review',
+            brief: 'Wires Meta-review.',
+            findings: [
+              {
+                id: 'f-1',
+                severity: 'suggestion',
+                category: 'maintainability',
+                status: 'new',
+                title: 'Extract helper',
+                explanation: 'Simplifies the handler.',
+                anchor: { side: 'RIGHT', startLine: 10, endLine: 12 },
+              },
+            ],
+          },
+        ],
+      });
+
+      const fakeAcp = {
+        connect: () =>
+          Effect.succeed({
+            newSession: () =>
+              Effect.succeed({
+                sessionId: 'sess-1',
+                configOptions: [],
+                modes: [],
+                commands: [],
+                events: Stream.fromIterable([
+                  {
+                    _tag: 'Update' as const,
+                    update: {
+                      sessionUpdate: 'agent_message_chunk' as const,
+                      content: { type: 'text' as const, text: replyJson },
+                    },
+                  },
+                  { _tag: 'PromptEnded' as const },
+                ]),
+                prompt: () => Effect.succeed({ stopReason: 'end_turn' as const }),
+                cancel: Effect.void,
+                close: Effect.void,
+                setConfigOption: () => Effect.succeed([]),
+                setMode: () => Effect.void,
+              }),
+            loadSession: () => Effect.die('unused'),
+            close: Effect.void,
+          }),
+      };
+
+      const baseLayer = makeHarness({
+        storeRoot,
+        listForRepo: () => Effect.succeed({ notModified: false, summaries: [makeSummary(42)] }),
+        getDiff: ({ number, headSha, baseSha }) =>
+          Effect.succeed({
+            ref: { repo, number },
+            headSha,
+            baseSha,
+            files: [
+              {
+                path: 'src/app.ts',
+                status: 'modified',
+                additions: 1,
+                deletions: 0,
+                truncated: false,
+                hunks: [
+                  {
+                    header: '@@ -1,1 +1,2 @@',
+                    oldStart: 1,
+                    oldLines: 1,
+                    newStart: 1,
+                    newLines: 2,
+                    lines: [
+                      { kind: 'context', content: 'export const a = 1;', oldLine: 1, newLine: 1 },
+                      { kind: 'added', content: 'export const b = 2;', oldLine: null, newLine: 2 },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+      });
+      const layer = baseLayer.pipe(
+        Layer.provideMerge(
+          Layer.succeed(AcpClient, fakeAcp as unknown as typeof AcpClient.Service),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const svc = yield* PullRequestsService;
+        const before = yield* svc.getMetaReview({
+          projectId,
+          number: num,
+          headSha: 'sha-42',
+        });
+        expect(before.current).toBeNull();
+
+        const record = yield* svc.runMetaReview({
+          projectId,
+          number: num,
+          headSha: 'sha-42',
+        });
+        expect(record.summary.overview).toBe('Adds Meta-review support.');
+        expect(record.summary.riskLevel).toBe('low');
+        expect(record.files[0]?.findings[0]?.title).toBe('Extract helper');
+
+        const after = yield* svc.getMetaReview({
+          projectId,
+          number: num,
+          headSha: 'sha-42',
+        });
+        expect(after.current?.summary.overview).toBe('Adds Meta-review support.');
+
+        const updated = yield* svc.reviewFile({
+          projectId,
+          number: num,
+          headSha: 'sha-42',
+          path: 'src/app.ts',
+        });
+        const reviewedFile = updated.files.find((f) => f.path === 'src/app.ts');
+        expect(reviewedFile).toBeDefined();
+        expect(reviewedFile?.skippedReason).toBeUndefined();
+
+        const persisted = yield* svc.getMetaReview({
+          projectId,
+          number: num,
+          headSha: 'sha-42',
+        });
+        expect(
+          persisted.current?.files.find((f) => f.path === 'src/app.ts')?.skippedReason,
+        ).toBeUndefined();
+      }).pipe(
+        Effect.provide(layer),
+        Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
+      );
+    }),
+  );
+
+  it.effect(
+    'detects stale Meta-review when headSha advances and passes prior findings on incremental re-review',
+    () =>
+      Effect.gen(function* () {
+        const storeRoot = yield* Effect.promise(() =>
+          mkdtemp(path.join(tmpdir(), 'spence-pr-meta-inc-')),
+        );
+        const num = PullRequestNumber.make(42);
+        const capturedPrompts: string[] = [];
+
+        const replies = [
+          JSON.stringify({
+            summary: {
+              overview: 'Initial review found a helper to extract.',
+              riskLevel: 'medium',
+              verificationChecklist: ['Check helper extraction'],
+            },
+            files: [
+              {
+                path: 'src/a.ts',
+                priority: 'needs-review',
+                brief: 'Core file.',
+                findings: [
+                  {
+                    id: 'f1',
+                    severity: 'suggestion',
+                    category: 'maintainability',
+                    status: 'new',
+                    title: 'Extract helper',
+                    explanation: 'Split large block.',
+                  },
+                ],
+              },
+            ],
+          }),
+          JSON.stringify({
+            summary: {
+              overview: 'Helper extracted; looks clean.',
+              riskLevel: 'low',
+              verificationChecklist: ['Run tests'],
+              sinceLastReview: 'Resolved Extract helper finding from sha-42.',
+            },
+            files: [
+              {
+                path: 'src/a.ts',
+                priority: 'needs-review',
+                brief: 'Core file cleaned up.',
+                findings: [
+                  {
+                    id: 'f1',
+                    severity: 'suggestion',
+                    category: 'maintainability',
+                    status: 'resolved',
+                    title: 'Extract helper',
+                    explanation: 'Helper was extracted.',
+                  },
+                ],
+              },
+            ],
+          }),
+        ];
+        let callIndex = 0;
+
+        const fakeAcp = {
+          connect: () =>
+            Effect.succeed({
+              newSession: () => {
+                const reply = replies[callIndex] ?? replies[replies.length - 1] ?? '{}';
+                callIndex += 1;
+                return Effect.succeed({
+                  sessionId: `sess-inc-${callIndex}`,
+                  configOptions: [],
+                  modes: [],
+                  commands: [],
+                  events: Stream.fromIterable([
+                    {
+                      _tag: 'Update' as const,
+                      update: {
+                        sessionUpdate: 'agent_message_chunk' as const,
+                        content: { type: 'text' as const, text: reply },
+                      },
+                    },
+                    { _tag: 'PromptEnded' as const },
+                  ]),
+                  prompt: (
+                    parts: ReadonlyArray<{ readonly _tag: string; readonly text?: string }>,
+                  ) => {
+                    capturedPrompts.push(parts.map((p) => p.text ?? '').join('\n'));
+                    return Effect.succeed({ stopReason: 'end_turn' as const });
+                  },
+                  cancel: Effect.void,
+                  close: Effect.void,
+                  setConfigOption: () => Effect.succeed([]),
+                  setMode: () => Effect.void,
+                });
+              },
+              loadSession: () => Effect.die('unused'),
+              close: Effect.void,
+            }),
+        };
+
+        const baseLayer = makeHarness({
+          storeRoot,
+          listForRepo: () => Effect.succeed({ notModified: false, summaries: [makeSummary(42)] }),
+        });
+        const layer = baseLayer.pipe(
+          Layer.provideMerge(
+            Layer.succeed(AcpClient, fakeAcp as unknown as typeof AcpClient.Service),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const svc = yield* PullRequestsService;
+          const first = yield* svc.runMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+            mode: 'initial',
+          });
+          expect(first.headSha).toBe('sha-42');
+          expect(first.previousHeadSha).toBeUndefined();
+
+          const staleLookup = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-43',
+          });
+          expect(staleLookup.current).toBeNull();
+          expect(staleLookup.latest?.headSha).toBe('sha-42');
+
+          const second = yield* svc.runMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-43',
+            mode: 're-review',
+          });
+          expect(second.headSha).toBe('sha-43');
+          expect(second.previousHeadSha).toBe('sha-42');
+          expect(second.summary.sinceLastReview).toBe(
+            'Resolved Extract helper finding from sha-42.',
+          );
+          expect(second.files[0]?.findings[0]?.status).toBe('resolved');
+
+          expect(capturedPrompts).toHaveLength(2);
+          expect(capturedPrompts[1]).toContain('Previous Head SHA: sha-42');
+          expect(capturedPrompts[1]).toContain('[f1]');
+          expect(capturedPrompts[1]).toContain('Extract helper');
+          expect(capturedPrompts[1]).toContain('sinceLastReview');
+
+          const persisted = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-43',
+          });
+          expect(persisted.current?.previousHeadSha).toBe('sha-42');
+          expect(persisted.current?.summary.sinceLastReview).toBe(
+            'Resolved Extract helper finding from sha-42.',
+          );
+        }).pipe(
+          Effect.provide(layer),
+          Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
+        );
+      }),
+  );
+
+  it.effect('tracks local viewed files per PR and purges them on evictProject / evictAll', () =>
+    Effect.gen(function* () {
+      const storeRoot = yield* Effect.promise(() =>
+        mkdtemp(path.join(tmpdir(), 'spence-pr-viewed-')),
+      );
+      const projectId = ProjectId.make('proj-viewed');
+      const num = PullRequestNumber.make(42);
+      const layer = makeHarness({
+        storeRoot,
+        listForRepo: () => Effect.succeed({ notModified: false, summaries: [] }),
+      });
+
+      yield* Effect.gen(function* () {
+        const svc = yield* PullRequestsService;
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000001',
+          viewed: true,
+        });
+        const listed = yield* svc.listViewedFiles(projectId, num);
+        expect(listed['src/app.ts']?.patchHash).toBe('deadbeef00000001');
+        expect(typeof listed['src/app.ts']?.viewedAt).toBe('number');
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000001',
+          viewed: false,
+        });
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000002',
+          viewed: true,
+        });
+        yield* svc.evictProject(projectId);
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000003',
+          viewed: true,
+        });
+        yield* svc.evictAll();
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+      }).pipe(
+        Effect.provide(layer),
+        Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
+      );
+    }),
   );
 });

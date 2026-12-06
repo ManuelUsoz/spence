@@ -141,4 +141,71 @@ describe('SettingsPullRequests', () => {
     expect(patches).toHaveLength(1);
     expect(patches[0]?.pullRequests?.worktreeBranchPattern).toBe('review/{number}-{author}');
   });
+
+  it('toggles Meta-review switches and saves custom instructions via Settings.update', async () => {
+    let state = baseSettings;
+    const patches: SettingsPatch[] = [];
+
+    const layer = makeDesktopTestLayer(
+      Layer.mergeAll(
+        SettingsRpcs.toLayer({
+          'Settings.get': () => Effect.succeed(state),
+          'Settings.update': ({ patch }) =>
+            Effect.sync(() => {
+              patches.push(patch);
+              if (patch.pullRequests !== undefined) {
+                state = { ...state, pullRequests: patch.pullRequests };
+              }
+              return state;
+            }),
+        }),
+        AgentsRpcs.toLayer({
+          'Agents.list': () => Effect.succeed([]),
+          'Agents.rescan': () => Effect.succeed([]),
+          'Agents.install': () => Effect.die('unused'),
+          'Agents.cancelInstall': () => Effect.void,
+          'Agents.installStatus': () => Effect.die('unused'),
+          'Agents.openInstallLog': () => Effect.void,
+        }),
+      ),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [SettingsPullRequests],
+      providers: [SettingsStore, { provide: DESKTOP_LAYER, useValue: layer }],
+    });
+
+    const fixture = TestBed.createComponent(SettingsPullRequests);
+    fixture.detectChanges();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const autoRun = fixture.nativeElement.querySelector(
+      '[data-testid="pr-settings-meta-review-auto-run"]',
+    ) as HTMLElement | null;
+    expect(autoRun).not.toBeNull();
+    (autoRun?.querySelector('button') ?? autoRun)?.click();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(patches[0]?.pullRequests?.metaReview?.autoRunOnOpen).toBe(true);
+
+    const textarea = fixture.nativeElement.querySelector(
+      '[data-testid="pr-settings-meta-review-instructions"]',
+    ) as HTMLTextAreaElement | null;
+    expect(textarea).not.toBeNull();
+    if (textarea) {
+      textarea.value = 'Check SQL migrations carefully';
+      textarea.dispatchEvent(new Event('blur'));
+    }
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(patches[1]?.pullRequests?.metaReview?.customInstructions).toBe(
+      'Check SQL migrations carefully',
+    );
+  });
 });
