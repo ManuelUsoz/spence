@@ -32,11 +32,7 @@ export const MetaReviewFindingCategory = Schema.Literals([
 export type MetaReviewFindingCategory = typeof MetaReviewFindingCategory.Type;
 
 /** Lifecycle status of a Meta-review finding across incremental re-reviews. */
-export const MetaReviewFindingStatus = Schema.Literals([
-  'new',
-  'still-open',
-  'resolved',
-]).annotate({
+export const MetaReviewFindingStatus = Schema.Literals(['new', 'still-open', 'resolved']).annotate({
   identifier: 'MetaReviewFindingStatus',
 });
 export type MetaReviewFindingStatus = typeof MetaReviewFindingStatus.Type;
@@ -63,10 +59,7 @@ export const MetaReviewFinding = Schema.Struct({
 export type MetaReviewFinding = typeof MetaReviewFinding.Type;
 
 /** AI-refined triage priority for a changed file. */
-export const MetaReviewFilePriority = Schema.Literals([
-  'needs-review',
-  'safe-to-skim',
-]).annotate({
+export const MetaReviewFilePriority = Schema.Literals(['needs-review', 'safe-to-skim']).annotate({
   identifier: 'MetaReviewFilePriority',
 });
 export type MetaReviewFilePriority = typeof MetaReviewFilePriority.Type;

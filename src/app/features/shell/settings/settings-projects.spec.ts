@@ -72,8 +72,7 @@ const apply = (project: Project, patch: ProjectSettingsPatch): Project => {
   }
   if (patch.prMetaReview !== undefined) {
     const { prMetaReview: _cleared, ...rest } = settings;
-    settings =
-      patch.prMetaReview === null ? rest : { ...rest, prMetaReview: patch.prMetaReview };
+    settings = patch.prMetaReview === null ? rest : { ...rest, prMetaReview: patch.prMetaReview };
   }
   return { ...project, settings };
 };

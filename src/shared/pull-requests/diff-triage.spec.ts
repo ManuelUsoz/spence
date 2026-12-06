@@ -148,11 +148,15 @@ describe('triageDiffFiles', () => {
     ];
 
     const result = triageDiffFiles(files);
-    expect(result.needsReview.map((entry) => ({ path: entry.file.path, badge: entry.badge }))).toEqual([
+    expect(
+      result.needsReview.map((entry) => ({ path: entry.file.path, badge: entry.badge })),
+    ).toEqual([
       { path: 'src/service.ts', badge: undefined },
       { path: 'src/service.spec.ts', badge: 'test' },
     ]);
-    expect(result.safeToSkim.map((entry) => ({ path: entry.file.path, badge: entry.badge }))).toEqual([
+    expect(
+      result.safeToSkim.map((entry) => ({ path: entry.file.path, badge: entry.badge })),
+    ).toEqual([
       { path: 'package-lock.json', badge: 'lockfile' },
       { path: 'src/old.ts', badge: 'rename-only' },
     ]);
@@ -216,7 +220,9 @@ describe('computePatchHash', () => {
   it('changes when status, path, previousPath, or line counts change', () => {
     const base = makeDiffFile();
     expect(computePatchHash(base)).not.toBe(computePatchHash(makeDiffFile({ status: 'added' })));
-    expect(computePatchHash(base)).not.toBe(computePatchHash(makeDiffFile({ path: 'src/app/other.ts' })));
+    expect(computePatchHash(base)).not.toBe(
+      computePatchHash(makeDiffFile({ path: 'src/app/other.ts' })),
+    );
     expect(computePatchHash(base)).not.toBe(
       computePatchHash(makeDiffFile({ previousPath: 'src/app/old.ts' })),
     );

@@ -324,7 +324,9 @@ describe('PrStore', () => {
         });
 
         expect(
-          existsSync(path.join(root, 'pull-requests', 'projects', 'proj-viewed', 'viewed-files.json')),
+          existsSync(
+            path.join(root, 'pull-requests', 'projects', 'proj-viewed', 'viewed-files.json'),
+          ),
         ).toBe(true);
         expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({
           'src/a.ts': { patchHash: 'hash-a', viewedAt: 1_000 },

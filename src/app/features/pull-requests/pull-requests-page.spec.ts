@@ -1309,16 +1309,18 @@ describe('PullRequestsPage', () => {
     expect(fourthSidebarBtn?.getAttribute('aria-current')).toBe('true');
 
     // Filter files in sidebar
-    const filterInput = sidebar?.querySelector<HTMLInputElement>('[data-testid="pr-triage-filter"]');
+    const filterInput = sidebar?.querySelector<HTMLInputElement>(
+      '[data-testid="pr-triage-filter"]',
+    );
     expect(filterInput).not.toBeNull();
     if (filterInput) {
       filterInput.value = 'lock';
       filterInput.dispatchEvent(new Event('input'));
     }
     fixture.detectChanges();
-    expect(sidebar?.querySelector('[data-testid="pr-triage-file-count"]')?.textContent?.trim()).toBe(
-      '1 / 4',
-    );
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-file-count"]')?.textContent?.trim(),
+    ).toBe('1 / 4');
     expect(sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')).toBeNull();
     expect(
       sidebar?.querySelector('[data-testid="pr-triage-file-package-lock.json"]'),

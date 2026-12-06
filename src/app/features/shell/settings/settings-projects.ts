@@ -616,9 +616,7 @@ export class SettingsProjects {
   protected boolOverrideLabel(value: boolean | undefined, globalValue: boolean): string {
     if (value === true) return $localize`Enabled`;
     if (value === false) return $localize`Disabled`;
-    return globalValue
-      ? $localize`Inherit from global (On)`
-      : $localize`Inherit from global (Off)`;
+    return globalValue ? $localize`Inherit from global (On)` : $localize`Inherit from global (Off)`;
   }
 
   protected agentOverrideLabel(agentId: string | undefined, globalAgentId: string): string {

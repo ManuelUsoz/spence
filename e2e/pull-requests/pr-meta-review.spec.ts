@@ -358,9 +358,7 @@ test('configures Meta-review, triages Changes view, runs Meta-review, drafts inl
   await expect(page.getByTestId('pr-diff-file-brief')).toContainText(
     'Changes retry count from 0 to 3.',
   );
-  await expect(page.getByTestId('pr-finding-card')).toContainText(
-    'Missing upper bound on retries',
-  );
+  await expect(page.getByTestId('pr-finding-card')).toContainText('Missing upper bound on retries');
   await spence.shot('pr-meta-review-changes');
 
   // Toggle Guided -> Raw -> Guided via R shortcut

@@ -2164,73 +2164,73 @@ export const layerPullRequestsService = Layer.effect(
       return record;
     });
 
-    const reviewFile: PullRequestsServiceShape['reviewFile'] = Effect.fn(
-      'PullRequests.reviewFile',
-    )(function* (input): Effect.fn.Return<MetaReviewRecord, GitHostError> {
-      const { replyText, entry, metaSettings, resolvedEffort, meta } =
-        yield* executeMetaReviewPrompt({
-          projectId: input.projectId,
-          turnIdPrefix: 'pr-meta-review-file',
-          failureDetail: "Couldn't review file.",
-          prepare: Effect.fnUntraced(function* ({ metaSettings: resolvedSettings, repoRules }) {
-            const detail = yield* getDetail(input.projectId, input.number);
-            const diff = yield* getDiff(input.projectId, input.number);
-            const diffFile = diff.files.find((f) => f.path === input.path);
-            if (diffFile === undefined) {
-              return yield* new GitHostError({
-                reason: 'NotFound',
-                detail: `File not found in Pull request diff: ${input.path}`,
+    const reviewFile: PullRequestsServiceShape['reviewFile'] = Effect.fn('PullRequests.reviewFile')(
+      function* (input): Effect.fn.Return<MetaReviewRecord, GitHostError> {
+        const { replyText, entry, metaSettings, resolvedEffort, meta } =
+          yield* executeMetaReviewPrompt({
+            projectId: input.projectId,
+            turnIdPrefix: 'pr-meta-review-file',
+            failureDetail: "Couldn't review file.",
+            prepare: Effect.fnUntraced(function* ({ metaSettings: resolvedSettings, repoRules }) {
+              const detail = yield* getDetail(input.projectId, input.number);
+              const diff = yield* getDiff(input.projectId, input.number);
+              const diffFile = diff.files.find((f) => f.path === input.path);
+              if (diffFile === undefined) {
+                return yield* new GitHostError({
+                  reason: 'NotFound',
+                  detail: `File not found in Pull request diff: ${input.path}`,
+                });
+              }
+
+              const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
+              const lookup = yield* prStore.getMetaReview(
+                input.projectId,
+                input.number,
+                targetHeadSha,
+              );
+              const existing = lookup.current ?? lookup.latest;
+
+              const promptText = buildSingleFileMetaReviewPrompt({
+                detail,
+                file: diffFile,
+                ...(existing !== null ? { summaryOverview: existing.summary.overview } : {}),
+                repoRules,
+                ...(resolvedSettings.customInstructions !== undefined
+                  ? { customInstructions: resolvedSettings.customInstructions }
+                  : {}),
               });
-            }
 
-            const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
-            const lookup = yield* prStore.getMetaReview(
-              input.projectId,
-              input.number,
-              targetHeadSha,
-            );
-            const existing = lookup.current ?? lookup.latest;
+              return {
+                promptText,
+                meta: { diffFilePath: diffFile.path, targetHeadSha, existing },
+              };
+            }),
+          });
 
-            const promptText = buildSingleFileMetaReviewPrompt({
-              detail,
-              file: diffFile,
-              ...(existing !== null ? { summaryOverview: existing.summary.overview } : {}),
-              repoRules,
-              ...(resolvedSettings.customInstructions !== undefined
-                ? { customInstructions: resolvedSettings.customInstructions }
-                : {}),
-            });
+        const fileResult = decodeSingleFileMetaReviewReply(replyText, meta.diffFilePath);
+        const now = Timestamp.make(yield* Clock.currentTimeMillis);
+        const baseRecord: MetaReviewRecord =
+          meta.existing !== null && meta.existing.headSha === meta.targetHeadSha
+            ? meta.existing
+            : {
+                headSha: meta.targetHeadSha,
+                generatedAt: now,
+                agentId: entry.id,
+                model: metaSettings.model,
+                ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+                summary: {
+                  overview: meta.existing?.summary.overview ?? '',
+                  riskLevel: meta.existing?.summary.riskLevel ?? 'medium',
+                  verificationChecklist: meta.existing?.summary.verificationChecklist ?? [],
+                },
+                files: meta.existing?.files ?? [],
+              };
 
-            return {
-              promptText,
-              meta: { diffFilePath: diffFile.path, targetHeadSha, existing },
-            };
-          }),
-        });
-
-      const fileResult = decodeSingleFileMetaReviewReply(replyText, meta.diffFilePath);
-      const now = Timestamp.make(yield* Clock.currentTimeMillis);
-      const baseRecord: MetaReviewRecord =
-        meta.existing !== null && meta.existing.headSha === meta.targetHeadSha
-          ? meta.existing
-          : {
-              headSha: meta.targetHeadSha,
-              generatedAt: now,
-              agentId: entry.id,
-              model: metaSettings.model,
-              ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
-              summary: {
-                overview: meta.existing?.summary.overview ?? '',
-                riskLevel: meta.existing?.summary.riskLevel ?? 'medium',
-                verificationChecklist: meta.existing?.summary.verificationChecklist ?? [],
-              },
-              files: meta.existing?.files ?? [],
-            };
-
-      const updated = mergeMetaReviewFile(baseRecord, fileResult);
-      yield* prStore.saveMetaReview(input.projectId, input.number, updated);
-      return updated;
-    });
+        const updated = mergeMetaReviewFile(baseRecord, fileResult);
+        yield* prStore.saveMetaReview(input.projectId, input.number, updated);
+        return updated;
+      },
+    );
 
     const listViewedFiles: PullRequestsServiceShape['listViewedFiles'] = (projectId, number) =>
       prStore.getViewedFiles(projectId, number);

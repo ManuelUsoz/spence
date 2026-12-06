@@ -1310,9 +1310,7 @@ type ConfirmPrompt =
             <button hlmToggleGroupItem value="guided" data-testid="pr-diff-mode-guided" i18n>
               Guided
             </button>
-            <button hlmToggleGroupItem value="raw" data-testid="pr-diff-mode-raw" i18n>
-              Raw
-            </button>
+            <button hlmToggleGroupItem value="raw" data-testid="pr-diff-mode-raw" i18n>Raw</button>
           </hlm-toggle-group>
         </div>
 
@@ -1335,7 +1333,10 @@ type ConfirmPrompt =
             @case ('loaded') {
               @if (diffState(); as loadedDiff) {
                 @if (loadedDiff.status === 'loaded') {
-                  <div class="flex min-h-0 min-w-0 items-start gap-4" data-testid="pr-changes-workspace">
+                  <div
+                    class="flex min-h-0 min-w-0 items-start gap-4"
+                    data-testid="pr-changes-workspace"
+                  >
                     <app-pr-triage-sidebar
                       class="sticky top-0 max-h-[calc(100vh-12rem)] rounded-lg border"
                       [files]="loadedDiff.diff.files"
@@ -1366,7 +1367,9 @@ type ConfirmPrompt =
                         [supportsPendingReviews]="capabilities()?.supportsPendingReviews ?? true"
                         [hasPendingReview]="pendingReview() !== null"
                         [pendingReviewId]="pendingReview()?.id ?? null"
-                        [supportsThreadResolution]="capabilities()?.supportsThreadResolution ?? true"
+                        [supportsThreadResolution]="
+                          capabilities()?.supportsThreadResolution ?? true
+                        "
                         [canResolveThreads]="detail().actions.canResolveThreads"
                         [viewerLogin]="detail().viewerLogin ?? null"
                         [mutating]="mutating()"
@@ -1384,7 +1387,9 @@ type ConfirmPrompt =
                             body: $event.body,
                           })
                         "
-                        (deleteComment)="confirmDeleteComment($event.commentId, 'review', $event.label)"
+                        (deleteComment)="
+                          confirmDeleteComment($event.commentId, 'review', $event.label)
+                        "
                         (resolveThread)="resolveThread.emit($event)"
                         (activeFileChange)="onDiffActiveFileChange($event)"
                       />
@@ -1994,9 +1999,7 @@ export class PrDetailPane {
     const current = this.activeFilePath();
     const currentIndex = current === null ? -1 : files.findIndex((f) => f.path === current);
     const nextIndex =
-      currentIndex < 0
-        ? 0
-        : Math.max(0, Math.min(files.length - 1, currentIndex + delta));
+      currentIndex < 0 ? 0 : Math.max(0, Math.min(files.length - 1, currentIndex + delta));
     const target = files[nextIndex];
     if (target === undefined) return false;
     this.activeFilePath.set(target.path);

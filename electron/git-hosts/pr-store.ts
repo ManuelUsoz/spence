@@ -239,8 +239,7 @@ export const layerPrStore = Layer.effect(
             metaReviewMemCache.set(projectId, entries);
           }
           const forPr = entries.filter((entry) => entry.number === number);
-          const current =
-            forPr.find((entry) => entry.record.headSha === headSha)?.record ?? null;
+          const current = forPr.find((entry) => entry.record.headSha === headSha)?.record ?? null;
           const latest = forPr[forPr.length - 1]?.record ?? null;
           return { current, latest };
         }),

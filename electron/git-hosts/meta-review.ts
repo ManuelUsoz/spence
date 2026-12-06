@@ -38,10 +38,7 @@ export interface RepoRuleExcerpt {
 }
 
 export interface MetaReviewPromptInput {
-  readonly detail: Pick<
-    PullRequestDetail,
-    'title' | 'body' | 'baseRef' | 'headRef' | 'headSha'
-  > & {
+  readonly detail: Pick<PullRequestDetail, 'title' | 'body' | 'baseRef' | 'headRef' | 'headSha'> & {
     readonly reviewThreads?: ReadonlyArray<ReviewThread>;
     readonly comments?: ReadonlyArray<PullRequestComment>;
   };
@@ -212,8 +209,7 @@ export function buildMetaReviewPrompt(input: MetaReviewPromptInput): BuiltMetaRe
       if (recentComments.length === 0 && !thread.isResolved) continue;
       const loc = thread.line !== null ? `${thread.path}:L${thread.line}` : thread.path;
       const stateTag = thread.isResolved ? 'resolved' : 'open';
-      const commentsToShow =
-        recentComments.length > 0 ? recentComments : thread.comments.slice(-1);
+      const commentsToShow = recentComments.length > 0 ? recentComments : thread.comments.slice(-1);
       const summary = commentsToShow
         .map((c) => `${c.author.login}: ${c.body.trim().replace(/\s+/g, ' ')}`)
         .join(' | ');
@@ -285,7 +281,9 @@ export function buildMetaReviewPrompt(input: MetaReviewPromptInput): BuiltMetaRe
     '    "verificationChecklist": ["Top 3-5 things to verify manually"]' +
       (isIncremental ? ',' : ''),
     ...(isIncremental
-      ? ['    "sinceLastReview": "What was fixed, what regressed, and what is new since last review"']
+      ? [
+          '    "sinceLastReview": "What was fixed, what regressed, and what is new since last review"',
+        ]
       : []),
     '  },',
     '  "files": [',
@@ -546,10 +544,7 @@ export function buildSingleFileMetaReviewPrompt(input: SingleFileMetaReviewPromp
   return sections.join('\n');
 }
 
-const normalizeAgentFile = (
-  f: typeof AgentFileSchema.Type,
-  targetPath: string,
-): MetaReviewFile => {
+const normalizeAgentFile = (f: typeof AgentFileSchema.Type, targetPath: string): MetaReviewFile => {
   let findingCounter = 0;
   const findings: MetaReviewFinding[] = (f.findings ?? []).map((item) => {
     findingCounter += 1;

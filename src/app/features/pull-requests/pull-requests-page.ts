@@ -430,79 +430,79 @@ type DetailLoadState =
               [attr.data-view]="narrowPane()"
               data-testid="pr-list-pane"
             >
-            @if (filteredSummaries().length === 0) {
-              <p class="text-muted-foreground p-6 text-center text-sm" i18n>
-                No matching Pull requests.
-              </p>
-            } @else {
-              <ul class="flex w-full max-w-3xl flex-col gap-1 p-2">
-                @for (pr of filteredSummaries(); track pr.ref.number) {
-                  @let selected = selectedNumber() === pr.ref.number && !createMode();
-                  <li>
-                    <div
-                      class="flex items-center gap-2 rounded-lg transition-colors"
-                      [class]="selected ? 'bg-accent/70' : 'hover:bg-accent/40'"
-                    >
-                      <button
-                        type="button"
-                        class="focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                        [attr.data-testid]="'pr-list-item-' + pr.ref.number"
-                        [attr.aria-current]="selected ? 'true' : null"
-                        (click)="selectPr(pr.ref.number)"
+              @if (filteredSummaries().length === 0) {
+                <p class="text-muted-foreground p-6 text-center text-sm" i18n>
+                  No matching Pull requests.
+                </p>
+              } @else {
+                <ul class="flex w-full max-w-3xl flex-col gap-1 p-2">
+                  @for (pr of filteredSummaries(); track pr.ref.number) {
+                    @let selected = selectedNumber() === pr.ref.number && !createMode();
+                    <li>
+                      <div
+                        class="flex items-center gap-2 rounded-lg transition-colors"
+                        [class]="selected ? 'bg-accent/70' : 'hover:bg-accent/40'"
                       >
-                        <span
-                          class="line-clamp-2 text-sm font-medium wrap-anywhere"
-                          [title]="pr.title"
-                        >
-                          {{ pr.title }}
-                        </span>
-                        <span
-                          class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
-                        >
-                          <span class="font-mono tabular-nums">#{{ pr.ref.number }}</span>
-                          <span aria-hidden="true">·</span>
-                          <span class="shrink-0">{{ prStateLabel(pr.state) }}</span>
-                          <span aria-hidden="true">·</span>
-                          <span class="min-w-0 truncate">{{ pr.author.login }}</span>
-                          @if (pr.commentCount > 0) {
-                            <span aria-hidden="true">·</span>
-                            <span class="shrink-0 tabular-nums" i18n>{pr.commentCount, plural,
-                              =1 {1 comment}
-                              other {{{ pr.commentCount }} comments}
-                            }</span>
-                          }
-                          @if (
-                            (pr.state === 'open' || pr.state === 'draft') &&
-                            pr.checkRollup === 'failing'
-                          ) {
-                            <span aria-hidden="true">·</span>
-                            <span class="text-destructive shrink-0" i18n>Checks failing</span>
-                          }
-                          @if (pr.isPinned) {
-                            <span aria-hidden="true">·</span>
-                            <span class="shrink-0" i18n>Pinned</span>
-                          }
-                        </span>
-                      </button>
-
-                      @if (pr.isPinned) {
                         <button
                           type="button"
-                          class="text-muted-foreground hover:text-foreground mr-2 shrink-0 px-1 text-xs"
-                          aria-label="Unpin Pull request"
-                          i18n-aria-label
-                          [attr.data-testid]="'pr-unpin-' + pr.ref.number"
-                          (click)="unpinPr(pr.ref.number)"
+                          class="focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                          [attr.data-testid]="'pr-list-item-' + pr.ref.number"
+                          [attr.aria-current]="selected ? 'true' : null"
+                          (click)="selectPr(pr.ref.number)"
                         >
-                          ×
+                          <span
+                            class="line-clamp-2 text-sm font-medium wrap-anywhere"
+                            [title]="pr.title"
+                          >
+                            {{ pr.title }}
+                          </span>
+                          <span
+                            class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+                          >
+                            <span class="font-mono tabular-nums">#{{ pr.ref.number }}</span>
+                            <span aria-hidden="true">·</span>
+                            <span class="shrink-0">{{ prStateLabel(pr.state) }}</span>
+                            <span aria-hidden="true">·</span>
+                            <span class="min-w-0 truncate">{{ pr.author.login }}</span>
+                            @if (pr.commentCount > 0) {
+                              <span aria-hidden="true">·</span>
+                              <span class="shrink-0 tabular-nums" i18n>{pr.commentCount, plural,
+                                =1 {1 comment}
+                                other {{{ pr.commentCount }} comments}
+                              }</span>
+                            }
+                            @if (
+                              (pr.state === 'open' || pr.state === 'draft') &&
+                              pr.checkRollup === 'failing'
+                            ) {
+                              <span aria-hidden="true">·</span>
+                              <span class="text-destructive shrink-0" i18n>Checks failing</span>
+                            }
+                            @if (pr.isPinned) {
+                              <span aria-hidden="true">·</span>
+                              <span class="shrink-0" i18n>Pinned</span>
+                            }
+                          </span>
                         </button>
-                      }
-                    </div>
-                  </li>
-                }
-              </ul>
-            }
-          </aside>
+
+                        @if (pr.isPinned) {
+                          <button
+                            type="button"
+                            class="text-muted-foreground hover:text-foreground mr-2 shrink-0 px-1 text-xs"
+                            aria-label="Unpin Pull request"
+                            i18n-aria-label
+                            [attr.data-testid]="'pr-unpin-' + pr.ref.number"
+                            (click)="unpinPr(pr.ref.number)"
+                          >
+                            ×
+                          </button>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              }
+            </aside>
           }
 
           @if (createMode() || selectedNumber() !== null) {

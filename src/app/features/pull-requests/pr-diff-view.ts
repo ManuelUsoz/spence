@@ -853,9 +853,8 @@ export class PrDiffView {
   }
 
   private scrollToFileSection(path: string, behavior: ScrollBehavior): void {
-    const sections = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
-      'section[data-diff-file]',
-    );
+    const sections =
+      this.hostEl.nativeElement.querySelectorAll<HTMLElement>('section[data-diff-file]');
     for (const section of sections) {
       if (section.getAttribute('data-diff-file') === path) {
         section.scrollIntoView?.({ block: 'start', behavior });

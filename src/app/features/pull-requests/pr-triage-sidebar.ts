@@ -16,17 +16,14 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
   imports: [NgTemplateOutlet, HlmBadgeImports, HlmInputImports, HlmProgressImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class:
-      'border-border/60 bg-background flex min-h-0 w-60 shrink-0 flex-col border-r',
+    class: 'border-border/60 bg-background flex min-h-0 w-60 shrink-0 flex-col border-r',
     'data-testid': 'pr-triage-sidebar',
   },
   template: `
     <div class="border-border/60 space-y-2 border-b p-2.5">
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs font-medium" i18n>Files</span>
-        <span
-          class="text-muted-foreground text-xs tabular-nums"
-          data-testid="pr-triage-file-count"
+        <span class="text-muted-foreground text-xs tabular-nums" data-testid="pr-triage-file-count"
           >{{ filteredCount() }} / {{ files().length }}</span
         >
       </div>

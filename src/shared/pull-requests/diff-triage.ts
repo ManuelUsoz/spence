@@ -3,12 +3,7 @@ import type { PullRequestDiffFile } from './pull-requests.rpc';
 export type DiffTriageGroup = 'needs-review' | 'safe-to-skim';
 
 export type DiffTriageBadge =
-  | 'lockfile'
-  | 'snapshot'
-  | 'rename-only'
-  | 'generated'
-  | 'binary'
-  | 'test';
+  'lockfile' | 'snapshot' | 'rename-only' | 'generated' | 'binary' | 'test';
 
 export interface DiffTriageInput {
   readonly path: string;
@@ -23,8 +18,9 @@ export interface DiffTriageResult {
   readonly badge?: DiffTriageBadge;
 }
 
-export interface TriagedDiffFile<T extends DiffTriageInput = DiffTriageInput>
-  extends DiffTriageResult {
+export interface TriagedDiffFile<
+  T extends DiffTriageInput = DiffTriageInput,
+> extends DiffTriageResult {
   readonly file: T;
 }
 

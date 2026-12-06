@@ -122,9 +122,8 @@ export const runIsolatedToolFreePrompt = Effect.fn('Acp.runIsolatedToolFreePromp
       }
 
       return yield* Effect.ensuring(
-        Effect.onInterrupt(
-          runToolFreePrompt(session, turnId, cwd, parts, scope),
-          () => session.cancel.pipe(Effect.ignore),
+        Effect.onInterrupt(runToolFreePrompt(session, turnId, cwd, parts, scope), () =>
+          session.cancel.pipe(Effect.ignore),
         ),
         session.close.pipe(Effect.ignore),
       );
