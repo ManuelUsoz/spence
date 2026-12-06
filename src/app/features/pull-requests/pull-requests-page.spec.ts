@@ -202,6 +202,7 @@ const setupPage = (
     readonly runMetaReview?: (input: {
       readonly number: PullRequestNumber;
       readonly headSha: string;
+      readonly mode?: 'initial' | 're-review';
     }) => Effect.Effect<MetaReviewRecord, GitHostError>;
     readonly listViewedFiles?: (
       num: PullRequestNumber,
@@ -311,9 +312,9 @@ const setupPage = (
           overrides.getMetaReview
             ? overrides.getMetaReview({ number, headSha })
             : Effect.succeed({ current: null, latest: null }),
-        'PullRequests.runMetaReview': ({ number, headSha }) =>
+        'PullRequests.runMetaReview': ({ number, headSha, mode }) =>
           overrides.runMetaReview
-            ? overrides.runMetaReview({ number, headSha })
+            ? overrides.runMetaReview({ number, headSha, ...(mode !== undefined ? { mode } : {}) })
             : Effect.fail(new GitHostError({ reason: 'HostError', detail: 'Not mocked' })),
         'PullRequests.listViewedFiles': ({ number }) =>
           overrides.listViewedFiles ? overrides.listViewedFiles(number) : Effect.succeed({}),
@@ -1549,5 +1550,171 @@ describe('PullRequestsPage', () => {
     expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-diff-file-brief"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-finding-card"]')).not.toBeNull();
+  });
+
+  it('shows stale banner with Re-review button when headSha advances, then renders Since last review and finding status badges', async () => {
+    const s1 = makeSummary(89, { title: 'Incremental Meta-review PR' });
+    const detail: PullRequestDetail = { ...makeDetail(s1), headSha: 'newsha999' };
+    const diff: PullRequestDiff = {
+      ...makeDiff(s1),
+      headSha: 'newsha999',
+      files: [
+        {
+          path: 'src/app.ts',
+          status: 'modified',
+          additions: 3,
+          deletions: 1,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,3 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 3,
+              lines: [
+                { kind: 'context', content: 'export const x = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'added', content: 'export const y = 2;', oldLine: null, newLine: 2 },
+                { kind: 'added', content: 'export const z = 3;', oldLine: null, newLine: 3 },
+              ],
+            },
+          ],
+          truncated: false,
+        },
+      ],
+    };
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const staleRecord: MetaReviewRecord = {
+      headSha: 'oldsha111',
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Prior review on oldsha111.',
+        riskLevel: 'medium',
+        verificationChecklist: ['Check y'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Old brief.',
+          findings: [],
+        },
+      ],
+    };
+
+    const updatedRecord: MetaReviewRecord = {
+      headSha: 'newsha999',
+      previousHeadSha: 'oldsha111',
+      generatedAt: Timestamp.make(1_700_000_050_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Updated review on newsha999.',
+        riskLevel: 'low',
+        verificationChecklist: ['Verify z'],
+        sinceLastReview: 'Resolved null guard; one helper still open; added new test note.',
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Updated brief.',
+          findings: [
+            {
+              id: 'f-resolved',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'resolved',
+              title: 'Null guard fixed',
+              explanation: 'Fixed in latest commit.',
+              anchor: { side: 'RIGHT', startLine: 1, endLine: 1 },
+            },
+            {
+              id: 'f-open',
+              severity: 'suggestion',
+              category: 'maintainability',
+              status: 'still-open',
+              title: 'Extract helper',
+              explanation: 'Still duplicated.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+            {
+              id: 'f-new',
+              severity: 'note',
+              category: 'testing',
+              status: 'new',
+              title: 'Add z test',
+              explanation: 'New constant lacks coverage.',
+              anchor: { side: 'RIGHT', startLine: 3, endLine: 3 },
+            },
+          ],
+        },
+      ],
+    };
+
+    const capturedModes: Array<string | undefined> = [];
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: null, latest: staleRecord }),
+      runMetaReview: (p) => {
+        capturedModes.push(p.mode);
+        return Effect.succeed(updatedRecord);
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-89"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    // Stale latest record stays visible with quiet stale banner and Re-review button
+    expect(el.querySelector('[data-testid="pr-meta-review-overview"]')?.textContent).toContain(
+      'Prior review on oldsha111.',
+    );
+    const staleBanner = el.querySelector('[data-testid="pr-meta-review-stale-banner"]');
+    expect(staleBanner).not.toBeNull();
+    expect(staleBanner?.textContent).toContain('New commits since this review');
+    const rerunBtn = el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-rerun"]');
+    expect(rerunBtn).not.toBeNull();
+
+    // Click Re-review
+    rerunBtn?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(capturedModes).toEqual(['re-review']);
+    expect(el.querySelector('[data-testid="pr-meta-review-stale-banner"]')).toBeNull();
+    const sinceLast = el.querySelector('[data-testid="pr-meta-review-since-last"]');
+    expect(sinceLast).not.toBeNull();
+    expect(sinceLast?.textContent).toContain('Since last review');
+    expect(sinceLast?.textContent).toContain(
+      'Resolved null guard; one helper still open; added new test note.',
+    );
+
+    const statusBadges = Array.from(el.querySelectorAll('[data-testid="pr-finding-status"]')).map(
+      (n) => n.textContent?.trim(),
+    );
+    expect(statusBadges).toEqual(['Resolved', 'Still open', 'New']);
   });
 });

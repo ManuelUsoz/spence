@@ -1100,6 +1100,167 @@ describe('PullRequestsService polling & lifecycle', () => {
       }),
   );
 
+  it.effect(
+    'detects stale Meta-review when headSha advances and passes prior findings on incremental re-review',
+    () =>
+      Effect.gen(function* () {
+        const storeRoot = yield* Effect.promise(() =>
+          mkdtemp(path.join(tmpdir(), 'spence-pr-meta-inc-')),
+        );
+        const num = PullRequestNumber.make(42);
+        const capturedPrompts: string[] = [];
+
+        const replies = [
+          JSON.stringify({
+            summary: {
+              overview: 'Initial review found a helper to extract.',
+              riskLevel: 'medium',
+              verificationChecklist: ['Check helper extraction'],
+            },
+            files: [
+              {
+                path: 'src/a.ts',
+                priority: 'needs-review',
+                brief: 'Core file.',
+                findings: [
+                  {
+                    id: 'f1',
+                    severity: 'suggestion',
+                    category: 'maintainability',
+                    status: 'new',
+                    title: 'Extract helper',
+                    explanation: 'Split large block.',
+                  },
+                ],
+              },
+            ],
+          }),
+          JSON.stringify({
+            summary: {
+              overview: 'Helper extracted; looks clean.',
+              riskLevel: 'low',
+              verificationChecklist: ['Run tests'],
+              sinceLastReview: 'Resolved Extract helper finding from sha-42.',
+            },
+            files: [
+              {
+                path: 'src/a.ts',
+                priority: 'needs-review',
+                brief: 'Core file cleaned up.',
+                findings: [
+                  {
+                    id: 'f1',
+                    severity: 'suggestion',
+                    category: 'maintainability',
+                    status: 'resolved',
+                    title: 'Extract helper',
+                    explanation: 'Helper was extracted.',
+                  },
+                ],
+              },
+            ],
+          }),
+        ];
+        let callIndex = 0;
+
+        const fakeAcp = {
+          connect: () =>
+            Effect.succeed({
+              newSession: () => {
+                const reply = replies[callIndex] ?? replies[replies.length - 1] ?? '{}';
+                callIndex += 1;
+                return Effect.succeed({
+                  sessionId: `sess-inc-${callIndex}`,
+                  configOptions: [],
+                  modes: [],
+                  commands: [],
+                  events: Stream.fromIterable([
+                    {
+                      _tag: 'Update' as const,
+                      update: {
+                        sessionUpdate: 'agent_message_chunk' as const,
+                        content: { type: 'text' as const, text: reply },
+                      },
+                    },
+                    { _tag: 'PromptEnded' as const },
+                  ]),
+                  prompt: (parts: ReadonlyArray<{ readonly _tag: string; readonly text?: string }>) => {
+                    capturedPrompts.push(parts.map((p) => p.text ?? '').join('\n'));
+                    return Effect.succeed({ stopReason: 'end_turn' as const });
+                  },
+                  cancel: Effect.void,
+                  close: Effect.void,
+                  setConfigOption: () => Effect.succeed([]),
+                  setMode: () => Effect.void,
+                });
+              },
+              loadSession: () => Effect.die('unused'),
+              close: Effect.void,
+            }),
+        };
+
+        const baseLayer = makeHarness({
+          storeRoot,
+          listForRepo: () => Effect.succeed({ notModified: false, summaries: [makeSummary(42)] }),
+        });
+        const layer = baseLayer.pipe(
+          Layer.provideMerge(Layer.succeed(AcpClient, fakeAcp as unknown as typeof AcpClient.Service)),
+        );
+
+        yield* Effect.gen(function* () {
+          const svc = yield* PullRequestsService;
+          const first = yield* svc.runMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+            mode: 'initial',
+          });
+          expect(first.headSha).toBe('sha-42');
+          expect(first.previousHeadSha).toBeUndefined();
+
+          const staleLookup = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-43',
+          });
+          expect(staleLookup.current).toBeNull();
+          expect(staleLookup.latest?.headSha).toBe('sha-42');
+
+          const second = yield* svc.runMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-43',
+            mode: 're-review',
+          });
+          expect(second.headSha).toBe('sha-43');
+          expect(second.previousHeadSha).toBe('sha-42');
+          expect(second.summary.sinceLastReview).toBe(
+            'Resolved Extract helper finding from sha-42.',
+          );
+          expect(second.files[0]?.findings[0]?.status).toBe('resolved');
+
+          expect(capturedPrompts).toHaveLength(2);
+          expect(capturedPrompts[1]).toContain('Previous Head SHA: sha-42');
+          expect(capturedPrompts[1]).toContain('[f1]');
+          expect(capturedPrompts[1]).toContain('Extract helper');
+          expect(capturedPrompts[1]).toContain('sinceLastReview');
+
+          const persisted = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-43',
+          });
+          expect(persisted.current?.previousHeadSha).toBe('sha-42');
+          expect(persisted.current?.summary.sinceLastReview).toBe(
+            'Resolved Extract helper finding from sha-42.',
+          );
+        }).pipe(
+          Effect.provide(layer),
+          Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
+        );
+      }),
+  );
+
   it.effect('tracks local viewed files per PR and purges them on evictProject / evictAll', () =>
     Effect.gen(function* () {
       const storeRoot = yield* Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-pr-viewed-')));

@@ -855,7 +855,13 @@ export class PullRequestsPage {
       const result = exit.value;
       this.metaReviewSettings.set(result.resolved);
       if (result.lookup.current !== null) {
-        this.metaReviewLoad.set({ status: 'loaded', record: result.lookup.current });
+        this.metaReviewLoad.set({ status: 'loaded', record: result.lookup.current, stale: false });
+      } else if (result.lookup.latest !== null) {
+        this.metaReviewLoad.set({
+          status: 'loaded',
+          record: result.lookup.latest,
+          stale: result.lookup.latest.headSha !== detail.headSha,
+        });
       } else if (result.resolved.enabled && result.resolved.autoRunOnOpen) {
         this.handleRunMetaReview();
       } else {
@@ -869,6 +875,8 @@ export class PullRequestsPage {
     const detailState = this.detailLoad();
     if (pid === null || detailState.status !== 'loaded') return;
     const detail = detailState.value;
+    const mode: 'initial' | 're-review' =
+      this.metaReviewLoad().status === 'loaded' ? 're-review' : 'initial';
     const seq = ++this.metaReviewLoadSeq;
     this.metaReviewLoad.set({ status: 'running' });
 
@@ -878,13 +886,14 @@ export class PullRequestsPage {
         projectId: pid,
         number: detail.ref.number,
         headSha: detail.headSha,
+        mode,
       });
     });
 
     void this.runtime.run(program).then((exit) => {
       if (seq !== this.metaReviewLoadSeq) return;
       if (Exit.isSuccess(exit)) {
-        this.metaReviewLoad.set({ status: 'loaded', record: exit.value });
+        this.metaReviewLoad.set({ status: 'loaded', record: exit.value, stale: false });
         return;
       }
       const err = Cause.squash(exit.cause);

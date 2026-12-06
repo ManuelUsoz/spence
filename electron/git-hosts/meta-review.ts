@@ -16,9 +16,11 @@ import {
   type MetaReviewRecord,
 } from '../../src/shared/pull-requests/meta-review';
 import type {
+  PullRequestComment,
   PullRequestDetail,
   PullRequestDiff,
   PullRequestDiffFile,
+  ReviewThread,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 
 /** Maximum UTF-8 byte budget for `Needs review` diff patches in a single-pass Meta-review prompt. */
@@ -26,6 +28,9 @@ export const MAX_META_REVIEW_DIFF_BYTES = 100 * 1024;
 
 /** Maximum UTF-8 byte excerpt per repository standards file (`CODING_STANDARDS.md`, `AGENTS.md`). */
 export const MAX_REPO_RULE_BYTES = 8 * 1024;
+
+/** Maximum UTF-8 byte budget for incremental commit delta (`prevHeadSha..newHeadSha`). */
+export const MAX_COMMIT_DELTA_BYTES = 32 * 1024;
 
 const REPO_RULE_FILES = ['CODING_STANDARDS.md', 'AGENTS.md'] as const;
 
@@ -35,10 +40,18 @@ export interface RepoRuleExcerpt {
 }
 
 export interface MetaReviewPromptInput {
-  readonly detail: Pick<PullRequestDetail, 'title' | 'body' | 'baseRef' | 'headRef' | 'headSha'>;
+  readonly detail: Pick<
+    PullRequestDetail,
+    'title' | 'body' | 'baseRef' | 'headRef' | 'headSha'
+  > & {
+    readonly reviewThreads?: ReadonlyArray<ReviewThread>;
+    readonly comments?: ReadonlyArray<PullRequestComment>;
+  };
   readonly diff: PullRequestDiff;
   readonly repoRules?: ReadonlyArray<RepoRuleExcerpt>;
   readonly customInstructions?: string;
+  readonly previousReview?: MetaReviewRecord;
+  readonly commitDelta?: string;
 }
 
 export interface BuiltMetaReviewPrompt {
@@ -162,6 +175,70 @@ export function buildMetaReviewPrompt(input: MetaReviewPromptInput): BuiltMetaRe
     sections.push('', '## Custom Review Instructions', trimmedCustom);
   }
 
+  if (input.previousReview !== undefined) {
+    const prev = input.previousReview;
+    const sinceMs = prev.generatedAt;
+    sections.push(
+      '',
+      '## Previous Meta-review (Incremental Re-review)',
+      `Previous Head SHA: ${prev.headSha}`,
+      `Previous Risk Level: ${prev.summary.riskLevel}`,
+      `Previous Summary: ${prev.summary.overview}`,
+    );
+
+    const priorFindingLines: string[] = [];
+    for (const file of prev.files) {
+      for (const finding of file.findings) {
+        const loc =
+          finding.anchor !== undefined
+            ? `${file.path}:L${finding.anchor.startLine}-${finding.anchor.endLine}`
+            : file.path;
+        priorFindingLines.push(
+          `- [${finding.id}] (${finding.severity}, ${finding.category}, status=${finding.status}) ${loc} — ${finding.title}: ${finding.explanation}`,
+        );
+      }
+    }
+    sections.push(
+      '',
+      '### Prior Findings',
+      ...(priorFindingLines.length > 0 ? priorFindingLines : ['(none)']),
+    );
+
+    const activityLines: string[] = [];
+    for (const thread of input.detail.reviewThreads ?? []) {
+      const recentComments = thread.comments.filter(
+        (c) => c.createdAt > sinceMs || c.updatedAt > sinceMs,
+      );
+      if (recentComments.length === 0 && !thread.isResolved) continue;
+      const loc = thread.line !== null ? `${thread.path}:L${thread.line}` : thread.path;
+      const stateTag = thread.isResolved ? 'resolved' : 'open';
+      const commentsToShow =
+        recentComments.length > 0 ? recentComments : thread.comments.slice(-1);
+      const summary = commentsToShow
+        .map((c) => `${c.author.login}: ${c.body.trim().replace(/\s+/g, ' ')}`)
+        .join(' | ');
+      activityLines.push(`- Thread (${stateTag}) ${loc}: ${summary}`);
+    }
+    for (const comment of input.detail.comments ?? []) {
+      if (comment.createdAt <= sinceMs && comment.updatedAt <= sinceMs) continue;
+      const body = comment.body.trim().replace(/\s+/g, ' ');
+      activityLines.push(`- PR comment by ${comment.author.login}: ${body}`);
+    }
+    if (activityLines.length > 0) {
+      sections.push('', '## Human Review Activity Since Last Review', ...activityLines);
+    }
+
+    const trimmedDelta = input.commitDelta?.trim();
+    if (trimmedDelta !== undefined && trimmedDelta.length > 0) {
+      const { text, truncated } = truncateUtf8(trimmedDelta, MAX_COMMIT_DELTA_BYTES);
+      sections.push(
+        '',
+        `## Commit Delta (${prev.headSha.slice(0, 7)}..${input.detail.headSha.slice(0, 7)})`,
+        truncated ? `${text}\n…(truncated)` : text,
+      );
+    }
+  }
+
   sections.push(
     '',
     '## Changed Files Manifest',
@@ -189,16 +266,27 @@ export function buildMetaReviewPrompt(input: MetaReviewPromptInput): BuiltMetaRe
     ...(includedPatches.length > 0 ? includedPatches : ['(no patches included)']),
   );
 
+  const isIncremental = input.previousReview !== undefined;
   sections.push(
     '',
     '## Output Format',
+    ...(isIncremental
+      ? [
+          'This is an incremental re-review. Populate `summary.sinceLastReview` with what was fixed, what regressed, and what is new since the previous review.',
+          'Classify every prior finding as `"resolved"` (fixed or addressed), `"still-open"` (still present), or `"new"` (newly introduced), preserving prior finding `id`s when updating them.',
+        ]
+      : []),
     'Respond ONLY with a single valid JSON object matching this exact structure (no prose outside the JSON):',
     '```json',
     '{',
     '  "summary": {',
     '    "overview": "Concise executive summary of what this PR does",',
     '    "riskLevel": "low | medium | high",',
-    '    "verificationChecklist": ["Top 3-5 things to verify manually"]',
+    '    "verificationChecklist": ["Top 3-5 things to verify manually"]' +
+      (isIncremental ? ',' : ''),
+    ...(isIncremental
+      ? ['    "sinceLastReview": "What was fixed, what regressed, and what is new since last review"']
+      : []),
     '  },',
     '  "files": [',
     '    {',
@@ -210,7 +298,7 @@ export function buildMetaReviewPrompt(input: MetaReviewPromptInput): BuiltMetaRe
     '          "id": "finding-1",',
     '          "severity": "critical | warning | suggestion | note",',
     '          "category": "correctness | performance | security | maintainability | testing",',
-    '          "status": "new",',
+    `          "status": "${isIncremental ? 'new | still-open | resolved' : 'new'}",`,
     '          "title": "Short finding title",',
     '          "explanation": "What could go wrong or why it matters",',
     '          "suggestedAction": "Optional concrete fix",',

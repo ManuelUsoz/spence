@@ -2007,6 +2007,23 @@ export const layerPullRequestsService = Layer.effect(
 
       const detail = yield* getDetail(input.projectId, input.number);
       const diff = yield* getDiff(input.projectId, input.number);
+      const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
+      const prior = yield* prStore.getMetaReview(input.projectId, input.number, targetHeadSha);
+      const hasOlderPrior = prior.latest !== null && prior.latest.headSha !== targetHeadSha;
+      const previousReview = hasOlderPrior
+        ? (prior.latest ?? undefined)
+        : input.mode === 're-review'
+          ? (prior.latest ?? undefined)
+          : undefined;
+      const previousHeadSha = hasOlderPrior ? (prior.latest?.headSha ?? undefined) : undefined;
+
+      const rawCommitDelta =
+        previousHeadSha !== undefined
+          ? yield* runGit(project.path, ['diff', `${previousHeadSha}..${targetHeadSha}`])
+          : null;
+      const commitDelta =
+        rawCommitDelta !== null && rawCommitDelta.trim().length > 0 ? rawCommitDelta : undefined;
+
       const repoRules = yield* readRepoRulesExcerpts(project.path);
       const built = buildMetaReviewPrompt({
         detail,
@@ -2015,6 +2032,8 @@ export const layerPullRequestsService = Layer.effect(
         ...(metaSettings.customInstructions !== undefined
           ? { customInstructions: metaSettings.customInstructions }
           : {}),
+        ...(previousReview !== undefined ? { previousReview } : {}),
+        ...(commitDelta !== undefined ? { commitDelta } : {}),
       });
 
       const resolvedEffort =
@@ -2055,13 +2074,6 @@ export const layerPullRequestsService = Layer.effect(
       }
 
       const now = Timestamp.make(yield* Clock.currentTimeMillis);
-      const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
-      const prior = yield* prStore.getMetaReview(input.projectId, input.number, targetHeadSha);
-      const previousHeadSha =
-        prior.latest !== null && prior.latest.headSha !== targetHeadSha
-          ? prior.latest.headSha
-          : undefined;
-
       const record = decodeMetaReviewReply(result.replyText, {
         headSha: targetHeadSha,
         ...(previousHeadSha !== undefined ? { previousHeadSha } : {}),
