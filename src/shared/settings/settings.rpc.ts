@@ -172,6 +172,24 @@ export const ExecutionSettings = Schema.Struct(executionFields).annotate({
 });
 export type ExecutionSettings = typeof ExecutionSettings.Type;
 
+/** Global Pull request Meta-review defaults stored under PullRequestSettings. */
+export const MetaReviewSettings = Schema.Struct({
+  enabled: Schema.Boolean,
+  autoRunOnOpen: Schema.Boolean,
+  agentId: AgentDefault,
+  model: ModelDefault,
+  effort: Schema.optional(EffortDefault),
+  customInstructions: Schema.optional(Schema.String),
+}).annotate({ identifier: 'MetaReviewSettings' });
+export type MetaReviewSettings = typeof MetaReviewSettings.Type;
+
+export const DEFAULT_META_REVIEW_SETTINGS: MetaReviewSettings = {
+  enabled: true,
+  autoRunOnOpen: false,
+  agentId: 'claude',
+  model: 'lastUsed',
+};
+
 /** Global Pull request defaults stored under Settings. */
 export const PullRequestSettings = Schema.Struct({
   draftingEnabled: Schema.Boolean,
@@ -179,6 +197,7 @@ export const PullRequestSettings = Schema.Struct({
   draftingModel: Schema.String,
   autoUpdateBaseBranchAfterMerge: Schema.Boolean,
   worktreeBranchPattern: Schema.String,
+  metaReview: Schema.optional(MetaReviewSettings),
 }).annotate({ identifier: 'PullRequestSettings' });
 export type PullRequestSettings = typeof PullRequestSettings.Type;
 
@@ -188,6 +207,7 @@ export const DEFAULT_PULL_REQUEST_SETTINGS: PullRequestSettings = {
   draftingModel: 'lastUsed',
   autoUpdateBaseBranchAfterMerge: true,
   worktreeBranchPattern: 'pr/{number}',
+  metaReview: DEFAULT_META_REVIEW_SETTINGS,
 };
 
 /** Default percentage of Context usage at which the Composer nudges to Compact or hand off. */

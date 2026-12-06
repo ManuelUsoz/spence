@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
+import { Effort } from '../agents/agents.rpc';
 
 /** A point in time, as milliseconds since the epoch. Every domain that records time uses it. */
 export const Timestamp = Schema.Number.annotate({ identifier: 'Timestamp' });
@@ -24,6 +25,17 @@ export const TrackerBinding = Schema.Struct({
 });
 export type TrackerBinding = typeof TrackerBinding.Type;
 
+/** A Project's overrides of global Pull request Meta-review settings; omitted fields inherit from global Settings. */
+export const ProjectMetaReviewOverride = Schema.Struct({
+  enabled: Schema.optional(Schema.Boolean),
+  autoRunOnOpen: Schema.optional(Schema.Boolean),
+  agentId: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  effort: Schema.optional(Schema.Union([Schema.Literal('lastUsed'), Effort])),
+  customInstructions: Schema.optional(Schema.String),
+}).annotate({ identifier: 'ProjectMetaReviewOverride' });
+export type ProjectMetaReviewOverride = typeof ProjectMetaReviewOverride.Type;
+
 /** A Project's overrides of Spence's Settings; a key it does not set comes from Settings. */
 export const ProjectSettings = Schema.Struct({
   defaultPermissionMode: Schema.optionalKey(PermissionMode),
@@ -31,6 +43,7 @@ export const ProjectSettings = Schema.Struct({
   worktreeFiles: Schema.optionalKey(Schema.Array(Schema.String)),
   targetRemote: Schema.optionalKey(Schema.String),
   issueTracker: Schema.optionalKey(TrackerBinding),
+  prMetaReview: Schema.optional(ProjectMetaReviewOverride),
 }).annotate({ identifier: 'ProjectSettings' });
 export type ProjectSettings = typeof ProjectSettings.Type;
 
@@ -41,6 +54,7 @@ export const ProjectSettingsPatch = Schema.Struct({
   worktreeFiles: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
   targetRemote: Schema.optionalKey(Schema.NullOr(Schema.String)),
   issueTracker: Schema.optionalKey(Schema.NullOr(TrackerBinding)),
+  prMetaReview: Schema.optional(Schema.NullOr(ProjectMetaReviewOverride)),
 }).annotate({ identifier: 'ProjectSettingsPatch' });
 export type ProjectSettingsPatch = typeof ProjectSettingsPatch.Type;
 

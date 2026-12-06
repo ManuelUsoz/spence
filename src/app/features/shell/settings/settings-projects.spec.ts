@@ -70,6 +70,11 @@ const apply = (project: Project, patch: ProjectSettingsPatch): Project => {
     const trimmed = patch.worktreeSetupCommand === null ? '' : patch.worktreeSetupCommand.trim();
     settings = trimmed.length === 0 ? rest : { ...rest, worktreeSetupCommand: trimmed };
   }
+  if (patch.prMetaReview !== undefined) {
+    const { prMetaReview: _cleared, ...rest } = settings;
+    settings =
+      patch.prMetaReview === null ? rest : { ...rest, prMetaReview: patch.prMetaReview };
+  }
   return { ...project, settings };
 };
 
@@ -223,6 +228,42 @@ describe('SettingsProjects', () => {
         { worktreeSetupCommand: 'pnpm install --frozen-lockfile' },
         { worktreeSetupCommand: null },
       ]);
+    });
+  });
+
+  it('saves and resets per-Project PR Meta-review overrides', async () => {
+    const fixture = mount(demo);
+    const textarea = () =>
+      document.querySelector<HTMLTextAreaElement>(
+        '[data-testid="project-meta-review-instructions"]',
+      );
+    await settle(fixture, () => expect(textarea()).not.toBeNull());
+    const el = textarea();
+    if (el === null) throw new Error('Missing meta-review instructions textarea');
+
+    el.value = 'Check API backwards compatibility';
+    el.dispatchEvent(new Event('blur'));
+    const projects = TestBed.inject(ProjectsState);
+    await settle(fixture, () => {
+      expect(patches).toEqual([
+        { prMetaReview: { customInstructions: 'Check API backwards compatibility' } },
+      ]);
+      expect(projects.ordered()[0]?.settings.prMetaReview?.customInstructions).toBe(
+        'Check API backwards compatibility',
+      );
+    });
+
+    const resetBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="project-meta-review-reset"]',
+    );
+    expect(resetBtn).not.toBeNull();
+    resetBtn?.click();
+    await settle(fixture, () => {
+      expect(patches).toEqual([
+        { prMetaReview: { customInstructions: 'Check API backwards compatibility' } },
+        { prMetaReview: null },
+      ]);
+      expect(projects.ordered()[0]?.settings.prMetaReview).toBeUndefined();
     });
   });
 });

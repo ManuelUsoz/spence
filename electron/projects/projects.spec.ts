@@ -363,6 +363,47 @@ describe('Projects', () => {
     ),
   );
 
+  it.effect('persists and clears prMetaReview project overrides', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const added = yield* addFolder(world, '/work/app');
+        if (added === null) return expect.unreachable();
+
+        const saved = yield* Projects.use((p) =>
+          p.setSettings(added.id, {
+            prMetaReview: {
+              enabled: false,
+              autoRunOnOpen: true,
+              agentId: 'codex',
+              model: 'gpt-5',
+              effort: 'high',
+              customInstructions: 'Check migrations',
+            },
+          }),
+        );
+        expect(saved.settings.prMetaReview).toEqual({
+          enabled: false,
+          autoRunOnOpen: true,
+          agentId: 'codex',
+          model: 'gpt-5',
+          effort: 'high',
+          customInstructions: 'Check migrations',
+        });
+
+        const emptyCleared = yield* Projects.use((p) =>
+          p.setSettings(added.id, { prMetaReview: {} }),
+        );
+        expect(emptyCleared.settings.prMetaReview).toBeUndefined();
+
+        yield* Projects.use((p) => p.setSettings(added.id, { prMetaReview: { enabled: true } }));
+        const nullCleared = yield* Projects.use((p) =>
+          p.setSettings(added.id, { prMetaReview: null }),
+        );
+        expect(nullCleared.settings.prMetaReview).toBeUndefined();
+      }),
+    ),
+  );
+
   it.effect('touch moves lastUsedAt forward', () =>
     withProjects('linux', (world) =>
       Effect.gen(function* () {
