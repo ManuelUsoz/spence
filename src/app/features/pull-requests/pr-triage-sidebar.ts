@@ -163,6 +163,7 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
           class="focus-visible:ring-ring flex min-w-0 flex-1 flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
           [class]="active ? 'bg-accent/70 text-foreground' : 'hover:bg-accent/40'"
           [attr.aria-current]="active ? 'true' : null"
+          [attr.data-active]="active ? 'true' : null"
           [attr.data-testid]="'pr-triage-file-' + entry.file.path"
           [title]="entry.file.path"
           (click)="selectFile.emit(entry.file.path)"

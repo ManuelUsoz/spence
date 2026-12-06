@@ -1878,6 +1878,8 @@ describe('PullRequestsPage', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
     await flush(fixture);
     fixture.detectChanges();
+    await flush(fixture);
+    fixture.detectChanges();
 
     // 1. Draft PR comment opens inline composer pre-filled without auto-submitting
     el.querySelector<HTMLButtonElement>('[data-testid="pr-finding-draft-comment"]')?.click();
@@ -1893,7 +1895,18 @@ describe('PullRequestsPage', () => {
     expect(inlineInput?.value).toContain('Document why 2 is used.');
     expect(addCommentCalls).toBe(0);
 
-    // 2. Reference in Session on a Finding
+    // 2. Review this file on overflow file clears Too large badge
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).not.toBeNull();
+    const hugeSection = el.querySelector<HTMLElement>('[data-testid="pr-diff-file-src/huge.ts"]');
+    hugeSection?.querySelector<HTMLButtonElement>('[data-testid="pr-diff-review-file"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(reviewFileCalls).toEqual(['src/huge.ts']);
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).toBeNull();
+    expect(hugeSection?.textContent).toContain('Reviewed huge.ts thoroughly.');
+
+    // 3. Reference in Session on a Finding
     el.querySelector<HTMLButtonElement>('[data-testid="pr-finding-reference-session"]')?.click();
     fixture.detectChanges();
 
@@ -1905,7 +1918,13 @@ describe('PullRequestsPage', () => {
       expect(findingAction.attachment.title).toContain('Check magic number');
     }
 
-    // 3. Deep review in Session on PR Summary
+    // 4. Deep review in Session on PR Summary (re-open PR page after Reference in Session closed it)
+    prState.openPrPage(projectId, detail.ref.number);
+    await flush(fixture);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-deep-session"]')?.click();
     fixture.detectChanges();
 
@@ -1914,17 +1933,6 @@ describe('PullRequestsPage', () => {
     if (deepAction?._tag === 'referenceInSession') {
       expect(deepAction.attachment.title).toContain('Meta-review');
     }
-
-    // 4. Review this file on overflow file clears Too large badge
-    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).not.toBeNull();
-    const hugeSection = el.querySelector<HTMLElement>('[data-testid="pr-diff-file-src/huge.ts"]');
-    hugeSection?.querySelector<HTMLButtonElement>('[data-testid="pr-diff-review-file"]')?.click();
-    await flush(fixture);
-    fixture.detectChanges();
-
-    expect(reviewFileCalls).toEqual(['src/huge.ts']);
-    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).toBeNull();
-    expect(hugeSection?.textContent).toContain('Reviewed huge.ts thoroughly.');
   });
 
   it('supports J/K, M, R, V keyboard shortcuts in Changes view and suppresses them in inputs and modals', async () => {

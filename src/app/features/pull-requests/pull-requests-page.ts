@@ -839,13 +839,13 @@ export class PullRequestsPage {
     const program = Effect.gen(function* () {
       const api = yield* DesktopApi;
       const [settings, projects, lookup] = yield* Effect.all([
-        api['Settings.get']().pipe(Effect.catch(() => Effect.succeed(undefined))),
-        api['Projects.list']().pipe(Effect.catch(() => Effect.succeed([]))),
+        api['Settings.get']().pipe(Effect.catchCause(() => Effect.succeed(undefined))),
+        api['Projects.list']().pipe(Effect.catchCause(() => Effect.succeed([]))),
         api['PullRequests.getMetaReview']({
           projectId: pid,
           number: detail.ref.number,
           headSha: detail.headSha,
-        }).pipe(Effect.catch(() => Effect.succeed({ current: null, latest: null }))),
+        }).pipe(Effect.catchCause(() => Effect.succeed({ current: null, latest: null }))),
       ]);
       const project = projects.find((p) => p.id === pid);
       const resolved = resolveMetaReviewSettings(settings, project?.settings);
@@ -1143,6 +1143,9 @@ export class PullRequestsPage {
               this.detailLoad.set({ status: 'loaded', value: exit.value });
               if (exit.value.state === 'merged') {
                 this.loadPostMergeStatus(pid, exit.value.baseRef, exit.value.headRef);
+              }
+              if (this.activeTab() === 'files') {
+                this.loadMetaReviewForCurrentPr();
               }
             } else {
               this.detailLoad.set({

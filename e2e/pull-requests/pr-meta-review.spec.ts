@@ -288,6 +288,9 @@ const test = base.extend<{
       rmSync(dir, { recursive: true, force: true });
     }
   },
+  spenceInstalledAgents: async ({}, use) => {
+    await use(['claude-agent-acp']);
+  },
   spenceEnv: async ({ mockGitHub, metaReviewPayloadFile }, use) => {
     await use({
       SPENCE_E2E_SECRET_STORAGE: 'fake',
@@ -317,8 +320,8 @@ test('configures Meta-review, triages Changes view, runs Meta-review, drafts inl
   await expect(settings.getByTestId('git-hosts-account')).toContainText('@octocat');
 
   await settings.getByTestId('settings-nav-pull-requests').click();
-  await expect(settings.getByTestId('pr-meta-review-enabled')).toBeVisible();
-  await settings.getByTestId('pr-meta-review-instructions').fill('Focus on retry safety.');
+  await expect(settings.getByTestId('pr-settings-meta-review-enabled')).toBeVisible();
+  await settings.getByTestId('pr-settings-meta-review-instructions').fill('Focus on retry safety.');
   await page.keyboard.press('Escape');
   await expect(settings).toBeHidden();
 
@@ -340,15 +343,17 @@ test('configures Meta-review, triages Changes view, runs Meta-review, drafts inl
   await expect(page.getByTestId('pr-list-pane')).toBeHidden();
 
   // 3. Deterministic triage grouping (`Needs review` vs `Safe to skim`)
-  await expect(page.getByTestId('pr-triage-needs-review')).toContainText('src/app.ts');
-  await expect(page.getByTestId('pr-triage-safe-to-skim')).toContainText('package-lock.json');
+  await expect(page.getByTestId('pr-triage-section-needs-review')).toContainText('app.ts');
+  await expect(page.getByTestId('pr-triage-section-safe-to-skim')).toContainText(
+    'package-lock.json',
+  );
 
   // 4. Viewed toggling and progress counter (`X of Y lines reviewed`)
-  await expect(page.getByTestId('pr-triage-progress')).toContainText('0 of 4 lines reviewed');
+  await expect(page.getByTestId('pr-triage-progress-label')).toContainText('0 of 4 lines reviewed');
   await page.keyboard.press('v');
-  await expect(page.getByTestId('pr-triage-progress')).toContainText('2 of 4 lines reviewed');
+  await expect(page.getByTestId('pr-triage-progress-label')).toContainText('2 of 4 lines reviewed');
   await page.keyboard.press('v');
-  await expect(page.getByTestId('pr-triage-progress')).toContainText('0 of 4 lines reviewed');
+  await expect(page.getByTestId('pr-triage-progress-label')).toContainText('0 of 4 lines reviewed');
 
   // 5. Run Meta-review and verify Guided | Raw toggle, PR Summary, file brief, and inline finding
   await page.getByTestId('pr-meta-review-run').click();
@@ -378,8 +383,8 @@ test('configures Meta-review, triages Changes view, runs Meta-review, drafts inl
   // 7. Re-review after headSha advances
   mockGitHub.advanceHeadSha('sha-v2');
   writeFileSync(metaReviewPayloadFile, JSON.stringify(REREVIEW_META_REVIEW), 'utf8');
-  await page.getByTestId('pr-refresh').click();
-  await expect(page.getByTestId('pr-meta-review-stale')).toBeVisible();
+  await page.getByTestId('pull-requests-refresh').click();
+  await expect(page.getByTestId('pr-meta-review-stale-banner')).toBeVisible();
   await page.getByTestId('pr-meta-review-rerun').click();
 
   await expect(page.getByTestId('pr-meta-review-since-last')).toContainText(
