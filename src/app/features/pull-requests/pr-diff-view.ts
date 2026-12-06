@@ -76,20 +76,25 @@ export interface DiffCommentSelection {
             @let expanded = isExpanded(file.path);
             @let rendered = renderedFiles().get(file.path) ?? null;
             @let metaFile = mode() === 'guided' ? metaFileFor(file.path) : null;
+            @let viewed = viewedPaths().has(file.path);
             <section
-              class="border-border/60 bg-card overflow-hidden rounded-lg border"
+              class="border-border/60 bg-card overflow-hidden rounded-lg border transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+              [class.opacity-65]="viewed"
               [attr.data-diff-file]="file.path"
+              [attr.data-viewed]="viewed ? 'true' : null"
               [attr.data-testid]="'pr-diff-file-' + file.path"
             >
-              <button
-                type="button"
-                class="hover:bg-accent/50 focus-visible:ring-ring flex w-full items-center justify-between gap-3 px-3 py-2 text-left outline-none focus-visible:ring-2"
+              <div
+                class="flex w-full items-center justify-between gap-2 pr-3"
                 [class.bg-accent/30]="activeFilePath() === file.path"
-                [attr.aria-expanded]="expanded"
-                [attr.data-testid]="'pr-diff-file-toggle-' + file.path"
-                (click)="toggleFile(file)"
               >
-                <div class="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  class="hover:bg-accent/50 focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left outline-none focus-visible:ring-2"
+                  [attr.aria-expanded]="expanded"
+                  [attr.data-testid]="'pr-diff-file-toggle-' + file.path"
+                  (click)="toggleFile(file)"
+                >
                   <span class="text-muted-foreground w-3 shrink-0 text-xs" aria-hidden="true">{{
                     expanded ? '▾' : '▸'
                   }}</span>
@@ -114,12 +119,29 @@ export interface DiffCommentSelection {
                       Too large
                     </span>
                   }
+                </button>
+                <div class="flex shrink-0 items-center gap-2.5">
+                  <div class="flex items-center gap-2 font-mono text-xs tabular-nums">
+                    <span class="text-diff-add">+{{ file.additions }}</span>
+                    <span class="text-diff-del">−{{ file.deletions }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="focus-visible:ring-ring inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
+                    [class]="
+                      viewed
+                        ? 'border-primary/40 bg-primary/10 text-foreground'
+                        : 'border-border/60 text-muted-foreground hover:bg-accent/50 hover:text-foreground bg-background'
+                    "
+                    [attr.aria-pressed]="viewed"
+                    data-testid="pr-file-viewed-toggle"
+                    (click)="onToggleViewed(file.path, viewed)"
+                  >
+                    <span aria-hidden="true">{{ viewed ? '✓' : '○' }}</span>
+                    <span i18n>Viewed</span>
+                  </button>
                 </div>
-                <div class="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
-                  <span class="text-diff-add">+{{ file.additions }}</span>
-                  <span class="text-diff-del">−{{ file.deletions }}</span>
-                </div>
-              </button>
+              </div>
 
               @if (metaFile !== null && metaFile.brief.length > 0) {
                 <p
@@ -663,6 +685,7 @@ export class PrDiffView {
     });
   }
   readonly mutating = input<boolean>(false);
+  readonly viewedPaths = input<ReadonlySet<string>>(new Set());
 
   readonly openLink = output<string>();
   readonly addInlineComment = output<{
@@ -682,6 +705,7 @@ export class PrDiffView {
     readonly resolved: boolean;
   }>();
   readonly activeFileChange = output<string | null>();
+  readonly toggleFileViewed = output<string>();
 
   protected readonly resolvedLabel = $localize`Resolved`;
   protected readonly unresolvedLabel = $localize`Unresolved`;
@@ -717,7 +741,13 @@ export class PrDiffView {
       const client = this.renderClient();
       const gen = ++this.renderGeneration;
 
-      const initialExpanded = new Set(currentDiff.files.slice(0, 3).map((f) => f.path));
+      const initialViewed = untracked(() => this.viewedPaths());
+      const initialExpanded = new Set(
+        currentDiff.files
+          .filter((f) => !initialViewed.has(f.path))
+          .slice(0, 3)
+          .map((f) => f.path),
+      );
       this.expandedPaths.set(initialExpanded);
       this.renderedFiles.set(new Map());
       const firstPath = currentDiff.files[0]?.path ?? null;
@@ -762,6 +792,15 @@ export class PrDiffView {
 
   protected isExpanded(path: string): boolean {
     return this.expandedPaths().has(path);
+  }
+
+  protected onToggleViewed(path: string, currentlyViewed: boolean): void {
+    if (!currentlyViewed && this.expandedPaths().has(path)) {
+      const next = new Set(this.expandedPaths());
+      next.delete(path);
+      this.expandedPaths.set(next);
+    }
+    this.toggleFileViewed.emit(path);
   }
 
   protected toggleFile(file: PullRequestDiffFile): void {

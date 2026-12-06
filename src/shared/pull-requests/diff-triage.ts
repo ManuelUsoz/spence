@@ -1,3 +1,5 @@
+import type { PullRequestDiffFile } from './pull-requests.rpc';
+
 export type DiffTriageGroup = 'needs-review' | 'safe-to-skim';
 
 export type DiffTriageBadge =
@@ -116,4 +118,46 @@ export function triageDiffFiles<T extends DiffTriageInput>(
   }
 
   return { needsReview, safeToSkim };
+}
+
+const FNV_OFFSET_BASIS_64 = 0xcbf29ce484222325n;
+const FNV_PRIME_64 = 0x100000001b3n;
+const MASK_64 = 0xffffffffffffffffn;
+
+function fnv1a64Update(hash: bigint, text: string): bigint {
+  let h = hash;
+  for (let i = 0; i < text.length; i++) {
+    h ^= BigInt(text.charCodeAt(i));
+    h = (h * FNV_PRIME_64) & MASK_64;
+  }
+  // Field delimiter so adjacent strings cannot collide across boundaries.
+  h ^= 0x1fn;
+  h = (h * FNV_PRIME_64) & MASK_64;
+  return h;
+}
+
+/**
+ * Deterministic 64-bit hex hash of a PR diff file's metadata and hunks.
+ * Used to auto-reset local "Viewed" state when a file's patch changes on a new commit.
+ */
+export function computePatchHash(file: PullRequestDiffFile): string {
+  let h = FNV_OFFSET_BASIS_64;
+  h = fnv1a64Update(h, file.status);
+  h = fnv1a64Update(h, file.path);
+  h = fnv1a64Update(h, file.previousPath ?? '');
+  h = fnv1a64Update(h, `${file.additions}:${file.deletions}:${file.truncated ? '1' : '0'}`);
+  h = fnv1a64Update(h, file.noPreviewReason ?? '');
+  for (const hunk of file.hunks) {
+    h = fnv1a64Update(
+      h,
+      `${hunk.header}|${hunk.oldStart},${hunk.oldLines}|${hunk.newStart},${hunk.newLines}`,
+    );
+    for (const line of hunk.lines) {
+      h = fnv1a64Update(
+        h,
+        `${line.kind}|${line.oldLine ?? ''}|${line.newLine ?? ''}|${line.content}`,
+      );
+    }
+  }
+  return h.toString(16).padStart(16, '0');
 }

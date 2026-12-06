@@ -20,7 +20,7 @@ import { ListFilter, ListFilterSelect, type ListFilterOption } from '@ui/list-fi
 import { ListViewEmpty } from '@ui/list-view-empty';
 import { HlmPopoverImports } from '@ui/popover';
 import { toast } from '@ui/toast';
-import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import { Timestamp, type ProjectId } from '../../../shared/projects/projects.rpc';
 import {
   GitHostError,
   PullRequestNumber,
@@ -41,6 +41,7 @@ import {
   type ReviewId,
   type ReviewSubmitEvent,
   type ReviewThreadId,
+  type ViewedFileEntry,
 } from '../../../shared/pull-requests/pull-requests.rpc';
 import {
   resolveMetaReviewSettings,
@@ -561,6 +562,7 @@ type DetailLoadState =
                           <app-pr-detail-pane
                             [detail]="loaded.value"
                             [diffState]="diffLoad()"
+                            [viewedFiles]="viewedFiles()"
                             [renderClient]="renderClient"
                             [selectedThreadId]="prState.selectedThreadId()"
                             [selectedCheckId]="prState.selectedCheckId()"
@@ -582,6 +584,7 @@ type DetailLoadState =
                             (runMetaReview)="handleRunMetaReview()"
                             (activeTabChange)="onActiveTabChange($event)"
                             (activeFileChange)="onActiveFileChange($event)"
+                            (toggleFileViewed)="onToggleFileViewed($event)"
                             (retryDiff)="reloadDiffOnly()"
                             (openLink)="openExternal($event)"
                             (mergeRequested)="onMergeRequested($event)"
@@ -664,6 +667,7 @@ export class PullRequestsPage {
     resolveMetaReviewSettings(undefined, undefined),
   );
   private metaReviewLoadSeq = 0;
+  protected readonly viewedFiles = signal<Readonly<Record<string, ViewedFileEntry>>>({});
   protected readonly merging = signal(false);
   protected readonly autoMergeBusy = signal(false);
   protected readonly updatingBase = signal(false);
@@ -946,6 +950,7 @@ export class PullRequestsPage {
     const num = this.selectedNumber();
     if (pid === null || num === null) return;
     this.diffLoad.set({ status: 'loading' });
+    this.loadViewedFiles(pid, num, this.loadSeq);
     void this.runtime.run(
       DesktopApi.use((api) => api['PullRequests.getDiff']({ projectId: pid, number: num })).pipe(
         Effect.exit,
@@ -962,12 +967,67 @@ export class PullRequestsPage {
     );
   }
 
+  protected onToggleFileViewed(event: {
+    readonly path: string;
+    readonly patchHash: string;
+    readonly viewed: boolean;
+  }): void {
+    const pid = this.projectId();
+    const num = this.selectedNumber();
+    if (pid === null || num === null) return;
+
+    this.viewedFiles.update((prev) => {
+      const next: Record<string, ViewedFileEntry> = { ...prev };
+      if (event.viewed) {
+        next[event.path] = {
+          patchHash: event.patchHash,
+          viewedAt: Timestamp.make(Date.now()),
+        };
+      } else {
+        delete next[event.path];
+      }
+      return next;
+    });
+
+    void this.runtime.run(
+      DesktopApi.use((api) =>
+        api['PullRequests.setFileViewed']({
+          projectId: pid,
+          number: num,
+          path: event.path,
+          patchHash: event.patchHash,
+          viewed: event.viewed,
+        }),
+      ).pipe(Effect.ignore),
+    );
+  }
+
+  private loadViewedFiles(pid: ProjectId, num: PullRequestNumber, seq: number): void {
+    void this.runtime.run(
+      DesktopApi.use((api) =>
+        api['PullRequests.listViewedFiles']({ projectId: pid, number: num }),
+      ).pipe(
+        Effect.exit,
+        Effect.tap((exit) =>
+          Effect.sync(() => {
+            if (seq !== this.loadSeq) return;
+            if (Exit.isSuccess(exit)) {
+              this.viewedFiles.set(exit.value);
+            }
+          }),
+        ),
+      ),
+    );
+  }
+
   private fetchPr(pid: ProjectId, num: PullRequestNumber, bypassEtag = false): void {
     const seq = ++this.loadSeq;
     this.detailLoad.set({ status: 'loading' });
     this.diffLoad.set({ status: 'loading' });
+    this.viewedFiles.set({});
     this.lastBaseUpdate.set(null);
     this.postMergeStatus.set(null);
+    this.loadViewedFiles(pid, num, seq);
 
     void this.runtime.run(
       DesktopApi.use((api) =>

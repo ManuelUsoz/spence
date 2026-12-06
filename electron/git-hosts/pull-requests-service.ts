@@ -44,6 +44,7 @@ import {
   type ReviewThreadId,
   type SwitchToBaseResult,
   type SyncStatus,
+  type ViewedFileEntry,
   type WorktreePullRequestLink,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 import { TurnId } from '../../src/shared/sessions/sessions.rpc';
@@ -226,6 +227,17 @@ export interface PullRequestsServiceShape {
     readonly headSha: string;
     readonly mode?: 'initial' | 're-review';
   }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+  readonly listViewedFiles: (
+    projectId: ProjectId,
+    number: PullRequestNumber,
+  ) => Effect.Effect<Record<string, ViewedFileEntry>>;
+  readonly setFileViewed: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly path: string;
+    readonly patchHash: string;
+    readonly viewed: boolean;
+  }) => Effect.Effect<void>;
   readonly getSnapshotInputs: (
     projectId: ProjectId,
     number: PullRequestNumber,
@@ -2064,6 +2076,24 @@ export const layerPullRequestsService = Layer.effect(
       return record;
     });
 
+    const listViewedFiles: PullRequestsServiceShape['listViewedFiles'] = (projectId, number) =>
+      prStore.getViewedFiles(projectId, number);
+
+    const setFileViewed: PullRequestsServiceShape['setFileViewed'] = Effect.fnUntraced(function* ({
+      projectId,
+      number,
+      path,
+      patchHash,
+      viewed,
+    }) {
+      if (!viewed) {
+        yield* prStore.setFileViewed(projectId, number, path, null);
+        return;
+      }
+      const viewedAt = Timestamp.make(yield* Clock.currentTimeMillis);
+      yield* prStore.setFileViewed(projectId, number, path, { patchHash, viewedAt });
+    });
+
     return {
       changes: Stream.fromPubSub(pubsub),
       setActiveView,
@@ -2075,6 +2105,8 @@ export const layerPullRequestsService = Layer.effect(
       getDiff,
       getMetaReview,
       runMetaReview,
+      listViewedFiles,
+      setFileViewed,
       getSnapshotInputs,
       prepareCreate,
       draftCreate,

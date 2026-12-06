@@ -97,6 +97,8 @@ const setupForm = async (options?: {
       'PullRequests.unpinNumber': () => Effect.void,
       'PullRequests.getDetail': () => Effect.die('unused'),
       'PullRequests.getDiff': () => Effect.die('unused'),
+      'PullRequests.listViewedFiles': () => Effect.succeed({}),
+      'PullRequests.setFileViewed': () => Effect.void,
       'PullRequests.prepareCreate': () => Effect.succeed(prep),
       'PullRequests.draftCreate':
         options?.draft ??

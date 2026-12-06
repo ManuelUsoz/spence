@@ -308,6 +308,8 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
   'PullRequests.unpinNumber': () => Effect.void,
   'PullRequests.getDetail': () => Effect.die('PullRequests.getDetail is not served in this test'),
   'PullRequests.getDiff': () => Effect.die('PullRequests.getDiff is not served in this test'),
+  'PullRequests.listViewedFiles': () => Effect.succeed({}),
+  'PullRequests.setFileViewed': () => Effect.void,
   'PullRequests.prepareCreate': () =>
     Effect.die('PullRequests.prepareCreate is not served in this test'),
   'PullRequests.draftCreate': () =>

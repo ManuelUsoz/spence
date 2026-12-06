@@ -21,6 +21,7 @@ import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
 import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
+import { computePatchHash } from '../../../shared/pull-requests/diff-triage';
 import type {
   AddCommentTarget,
   CheckRun,
@@ -40,6 +41,7 @@ import type {
   ReviewSubmitEvent,
   ReviewThread,
   ReviewThreadId,
+  ViewedFileEntry,
 } from '../../../shared/pull-requests/pull-requests.rpc';
 import { Keymap } from '../../core/keymap';
 import { initialsOf } from '../../core/text-initials';
@@ -1335,7 +1337,9 @@ type ConfirmPrompt =
                       [files]="loadedDiff.diff.files"
                       [activeFilePath]="activeFilePath()"
                       [metaReview]="activeMetaReview()"
+                      [viewedPaths]="viewedPaths()"
                       (selectFile)="onTriageSelectFile($event)"
+                      (toggleFileViewed)="onToggleFileViewed($event)"
                     />
                     <div class="min-w-0 flex-1 space-y-4">
                       @if (diffMode() === 'guided') {
@@ -1348,6 +1352,8 @@ type ConfirmPrompt =
                       <app-pr-diff-view
                         [diff]="loadedDiff.diff"
                         [threads]="detail().reviewThreads"
+                        [viewedPaths]="viewedPaths()"
+                        (toggleFileViewed)="onToggleFileViewed($event)"
                         [renderClient]="renderClient()"
                         [isAllowedLink]="isAllowedLink"
                         [canComment]="detail().actions.canReview"
@@ -1520,6 +1526,7 @@ export class PrDetailPane {
 
   readonly detail = input.required<PullRequestDetail>();
   readonly diffState = input.required<DiffLoadState>();
+  readonly viewedFiles = input<Readonly<Record<string, ViewedFileEntry>>>({});
   readonly renderClient = input.required<PrRenderClient>();
   readonly selectedThreadId = input<ReviewThreadId | null>(null);
   readonly selectedCheckId = input<CheckRunId | null>(null);
@@ -1602,6 +1609,36 @@ export class PrDetailPane {
 
   protected readonly activeFilePath = signal<string | null>(null);
   private readonly diffView = viewChild(PrDiffView);
+
+  readonly toggleFileViewed = output<{
+    readonly path: string;
+    readonly patchHash: string;
+    readonly viewed: boolean;
+  }>();
+
+  protected readonly viewedPaths = computed<ReadonlySet<string>>(() => {
+    const state = this.diffState();
+    if (state.status !== 'loaded') return new Set();
+    const map = this.viewedFiles();
+    const result = new Set<string>();
+    for (const file of state.diff.files) {
+      const entry = map[file.path];
+      if (entry !== undefined && entry.patchHash === computePatchHash(file)) {
+        result.add(file.path);
+      }
+    }
+    return result;
+  });
+
+  protected onToggleFileViewed(path: string): void {
+    const state = this.diffState();
+    if (state.status !== 'loaded') return;
+    const file = state.diff.files.find((f) => f.path === path);
+    if (file === undefined) return;
+    const patchHash = computePatchHash(file);
+    const nextViewed = !this.viewedPaths().has(path);
+    this.toggleFileViewed.emit({ path, patchHash, viewed: nextViewed });
+  }
 
   protected onDiffActiveFileChange(path: string | null): void {
     this.activeFilePath.set(path);
