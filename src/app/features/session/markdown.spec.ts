@@ -100,7 +100,8 @@ const x = 1;
   });
 
   it('reuses cached prefix blocks while streaming long multi-paragraph replies', () => {
-    const intro = 'Paragraph one with enough text to exceed the streaming prefix threshold. '.repeat(3);
+    const intro =
+      'Paragraph one with enough text to exceed the streaming prefix threshold. '.repeat(3);
     const first = `${intro}\n\nSecond paragraph streaming`;
     const second = `${intro}\n\nSecond paragraph streaming more words`;
     const blocksA = markdownBlocks(first, false);

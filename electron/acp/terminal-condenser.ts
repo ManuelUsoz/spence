@@ -6,7 +6,11 @@ const CHARS_PER_TOKEN = 4;
 
 /** Normalizes volatile progress counters (percentages, byte counts, timers) to detect progress-line runs. */
 const progressSignature = (line: string): string | null => {
-  if (!/(?:\b\d{1,3}(?:\.\d+)?%|\b\d+(?:\.\d+)?\s*(?:[KMGT]?B(?:\/s)?|ms|s)\b|\[\s*[#=>.\- ]+\s*\])/i.test(line)) {
+  if (
+    !/(?:\b\d{1,3}(?:\.\d+)?%|\b\d+(?:\.\d+)?\s*(?:[KMGT]?B(?:\/s)?|ms|s)\b|\[\s*[#=>.\- ]+\s*\])/i.test(
+      line,
+    )
+  ) {
     return null;
   }
   return line
@@ -66,10 +70,7 @@ const truncateMiddle = (text: string, maxChars: number): string => {
  * lines, folds consecutive identical lines and progress runs, and optionally middle-truncates to
  * reduce token consumption for ACP terminal output.
  */
-export const condenseTerminalOutput = (
-  raw: string,
-  options?: CondenseTerminalOptions,
-): string => {
+export const condenseTerminalOutput = (raw: string, options?: CondenseTerminalOptions): string => {
   if (raw.length === 0) return raw;
 
   const stripped = raw.replace(ANSI_ESCAPE, '').replace(/\r\n/g, '\n');

@@ -1222,7 +1222,10 @@ export const threadRows = (
     }
   }
 
-  const retryByTurn = new Map<TurnId, { readonly turnId: TurnId; readonly originalTurnId: TurnId }>();
+  const retryByTurn = new Map<
+    TurnId,
+    { readonly turnId: TurnId; readonly originalTurnId: TurnId }
+  >();
   for (const retry of thread.live?.verificationRetries ?? []) {
     if (!retryByTurn.has(retry.turnId)) retryByTurn.set(retry.turnId, retry);
   }

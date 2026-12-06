@@ -706,7 +706,13 @@ describe('foldThreadBatch and fast diffLines', () => {
         event: {
           seq: 2,
           at: 1001,
-          item: { _tag: 'Message', id: msgId, turnId, role: 'agent', parts: [{ _tag: 'text', text: 'Start:' }] },
+          item: {
+            _tag: 'Message',
+            id: msgId,
+            turnId,
+            role: 'agent',
+            parts: [{ _tag: 'text', text: 'Start:' }],
+          },
         },
       },
       ...Array.from({ length: 500 }, (_, i): SessionStreamItem => ({
