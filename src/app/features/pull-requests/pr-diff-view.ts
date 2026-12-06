@@ -804,30 +804,61 @@ export class PrDiffView {
     });
   }
 
-  focusFile(path: string): void {
+  focusFile(path: string, options?: { readonly instant?: boolean }): void {
     const file = this.files().find((f) => f.path === path);
     if (file === undefined) return;
 
-    const current = this.expandedPaths();
-    if (!current.has(path)) {
-      const next = new Set(current);
-      next.add(path);
-      this.expandedPaths.set(next);
-      const already = untracked(() => this.renderedFiles().get(path));
-      if (already === undefined && file.noPreviewReason === undefined) {
-        void this.renderOneFile(this.renderClient(), file, this.threads(), this.renderGeneration);
-      }
-    }
+    this.ensureFileExpanded(file);
 
     this.activeFilePath.set(path);
     this.activeFileChange.emit(path);
 
+    const behavior: ScrollBehavior = options?.instant === true ? 'auto' : 'smooth';
+    this.scrollToFileSection(path, behavior);
+  }
+
+  focusFinding(path: string, findingId: string, options?: { readonly instant?: boolean }): void {
+    const file = this.files().find((f) => f.path === path);
+    if (file === undefined) return;
+
+    this.ensureFileExpanded(file);
+
+    this.activeFilePath.set(path);
+    this.activeFileChange.emit(path);
+
+    const behavior: ScrollBehavior = options?.instant === true ? 'auto' : 'smooth';
+    const findings = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      'article[data-finding-id]',
+    );
+    for (const el of findings) {
+      if (el.getAttribute('data-finding-id') === findingId) {
+        el.scrollIntoView?.({ block: 'center', behavior });
+        return;
+      }
+    }
+    this.scrollToFileSection(path, behavior);
+  }
+
+  private ensureFileExpanded(file: PullRequestDiffFile): void {
+    const current = this.expandedPaths();
+    if (!current.has(file.path)) {
+      const next = new Set(current);
+      next.add(file.path);
+      this.expandedPaths.set(next);
+      const already = untracked(() => this.renderedFiles().get(file.path));
+      if (already === undefined && file.noPreviewReason === undefined) {
+        void this.renderOneFile(this.renderClient(), file, this.threads(), this.renderGeneration);
+      }
+    }
+  }
+
+  private scrollToFileSection(path: string, behavior: ScrollBehavior): void {
     const sections = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
       'section[data-diff-file]',
     );
     for (const section of sections) {
       if (section.getAttribute('data-diff-file') === path) {
-        section.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+        section.scrollIntoView?.({ block: 'start', behavior });
         break;
       }
     }

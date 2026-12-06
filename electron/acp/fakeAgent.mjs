@@ -57,7 +57,7 @@
 //   "echo:<text>" (or anything else) streams the text back in three chunks and ends `end_turn`
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { deflateSync } from 'node:zlib';
@@ -1633,6 +1633,11 @@ const timer = setInterval(() => {
           );
           await new Promise((resolve) => setTimeout(resolve, 40));
         }
+        return { stopReason: 'end_turn' };
+      }
+      if (process.env.SPENCE_E2E_META_REVIEW_FILE && text.includes('Meta-review')) {
+        const metaPayload = await readFile(process.env.SPENCE_E2E_META_REVIEW_FILE, 'utf8');
+        await client.notify('session/update', chunk(sessionId, metaPayload));
         return { stopReason: 'end_turn' };
       }
       const reply = text.startsWith('echo:') ? text.slice('echo:'.length) : text;

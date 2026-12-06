@@ -30,6 +30,7 @@ import {
 import { LinksRpcs } from '../../../shared/links/links.rpc';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
+import { Keymap } from '../../core/keymap';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import { PullRequestsPage } from './pull-requests-page';
 
@@ -1922,5 +1923,149 @@ describe('PullRequestsPage', () => {
     expect(reviewFileCalls).toEqual(['src/huge.ts']);
     expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).toBeNull();
     expect(hugeSection?.textContent).toContain('Reviewed huge.ts thoroughly.');
+  });
+
+  it('supports J/K, M, R, V keyboard shortcuts in Changes view and suppresses them in inputs and modals', async () => {
+    const summary = makeSummary(91);
+    const detail = makeDetail(summary);
+    const diff = makeDiff(summary);
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Timestamp.make(5_000),
+      summaries: [summary],
+      worktreeLinks: {},
+    };
+    const metaRecord: MetaReviewRecord = {
+      headSha: summary.headSha,
+      generatedAt: Timestamp.make(5_500),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4-5',
+      summary: {
+        overview: 'Keyboard nav test review.',
+        riskLevel: 'low',
+        verificationChecklist: ['Check shortcuts'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Updates x.',
+          findings: [
+            {
+              id: 'f-key-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Verify constant value',
+              explanation: 'Ensure x=2 is intended.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+          ],
+        },
+      ],
+    };
+
+    const viewedCalls: Array<{ path: string; viewed: boolean }> = [];
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: metaRecord, latest: metaRecord }),
+      setFileViewed: ({ path, viewed }) => {
+        viewedCalls.push({ path, viewed });
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const keymap = TestBed.inject(Keymap);
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-91"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    // Bottom shortcut strip is rendered
+    const strip = el.querySelector('[data-testid="pr-changes-shortcut-strip"]');
+    expect(strip).not.toBeNull();
+    expect(strip?.textContent).toContain('Files');
+    expect(strip?.textContent).toContain('Next finding');
+    expect(strip?.textContent).toContain('Guided/Raw');
+    expect(strip?.textContent).toContain('Viewed');
+
+    const dispatchKey = (key: string, target: EventTarget = document.body) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      fixture.detectChanges();
+    };
+
+    // J advances active file to assets/logo.png; K steps back to src/app.ts
+    dispatchKey('j');
+    expect(
+      el
+        .querySelector('[data-testid="pr-triage-file-assets/logo.png"]')
+        ?.getAttribute('data-active'),
+    ).toBe('true');
+
+    dispatchKey('k');
+    expect(
+      el.querySelector('[data-testid="pr-triage-file-src/app.ts"]')?.getAttribute('data-active'),
+    ).toBe('true');
+
+    // R toggles Guided -> Raw -> Guided
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+    dispatchKey('r');
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).toBeNull();
+    dispatchKey('r');
+    expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+
+    // M jumps to the finding in src/app.ts (even after navigating to assets/logo.png)
+    dispatchKey('j');
+    expect(
+      el
+        .querySelector('[data-testid="pr-triage-file-assets/logo.png"]')
+        ?.getAttribute('data-active'),
+    ).toBe('true');
+    dispatchKey('m');
+    expect(
+      el.querySelector('[data-testid="pr-triage-file-src/app.ts"]')?.getAttribute('data-active'),
+    ).toBe('true');
+
+    // V toggles Viewed on the active file
+    dispatchKey('v');
+    await flush(fixture);
+    expect(viewedCalls).toEqual([{ path: 'src/app.ts', viewed: true }]);
+
+    // Suppressed when target is an input/textarea
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(textarea);
+    try {
+      dispatchKey('r', textarea);
+      expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+      dispatchKey('v', textarea);
+      expect(viewedCalls.length).toBe(1);
+    } finally {
+      textarea.remove();
+    }
+
+    // Suppressed when a modal is open via Keymap.pushModal
+    const releaseModal = keymap.pushModal();
+    try {
+      dispatchKey('r');
+      expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
+      dispatchKey('v');
+      expect(viewedCalls.length).toBe(1);
+    } finally {
+      releaseModal();
+    }
   });
 });

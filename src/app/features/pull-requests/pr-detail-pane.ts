@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -16,6 +17,7 @@ import { HlmButtonImports } from '@ui/button';
 import { HlmDialogImports } from '@ui/dialog';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmInputImports } from '@ui/input';
+import { HlmKbdImports } from '@ui/kbd';
 import { MarkdownView } from '@ui/markdown';
 import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
@@ -44,7 +46,7 @@ import type {
   ReviewThreadId,
   ViewedFileEntry,
 } from '../../../shared/pull-requests/pull-requests.rpc';
-import { Keymap } from '../../core/keymap';
+import { isTextInputTarget, Keymap } from '../../core/keymap';
 import { initialsOf } from '../../core/text-initials';
 import { PrDiffView } from './pr-diff-view';
 import { PrMetaReviewSummary, type MetaReviewLoadState } from './pr-meta-review-summary';
@@ -104,6 +106,7 @@ type ConfirmPrompt =
     HlmDialogImports,
     HlmDropdownMenuImports,
     HlmInputImports,
+    HlmKbdImports,
     HlmSelectImports,
     HlmTextareaImports,
     HlmToggleGroupImports,
@@ -1392,6 +1395,31 @@ type ConfirmPrompt =
             }
           }
         </section>
+
+        <div
+          class="border-border/60 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-3 font-sans text-xs"
+          data-testid="pr-changes-shortcut-strip"
+        >
+          <span class="inline-flex items-center gap-1.5">
+            <span hlmKbdGroup>
+              <kbd hlmKbd class="font-mono font-normal">J</kbd>
+              <kbd hlmKbd class="font-mono font-normal">K</kbd>
+            </span>
+            <span i18n>Files</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <kbd hlmKbd class="font-mono font-normal">M</kbd>
+            <span i18n>Next finding</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <kbd hlmKbd class="font-mono font-normal">R</kbd>
+            <span i18n>Guided/Raw</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <kbd hlmKbd class="font-mono font-normal">V</kbd>
+            <span i18n>Viewed</span>
+          </span>
+        </div>
       </div>
     }
 
@@ -1528,6 +1556,7 @@ type ConfirmPrompt =
 })
 export class PrDetailPane {
   private readonly keymap = inject(Keymap);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly detail = input.required<PullRequestDetail>();
   readonly diffState = input.required<DiffLoadState>();
@@ -1620,6 +1649,7 @@ export class PrDetailPane {
   }
 
   protected readonly activeFilePath = signal<string | null>(null);
+  private readonly activeFindingId = signal<string | null>(null);
   private readonly diffView = viewChild(PrDiffView);
 
   readonly toggleFileViewed = output<{
@@ -1893,6 +1923,116 @@ export class PrDetailPane {
       const release = this.keymap.pushModal({ onEscape: () => this.confirmPrompt.set(null) });
       onCleanup(release);
     });
+
+    this.registerChangesShortcuts();
+  }
+
+  private registerChangesShortcuts(): void {
+    const isChangesActive = (): boolean => this.activeTab() === 'files';
+
+    this.keymap.register({
+      binding: { key: 'j' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        return this.stepActiveFile(1);
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'k' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        return this.stepActiveFile(-1);
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'm' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        return this.jumpToNextFinding();
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'r' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        this.diffModeChange.emit(this.diffMode() === 'guided' ? 'raw' : 'guided');
+        return true;
+      },
+    });
+
+    this.keymap.register({
+      binding: { key: 'v' },
+      when: isChangesActive,
+      destroyRef: this.destroyRef,
+      run: (event) => {
+        if (isTextInputTarget(event.target)) return false;
+        const state = this.diffState();
+        if (state.status !== 'loaded' || state.diff.files.length === 0) return false;
+        const path = this.activeFilePath() ?? state.diff.files[0]?.path ?? null;
+        if (path === null) return false;
+        this.onToggleFileViewed(path);
+        return true;
+      },
+    });
+  }
+
+  private stepActiveFile(delta: 1 | -1): boolean {
+    const state = this.diffState();
+    if (state.status !== 'loaded' || state.diff.files.length === 0) return false;
+    const files = state.diff.files;
+    const current = this.activeFilePath();
+    const currentIndex = current === null ? -1 : files.findIndex((f) => f.path === current);
+    const nextIndex =
+      currentIndex < 0
+        ? 0
+        : Math.max(0, Math.min(files.length - 1, currentIndex + delta));
+    const target = files[nextIndex];
+    if (target === undefined) return false;
+    this.activeFilePath.set(target.path);
+    this.diffView()?.focusFile(target.path, { instant: true });
+    return true;
+  }
+
+  private jumpToNextFinding(): boolean {
+    const state = this.diffState();
+    const record = this.activeMetaReview();
+    if (state.status !== 'loaded' || record === null) return false;
+
+    const metaByPath = new Map(record.files.map((file) => [file.path, file] as const));
+    const orderedFindings: Array<{ readonly path: string; readonly findingId: string }> = [];
+    for (const diffFile of state.diff.files) {
+      const metaFile = metaByPath.get(diffFile.path);
+      if (metaFile === undefined) continue;
+      for (const finding of metaFile.findings) {
+        orderedFindings.push({ path: diffFile.path, findingId: finding.id });
+      }
+    }
+    if (orderedFindings.length === 0) return false;
+
+    const currentIndex = orderedFindings.findIndex(
+      (item) => item.findingId === this.activeFindingId(),
+    );
+    const next = orderedFindings[(currentIndex + 1) % orderedFindings.length];
+    if (next === undefined) return false;
+
+    if (this.diffMode() === 'raw') {
+      this.diffModeChange.emit('guided');
+    }
+    this.activeFindingId.set(next.findingId);
+    this.activeFilePath.set(next.path);
+    this.diffView()?.focusFinding(next.path, next.findingId, { instant: true });
+    return true;
   }
 
   protected checkConclusionLabel(check: CheckRun): string {
