@@ -205,6 +205,10 @@ describe('PrStore', () => {
           });
           yield* prStore.saveDetail(p1, makeDetail(1));
           yield* prStore.putDiff(p1, makeDiff(1));
+          yield* prStore.setFileViewed(p1, PullRequestNumber.make(1), 'src/a.ts', {
+            patchHash: 'abc123',
+            viewedAt: 1_000,
+          });
 
           yield* prStore.saveSummaries(p2, {
             repo,
@@ -215,18 +219,65 @@ describe('PrStore', () => {
             summaries: [makeSummary(2)],
             worktreeLinks: {},
           });
+          yield* prStore.setFileViewed(p2, PullRequestNumber.make(2), 'src/b.ts', {
+            patchHash: 'def456',
+            viewedAt: 2_000,
+          });
 
           yield* prStore.evictProject(p1);
           expect(existsSync(path.join(root, 'pull-requests', 'projects', 'proj-a'))).toBe(false);
           expect(yield* prStore.loadSummaries(p1)).toBeNull();
           expect(yield* prStore.getDetail(p1, PullRequestNumber.make(1))).toBeNull();
           expect(yield* prStore.getDiff(p1, PullRequestNumber.make(1), 'sha-1')).toBeNull();
+          expect(yield* prStore.getViewedFiles(p1, PullRequestNumber.make(1))).toEqual({});
           expect(existsSync(path.join(root, 'pull-requests', 'projects', 'proj-b'))).toBe(true);
+          expect(yield* prStore.getViewedFiles(p2, PullRequestNumber.make(2))).toEqual({
+            'src/b.ts': { patchHash: 'def456', viewedAt: 2_000 },
+          });
 
           yield* prStore.evictAll();
           expect(existsSync(path.join(root, 'pull-requests'))).toBe(false);
           expect(yield* prStore.loadSummaries(p2)).toBeNull();
+          expect(yield* prStore.getViewedFiles(p2, PullRequestNumber.make(2))).toEqual({});
         }),
       ),
+  );
+
+  it.effect('persists and unmarks viewed files per PR in viewed-files.json', () =>
+    withTempPrStore((root) =>
+      Effect.gen(function* () {
+        const prStore = yield* PrStore;
+        const projectId = ProjectId.make('proj-viewed');
+        const pr1 = PullRequestNumber.make(10);
+        const pr2 = PullRequestNumber.make(11);
+
+        expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({});
+
+        yield* prStore.setFileViewed(projectId, pr1, 'src/a.ts', {
+          patchHash: 'hash-a',
+          viewedAt: 1_000,
+        });
+        yield* prStore.setFileViewed(projectId, pr2, 'src/b.ts', {
+          patchHash: 'hash-b',
+          viewedAt: 2_000,
+        });
+
+        expect(
+          existsSync(path.join(root, 'pull-requests', 'projects', 'proj-viewed', 'viewed-files.json')),
+        ).toBe(true);
+        expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({
+          'src/a.ts': { patchHash: 'hash-a', viewedAt: 1_000 },
+        });
+        expect(yield* prStore.getViewedFiles(projectId, pr2)).toEqual({
+          'src/b.ts': { patchHash: 'hash-b', viewedAt: 2_000 },
+        });
+
+        yield* prStore.setFileViewed(projectId, pr1, 'src/a.ts', null);
+        expect(yield* prStore.getViewedFiles(projectId, pr1)).toEqual({});
+        expect(yield* prStore.getViewedFiles(projectId, pr2)).toEqual({
+          'src/b.ts': { patchHash: 'hash-b', viewedAt: 2_000 },
+        });
+      }),
+    ),
   );
 });

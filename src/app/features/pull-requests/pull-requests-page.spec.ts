@@ -190,6 +190,14 @@ const setupPage = (
   overrides: {
     readonly getDetail?: (num: PullRequestNumber) => Effect.Effect<PullRequestDetail, GitHostError>;
     readonly getDiff?: (num: PullRequestNumber) => Effect.Effect<PullRequestDiff, GitHostError>;
+    readonly listViewedFiles?: (
+      num: PullRequestNumber,
+    ) => Effect.Effect<Record<string, { readonly patchHash: string; readonly viewedAt: number }>>;
+    readonly setFileViewed?: (input: {
+      readonly path: string;
+      readonly patchHash: string;
+      readonly viewed: boolean;
+    }) => void;
     readonly lookupByNumber?: (
       num: PullRequestNumber,
     ) => Effect.Effect<PullRequestSummary, GitHostError>;
@@ -286,6 +294,12 @@ const setupPage = (
           overrides.getDiff
             ? overrides.getDiff(number)
             : Effect.fail(new GitHostError({ reason: 'NotFound', detail: 'Not found' })),
+        'PullRequests.listViewedFiles': ({ number }) =>
+          overrides.listViewedFiles ? overrides.listViewedFiles(number) : Effect.succeed({}),
+        'PullRequests.setFileViewed': ({ path, patchHash, viewed }) =>
+          Effect.sync(() => {
+            overrides.setFileViewed?.({ path, patchHash, viewed });
+          }),
         'PullRequests.prepareCreate': () => Effect.die('unused'),
         'PullRequests.draftCreate': () => Effect.die('unused'),
         'PullRequests.create': () => Effect.die('unused'),
@@ -1283,5 +1297,117 @@ describe('PullRequestsPage', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+  });
+
+  it('tracks local Viewed state with live line progress counter, dims/collapses viewed files, and auto-resets when patch changes', async () => {
+    const s1 = makeSummary(50, { title: 'Viewed tracking PR' });
+    const detail = makeDetail(s1);
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const diff: PullRequestDiff = {
+      ref: s1.ref,
+      headSha: 'abc1234',
+      baseSha: 'def5678',
+      files: [
+        {
+          path: 'src/a.ts',
+          status: 'modified',
+          additions: 6,
+          deletions: 4,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,1 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ kind: 'added', content: 'export const a = 1;', oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+        {
+          path: 'src/b.ts',
+          status: 'modified',
+          additions: 15,
+          deletions: 5,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,1 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ kind: 'added', content: 'export const b = 2;', oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const savedCalls: Array<{ path: string; patchHash: string; viewed: boolean }> = [];
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      // Seed src/b.ts with a stale patchHash to verify auto-reset on diff change
+      listViewedFiles: () =>
+        Effect.succeed({
+          'src/b.ts': { patchHash: 'stale-hash-from-old-commit', viewedAt: 1_000 },
+        }),
+      setFileViewed: (input) => {
+        savedCalls.push({ path: input.path, patchHash: input.patchHash, viewed: input.viewed });
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-50"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const progressLabel = el.querySelector('[data-testid="pr-triage-progress-label"]');
+    // src/b.ts had a stale patchHash so it auto-resets to unviewed: 0 of 30 lines reviewed
+    expect(progressLabel?.textContent?.trim()).toBe('0 of 30 lines reviewed');
+
+    const fileASection = el.querySelector<HTMLElement>('[data-testid="pr-diff-file-src/a.ts"]');
+    const fileAToggle = el.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-diff-file-toggle-src/a.ts"]',
+    );
+    const fileAViewedBtn = fileASection?.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-file-viewed-toggle"]',
+    );
+    expect(fileAToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(fileASection?.getAttribute('data-viewed')).toBeNull();
+
+    // Mark src/a.ts (10 lines) as viewed -> collapses, dims, persists, and updates progress
+    fileAViewedBtn?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(fileASection?.getAttribute('data-viewed')).toBe('true');
+    expect(fileAToggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(progressLabel?.textContent?.trim()).toBe('10 of 30 lines reviewed');
+    expect(savedCalls.length).toBe(1);
+    expect(savedCalls[0]?.path).toBe('src/a.ts');
+    expect(savedCalls[0]?.viewed).toBe(true);
+    expect(savedCalls[0]?.patchHash).toMatch(/^[0-9a-f]{16}$/);
   });
 });

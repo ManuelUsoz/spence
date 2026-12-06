@@ -5,6 +5,7 @@ import {
   PullRequestDetail,
   PullRequestSummary,
   RemoteRepoRef,
+  ViewedFileEntry,
   WorktreePullRequestLink,
   type PullRequestDiff,
   type PullRequestNumber,
@@ -30,6 +31,11 @@ const StoredProjectDetails = Schema.Struct({
 });
 type StoredProjectDetails = typeof StoredProjectDetails.Type;
 
+const StoredViewedFiles = Schema.Struct({
+  byPr: Schema.Record(Schema.String, Schema.Record(Schema.String, ViewedFileEntry)),
+});
+type StoredViewedFiles = typeof StoredViewedFiles.Type;
+
 const summariesFile = (projectId: ProjectId): VersionedFile<StoredProjectSummaries | null> => ({
   file: `pull-requests/projects/${projectId}/summaries.json`,
   version: 1,
@@ -44,6 +50,14 @@ const detailsFile = (projectId: ProjectId): VersionedFile<StoredProjectDetails> 
   migrations: [],
   schema: StoredProjectDetails,
   initial: () => ({ entries: [] }),
+});
+
+const viewedFilesFile = (projectId: ProjectId): VersionedFile<StoredViewedFiles> => ({
+  file: `pull-requests/projects/${projectId}/viewed-files.json`,
+  version: 1,
+  migrations: [],
+  schema: StoredViewedFiles,
+  initial: () => ({ byPr: {} }),
 });
 
 export interface PrStoreShape {
@@ -63,6 +77,16 @@ export interface PrStoreShape {
     headSha: string,
   ) => Effect.Effect<PullRequestDiff | null>;
   readonly putDiff: (projectId: ProjectId, diff: PullRequestDiff) => Effect.Effect<void>;
+  readonly getViewedFiles: (
+    projectId: ProjectId,
+    number: PullRequestNumber,
+  ) => Effect.Effect<Record<string, ViewedFileEntry>>;
+  readonly setFileViewed: (
+    projectId: ProjectId,
+    number: PullRequestNumber,
+    path: string,
+    entry: ViewedFileEntry | null,
+  ) => Effect.Effect<void>;
   readonly evictProject: (projectId: ProjectId) => Effect.Effect<void>;
   readonly evictAll: () => Effect.Effect<void>;
 }
@@ -83,6 +107,7 @@ export const layerPrStore = Layer.effect(
       { readonly projectId: ProjectId; readonly diff: PullRequestDiff }
     >();
     const detailMemCache = new Map<ProjectId, ReadonlyArray<PullRequestDetail>>();
+    const viewedMemCache = new Map<ProjectId, Record<string, Record<string, ViewedFileEntry>>>();
 
     const loadSummaries: PrStoreShape['loadSummaries'] = Effect.fnUntraced(function* (projectId) {
       return yield* store
@@ -167,10 +192,53 @@ export const layerPrStore = Layer.effect(
         }
       });
 
+    const loadViewedByPr = Effect.fnUntraced(function* (projectId: ProjectId) {
+      let byPr = viewedMemCache.get(projectId);
+      if (byPr === undefined) {
+        const stored = yield* store
+          .readVersioned(viewedFilesFile(projectId))
+          .pipe(Effect.catchTag('StoreError', () => Effect.succeed({ byPr: {} })));
+        byPr = stored.byPr;
+        viewedMemCache.set(projectId, byPr);
+      }
+      return byPr;
+    });
+
+    const getViewedFiles: PrStoreShape['getViewedFiles'] = (projectId, number) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          const byPr = yield* loadViewedByPr(projectId);
+          return { ...(byPr[String(number)] ?? {}) };
+        }),
+      );
+
+    const setFileViewed: PrStoreShape['setFileViewed'] = (projectId, number, path, entry) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          const byPr = yield* loadViewedByPr(projectId);
+          const prKey = String(number);
+          const nextPrFiles: Record<string, ViewedFileEntry> = { ...(byPr[prKey] ?? {}) };
+          if (entry === null) {
+            delete nextPrFiles[path];
+          } else {
+            nextPrFiles[path] = entry;
+          }
+          const nextByPr: Record<string, Record<string, ViewedFileEntry>> = { ...byPr };
+          if (Object.keys(nextPrFiles).length === 0) {
+            delete nextByPr[prKey];
+          } else {
+            nextByPr[prKey] = nextPrFiles;
+          }
+          viewedMemCache.set(projectId, nextByPr);
+          yield* store.writeVersioned(viewedFilesFile(projectId), { byPr: nextByPr });
+        }),
+      );
+
     const evictProject: PrStoreShape['evictProject'] = (projectId) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
           detailMemCache.delete(projectId);
+          viewedMemCache.delete(projectId);
           for (const [key, entry] of diffCache.entries()) {
             if (entry.projectId === projectId) {
               diffCache.delete(key);
@@ -184,6 +252,7 @@ export const layerPrStore = Layer.effect(
       lock.withPermits(1)(
         Effect.gen(function* () {
           detailMemCache.clear();
+          viewedMemCache.clear();
           diffCache.clear();
           yield* store.removeDir('pull-requests');
         }),
@@ -196,6 +265,8 @@ export const layerPrStore = Layer.effect(
       saveDetail,
       getDiff,
       putDiff,
+      getViewedFiles,
+      setFileViewed,
       evictProject,
       evictAll,
     };

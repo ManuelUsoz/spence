@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyDiffFile,
+  computePatchHash,
   triageDiffFiles,
   type DiffTriageInput,
 } from './diff-triage';
+import type { PullRequestDiffFile } from './pull-requests.rpc';
 
 function makeFile(overrides: Partial<DiffTriageInput> = {}): DiffTriageInput {
   return {
@@ -154,5 +156,70 @@ describe('triageDiffFiles', () => {
       { path: 'package-lock.json', badge: 'lockfile' },
       { path: 'src/old.ts', badge: 'rename-only' },
     ]);
+  });
+});
+
+function makeDiffFile(overrides: Partial<PullRequestDiffFile> = {}): PullRequestDiffFile {
+  return {
+    path: 'src/app/example.ts',
+    status: 'modified',
+    additions: 1,
+    deletions: 1,
+    truncated: false,
+    hunks: [
+      {
+        header: '@@ -1,2 +1,2 @@',
+        oldStart: 1,
+        oldLines: 2,
+        newStart: 1,
+        newLines: 2,
+        lines: [
+          { kind: 'removed', content: 'const a = 1;', oldLine: 1, newLine: null },
+          { kind: 'added', content: 'const a = 2;', oldLine: null, newLine: 1 },
+        ],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe('computePatchHash', () => {
+  it('returns a stable 16-char lowercase hex string for identical inputs', () => {
+    const a = makeDiffFile();
+    const b = makeDiffFile();
+    const hashA = computePatchHash(a);
+    const hashB = computePatchHash(b);
+    expect(hashA).toBe(hashB);
+    expect(hashA).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('changes when any hunk line content changes', () => {
+    const base = makeDiffFile();
+    const edited = makeDiffFile({
+      hunks: [
+        {
+          header: '@@ -1,2 +1,2 @@',
+          oldStart: 1,
+          oldLines: 2,
+          newStart: 1,
+          newLines: 2,
+          lines: [
+            { kind: 'removed', content: 'const a = 1;', oldLine: 1, newLine: null },
+            { kind: 'added', content: 'const a = 3;', oldLine: null, newLine: 1 },
+          ],
+        },
+      ],
+    });
+    expect(computePatchHash(base)).not.toBe(computePatchHash(edited));
+  });
+
+  it('changes when status, path, previousPath, or line counts change', () => {
+    const base = makeDiffFile();
+    expect(computePatchHash(base)).not.toBe(computePatchHash(makeDiffFile({ status: 'added' })));
+    expect(computePatchHash(base)).not.toBe(computePatchHash(makeDiffFile({ path: 'src/app/other.ts' })));
+    expect(computePatchHash(base)).not.toBe(
+      computePatchHash(makeDiffFile({ previousPath: 'src/app/old.ts' })),
+    );
+    expect(computePatchHash(base)).not.toBe(computePatchHash(makeDiffFile({ additions: 2 })));
   });
 });

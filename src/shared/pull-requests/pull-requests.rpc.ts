@@ -472,6 +472,13 @@ export const PullRequestDiff = Schema.Struct({
 }).annotate({ identifier: 'PullRequestDiff' });
 export type PullRequestDiff = typeof PullRequestDiff.Type;
 
+/** Local per-file viewed marker keyed by file path and invalidated when `patchHash` changes. */
+export const ViewedFileEntry = Schema.Struct({
+  patchHash: Schema.String,
+  viewedAt: Timestamp,
+}).annotate({ identifier: 'ViewedFileEntry' });
+export type ViewedFileEntry = typeof ViewedFileEntry.Type;
+
 /** Link between a local Worktree (by realpath/key) and its matching Pull request(s). */
 export const WorktreePullRequestLink = Schema.Struct({
   primary: PullRequestSummary,
@@ -725,6 +732,20 @@ export const PullRequestsRpcs = RpcGroup.make(
     payload: { projectId: ProjectId, number: PullRequestNumber },
     success: PullRequestDiff,
     error: GitHostError,
+  }),
+  Rpc.make('PullRequests.listViewedFiles', {
+    payload: { projectId: ProjectId, number: PullRequestNumber },
+    success: Schema.Record(Schema.String, ViewedFileEntry),
+  }),
+  Rpc.make('PullRequests.setFileViewed', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      path: Schema.String,
+      patchHash: Schema.String,
+      viewed: Schema.Boolean,
+    },
+    success: Schema.Void,
   }),
   Rpc.make('PullRequests.prepareCreate', {
     payload: {

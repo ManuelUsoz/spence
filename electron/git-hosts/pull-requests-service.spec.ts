@@ -279,6 +279,7 @@ const makeHarness = (options: {
   const summariesMap = new Map<ProjectId, StoredProjectSummaries>();
   const detailsMap = new Map<string, PullRequestDetail>();
   const diffsMap = new Map<string, PullRequestDiff>();
+  const viewedMap = new Map<string, Record<string, { readonly patchHash: string; readonly viewedAt: number }>>();
   const prStoreLayer = Layer.succeed(PrStore, {
     loadSummaries: (pid) => Effect.sync(() => summariesMap.get(pid) ?? null),
     saveSummaries: (pid, data) => Effect.sync(() => void summariesMap.set(pid, data)),
@@ -288,15 +289,32 @@ const makeHarness = (options: {
     getDiff: (pid, num, sha) => Effect.sync(() => diffsMap.get(`${pid}:${num}:${sha}`) ?? null),
     putDiff: (pid, diff) =>
       Effect.sync(() => void diffsMap.set(`${pid}:${diff.ref.number}:${diff.headSha}`, diff)),
+    getViewedFiles: (pid, num) =>
+      Effect.sync(() => ({ ...(viewedMap.get(`${pid}:${num}`) ?? {}) })),
+    setFileViewed: (pid, num, filePath, entry) =>
+      Effect.sync(() => {
+        const key = `${pid}:${num}`;
+        const next = { ...(viewedMap.get(key) ?? {}) };
+        if (entry === null) {
+          delete next[filePath];
+        } else {
+          next[filePath] = entry;
+        }
+        viewedMap.set(key, next);
+      }),
     evictProject: (pid) =>
       Effect.sync(() => {
         summariesMap.delete(pid);
+        for (const key of viewedMap.keys()) {
+          if (key.startsWith(`${pid}:`)) viewedMap.delete(key);
+        }
       }),
     evictAll: () =>
       Effect.sync(() => {
         summariesMap.clear();
         detailsMap.clear();
         diffsMap.clear();
+        viewedMap.clear();
       }),
   });
   return layerPullRequestsService.pipe(Layer.provideMerge(Layer.mergeAll(base, prStoreLayer)));
@@ -961,5 +979,65 @@ describe('PullRequestsService polling & lifecycle', () => {
           Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
         );
       }),
+  );
+
+  it.effect('tracks local viewed files per PR and purges them on evictProject / evictAll', () =>
+    Effect.gen(function* () {
+      const storeRoot = yield* Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-pr-viewed-')));
+      const projectId = ProjectId.make('proj-viewed');
+      const num = PullRequestNumber.make(42);
+      const layer = makeHarness({
+        storeRoot,
+        listForRepo: () => Effect.succeed({ notModified: false, summaries: [] }),
+      });
+
+      yield* Effect.gen(function* () {
+        const svc = yield* PullRequestsService;
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000001',
+          viewed: true,
+        });
+        const listed = yield* svc.listViewedFiles(projectId, num);
+        expect(listed['src/app.ts']?.patchHash).toBe('deadbeef00000001');
+        expect(typeof listed['src/app.ts']?.viewedAt).toBe('number');
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000001',
+          viewed: false,
+        });
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000002',
+          viewed: true,
+        });
+        yield* svc.evictProject(projectId);
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+
+        yield* svc.setFileViewed({
+          projectId,
+          number: num,
+          path: 'src/app.ts',
+          patchHash: 'deadbeef00000003',
+          viewed: true,
+        });
+        yield* svc.evictAll();
+        expect(yield* svc.listViewedFiles(projectId, num)).toEqual({});
+      }).pipe(
+        Effect.provide(layer),
+        Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),
+      );
+    }),
   );
 });
