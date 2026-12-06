@@ -381,3 +381,168 @@ export function decodeMetaReviewReply(
     files: metadata.overflowPaths.map(makeOverflowFile),
   };
 }
+
+export interface SingleFileMetaReviewPromptInput {
+  readonly detail: Pick<PullRequestDetail, 'title' | 'body' | 'baseRef' | 'headRef' | 'headSha'>;
+  readonly file: PullRequestDiffFile;
+  readonly summaryOverview?: string;
+  readonly repoRules?: ReadonlyArray<RepoRuleExcerpt>;
+  readonly customInstructions?: string;
+}
+
+/**
+ * Builds a focused tool-free prompt to Meta-review a single file (e.g. an overflow file
+ * that was skipped during the initial pass).
+ */
+export function buildSingleFileMetaReviewPrompt(input: SingleFileMetaReviewPromptInput): string {
+  const patch = serializeDiffFilePatch(input.file);
+  const { text: boundedPatch, truncated } = truncateUtf8(patch, MAX_META_REVIEW_DIFF_BYTES);
+
+  const sections: string[] = [
+    'You are performing a focused, local, private code Meta-review for a single file in a Pull Request.',
+    'Do NOT run tools, commands, or read files. Rely strictly on the provided Pull Request metadata and file diff.',
+    '',
+    '## Pull Request',
+    `Title: ${input.detail.title}`,
+    `Branches: ${input.detail.headRef} -> ${input.detail.baseRef}`,
+    `Head SHA: ${input.detail.headSha}`,
+    `Target File: ${input.file.path}`,
+  ];
+
+  const trimmedOverview = input.summaryOverview?.trim();
+  if (trimmedOverview !== undefined && trimmedOverview.length > 0) {
+    const { text } = truncateUtf8(trimmedOverview, 2048);
+    sections.push('', '### Pull Request Summary', text);
+  }
+
+  if (input.repoRules !== undefined && input.repoRules.length > 0) {
+    sections.push('', '## Repository Standards');
+    for (const rule of input.repoRules) {
+      sections.push(`### ${rule.fileName}`, rule.excerpt);
+    }
+  }
+
+  const trimmedCustom = input.customInstructions?.trim();
+  if (trimmedCustom !== undefined && trimmedCustom.length > 0) {
+    sections.push('', '## Custom Review Instructions', trimmedCustom);
+  }
+
+  sections.push(
+    '',
+    '## File Diff',
+    truncated ? `${boundedPatch}\n…(truncated)` : boundedPatch,
+    '',
+    '## Output Format',
+    'Respond ONLY with a single valid JSON object matching this exact structure (no prose outside the JSON):',
+    '```json',
+    '{',
+    `  "path": ${JSON.stringify(input.file.path)},`,
+    '  "priority": "needs-review | safe-to-skim",',
+    '  "brief": "1-2 sentences on why this file matters",',
+    '  "findings": [',
+    '    {',
+    '      "id": "finding-1",',
+    '      "severity": "critical | warning | suggestion | note",',
+    '      "category": "correctness | performance | security | maintainability | testing",',
+    '      "status": "new",',
+    '      "title": "Short finding title",',
+    '      "explanation": "What could go wrong or why it matters",',
+    '      "suggestedAction": "Optional concrete fix",',
+    '      "anchor": { "side": "RIGHT", "startLine": 10, "endLine": 14 }',
+    '    }',
+    '  ]',
+    '}',
+    '```',
+  );
+
+  return sections.join('\n');
+}
+
+const normalizeAgentFile = (
+  f: typeof AgentFileSchema.Type,
+  targetPath: string,
+): MetaReviewFile => {
+  let findingCounter = 0;
+  const findings: MetaReviewFinding[] = (f.findings ?? []).map((item) => {
+    findingCounter += 1;
+    return {
+      id: item.id ?? `${targetPath}-finding-${findingCounter}`,
+      severity: item.severity,
+      category: item.category,
+      status: item.status ?? 'new',
+      title: item.title,
+      explanation: item.explanation,
+      ...(item.suggestedAction !== undefined ? { suggestedAction: item.suggestedAction } : {}),
+      ...(item.anchor !== undefined ? { anchor: item.anchor } : {}),
+    };
+  });
+  return {
+    path: targetPath,
+    priority: f.priority ?? 'needs-review',
+    brief: f.brief,
+    findings,
+  };
+};
+
+/**
+ * Decodes an Agent's single-file Meta-review reply into a `MetaReviewFile`,
+ * clearing any `skippedReason` and falling back gracefully to plain-text `brief` on malformed JSON.
+ */
+export function decodeSingleFileMetaReviewReply(rawText: string, path: string): MetaReviewFile {
+  const candidate = extractJsonCandidate(rawText);
+  if (candidate !== null) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(candidate);
+    } catch {
+      parsed = undefined;
+    }
+
+    if (parsed !== undefined) {
+      const direct = Schema.decodeUnknownOption(AgentFileSchema)(parsed);
+      if (Option.isSome(direct)) {
+        return normalizeAgentFile(direct.value, path);
+      }
+
+      const wrapped = Schema.decodeUnknownOption(
+        Schema.Struct({ files: Schema.Array(AgentFileSchema) }),
+      )(parsed);
+      if (Option.isSome(wrapped)) {
+        const match = wrapped.value.files.find((f) => f.path === path) ?? wrapped.value.files[0];
+        if (match !== undefined) {
+          return normalizeAgentFile(match, path);
+        }
+      }
+    }
+  }
+
+  return {
+    path,
+    priority: 'needs-review',
+    brief: rawText.trim(),
+    findings: [],
+  };
+}
+
+/** Merges a single-file Meta-review result into an existing `MetaReviewRecord`, clearing its `skippedReason`. */
+export function mergeMetaReviewFile(
+  record: MetaReviewRecord,
+  file: MetaReviewFile,
+): MetaReviewRecord {
+  const { skippedReason: _ignored, ...cleanFile } = file;
+  let replaced = false;
+  const nextFiles = record.files.map((existing) => {
+    if (existing.path === cleanFile.path) {
+      replaced = true;
+      return cleanFile;
+    }
+    return existing;
+  });
+  if (!replaced) {
+    nextFiles.push(cleanFile);
+  }
+  return {
+    ...record,
+    files: nextFiles,
+  };
+}

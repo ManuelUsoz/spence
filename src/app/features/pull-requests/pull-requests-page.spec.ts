@@ -203,6 +203,11 @@ const setupPage = (
       readonly number: PullRequestNumber;
       readonly headSha: string;
     }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+    readonly reviewFile?: (input: {
+      readonly number: PullRequestNumber;
+      readonly headSha: string;
+      readonly path: string;
+    }) => Effect.Effect<MetaReviewRecord, GitHostError>;
     readonly listViewedFiles?: (
       num: PullRequestNumber,
     ) => Effect.Effect<Record<string, { readonly patchHash: string; readonly viewedAt: number }>>;
@@ -314,6 +319,10 @@ const setupPage = (
         'PullRequests.runMetaReview': ({ number, headSha }) =>
           overrides.runMetaReview
             ? overrides.runMetaReview({ number, headSha })
+            : Effect.fail(new GitHostError({ reason: 'HostError', detail: 'Not mocked' })),
+        'PullRequests.reviewFile': ({ number, headSha, path }) =>
+          overrides.reviewFile
+            ? overrides.reviewFile({ number, headSha, path })
             : Effect.fail(new GitHostError({ reason: 'HostError', detail: 'Not mocked' })),
         'PullRequests.listViewedFiles': ({ number }) =>
           overrides.listViewedFiles ? overrides.listViewedFiles(number) : Effect.succeed({}),
@@ -1549,5 +1558,202 @@ describe('PullRequestsPage', () => {
     expect(el.querySelector('[data-testid="pr-meta-review-summary"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-diff-file-brief"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-finding-card"]')).not.toBeNull();
+  });
+
+  it('supports Finding Draft PR comment, Reference in Session, Deep review in Session, and per-file Review this file', async () => {
+    const s1 = makeSummary(89, {
+      title: 'Actionable meta-review PR',
+      headSha: 'sha-89',
+    });
+    const detail = makeDetail(s1);
+    const diff: PullRequestDiff = {
+      ref: s1.ref,
+      headSha: s1.headSha,
+      baseSha: 'base-89',
+      files: [
+        {
+          path: 'src/app.ts',
+          status: 'modified',
+          additions: 2,
+          deletions: 1,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,2 +1,3 @@',
+              oldStart: 1,
+              oldLines: 2,
+              newStart: 1,
+              newLines: 3,
+              lines: [
+                { kind: 'context', content: 'const a = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'removed', content: 'const x = 1;', oldLine: 2, newLine: null },
+                { kind: 'added', content: 'const x = 2;', oldLine: null, newLine: 2 },
+                { kind: 'added', content: 'export { a, x };', oldLine: null, newLine: 3 },
+              ],
+            },
+          ],
+        },
+        {
+          path: 'src/huge.ts',
+          status: 'modified',
+          additions: 500,
+          deletions: 10,
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -1,1 +1,2 @@',
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 2,
+              lines: [
+                { kind: 'context', content: 'export const big = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'added', content: 'export const big2 = 2;', oldLine: null, newLine: 2 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId: ProjectId.make('proj-1'),
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Timestamp.make(1_700_000_000_000),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const initialMeta: MetaReviewRecord = {
+      headSha: s1.headSha,
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Changes app.ts and huge.ts.',
+        riskLevel: 'medium',
+        verificationChecklist: ['Check x value'],
+      },
+      files: [
+        {
+          path: 'src/app.ts',
+          priority: 'needs-review',
+          brief: 'Updates x.',
+          findings: [
+            {
+              id: 'f-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Check magic number',
+              explanation: 'Changing x to 2 may affect callers.',
+              suggestedAction: 'Document why 2 is used.',
+              anchor: { side: 'RIGHT', startLine: 2, endLine: 2 },
+            },
+          ],
+        },
+        {
+          path: 'src/huge.ts',
+          priority: 'needs-review',
+          brief: 'Skipped from initial pass due to diff size.',
+          skippedReason: 'too-large',
+          findings: [],
+        },
+      ],
+    };
+
+    const updatedMeta: MetaReviewRecord = {
+      ...initialMeta,
+      files: [
+        ...initialMeta.files.filter((f) => f.path !== 'src/huge.ts'),
+        {
+          path: 'src/huge.ts',
+          priority: 'needs-review',
+          brief: 'Reviewed huge.ts thoroughly.',
+          findings: [],
+        },
+      ],
+    };
+
+    const reviewFileCalls: string[] = [];
+    let addCommentCalls = 0;
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+      getMetaReview: () => Effect.succeed({ current: initialMeta, latest: initialMeta }),
+      reviewFile: ({ path }) => {
+        reviewFileCalls.push(path);
+        return Effect.succeed(updatedMeta);
+      },
+      addComment: () => {
+        addCommentCalls += 1;
+        return Effect.succeed(detail);
+      },
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const prState = TestBed.inject(PullRequestsState);
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-89"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    // 1. Draft PR comment opens inline composer pre-filled without auto-submitting
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-finding-draft-comment"]')?.click();
+    fixture.detectChanges();
+
+    const inlineComposer = el.querySelector('[data-testid="pr-diff-inline-composer"]');
+    expect(inlineComposer).not.toBeNull();
+    const inlineInput = el.querySelector<HTMLTextAreaElement>(
+      '[data-testid="pr-diff-inline-input"]',
+    );
+    expect(inlineInput?.value).toContain('Check magic number');
+    expect(inlineInput?.value).toContain('Changing x to 2 may affect callers.');
+    expect(inlineInput?.value).toContain('Document why 2 is used.');
+    expect(addCommentCalls).toBe(0);
+
+    // 2. Reference in Session on a Finding
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-finding-reference-session"]')?.click();
+    fixture.detectChanges();
+
+    const findingAction = prState.consumeSessionAction();
+    expect(findingAction?._tag).toBe('referenceInSession');
+    if (findingAction?._tag === 'referenceInSession') {
+      expect(findingAction.attachment.path).toBe('src/app.ts');
+      expect(findingAction.attachment.line).toBe(2);
+      expect(findingAction.attachment.title).toContain('Check magic number');
+    }
+
+    // 3. Deep review in Session on PR Summary
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-meta-review-deep-session"]')?.click();
+    fixture.detectChanges();
+
+    const deepAction = prState.consumeSessionAction();
+    expect(deepAction?._tag).toBe('referenceInSession');
+    if (deepAction?._tag === 'referenceInSession') {
+      expect(deepAction.attachment.title).toContain('Meta-review');
+    }
+
+    // 4. Review this file on overflow file clears Too large badge
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).not.toBeNull();
+    const hugeSection = el.querySelector<HTMLElement>('[data-testid="pr-diff-file-src/huge.ts"]');
+    hugeSection?.querySelector<HTMLButtonElement>('[data-testid="pr-diff-review-file"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+
+    expect(reviewFileCalls).toEqual(['src/huge.ts']);
+    expect(el.querySelector('[data-testid="pr-diff-file-too-large"]')).toBeNull();
+    expect(hugeSection?.textContent).toContain('Reviewed huge.ts thoroughly.');
   });
 });

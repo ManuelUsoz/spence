@@ -121,6 +121,29 @@ export interface DiffCommentSelection {
                   }
                 </button>
                 <div class="flex shrink-0 items-center gap-2.5">
+                  @if (
+                    mode() === 'guided' &&
+                    metaReview() !== null &&
+                    file.noPreviewReason === undefined
+                  ) {
+                    @let reviewing = reviewingFilePaths().has(file.path);
+                    <button
+                      hlmBtn
+                      type="button"
+                      [variant]="metaFile?.skippedReason === 'too-large' ? 'outline' : 'ghost'"
+                      size="sm"
+                      class="h-6 px-2 text-xs transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                      [disabled]="reviewing"
+                      data-testid="pr-diff-review-file"
+                      (click)="reviewFile.emit(file.path)"
+                    >
+                      @if (reviewing) {
+                        <span i18n>Reviewing…</span>
+                      } @else {
+                        <span i18n>Review this file</span>
+                      }
+                    </button>
+                  }
                   <div class="flex items-center gap-2 font-mono text-xs tabular-nums">
                     <span class="text-diff-add">+{{ file.additions }}</span>
                     <span class="text-diff-del">−{{ file.deletions }}</span>
@@ -219,7 +242,14 @@ export interface DiffCommentSelection {
                           data-testid="pr-diff-file-findings"
                         >
                           @for (finding of fileFindings; track finding.id) {
-                            <app-pr-finding-card [finding]="finding" />
+                            <app-pr-finding-card
+                              [finding]="finding"
+                              [canDraftComment]="canComment()"
+                              (draftComment)="draftCommentFromFinding(file, finding)"
+                              (referenceInSession)="
+                                referenceFinding.emit({ path: file.path, finding })
+                              "
+                            />
                           }
                         </div>
                       }
@@ -234,7 +264,14 @@ export interface DiffCommentSelection {
                             data-testid="pr-diff-hunk-findings"
                           >
                             @for (finding of hunkFindings; track finding.id) {
-                              <app-pr-finding-card [finding]="finding" />
+                              <app-pr-finding-card
+                                [finding]="finding"
+                                [canDraftComment]="canComment()"
+                                (draftComment)="draftCommentFromFinding(file, finding)"
+                                (referenceInSession)="
+                                  referenceFinding.emit({ path: file.path, finding })
+                                "
+                              />
                             }
                           </div>
                         }
@@ -686,8 +723,14 @@ export class PrDiffView {
   }
   readonly mutating = input<boolean>(false);
   readonly viewedPaths = input<ReadonlySet<string>>(new Set());
+  readonly reviewingFilePaths = input<ReadonlySet<string>>(new Set());
 
   readonly openLink = output<string>();
+  readonly referenceFinding = output<{
+    readonly path: string;
+    readonly finding: MetaReviewFinding;
+  }>();
+  readonly reviewFile = output<string>();
   readonly addInlineComment = output<{
     readonly path: string;
     readonly line: number;
@@ -890,6 +933,63 @@ export class PrDiffView {
       endLine: anchor.lineNumber,
     });
     this.inlineDraftBody.set('');
+  }
+
+  protected draftCommentFromFinding(file: PullRequestDiffFile, finding: MetaReviewFinding): void {
+    const rendered = this.renderedFiles().get(file.path) ?? null;
+    if (rendered === null) return;
+
+    let target: DiffCommentSelection | null = null;
+    const anchor = finding.anchor;
+    if (anchor !== undefined) {
+      for (const hunk of rendered.hunks) {
+        for (const line of hunk.lines) {
+          const linePos = this.lineAnchor(line);
+          if (
+            linePos !== null &&
+            linePos.side === anchor.side &&
+            linePos.lineNumber === anchor.endLine
+          ) {
+            target = {
+              path: file.path,
+              side: anchor.side,
+              startLine: Math.min(anchor.startLine, anchor.endLine),
+              endLine: anchor.endLine,
+            };
+            break;
+          }
+        }
+        if (target !== null) break;
+      }
+    }
+
+    if (target === null) {
+      for (const hunk of rendered.hunks) {
+        for (const line of hunk.lines) {
+          const linePos = this.lineAnchor(line);
+          if (linePos !== null) {
+            target = {
+              path: file.path,
+              side: linePos.side,
+              startLine: linePos.lineNumber,
+              endLine: linePos.lineNumber,
+            };
+            break;
+          }
+        }
+        if (target !== null) break;
+      }
+    }
+
+    if (target === null) return;
+
+    const parts: string[] = [`**${finding.title}**`, '', finding.explanation];
+    if (finding.suggestedAction !== undefined && finding.suggestedAction.trim().length > 0) {
+      parts.push('', `**Suggested action:** ${finding.suggestedAction.trim()}`);
+    }
+
+    this.commentSelection.set(target);
+    this.inlineDraftBody.set(parts.join('\n'));
   }
 
   protected isSelectionEnd(path: string, line: RenderedDiffLine): boolean {

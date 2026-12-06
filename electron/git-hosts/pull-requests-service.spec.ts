@@ -139,6 +139,7 @@ const makeHarness = (options: {
   readonly deletePendingReview?: GitHost['deletePendingReview'];
   readonly resolveThread?: GitHost['resolveThread'];
   readonly unresolveThread?: GitHost['unresolveThread'];
+  readonly getDiff?: GitHost['getDiff'];
 }) => {
   let accountStatus: HostAccount['status'] = 'connected';
   const fakeAuth: HostAuthShape = {
@@ -171,8 +172,10 @@ const makeHarness = (options: {
     getDetail:
       options.getDetail ??
       (({ number }) => Effect.succeed({ notModified: false, detail: makeDetail(Number(number)) })),
-    getDiff: ({ number, headSha, baseSha }) =>
-      Effect.succeed({ ref: { repo, number }, headSha, baseSha, files: [] }),
+    getDiff:
+      options.getDiff ??
+      (({ number, headSha, baseSha }) =>
+        Effect.succeed({ ref: { repo, number }, headSha, baseSha, files: [] })),
     create: ({ title, head, base, draft }) =>
       Effect.succeed(
         makeSummary(101, {
@@ -1064,6 +1067,34 @@ describe('PullRequestsService polling & lifecycle', () => {
         const baseLayer = makeHarness({
           storeRoot,
           listForRepo: () => Effect.succeed({ notModified: false, summaries: [makeSummary(42)] }),
+          getDiff: ({ number, headSha, baseSha }) =>
+            Effect.succeed({
+              ref: { repo, number },
+              headSha,
+              baseSha,
+              files: [
+                {
+                  path: 'src/app.ts',
+                  status: 'modified',
+                  additions: 1,
+                  deletions: 0,
+                  truncated: false,
+                  hunks: [
+                    {
+                      header: '@@ -1,1 +1,2 @@',
+                      oldStart: 1,
+                      oldLines: 1,
+                      newStart: 1,
+                      newLines: 2,
+                      lines: [
+                        { kind: 'context', content: 'export const a = 1;', oldLine: 1, newLine: 1 },
+                        { kind: 'added', content: 'export const b = 2;', oldLine: null, newLine: 2 },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
         });
         const layer = baseLayer.pipe(
           Layer.provideMerge(Layer.succeed(AcpClient, fakeAcp as unknown as typeof AcpClient.Service)),
@@ -1093,6 +1124,23 @@ describe('PullRequestsService polling & lifecycle', () => {
             headSha: 'sha-42',
           });
           expect(after.current?.summary.overview).toBe('Adds Meta-review support.');
+
+          const updated = yield* svc.reviewFile({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+            path: 'src/app.ts',
+          });
+          const reviewedFile = updated.files.find((f) => f.path === 'src/app.ts');
+          expect(reviewedFile).toBeDefined();
+          expect(reviewedFile?.skippedReason).toBeUndefined();
+
+          const persisted = yield* svc.getMetaReview({
+            projectId,
+            number: num,
+            headSha: 'sha-42',
+          });
+          expect(persisted.current?.files.find((f) => f.path === 'src/app.ts')?.skippedReason).toBeUndefined();
         }).pipe(
           Effect.provide(layer),
           Effect.ensuring(Effect.promise(() => rm(storeRoot, { recursive: true, force: true }))),

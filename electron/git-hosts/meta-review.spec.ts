@@ -12,9 +12,12 @@ import {
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 import {
   buildMetaReviewPrompt,
+  buildSingleFileMetaReviewPrompt,
   decodeMetaReviewReply,
+  decodeSingleFileMetaReviewReply,
   MAX_META_REVIEW_DIFF_BYTES,
   MAX_REPO_RULE_BYTES,
+  mergeMetaReviewFile,
   readRepoRulesExcerpts,
 } from './meta-review';
 
@@ -207,5 +210,68 @@ describe('meta-review prompt builder & decoder', () => {
       verificationChecklist: [],
     });
     expect(record.files).toEqual([]);
+  });
+
+  it('builds a focused single-file prompt, decodes the reply, and merges it while clearing skippedReason', () => {
+    const targetFile = makeFile('src/overflow.ts', 'export const big = true;');
+    const prompt = buildSingleFileMetaReviewPrompt({
+      detail: {
+        title: 'Large refactor',
+        body: 'Refactors core.',
+        baseRef: 'main',
+        headRef: 'feat/refactor',
+        headSha: 'abc1234',
+      },
+      file: targetFile,
+      summaryOverview: 'Refactors core modules.',
+    });
+
+    expect(prompt).toContain('Target File: src/overflow.ts');
+    expect(prompt).toContain('Refactors core modules.');
+    expect(prompt).toContain('+export const big = true;');
+
+    const decodedFile = decodeSingleFileMetaReviewReply(
+      JSON.stringify({
+        path: 'src/overflow.ts',
+        priority: 'needs-review',
+        brief: 'Introduces feature flag.',
+        skippedReason: 'too-large',
+        findings: [
+          {
+            severity: 'suggestion',
+            category: 'maintainability',
+            title: 'Document flag',
+            explanation: 'Explain what big controls.',
+          },
+        ],
+      }),
+      'src/overflow.ts',
+    );
+
+    expect(decodedFile.path).toBe('src/overflow.ts');
+    expect(decodedFile.skippedReason).toBeUndefined();
+    expect(decodedFile.findings).toHaveLength(1);
+    expect(decodedFile.findings[0]?.id).toBe('src/overflow.ts-finding-1');
+
+    const baseRecord = decodeMetaReviewReply(
+      JSON.stringify({
+        summary: { overview: 'Initial', riskLevel: 'low', verificationChecklist: [] },
+        files: [],
+      }),
+      {
+        headSha: 'abc1234',
+        generatedAt: Timestamp.make(1700000000000),
+        agentId: AgentId.make('claude'),
+        model: 'claude-sonnet-4',
+        overflowPaths: ['src/overflow.ts'],
+      },
+    );
+    expect(baseRecord.files[0]?.skippedReason).toBe('too-large');
+
+    const merged = mergeMetaReviewFile(baseRecord, decodedFile);
+    expect(merged.files).toHaveLength(1);
+    expect(merged.files[0]?.skippedReason).toBeUndefined();
+    expect(merged.files[0]?.brief).toBe('Introduces feature flag.');
+    expect(merged.files[0]?.findings[0]?.title).toBe('Document flag');
   });
 });

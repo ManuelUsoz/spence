@@ -342,6 +342,7 @@ export const layerPullRequestsUnused = PullRequestsRpcs.toLayer({
     Effect.die('PullRequests.getMetaReview is not served in this test'),
   'PullRequests.runMetaReview': () =>
     Effect.die('PullRequests.runMetaReview is not served in this test'),
+  'PullRequests.reviewFile': () => Effect.die('PullRequests.reviewFile is not served in this test'),
 });
 
 /** Terminals handlers that die: lets tests of other domains build `DesktopRpcs`. */

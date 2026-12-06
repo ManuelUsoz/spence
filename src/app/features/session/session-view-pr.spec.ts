@@ -299,6 +299,7 @@ describe('SessionView PR attachments & @ picker', () => {
           'PullRequests.getPostMergeStatus': () => Effect.die('unused'),
           'PullRequests.getMetaReview': () => Effect.die('unused'),
           'PullRequests.runMetaReview': () => Effect.die('unused'),
+          'PullRequests.reviewFile': () => Effect.die('unused'),
         }),
       ),
     );

@@ -22,6 +22,7 @@ import { HlmTextareaImports } from '@ui/textarea';
 import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
 import { computePatchHash } from '../../../shared/pull-requests/diff-triage';
+import type { MetaReviewFinding } from '../../../shared/pull-requests/meta-review';
 import type {
   AddCommentTarget,
   CheckRun,
@@ -1347,12 +1348,14 @@ type ConfirmPrompt =
                           [state]="metaReviewState()"
                           [enabled]="metaReviewEnabled()"
                           (runReview)="runMetaReview.emit()"
+                          (deepReview)="deepReviewInSession.emit()"
                         />
                       }
                       <app-pr-diff-view
                         [diff]="loadedDiff.diff"
                         [threads]="detail().reviewThreads"
                         [viewedPaths]="viewedPaths()"
+                        [reviewingFilePaths]="reviewingFilePaths()"
                         (toggleFileViewed)="onToggleFileViewed($event)"
                         [renderClient]="renderClient()"
                         [isAllowedLink]="isAllowedLink"
@@ -1367,6 +1370,8 @@ type ConfirmPrompt =
                         [mode]="diffMode()"
                         [metaReview]="activeMetaReview()"
                         (openLink)="openLink.emit($event)"
+                        (referenceFinding)="referenceFinding.emit($event)"
+                        (reviewFile)="reviewFile.emit($event)"
                         (addInlineComment)="onInlineComment($event)"
                         (replyToThread)="onReplyToThread($event)"
                         (editComment)="
@@ -1541,6 +1546,7 @@ export class PrDetailPane {
   readonly mutating = input<boolean>(false);
   readonly conflictState = input<PrConflictState | null>(null);
   readonly activeTab = input<PrDetailTab>('overview');
+  readonly reviewingFilePaths = input<ReadonlySet<string>>(new Set());
 
   readonly activeTabChange = output<PrDetailTab>();
   readonly activeFileChange = output<string | null>();
@@ -1563,6 +1569,12 @@ export class PrDetailPane {
   readonly startSession = output<void>();
   readonly referenceThread = output<ReviewThread>();
   readonly referenceCheck = output<CheckRun>();
+  readonly referenceFinding = output<{
+    readonly path: string;
+    readonly finding: MetaReviewFinding;
+  }>();
+  readonly deepReviewInSession = output<void>();
+  readonly reviewFile = output<string>();
   readonly saveEdit = output<{
     readonly revision: PullRequestRevision;
     readonly patch: PullRequestUpdatePatch;

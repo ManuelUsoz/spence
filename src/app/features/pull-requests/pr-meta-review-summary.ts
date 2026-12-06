@@ -69,6 +69,20 @@ export type MetaReviewLoadState =
           </button>
 
           <div class="flex shrink-0 items-center gap-2">
+            @if (state().status === 'loaded') {
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                data-testid="pr-meta-review-deep-session"
+                (click)="deepReview.emit()"
+                i18n
+              >
+                Deep review in Session
+              </button>
+            }
             @if (state().status === 'running') {
               <span class="text-muted-foreground text-xs" data-testid="pr-meta-review-running" i18n>
                 Analyzing…
@@ -190,6 +204,7 @@ export class PrMetaReviewSummary {
   readonly state = input.required<MetaReviewLoadState>();
   readonly enabled = input<boolean>(true);
   readonly runReview = output<void>();
+  readonly deepReview = output<void>();
 
   protected readonly expanded = signal(true);
 

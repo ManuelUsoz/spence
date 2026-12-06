@@ -123,6 +123,7 @@ const setupForm = async (options?: {
       'PullRequests.unresolveThread': () => Effect.die('unused'),
       'PullRequests.getMetaReview': () => Effect.die('unused'),
       'PullRequests.runMetaReview': () => Effect.die('unused'),
+      'PullRequests.reviewFile': () => Effect.die('unused'),
     }),
     SettingsRpcs.toLayer({
       'Settings.get': () =>

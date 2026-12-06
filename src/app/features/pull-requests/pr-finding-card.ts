@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { HlmBadgeImports } from '@ui/badge';
+import { HlmButtonImports } from '@ui/button';
 import type {
   MetaReviewFinding,
   MetaReviewFindingCategory,
@@ -8,7 +9,7 @@ import type {
 
 @Component({
   selector: 'app-pr-finding-card',
-  imports: [HlmBadgeImports],
+  imports: [HlmBadgeImports, HlmButtonImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', 'data-testid': 'pr-finding-card' },
   template: `
@@ -58,11 +59,43 @@ import type {
           {{ action }}
         </p>
       }
+
+      <div class="flex flex-wrap items-center gap-1.5 pt-1">
+        @if (canDraftComment()) {
+          <button
+            hlmBtn
+            type="button"
+            variant="outline"
+            size="sm"
+            class="h-6 px-2 text-[11px] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+            data-testid="pr-finding-draft-comment"
+            (click)="draftComment.emit()"
+            i18n
+          >
+            Draft PR comment
+          </button>
+        }
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="h-6 px-2 text-[11px] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+          data-testid="pr-finding-reference-session"
+          (click)="referenceInSession.emit()"
+          i18n
+        >
+          Reference in Session
+        </button>
+      </div>
     </article>
   `,
 })
 export class PrFindingCard {
   readonly finding = input.required<MetaReviewFinding>();
+  readonly canDraftComment = input<boolean>(false);
+  readonly draftComment = output<void>();
+  readonly referenceInSession = output<void>();
 
   protected severityVariant(
     severity: MetaReviewFindingSeverity,

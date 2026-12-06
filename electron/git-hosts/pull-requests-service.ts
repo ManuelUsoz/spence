@@ -55,7 +55,10 @@ import { runIsolatedToolFreePrompt } from '../acp/tool-free-prompt';
 import { catalog } from '../agents/catalog';
 import {
   buildMetaReviewPrompt,
+  buildSingleFileMetaReviewPrompt,
   decodeMetaReviewReply,
+  decodeSingleFileMetaReviewReply,
+  mergeMetaReviewFile,
   readRepoRulesExcerpts,
 } from './meta-review';
 import { MergedPath } from '../agents/merged-path';
@@ -226,6 +229,12 @@ export interface PullRequestsServiceShape {
     readonly number: PullRequestNumber;
     readonly headSha: string;
     readonly mode?: 'initial' | 're-review';
+  }) => Effect.Effect<MetaReviewRecord, GitHostError>;
+  readonly reviewFile: (input: {
+    readonly projectId: ProjectId;
+    readonly number: PullRequestNumber;
+    readonly headSha: string;
+    readonly path: string;
   }) => Effect.Effect<MetaReviewRecord, GitHostError>;
   readonly listViewedFiles: (
     projectId: ProjectId,
@@ -2076,6 +2085,122 @@ export const layerPullRequestsService = Layer.effect(
       return record;
     });
 
+    const reviewFile: PullRequestsServiceShape['reviewFile'] = Effect.fn(
+      'PullRequests.reviewFile',
+    )(function* (input): Effect.fn.Return<MetaReviewRecord, GitHostError> {
+      const { project } = yield* resolveProjectAndRemote(input.projectId);
+      const settings =
+        settingsService !== undefined
+          ? yield* settingsService.get
+          : { pullRequests: DEFAULT_PULL_REQUEST_SETTINGS };
+      const metaSettings = resolveMetaReviewSettings(settings, project.settings);
+      if (!metaSettings.enabled) {
+        return yield* new GitHostError({
+          reason: 'ValidationFailed',
+          detail: 'Pull request Meta-review is disabled in Settings.',
+        });
+      }
+      if (acpClient === undefined) {
+        return yield* new GitHostError({
+          reason: 'UnsupportedCapability',
+          detail: 'Agent runtime is unavailable for Pull request Meta-review.',
+        });
+      }
+
+      const entry = catalog.find((c) => c.id === metaSettings.agentId) ?? catalog[0];
+      if (entry === undefined) {
+        return yield* new GitHostError({
+          reason: 'UnsupportedCapability',
+          detail: 'No Meta-review Agent is configured.',
+        });
+      }
+
+      const detail = yield* getDetail(input.projectId, input.number);
+      const diff = yield* getDiff(input.projectId, input.number);
+      const diffFile = diff.files.find((f) => f.path === input.path);
+      if (diffFile === undefined) {
+        return yield* new GitHostError({
+          reason: 'NotFound',
+          detail: `File not found in Pull request diff: ${input.path}`,
+        });
+      }
+
+      const targetHeadSha = input.headSha.length > 0 ? input.headSha : detail.headSha;
+      const lookup = yield* prStore.getMetaReview(input.projectId, input.number, targetHeadSha);
+      const existing = lookup.current ?? lookup.latest;
+      const repoRules = yield* readRepoRulesExcerpts(project.path);
+
+      const promptText = buildSingleFileMetaReviewPrompt({
+        detail,
+        file: diffFile,
+        ...(existing !== null ? { summaryOverview: existing.summary.overview } : {}),
+        repoRules,
+        ...(metaSettings.customInstructions !== undefined
+          ? { customInstructions: metaSettings.customInstructions }
+          : {}),
+      });
+
+      const resolvedEffort =
+        metaSettings.effort !== undefined && metaSettings.effort !== 'lastUsed'
+          ? metaSettings.effort
+          : undefined;
+
+      const turnId = TurnId.make(`pr-meta-review-file-${randomUUID()}`);
+      const result = yield* runIsolatedToolFreePrompt(
+        entry,
+        turnId,
+        project.path,
+        [{ _tag: 'text', text: promptText }],
+        {
+          model: metaSettings.model,
+          ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+        },
+      ).pipe(
+        Effect.provideService(AcpClient, acpClient),
+        Effect.mapError(
+          (err) =>
+            new GitHostError({
+              reason: 'HostError',
+              detail: err instanceof Error ? err.message : "Couldn't review file.",
+            }),
+        ),
+      );
+
+      if (
+        result.unexpectedAction ||
+        Exit.isFailure(result.promptExit) ||
+        result.replyText.length === 0
+      ) {
+        return yield* new GitHostError({
+          reason: 'HostError',
+          detail: "Couldn't review file.",
+        });
+      }
+
+      const fileResult = decodeSingleFileMetaReviewReply(result.replyText, diffFile.path);
+      const now = Timestamp.make(yield* Clock.currentTimeMillis);
+      const baseRecord: MetaReviewRecord =
+        existing !== null && existing.headSha === targetHeadSha
+          ? existing
+          : {
+              headSha: targetHeadSha,
+              generatedAt: now,
+              agentId: entry.id,
+              model: metaSettings.model,
+              ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
+              summary: {
+                overview: existing?.summary.overview ?? '',
+                riskLevel: existing?.summary.riskLevel ?? 'medium',
+                verificationChecklist: existing?.summary.verificationChecklist ?? [],
+              },
+              files: existing?.files ?? [],
+            };
+
+      const updated = mergeMetaReviewFile(baseRecord, fileResult);
+      yield* prStore.saveMetaReview(input.projectId, input.number, updated);
+      return updated;
+    });
+
     const listViewedFiles: PullRequestsServiceShape['listViewedFiles'] = (projectId, number) =>
       prStore.getViewedFiles(projectId, number);
 
@@ -2105,6 +2230,7 @@ export const layerPullRequestsService = Layer.effect(
       getDiff,
       getMetaReview,
       runMetaReview,
+      reviewFile,
       listViewedFiles,
       setFileViewed,
       getSnapshotInputs,

@@ -928,4 +928,14 @@ export const PullRequestsRpcs = RpcGroup.make(
     success: MetaReviewRecord,
     error: GitHostError,
   }),
+  Rpc.make('PullRequests.reviewFile', {
+    payload: {
+      projectId: ProjectId,
+      number: PullRequestNumber,
+      headSha: Schema.String,
+      path: Schema.String,
+    },
+    success: MetaReviewRecord,
+    error: GitHostError,
+  }),
 );

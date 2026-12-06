@@ -246,6 +246,7 @@ export const layerPullRequestsHandlersWith = PullRequestsRpcs.toLayer({
     PullRequestsService.use((svc) => svc.getMetaReview(input)),
   'PullRequests.runMetaReview': (input) =>
     PullRequestsService.use((svc) => svc.runMetaReview(input)),
+  'PullRequests.reviewFile': (input) => PullRequestsService.use((svc) => svc.reviewFile(input)),
 });
 
 /** Local-only Pull requests & HostAuth handlers wired to production `HostAuth` and `PullRequestsService`. */

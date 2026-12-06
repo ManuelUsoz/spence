@@ -43,6 +43,7 @@ import {
   type ReviewThreadId,
   type ViewedFileEntry,
 } from '../../../shared/pull-requests/pull-requests.rpc';
+import type { MetaReviewFinding } from '../../../shared/pull-requests/meta-review';
 import {
   resolveMetaReviewSettings,
   type ResolvedMetaReviewSettings,
@@ -579,9 +580,13 @@ type DetailLoadState =
                             [activeTab]="activeTab()"
                             [metaReviewState]="metaReviewLoad()"
                             [metaReviewEnabled]="metaReviewSettings().enabled"
+                            [reviewingFilePaths]="reviewingFilePaths()"
                             [diffMode]="diffMode()"
                             (diffModeChange)="diffMode.set($event)"
                             (runMetaReview)="handleRunMetaReview()"
+                            (reviewFile)="handleReviewFile($event)"
+                            (deepReviewInSession)="deepReviewInSession(loaded.value)"
+                            (referenceFinding)="referenceFindingInSession(loaded.value, $event)"
                             (activeTabChange)="onActiveTabChange($event)"
                             (activeFileChange)="onActiveFileChange($event)"
                             (toggleFileViewed)="onToggleFileViewed($event)"
@@ -663,6 +668,7 @@ export class PullRequestsPage {
   protected readonly diffLoad = signal<DiffLoadState>({ status: 'loading' });
   protected readonly diffMode = signal<'guided' | 'raw'>('guided');
   protected readonly metaReviewLoad = signal<MetaReviewLoadState>({ status: 'idle' });
+  protected readonly reviewingFilePaths = signal<ReadonlySet<string>>(new Set());
   protected readonly metaReviewSettings = signal<ResolvedMetaReviewSettings>(
     resolveMetaReviewSettings(undefined, undefined),
   );
@@ -895,6 +901,89 @@ export class PullRequestsPage {
             ? err.message
             : $localize`Could not run Meta-review.`;
       this.metaReviewLoad.set({ status: 'failed', detail: detailMsg });
+    });
+  }
+
+  protected handleReviewFile(path: string): void {
+    const pid = this.projectId();
+    const detailState = this.detailLoad();
+    if (pid === null || detailState.status !== 'loaded') return;
+    if (this.reviewingFilePaths().has(path)) return;
+
+    const detail = detailState.value;
+    const seq = this.metaReviewLoadSeq;
+    this.reviewingFilePaths.update((prev) => {
+      const next = new Set(prev);
+      next.add(path);
+      return next;
+    });
+
+    const program = Effect.gen(function* () {
+      const api = yield* DesktopApi;
+      return yield* api['PullRequests.reviewFile']({
+        projectId: pid,
+        number: detail.ref.number,
+        headSha: detail.headSha,
+        path,
+      });
+    });
+
+    void this.runtime.run(program).then((exit) => {
+      this.reviewingFilePaths.update((prev) => {
+        if (!prev.has(path)) return prev;
+        const next = new Set(prev);
+        next.delete(path);
+        return next;
+      });
+      if (seq !== this.metaReviewLoadSeq) return;
+      if (Exit.isSuccess(exit)) {
+        this.metaReviewLoad.set({ status: 'loaded', record: exit.value });
+        return;
+      }
+      const err = Cause.squash(exit.cause);
+      const detailMsg =
+        err instanceof GitHostError && err.detail.length > 0
+          ? err.detail
+          : err instanceof Error && err.message.length > 0
+            ? err.message
+            : $localize`Could not review file.`;
+      toast.error(detailMsg);
+    });
+  }
+
+  protected referenceFindingInSession(
+    detail: PullRequestDetail,
+    payload: { readonly path: string; readonly finding: MetaReviewFinding },
+  ): void {
+    const pid = this.projectId();
+    if (pid === null) return;
+    this.prState.referenceInSession({
+      kind: 'pullRequest',
+      projectId: pid,
+      ref: detail.ref,
+      title: `${detail.title} — [${payload.finding.severity}] ${payload.finding.title}`,
+      state: detail.state,
+      headSha: detail.headSha,
+      url: detail.url,
+      path: payload.path,
+      line: payload.finding.anchor?.startLine ?? null,
+    });
+  }
+
+  protected deepReviewInSession(detail: PullRequestDetail): void {
+    const pid = this.projectId();
+    if (pid === null) return;
+    const state = this.metaReviewLoad();
+    const suffix =
+      state.status === 'loaded' ? ` — Meta-review (${state.record.summary.riskLevel} risk)` : '';
+    this.prState.referenceInSession({
+      kind: 'pullRequest',
+      projectId: pid,
+      ref: detail.ref,
+      title: `${detail.title}${suffix}`,
+      state: detail.state,
+      headSha: detail.headSha,
+      url: detail.url,
     });
   }
 

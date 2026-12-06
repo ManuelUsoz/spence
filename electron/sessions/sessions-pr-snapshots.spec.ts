@@ -89,6 +89,7 @@ const makePrServiceLayer = (
     getDiff: () => Effect.die('unused'),
     getMetaReview: () => Effect.die('unused'),
     runMetaReview: () => Effect.die('unused'),
+    reviewFile: () => Effect.die('unused'),
     listViewedFiles: () => Effect.succeed({}),
     setFileViewed: () => Effect.void,
     getSnapshotInputs,
