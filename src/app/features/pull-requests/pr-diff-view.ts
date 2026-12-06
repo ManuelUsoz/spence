@@ -3,6 +3,8 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
+  inject,
   input,
   output,
   signal,
@@ -69,6 +71,7 @@ export interface DiffCommentSelection {
             @let rendered = renderedFiles().get(file.path) ?? null;
             <section
               class="border-border/60 bg-card overflow-hidden rounded-lg border"
+              [attr.data-diff-file]="file.path"
               [attr.data-testid]="'pr-diff-file-' + file.path"
             >
               <button
@@ -542,6 +545,8 @@ export interface DiffCommentSelection {
   `,
 })
 export class PrDiffView {
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+
   readonly diff = input.required<PullRequestDiff>();
   readonly threads = input<ReadonlyArray<ReviewThread>>([]);
   readonly renderClient = input.required<PrRenderClient>();
@@ -620,6 +625,35 @@ export class PrDiffView {
         void this.renderOneFile(client, file, currentThreads, gen);
       }
     });
+  }
+
+  focusFile(path: string): void {
+    const file = this.files().find((f) => f.path === path);
+    if (file === undefined) return;
+
+    const current = this.expandedPaths();
+    if (!current.has(path)) {
+      const next = new Set(current);
+      next.add(path);
+      this.expandedPaths.set(next);
+      const already = untracked(() => this.renderedFiles().get(path));
+      if (already === undefined && file.noPreviewReason === undefined) {
+        void this.renderOneFile(this.renderClient(), file, this.threads(), this.renderGeneration);
+      }
+    }
+
+    this.activeFilePath.set(path);
+    this.activeFileChange.emit(path);
+
+    const sections = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      'section[data-diff-file]',
+    );
+    for (const section of sections) {
+      if (section.getAttribute('data-diff-file') === path) {
+        section.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+        break;
+      }
+    }
   }
 
   protected isExpanded(path: string): boolean {

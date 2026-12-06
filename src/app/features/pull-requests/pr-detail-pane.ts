@@ -8,6 +8,7 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HlmAlertDialogImports } from '@ui/alert-dialog';
 import { HlmBadgeImports } from '@ui/badge';
@@ -43,6 +44,7 @@ import { Keymap } from '../../core/keymap';
 import { initialsOf } from '../../core/text-initials';
 import { PrDiffView } from './pr-diff-view';
 import type { PrRenderClient } from './pr-render-client';
+import { PrTriageSidebar } from './pr-triage-sidebar';
 import {
   checkRollupLabel,
   isNonBlockingCheck,
@@ -101,6 +103,7 @@ type ConfirmPrompt =
     HlmTextareaImports,
     MarkdownView,
     PrDiffView,
+    PrTriageSidebar,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block space-y-4 px-4 py-5 sm:px-8', 'data-testid': 'pr-detail-pane' },
@@ -1301,33 +1304,43 @@ type ConfirmPrompt =
             @case ('loaded') {
               @if (diffState(); as loadedDiff) {
                 @if (loadedDiff.status === 'loaded') {
-                  <app-pr-diff-view
-                    [diff]="loadedDiff.diff"
-                    [threads]="detail().reviewThreads"
-                    [renderClient]="renderClient()"
-                    [isAllowedLink]="isAllowedLink"
-                    [canComment]="detail().actions.canReview"
-                    [supportsPendingReviews]="capabilities()?.supportsPendingReviews ?? true"
-                    [hasPendingReview]="pendingReview() !== null"
-                    [pendingReviewId]="pendingReview()?.id ?? null"
-                    [supportsThreadResolution]="capabilities()?.supportsThreadResolution ?? true"
-                    [canResolveThreads]="detail().actions.canResolveThreads"
-                    [viewerLogin]="detail().viewerLogin ?? null"
-                    [mutating]="mutating()"
-                    (openLink)="openLink.emit($event)"
-                    (addInlineComment)="onInlineComment($event)"
-                    (replyToThread)="onReplyToThread($event)"
-                    (editComment)="
-                      editComment.emit({
-                        commentId: $event.commentId,
-                        kind: 'review',
-                        body: $event.body,
-                      })
-                    "
-                    (deleteComment)="confirmDeleteComment($event.commentId, 'review', $event.label)"
-                    (resolveThread)="resolveThread.emit($event)"
-                    (activeFileChange)="activeFileChange.emit($event)"
-                  />
+                  <div class="flex min-h-0 min-w-0 items-start gap-4" data-testid="pr-changes-workspace">
+                    <app-pr-triage-sidebar
+                      class="sticky top-0 max-h-[calc(100vh-12rem)] rounded-lg border"
+                      [files]="loadedDiff.diff.files"
+                      [activeFilePath]="activeFilePath()"
+                      (selectFile)="onTriageSelectFile($event)"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <app-pr-diff-view
+                        [diff]="loadedDiff.diff"
+                        [threads]="detail().reviewThreads"
+                        [renderClient]="renderClient()"
+                        [isAllowedLink]="isAllowedLink"
+                        [canComment]="detail().actions.canReview"
+                        [supportsPendingReviews]="capabilities()?.supportsPendingReviews ?? true"
+                        [hasPendingReview]="pendingReview() !== null"
+                        [pendingReviewId]="pendingReview()?.id ?? null"
+                        [supportsThreadResolution]="capabilities()?.supportsThreadResolution ?? true"
+                        [canResolveThreads]="detail().actions.canResolveThreads"
+                        [viewerLogin]="detail().viewerLogin ?? null"
+                        [mutating]="mutating()"
+                        (openLink)="openLink.emit($event)"
+                        (addInlineComment)="onInlineComment($event)"
+                        (replyToThread)="onReplyToThread($event)"
+                        (editComment)="
+                          editComment.emit({
+                            commentId: $event.commentId,
+                            kind: 'review',
+                            body: $event.body,
+                          })
+                        "
+                        (deleteComment)="confirmDeleteComment($event.commentId, 'review', $event.label)"
+                        (resolveThread)="resolveThread.emit($event)"
+                        (activeFileChange)="onDiffActiveFileChange($event)"
+                      />
+                    </div>
+                  </div>
                 }
               }
             }
@@ -1534,6 +1547,19 @@ export class PrDetailPane {
     readonly threadId: ReviewThreadId;
     readonly resolved: boolean;
   }>();
+
+  protected readonly activeFilePath = signal<string | null>(null);
+  private readonly diffView = viewChild(PrDiffView);
+
+  protected onDiffActiveFileChange(path: string | null): void {
+    this.activeFilePath.set(path);
+    this.activeFileChange.emit(path);
+  }
+
+  protected onTriageSelectFile(path: string): void {
+    this.activeFilePath.set(path);
+    this.diffView()?.focusFile(path);
+  }
 
   protected readonly confirmMergeOpen = signal(false);
   protected readonly commitTitle = signal('');

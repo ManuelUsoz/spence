@@ -95,6 +95,21 @@ type DetailLoadState =
       class="border-border/60 flex h-12 min-w-0 shrink-0 items-center justify-between gap-3 border-b px-4"
       data-testid="pull-requests-header"
     >
+      @if (activeTab() === 'files' && selectedNumber() !== null && !createMode()) {
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="text-muted-foreground hover:text-foreground -ml-1 h-7 shrink-0 gap-1 rounded-lg px-2 text-xs font-normal transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+          data-testid="pr-list-toggle"
+          [attr.aria-expanded]="!listCollapsed()"
+          (click)="togglePrList()"
+        >
+          <span aria-hidden="true">{{ listCollapsed() ? '‹' : '›' }}</span>
+          <span i18n>Pull requests</span>
+        </button>
+      }
       <nav hlmBreadcrumb aria-label="Breadcrumb" i18n-aria-label class="min-w-0 flex-1">
         <ol hlmBreadcrumbList class="flex-nowrap items-center text-sm">
           @if (projectName(); as name) {
@@ -402,11 +417,12 @@ type DetailLoadState =
       } @else {
         <!-- Unified Master-Detail Frame (ChangesFrame geometry) -->
         <div class="@container flex min-h-0 min-w-0 flex-1" data-testid="pull-requests-view">
-          <aside
-            class="border-border/60 flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
-            [attr.data-view]="narrowPane()"
-            data-testid="pr-list-pane"
-          >
+          @if (!listCollapsed()) {
+            <aside
+              class="border-border/60 flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
+              [attr.data-view]="narrowPane()"
+              data-testid="pr-list-pane"
+            >
             @if (filteredSummaries().length === 0) {
               <p class="text-muted-foreground p-6 text-center text-sm" i18n>
                 No matching Pull requests.
@@ -480,6 +496,7 @@ type DetailLoadState =
               </ul>
             }
           </aside>
+          }
 
           @if (createMode() || selectedNumber() !== null) {
             <section
@@ -613,6 +630,7 @@ export class PullRequestsPage {
   protected readonly createMode = signal(false);
   protected readonly createWorktreePath = signal<string | null>(null);
   protected readonly narrowPane = signal<'list' | 'viewer'>('list');
+  protected readonly listCollapsed = signal(false);
   protected readonly activeTab = signal<PrDetailTab>('overview');
   protected readonly activeFilePath = signal<string | null>(null);
   protected readonly filterOptionLabel = $localize`Pull request filters`;
@@ -748,6 +766,7 @@ export class PullRequestsPage {
     this.createWorktreePath.set(null);
     this.createMode.set(true);
     this.activeTab.set('overview');
+    this.listCollapsed.set(false);
     this.activeFilePath.set(null);
     this.narrowPane.set('viewer');
   }
@@ -757,6 +776,7 @@ export class PullRequestsPage {
     this.createWorktreePath.set(null);
     this.prState.clearCreateRequest();
     this.activeTab.set('overview');
+    this.listCollapsed.set(false);
     this.activeFilePath.set(null);
     this.narrowPane.set('list');
     this.prState.selectedPrNumber.set(null);
@@ -767,9 +787,16 @@ export class PullRequestsPage {
     });
   }
 
+  protected togglePrList(): void {
+    this.listCollapsed.update((collapsed) => !collapsed);
+  }
+
   protected onActiveTabChange(tab: PrDetailTab): void {
     this.activeTab.set(tab);
-    if (tab === 'overview') {
+    if (tab === 'files') {
+      this.listCollapsed.set(true);
+    } else {
+      this.listCollapsed.set(false);
       this.activeFilePath.set(null);
     }
   }

@@ -1120,4 +1120,168 @@ describe('PullRequestsPage', () => {
     expect(el.querySelector('[data-testid="pr-review-rev-with-body"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="pr-review-rev-empty-approval"]')).toBeNull();
   });
+
+  it('collapses the PR list in the Files tab, toggles it on demand, and renders the triage sidebar with file navigation', async () => {
+    const s1 = makeSummary(77, { title: 'Changes workspace PR' });
+    const detail = makeDetail(s1);
+    const diff: PullRequestDiff = {
+      ...makeDiff(s1),
+      files: [
+        {
+          path: 'src/service.ts',
+          status: 'modified',
+          additions: 12,
+          deletions: 3,
+          hunks: [
+            {
+              header: '@@ -1,2 +1,3 @@',
+              oldStart: 1,
+              oldLines: 2,
+              newStart: 1,
+              newLines: 3,
+              lines: [
+                { kind: 'context', content: 'export const x = 1;', oldLine: 1, newLine: 1 },
+                { kind: 'added', content: 'export const y = 2;', oldLine: null, newLine: 2 },
+              ],
+            },
+          ],
+          truncated: false,
+        },
+        {
+          path: 'src/service.spec.ts',
+          status: 'modified',
+          additions: 5,
+          deletions: 0,
+          hunks: [],
+          truncated: false,
+        },
+        {
+          path: 'package-lock.json',
+          status: 'modified',
+          additions: 120,
+          deletions: 40,
+          hunks: [],
+          truncated: false,
+        },
+        {
+          path: 'src/extra-collapsed.ts',
+          status: 'added',
+          additions: 8,
+          deletions: 0,
+          hunks: [
+            {
+              header: '@@ -0,0 +1,1 @@',
+              oldStart: 0,
+              oldLines: 0,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ kind: 'added', content: 'export const z = 3;', oldLine: null, newLine: 1 }],
+            },
+          ],
+          truncated: false,
+        },
+      ],
+    };
+    const available: ProjectPullRequestsState = {
+      _tag: 'Available',
+      projectId,
+      repo,
+      targetRemoteName: 'origin',
+      headRemoteName: 'origin',
+      capabilities,
+      accountStatus: 'connected',
+      syncStatus: { status: 'idle' },
+      lastSyncedAt: Date.now(),
+      summaries: [s1],
+      worktreeLinks: {},
+    };
+
+    const fixture = setupPage(available, {
+      getDetail: () => Effect.succeed(detail),
+      getDiff: () => Effect.succeed(diff),
+    });
+    await flush(fixture);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+
+    // Select PR (Overview tab keeps PR list visible)
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-list-item-77"]')?.click();
+    await flush(fixture);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+
+    // Switch to Files tab -> collapses PR list and shows toggle + triage sidebar
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-files"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).toBeNull();
+    const listToggle = el.querySelector<HTMLButtonElement>('[data-testid="pr-list-toggle"]');
+    expect(listToggle).not.toBeNull();
+    expect(listToggle?.getAttribute('aria-expanded')).toBe('false');
+
+    // Toggle PR list open and closed on demand
+    listToggle?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(listToggle?.getAttribute('aria-expanded')).toBe('true');
+
+    listToggle?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).toBeNull();
+
+    // Triage sidebar groups & badges
+    const sidebar = el.querySelector('[data-testid="pr-triage-sidebar"]');
+    expect(sidebar).not.toBeNull();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')?.textContent,
+    ).toContain('service.ts');
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')?.textContent,
+    ).toContain('service.spec.ts');
+    expect(sidebar?.querySelector('[data-testid="pr-triage-badge-test"]')).not.toBeNull();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-section-safe-to-skim"]')?.textContent,
+    ).toContain('package-lock.json');
+    expect(sidebar?.querySelector('[data-testid="pr-triage-badge-lockfile"]')).not.toBeNull();
+
+    // 4th file starts collapsed in PrDiffView; clicking it in the triage sidebar expands and highlights it
+    const fourthDiffToggle = el.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-diff-file-toggle-src/extra-collapsed.ts"]',
+    );
+    expect(fourthDiffToggle?.getAttribute('aria-expanded')).toBe('false');
+
+    const fourthSidebarBtn = sidebar?.querySelector<HTMLButtonElement>(
+      '[data-testid="pr-triage-file-src/extra-collapsed.ts"]',
+    );
+    fourthSidebarBtn?.click();
+    fixture.detectChanges();
+
+    expect(fourthDiffToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(fourthSidebarBtn?.getAttribute('aria-current')).toBe('true');
+
+    // Filter files in sidebar
+    const filterInput = sidebar?.querySelector<HTMLInputElement>('[data-testid="pr-triage-filter"]');
+    expect(filterInput).not.toBeNull();
+    if (filterInput) {
+      filterInput.value = 'lock';
+      filterInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(sidebar?.querySelector('[data-testid="pr-triage-file-count"]')?.textContent?.trim()).toBe(
+      '1 / 4',
+    );
+    expect(sidebar?.querySelector('[data-testid="pr-triage-section-needs-review"]')).toBeNull();
+    expect(
+      sidebar?.querySelector('[data-testid="pr-triage-file-package-lock.json"]'),
+    ).not.toBeNull();
+
+    // Returning to Overview restores PR list
+    el.querySelector<HTMLButtonElement>('[data-testid="pr-tab-overview"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pr-list-pane"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pr-list-toggle"]')).toBeNull();
+  });
 });
