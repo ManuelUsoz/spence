@@ -361,6 +361,7 @@ test('configures Meta-review, triages Changes view, runs Meta-review, drafts inl
   await expect(page.getByTestId('pr-finding-card')).toContainText(
     'Missing upper bound on retries',
   );
+  await spence.shot('pr-meta-review-changes');
 
   // Toggle Guided -> Raw -> Guided via R shortcut
   await page.keyboard.press('r');
@@ -388,4 +389,5 @@ test('configures Meta-review, triages Changes view, runs Meta-review, drafts inl
   );
   await expect(page.locator('[data-finding-status="resolved"]')).toBeVisible();
   await expect(page.locator('[data-finding-status="new"]')).toBeVisible();
+  await spence.shot('pr-meta-review-rereview');
 });

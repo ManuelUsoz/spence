@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
-import { Effort } from '../agents/agents.rpc';
+import { AgentDefault, EffortDefault, ModelDefault } from '../agents/agents.rpc';
 
 /** A point in time, as milliseconds since the epoch. Every domain that records time uses it. */
 export const Timestamp = Schema.Number.annotate({ identifier: 'Timestamp' });
@@ -29,9 +29,9 @@ export type TrackerBinding = typeof TrackerBinding.Type;
 export const ProjectMetaReviewOverride = Schema.Struct({
   enabled: Schema.optional(Schema.Boolean),
   autoRunOnOpen: Schema.optional(Schema.Boolean),
-  agentId: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  effort: Schema.optional(Schema.Union([Schema.Literal('lastUsed'), Effort])),
+  agentId: Schema.optional(AgentDefault),
+  model: Schema.optional(ModelDefault),
+  effort: Schema.optional(EffortDefault),
   customInstructions: Schema.optional(Schema.String),
 }).annotate({ identifier: 'ProjectMetaReviewOverride' });
 export type ProjectMetaReviewOverride = typeof ProjectMetaReviewOverride.Type;

@@ -34,7 +34,11 @@ export function resolveMetaReviewSettings(
       override?.autoRunOnOpen ??
       globalMeta?.autoRunOnOpen ??
       DEFAULT_META_REVIEW_SETTINGS.autoRunOnOpen,
-    agentId: override?.agentId ?? globalMeta?.agentId ?? DEFAULT_META_REVIEW_SETTINGS.agentId,
+    agentId:
+      override?.agentId ??
+      globalMeta?.agentId ??
+      globalSettings?.pullRequests?.draftingAgent ??
+      DEFAULT_META_REVIEW_SETTINGS.agentId,
     model: override?.model ?? globalMeta?.model ?? DEFAULT_META_REVIEW_SETTINGS.model,
     effort: override?.effort ?? globalMeta?.effort ?? DEFAULT_META_REVIEW_SETTINGS.effort,
     customInstructions:

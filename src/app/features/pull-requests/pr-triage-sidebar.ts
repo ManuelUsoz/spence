@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmInputImports } from '@ui/input';
@@ -12,7 +13,7 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
 
 @Component({
   selector: 'app-pr-triage-sidebar',
-  imports: [HlmBadgeImports, HlmInputImports, HlmProgressImports],
+  imports: [NgTemplateOutlet, HlmBadgeImports, HlmInputImports, HlmProgressImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
@@ -92,73 +93,12 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
               @if (needsReviewOpen()) {
                 <ul class="mt-1 space-y-0.5">
                   @for (entry of needsReview(); track entry.file.path) {
-                    @let active = activeFilePath() === entry.file.path;
-                    @let viewed = viewedPaths().has(entry.file.path);
-                    <li class="flex items-start gap-1" [class.opacity-60]="viewed">
-                      <button
-                        type="button"
-                        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1.5 flex size-4 shrink-0 items-center justify-center rounded border text-[10px] transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
-                        [class]="
-                          viewed
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border/80 bg-background'
-                        "
-                        [attr.aria-pressed]="viewed"
-                        [attr.aria-label]="viewedToggleLabel(entry.file.path, viewed)"
-                        [attr.data-testid]="'pr-triage-viewed-' + entry.file.path"
-                        (click)="toggleFileViewed.emit(entry.file.path)"
-                      >
-                        @if (viewed) {
-                          <span aria-hidden="true">✓</span>
-                        }
-                      </button>
-                      <button
-                        type="button"
-                        class="focus-visible:ring-ring flex min-w-0 flex-1 flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
-                        [class]="active ? 'bg-accent/70 text-foreground' : 'hover:bg-accent/40'"
-                        [attr.aria-current]="active ? 'true' : null"
-                        [attr.data-testid]="'pr-triage-file-' + entry.file.path"
-                        [title]="entry.file.path"
-                        (click)="selectFile.emit(entry.file.path)"
-                      >
-                        <span class="truncate font-mono text-xs font-normal">{{
-                          fileName(entry.file.path)
-                        }}</span>
-                        @if (dirName(entry.file.path); as dir) {
-                          <span
-                            class="text-muted-foreground truncate font-mono text-[11px] font-normal"
-                            >{{ dir }}</span
-                          >
-                        }
-                        <div class="flex items-center justify-between gap-1.5">
-                          <span class="flex items-center gap-1">
-                            @if (entry.badge; as badge) {
-                              <span
-                                hlmBadge
-                                variant="secondary"
-                                class="px-1.5 py-0 text-[10px] font-normal"
-                                [attr.data-testid]="'pr-triage-badge-' + badge"
-                                >{{ badgeLabel(badge) }}</span
-                              >
-                            }
-                            @if (isTooLarge(entry.file.path)) {
-                              <span
-                                hlmBadge
-                                variant="outline"
-                                class="px-1.5 py-0 text-[10px] font-normal"
-                                data-testid="pr-triage-badge-too-large"
-                                i18n
-                                >Too large</span
-                              >
-                            }
-                          </span>
-                          <span class="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
-                            <span class="text-diff-add">+{{ entry.file.additions }}</span>
-                            <span class="text-diff-del">−{{ entry.file.deletions }}</span>
-                          </span>
-                        </div>
-                      </button>
-                    </li>
+                    <ng-container
+                      *ngTemplateOutlet="
+                        fileRow;
+                        context: { $implicit: entry, badgeVariant: 'secondary', showTooLarge: true }
+                      "
+                    />
                   }
                 </ul>
               }
@@ -185,63 +125,12 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
               @if (safeToSkimOpen()) {
                 <ul class="mt-1 space-y-0.5">
                   @for (entry of safeToSkim(); track entry.file.path) {
-                    @let active = activeFilePath() === entry.file.path;
-                    @let viewed = viewedPaths().has(entry.file.path);
-                    <li class="flex items-start gap-1" [class.opacity-60]="viewed">
-                      <button
-                        type="button"
-                        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1.5 flex size-4 shrink-0 items-center justify-center rounded border text-[10px] transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
-                        [class]="
-                          viewed
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border/80 bg-background'
-                        "
-                        [attr.aria-pressed]="viewed"
-                        [attr.aria-label]="viewedToggleLabel(entry.file.path, viewed)"
-                        [attr.data-testid]="'pr-triage-viewed-' + entry.file.path"
-                        (click)="toggleFileViewed.emit(entry.file.path)"
-                      >
-                        @if (viewed) {
-                          <span aria-hidden="true">✓</span>
-                        }
-                      </button>
-                      <button
-                        type="button"
-                        class="focus-visible:ring-ring flex min-w-0 flex-1 flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
-                        [class]="active ? 'bg-accent/70 text-foreground' : 'hover:bg-accent/40'"
-                        [attr.aria-current]="active ? 'true' : null"
-                        [attr.data-testid]="'pr-triage-file-' + entry.file.path"
-                        [title]="entry.file.path"
-                        (click)="selectFile.emit(entry.file.path)"
-                      >
-                        <span class="truncate font-mono text-xs font-normal">{{
-                          fileName(entry.file.path)
-                        }}</span>
-                        @if (dirName(entry.file.path); as dir) {
-                          <span
-                            class="text-muted-foreground truncate font-mono text-[11px] font-normal"
-                            >{{ dir }}</span
-                          >
-                        }
-                        <div class="flex items-center justify-between gap-1.5">
-                          <span class="flex items-center gap-1">
-                            @if (entry.badge; as badge) {
-                              <span
-                                hlmBadge
-                                variant="outline"
-                                class="px-1.5 py-0 text-[10px] font-normal"
-                                [attr.data-testid]="'pr-triage-badge-' + badge"
-                                >{{ badgeLabel(badge) }}</span
-                              >
-                            }
-                          </span>
-                          <span class="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
-                            <span class="text-diff-add">+{{ entry.file.additions }}</span>
-                            <span class="text-diff-del">−{{ entry.file.deletions }}</span>
-                          </span>
-                        </div>
-                      </button>
-                    </li>
+                    <ng-container
+                      *ngTemplateOutlet="
+                        fileRow;
+                        context: { $implicit: entry, badgeVariant: 'outline', showTooLarge: false }
+                      "
+                    />
                   }
                 </ul>
               }
@@ -250,6 +139,75 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
         </div>
       }
     </div>
+
+    <ng-template #fileRow let-entry let-badgeVariant="badgeVariant" let-showTooLarge="showTooLarge">
+      @let active = activeFilePath() === entry.file.path;
+      @let viewed = viewedPaths().has(entry.file.path);
+      <li class="flex items-start gap-1" [class.opacity-60]="viewed">
+        <button
+          type="button"
+          class="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1.5 flex size-4 shrink-0 items-center justify-center rounded border text-[10px] transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
+          [class]="
+            viewed
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border/80 bg-background'
+          "
+          [attr.aria-pressed]="viewed"
+          [attr.aria-label]="viewedToggleLabel(entry.file.path, viewed)"
+          [attr.data-testid]="'pr-triage-viewed-' + entry.file.path"
+          (click)="toggleFileViewed.emit(entry.file.path)"
+        >
+          @if (viewed) {
+            <span aria-hidden="true">✓</span>
+          }
+        </button>
+        <button
+          type="button"
+          class="focus-visible:ring-ring flex min-w-0 flex-1 flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97]"
+          [class]="active ? 'bg-accent/70 text-foreground' : 'hover:bg-accent/40'"
+          [attr.aria-current]="active ? 'true' : null"
+          [attr.data-testid]="'pr-triage-file-' + entry.file.path"
+          [title]="entry.file.path"
+          (click)="selectFile.emit(entry.file.path)"
+        >
+          <span class="truncate font-mono text-xs font-normal">{{
+            fileName(entry.file.path)
+          }}</span>
+          @if (dirName(entry.file.path); as dir) {
+            <span class="text-muted-foreground truncate font-mono text-[11px] font-normal">{{
+              dir
+            }}</span>
+          }
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="flex items-center gap-1">
+              @if (entry.badge; as badge) {
+                <span
+                  hlmBadge
+                  [variant]="badgeVariant"
+                  class="px-1.5 py-0 text-[10px] font-normal"
+                  [attr.data-testid]="'pr-triage-badge-' + badge"
+                  >{{ badgeLabel(badge) }}</span
+                >
+              }
+              @if (showTooLarge && isTooLarge(entry.file.path)) {
+                <span
+                  hlmBadge
+                  variant="outline"
+                  class="px-1.5 py-0 text-[10px] font-normal"
+                  data-testid="pr-triage-badge-too-large"
+                  i18n
+                  >Too large</span
+                >
+              }
+            </span>
+            <span class="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
+              <span class="text-diff-add">+{{ entry.file.additions }}</span>
+              <span class="text-diff-del">−{{ entry.file.deletions }}</span>
+            </span>
+          </div>
+        </button>
+      </li>
+    </ng-template>
   `,
 })
 export class PrTriageSidebar {

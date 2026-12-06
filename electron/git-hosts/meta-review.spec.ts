@@ -1,8 +1,9 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer, Path } from 'effect';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { layerNodeReadFileSystem } from '../store/fs';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import { Timestamp } from '../../src/shared/projects/projects.rpc';
 import {
@@ -114,7 +115,9 @@ describe('meta-review prompt builder & decoder', () => {
         writeFileSync(join(dir, 'CODING_STANDARDS.md'), 'A'.repeat(MAX_REPO_RULE_BYTES + 500));
         writeFileSync(join(dir, 'AGENTS.md'), '# Project rules\nUse Effect 4.');
 
-        const excerpts = yield* readRepoRulesExcerpts(dir);
+        const excerpts = yield* readRepoRulesExcerpts(dir).pipe(
+          Effect.provide(Layer.merge(layerNodeReadFileSystem, Path.layer)),
+        );
 
         expect(excerpts).toHaveLength(2);
         expect(excerpts[0]?.fileName).toBe('CODING_STANDARDS.md');

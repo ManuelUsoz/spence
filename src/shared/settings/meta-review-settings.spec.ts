@@ -102,4 +102,19 @@ describe('resolveMetaReviewSettings', () => {
     expect(resolved.autoRunOnOpen).toBe(true);
     expect(resolved.customInstructions).toBe('');
   });
+
+  it('falls back to globalSettings.pullRequests.draftingAgent when metaReview.agentId is unset', () => {
+    const { metaReview: _omit, ...withoutMetaReview } = DEFAULT_PULL_REQUEST_SETTINGS;
+    const resolved = resolveMetaReviewSettings(
+      {
+        pullRequests: {
+          ...withoutMetaReview,
+          draftingAgent: 'codex',
+        },
+      },
+      undefined,
+    );
+
+    expect(resolved.agentId).toBe('codex');
+  });
 });

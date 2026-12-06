@@ -1,6 +1,4 @@
-import { Effect, Option, Schema } from 'effect';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { Effect, FileSystem, Option, Path, Schema } from 'effect';
 import type { AgentId, Effort } from '../../src/shared/agents/agents.rpc';
 import type { Timestamp } from '../../src/shared/projects/projects.rpc';
 import { triageDiffFiles } from '../../src/shared/pull-requests/diff-triage';
@@ -80,12 +78,14 @@ const truncateUtf8 = (text: string, maxBytes: number): { text: string; truncated
 /** Reads bounded excerpts of `CODING_STANDARDS.md` and/or `AGENTS.md` from a Project root if present. */
 export const readRepoRulesExcerpts = Effect.fnUntraced(function* (
   projectPath: string,
-): Effect.fn.Return<ReadonlyArray<RepoRuleExcerpt>> {
+): Effect.fn.Return<ReadonlyArray<RepoRuleExcerpt>, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const excerpts: RepoRuleExcerpt[] = [];
   for (const fileName of REPO_RULE_FILES) {
-    const content = yield* Effect.tryPromise(() =>
-      readFile(join(projectPath, fileName), 'utf8'),
-    ).pipe(Effect.catch(() => Effect.succeed(null)));
+    const content = yield* fs
+      .readFileString(path.join(projectPath, fileName))
+      .pipe(Effect.catch(() => Effect.succeed(null)));
     if (content === null) continue;
     const trimmed = content.trim();
     if (trimmed.length === 0) continue;
