@@ -5,6 +5,7 @@ import type {
   MetaReviewFinding,
   MetaReviewFindingCategory,
   MetaReviewFindingSeverity,
+  MetaReviewFindingStatus,
 } from '../../../shared/pull-requests/meta-review';
 
 @Component({
@@ -15,8 +16,10 @@ import type {
   template: `
     <article
       class="border-border/60 bg-muted/30 space-y-1.5 rounded-md border px-3 py-2.5 font-sans text-xs whitespace-normal"
+      [class.opacity-75]="finding().status === 'resolved'"
       [attr.data-finding-id]="finding().id"
       [attr.data-finding-severity]="finding().severity"
+      [attr.data-finding-status]="finding().status"
     >
       <div class="flex flex-wrap items-center gap-1.5">
         <span
@@ -34,6 +37,14 @@ import type {
           data-testid="pr-finding-category"
         >
           {{ categoryLabel(finding().category) }}
+        </span>
+        <span
+          hlmBadge
+          [variant]="statusVariant(finding().status)"
+          class="px-1.5 py-0 text-[10px] font-normal"
+          data-testid="pr-finding-status"
+        >
+          {{ statusLabel(finding().status) }}
         </span>
         @if (finding().anchor; as anchor) {
           <span class="text-muted-foreground font-mono text-[11px] tabular-nums">
@@ -136,6 +147,30 @@ export class PrFindingCard {
         return $localize`Maintainability`;
       case 'testing':
         return $localize`Testing`;
+    }
+  }
+
+  protected statusVariant(
+    status: MetaReviewFindingStatus,
+  ): 'default' | 'secondary' | 'destructive' | 'outline' {
+    switch (status) {
+      case 'new':
+        return 'default';
+      case 'still-open':
+        return 'secondary';
+      case 'resolved':
+        return 'outline';
+    }
+  }
+
+  protected statusLabel(status: MetaReviewFindingStatus): string {
+    switch (status) {
+      case 'new':
+        return $localize`New`;
+      case 'still-open':
+        return $localize`Still open`;
+      case 'resolved':
+        return $localize`Resolved`;
     }
   }
 }

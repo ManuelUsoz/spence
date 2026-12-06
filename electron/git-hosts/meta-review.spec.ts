@@ -6,10 +6,13 @@ import { join } from 'node:path';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import { Timestamp } from '../../src/shared/projects/projects.rpc';
 import {
+  CommentId,
   PullRequestNumber,
+  ReviewThreadId,
   type PullRequestDiff,
   type PullRequestDiffFile,
 } from '../../src/shared/pull-requests/pull-requests.rpc';
+import type { MetaReviewRecord } from '../../src/shared/pull-requests/meta-review';
 import {
   buildMetaReviewPrompt,
   buildSingleFileMetaReviewPrompt,
@@ -273,5 +276,174 @@ describe('meta-review prompt builder & decoder', () => {
     expect(merged.files[0]?.skippedReason).toBeUndefined();
     expect(merged.files[0]?.brief).toBe('Introduces feature flag.');
     expect(merged.files[0]?.findings[0]?.title).toBe('Document flag');
+  });
+
+  it('includes prior findings, human review activity since generatedAt, and commit delta on re-review', () => {
+    const previousReview: MetaReviewRecord = {
+      headSha: 'old1111',
+      generatedAt: Timestamp.make(1_700_000_000_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      summary: {
+        overview: 'Initial pass found a missing null guard.',
+        riskLevel: 'medium',
+        verificationChecklist: ['Check null guard'],
+      },
+      files: [
+        {
+          path: 'src/service.ts',
+          priority: 'needs-review',
+          brief: 'Core service logic.',
+          findings: [
+            {
+              id: 'finding-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'new',
+              title: 'Missing null guard',
+              explanation: 'Value may be undefined when cache misses.',
+              anchor: { side: 'RIGHT', startLine: 10, endLine: 12 },
+            },
+          ],
+        },
+      ],
+    };
+
+    const built = buildMetaReviewPrompt({
+      detail: {
+        ...detail,
+        headSha: 'new2222',
+        reviewThreads: [
+          {
+            id: ReviewThreadId.make('t-recent'),
+            path: 'src/service.ts',
+            line: 10,
+            startLine: null,
+            side: 'RIGHT',
+            isResolved: true,
+            isOutdated: false,
+            comments: [
+              {
+                id: CommentId.make('c-1'),
+                author: { login: 'alice', displayName: 'Alice', avatarUrl: null },
+                body: 'Fixed the null guard in the latest commit.',
+                createdAt: Timestamp.make(1_700_000_050_000),
+                updatedAt: Timestamp.make(1_700_000_050_000),
+                url: 'https://github.com/acme/spence/pull/42#discussion_r1',
+              },
+            ],
+          },
+          {
+            id: ReviewThreadId.make('t-old'),
+            path: 'src/other.ts',
+            line: 4,
+            startLine: null,
+            side: 'RIGHT',
+            isResolved: false,
+            isOutdated: false,
+            comments: [
+              {
+                id: CommentId.make('c-old'),
+                author: { login: 'bob', displayName: 'Bob', avatarUrl: null },
+                body: 'Old unresolved comment before previous review.',
+                createdAt: Timestamp.make(1_699_999_000_000),
+                updatedAt: Timestamp.make(1_699_999_000_000),
+                url: 'https://github.com/acme/spence/pull/42#discussion_r2',
+              },
+            ],
+          },
+        ],
+        comments: [
+          {
+            id: CommentId.make('pr-c-new'),
+            author: { login: 'carol', displayName: 'Carol', avatarUrl: null },
+            body: 'Please also check retry backoff.',
+            createdAt: Timestamp.make(1_700_000_060_000),
+            updatedAt: Timestamp.make(1_700_000_060_000),
+            url: 'https://github.com/acme/spence/pull/42#issuecomment-1',
+          },
+        ],
+      },
+      diff: makeDiff([makeFile('src/service.ts', 'if (!val) return null;')]),
+      previousReview,
+      commitDelta: 'diff --git a/src/service.ts b/src/service.ts\n+if (!val) return null;',
+    });
+
+    expect(built.promptText).toContain('## Previous Meta-review (Incremental Re-review)');
+    expect(built.promptText).toContain('Previous Head SHA: old1111');
+    expect(built.promptText).toContain('[finding-1]');
+    expect(built.promptText).toContain('Missing null guard');
+    expect(built.promptText).toContain('## Human Review Activity Since Last Review');
+    expect(built.promptText).toContain('Thread (resolved) src/service.ts:L10');
+    expect(built.promptText).toContain('Fixed the null guard in the latest commit.');
+    expect(built.promptText).toContain('PR comment by carol: Please also check retry backoff.');
+    expect(built.promptText).not.toContain('Old unresolved comment before previous review.');
+    expect(built.promptText).toContain('## Commit Delta (old1111..new2222)');
+    expect(built.promptText).toContain('sinceLastReview');
+    expect(built.promptText).toContain('"resolved"');
+    expect(built.promptText).toContain('"still-open"');
+  });
+
+  it('decodes incremental re-review reply with previousHeadSha, sinceLastReview, and finding statuses', () => {
+    const reply = JSON.stringify({
+      summary: {
+        overview: 'Updated review after null guard fix.',
+        riskLevel: 'low',
+        verificationChecklist: ['Run unit tests'],
+        sinceLastReview: 'Resolved the null guard warning; added one new suggestion.',
+      },
+      files: [
+        {
+          path: 'src/service.ts',
+          priority: 'needs-review',
+          brief: 'Null guard added.',
+          findings: [
+            {
+              id: 'finding-1',
+              severity: 'warning',
+              category: 'correctness',
+              status: 'resolved',
+              title: 'Missing null guard',
+              explanation: 'Now guarded before dereference.',
+            },
+            {
+              id: 'finding-2',
+              severity: 'suggestion',
+              category: 'maintainability',
+              status: 'still-open',
+              title: 'Extract helper',
+              explanation: 'Still duplicated across handlers.',
+            },
+            {
+              id: 'finding-3',
+              severity: 'note',
+              category: 'testing',
+              status: 'new',
+              title: 'Add edge-case test',
+              explanation: 'Cover empty cache branch.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const record = decodeMetaReviewReply(reply, {
+      headSha: 'new2222',
+      previousHeadSha: 'old1111',
+      generatedAt: Timestamp.make(1_700_000_100_000),
+      agentId: AgentId.make('claude'),
+      model: 'claude-sonnet-4',
+      overflowPaths: [],
+    });
+
+    expect(record.previousHeadSha).toBe('old1111');
+    expect(record.summary.sinceLastReview).toBe(
+      'Resolved the null guard warning; added one new suggestion.',
+    );
+    expect(record.files[0]?.findings.map((f) => f.status)).toEqual([
+      'resolved',
+      'still-open',
+      'new',
+    ]);
   });
 });

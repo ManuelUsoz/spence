@@ -14,7 +14,7 @@ export type MetaReviewLoadState =
   | { readonly status: 'loading' }
   | { readonly status: 'running' }
   | { readonly status: 'failed'; readonly detail: string }
-  | { readonly status: 'loaded'; readonly record: MetaReviewRecord };
+  | { readonly status: 'loaded'; readonly record: MetaReviewRecord; readonly stale?: boolean };
 
 @Component({
   selector: 'app-pr-meta-review-summary',
@@ -167,6 +167,49 @@ export type MetaReviewLoadState =
                 @if (state(); as loadedState) {
                   @if (loadedState.status === 'loaded') {
                     <div class="space-y-3" data-testid="pr-meta-review-content">
+                      @if (loadedState.stale) {
+                        <div
+                          class="border-border/60 bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                          data-testid="pr-meta-review-stale-banner"
+                        >
+                          <span class="text-muted-foreground">
+                            <span i18n>New commits since this review</span>
+                            <span class="text-muted-foreground/70 mx-1">·</span>
+                            <span class="font-mono text-xs">{{
+                              loadedState.record.headSha.slice(0, 7)
+                            }}</span>
+                          </span>
+                          @if (enabled()) {
+                            <button
+                              hlmBtn
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              class="transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+                              data-testid="pr-meta-review-rerun"
+                              (click)="runReview.emit()"
+                              i18n
+                            >
+                              Re-review
+                            </button>
+                          }
+                        </div>
+                      }
+
+                      @if (loadedState.record.summary.sinceLastReview; as sinceLast) {
+                        <div
+                          class="border-border/60 bg-muted/30 space-y-1 rounded-md border px-3 py-2 text-xs"
+                          data-testid="pr-meta-review-since-last"
+                        >
+                          <h4 class="text-muted-foreground text-xs font-medium" i18n>
+                            Since last review
+                          </h4>
+                          <p class="text-foreground leading-relaxed whitespace-pre-wrap">
+                            {{ sinceLast }}
+                          </p>
+                        </div>
+                      }
+
                       <p
                         class="text-foreground leading-relaxed whitespace-pre-wrap"
                         data-testid="pr-meta-review-overview"
