@@ -154,6 +154,8 @@ const runAutoArchive = <A, E, R>(options: {
         clearIssueAttachments: () => Effect.die('unused'),
         issueDraftRefs: Effect.die('unused'),
         attachCrossDeviceTools: () => Effect.die('unused'),
+        workersGraph: () => Stream.empty,
+        getStep: () => Effect.die('getStep unused'),
       });
 
       const layer = layerAutoArchive.pipe(

@@ -1130,6 +1130,76 @@ export const HandoffResult = Schema.Union([
 ]).annotate({ identifier: 'HandoffResult' });
 export type HandoffResult = typeof HandoffResult.Type;
 
+export const WorkerGraphStatus = Schema.Literals([
+  'running',
+  'requiresAction',
+  'done',
+  'failed',
+  'cancelled',
+]).annotate({ identifier: 'WorkerGraphStatus' });
+export type WorkerGraphStatus = typeof WorkerGraphStatus.Type;
+
+/** Slim Step summary streamed in `Session.workersGraph` (omits heavy tool outputs and diffs). */
+export const WorkerGraphStep = Schema.Struct({
+  stepId: StepId,
+  turnId: TurnId,
+  kind: StepKind,
+  label: Schema.String,
+  status: StepStatus,
+  startedAt: Schema.optionalKey(Timestamp),
+  endedAt: Schema.optionalKey(Timestamp),
+  hasPendingPermission: Schema.optionalKey(Schema.Boolean),
+}).annotate({ identifier: 'WorkerGraphStep' });
+export type WorkerGraphStep = typeof WorkerGraphStep.Type;
+
+/** Turn anchor in the Parent Session off which Worker branches fork. */
+export const WorkerGraphTurnAnchor = Schema.Struct({
+  turnId: TurnId,
+  label: Schema.String,
+  startedAt: Timestamp,
+  endedAt: Schema.optionalKey(Timestamp),
+}).annotate({ identifier: 'WorkerGraphTurnAnchor' });
+export type WorkerGraphTurnAnchor = typeof WorkerGraphTurnAnchor.Type;
+
+/** One Worker branch in the Parent Session's Workers branch graph. */
+export const WorkerGraphBranch = Schema.Struct({
+  sessionId: SessionId,
+  parentSessionId: SessionId,
+  parentTurnId: Schema.optionalKey(TurnId),
+  title: Schema.String,
+  agentId: Schema.optionalKey(AgentId),
+  agentName: Schema.optionalKey(Schema.String),
+  modelName: Schema.optionalKey(Schema.String),
+  status: WorkerGraphStatus,
+  createdAt: Timestamp,
+  startedAt: Schema.optionalKey(Timestamp),
+  endedAt: Schema.optionalKey(Timestamp),
+  contextUsage: Schema.optionalKey(ContextUsage),
+  nestedWorkerCount: Schema.Number,
+  steps: Schema.Array(WorkerGraphStep),
+}).annotate({ identifier: 'WorkerGraphBranch' });
+export type WorkerGraphBranch = typeof WorkerGraphBranch.Type;
+
+/** Streamed snapshot and incremental deltas for `Session.workersGraph`. */
+export const WorkersGraphEvent = Schema.Union([
+  Schema.TaggedStruct('Snapshot', {
+    sessionId: SessionId,
+    turns: Schema.Array(WorkerGraphTurnAnchor),
+    workers: Schema.Array(WorkerGraphBranch),
+  }),
+  Schema.TaggedStruct('WorkerUpsert', {
+    worker: WorkerGraphBranch,
+  }),
+  Schema.TaggedStruct('StepUpsert', {
+    workerSessionId: SessionId,
+    step: WorkerGraphStep,
+  }),
+  Schema.TaggedStruct('WorkerRemoved', {
+    workerSessionId: SessionId,
+  }),
+]).annotate({ identifier: 'WorkersGraphEvent' });
+export type WorkersGraphEvent = typeof WorkersGraphEvent.Type;
+
 export const SessionsRpcs = RpcGroup.make(
   Rpc.make('Session.changes', { success: SessionChange, stream: true }),
   Rpc.make('Session.list', {
@@ -1331,6 +1401,23 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make('Session.listHandoffAttempts', {
     payload: { sessionId: SessionId },
     success: Schema.Array(HandoffAttempt),
+    error: SessionError,
+  }),
+  /**
+   * Streams a Session's Workers branch graph: an initial `Snapshot` followed by lightweight
+   * incremental deltas carrying Worker metadata, lifecycle status, Context usage, nested Worker
+   * count, and slim Step summaries (omitting heavy tool outputs and diffs).
+   */
+  Rpc.make('Session.workersGraph', {
+    payload: { sessionId: SessionId },
+    success: WorkersGraphEvent,
+    error: SessionError,
+    stream: true,
+  }),
+  /** Fetches the full `Step` payload on demand (used by the Workers bottom Step inspector). */
+  Rpc.make('Session.getStep', {
+    payload: { sessionId: SessionId, stepId: StepId },
+    success: Step,
     error: SessionError,
   }),
 );

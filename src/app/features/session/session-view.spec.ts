@@ -356,6 +356,8 @@ const handlers = (served: Served) => {
           ? served.executeHandoffEffect()
           : Effect.die('not served in this spec'),
       'Session.listHandoffAttempts': () => Effect.succeed(served.handoffAttempts),
+      'Session.workersGraph': () => Stream.empty,
+      'Session.getStep': () => Effect.die('Session.getStep unused'),
     }),
     ...(served.agents === undefined
       ? []
@@ -3637,6 +3639,8 @@ describe('SessionView', () => {
           'Session.revalidateHandoff': () => Effect.die('unused'),
           'Session.executeHandoff': () => Effect.die('unused'),
           'Session.listHandoffAttempts': () => Effect.succeed([]),
+          'Session.workersGraph': () => Stream.empty,
+          'Session.getStep': () => Effect.die('Session.getStep unused'),
         }),
         AgentsRpcs.toLayer({
           'Agents.list': () => Effect.succeed([]),
@@ -4960,6 +4964,8 @@ describe('SessionView', () => {
           'Session.revalidateHandoff': () => Effect.die('unused'),
           'Session.executeHandoff': () => Effect.die('unused'),
           'Session.listHandoffAttempts': () => Effect.succeed([]),
+          'Session.workersGraph': () => Stream.empty,
+          'Session.getStep': () => Effect.die('Session.getStep unused'),
           'Session.archive': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.die('unused'),
           'Session.countWorkers': () => Effect.die('unused'),
@@ -5288,6 +5294,8 @@ describe('SessionView', () => {
           'Session.revalidateHandoff': () => Effect.die('unused'),
           'Session.executeHandoff': () => Effect.die('unused'),
           'Session.listHandoffAttempts': () => Effect.succeed([]),
+          'Session.workersGraph': () => Stream.empty,
+          'Session.getStep': () => Effect.die('Session.getStep unused'),
           'Session.events': () => Stream.make(liveWith()).pipe(Stream.concat(Stream.never)),
           'Session.getComposer': () => Effect.succeed({ text: '', images: [] }),
           'Session.setComposer': () => Effect.void,

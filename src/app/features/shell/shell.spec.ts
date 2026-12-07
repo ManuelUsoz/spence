@@ -531,6 +531,8 @@ const desktopLayer = (options: DesktopFixtureOptions = {}) => {
         'Session.revalidateHandoff': () => Effect.die('unused'),
         'Session.executeHandoff': () => Effect.die('unused'),
         'Session.listHandoffAttempts': () => Effect.die('unused'),
+        'Session.workersGraph': () => Stream.empty,
+        'Session.getStep': () => Effect.die('Session.getStep unused'),
         'Session.events': () =>
           options.referenceTest === undefined
             ? Stream.empty

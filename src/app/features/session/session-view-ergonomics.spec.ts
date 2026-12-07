@@ -102,6 +102,8 @@ describe('SessionView Chat & Composer ergonomics', () => {
           'Session.revalidateHandoff': () => Effect.die('unused'),
           'Session.executeHandoff': () => Effect.die('unused'),
           'Session.listHandoffAttempts': () => Effect.succeed([]),
+          'Session.workersGraph': () => Stream.empty,
+          'Session.getStep': () => Effect.die('Session.getStep unused'),
           'Session.setTabs': () => Effect.void,
           'Session.restoreTabs': () => Effect.succeed(null),
         }),

@@ -20,6 +20,7 @@ import {
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { FlowPaneState, STEP_DETAILS_VIEW } from '../../core/flow-pane';
+import { Tabs } from '../../core/tabs';
 import {
   applySessionFlowEvent,
   emptySessionFlow,
@@ -315,6 +316,7 @@ const describeContextUsage = (
 export class FlowPane {
   private readonly runtime = inject(EffectRuntime);
   private readonly flowPane = inject(FlowPaneState);
+  private readonly tabs = inject(Tabs);
   protected readonly stepDetailsView = inject(STEP_DETAILS_VIEW);
 
   readonly sessionId = input.required<SessionId>();
@@ -445,6 +447,14 @@ export class FlowPane {
   }
 
   protected onSessionPillClick(pillId: string): void {
+    if (pillId.startsWith('worker:')) {
+      const workerId = pillId.slice('worker:'.length);
+      const worker = this.state().workers.find((w) => w.sessionId === workerId);
+      if (worker !== undefined) {
+        this.tabs.openWorkersPanel(this.sessionId(), undefined, undefined, worker.sessionId);
+        return;
+      }
+    }
     const turn = this.state().turns.find((t) => t.turnId === pillId);
     if (turn === undefined) return;
     this.flowPane.openTurn(this.sessionId(), turn.turnId);

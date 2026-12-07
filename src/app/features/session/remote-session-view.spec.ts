@@ -138,6 +138,8 @@ const layer = (served: Served) =>
         'Session.revalidateHandoff': () => Effect.die('unused'),
         'Session.executeHandoff': () => Effect.die('unused'),
         'Session.listHandoffAttempts': () => Effect.succeed([]),
+        'Session.workersGraph': () => Stream.empty,
+        'Session.getStep': () => Effect.die('Session.getStep unused'),
       }),
     ),
   );
@@ -366,6 +368,8 @@ describe('A Remote Session', () => {
           'Session.revalidateHandoff': () => Effect.die('unused'),
           'Session.executeHandoff': () => Effect.die('unused'),
           'Session.listHandoffAttempts': () => Effect.succeed([]),
+          'Session.workersGraph': () => Stream.empty,
+          'Session.getStep': () => Effect.die('Session.getStep unused'),
         }),
         AgentsRpcs.toLayer({
           'Agents.list': () => Effect.succeed([]),

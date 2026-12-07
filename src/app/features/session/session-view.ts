@@ -2210,7 +2210,7 @@ function greetingFor(hour: number): string {
             hlmDropdownMenuItem
             class="h-auto items-start justify-start gap-2.5 py-2 text-start"
             data-testid="workers-line-item"
-            (triggered)="openWorker(worker.sessionId, worker.title)"
+            (triggered)="openWorkerInGraph(worker.sessionId)"
           >
             <app-agent-tile
               [agentId]="worker.agentId ?? ''"
@@ -4800,6 +4800,15 @@ export class SessionView implements OnInit {
       this.sessionId(),
       this.paneId() ?? undefined,
       this.projectId() ?? undefined,
+    );
+  }
+
+  protected openWorkerInGraph(workerSessionId: SessionId): void {
+    this.tabs.openWorkersPanel(
+      this.sessionId(),
+      this.paneId() ?? undefined,
+      this.projectId() ?? undefined,
+      workerSessionId,
     );
   }
 

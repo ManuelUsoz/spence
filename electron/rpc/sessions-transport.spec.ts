@@ -19,6 +19,8 @@ import {
   TurnId,
   type SessionStreamItem,
   type SessionSummary,
+  type Step,
+  type WorkersGraphEvent,
 } from '../../src/shared/sessions/sessions.rpc';
 import { clientPort, serverPort } from './ipc-fakes';
 import { layerIpcServer, RpcPortHandoff } from './ipc-server';
@@ -265,6 +267,68 @@ const layerHandlers = SessionsRpcs.toLayer({
       ...(kind === 'fork' ? { forkSessionId: failSessionId } : {}),
     }),
   'Session.listHandoffAttempts': () => Effect.succeed([]),
+  'Session.workersGraph': ({ sessionId: target }) =>
+    Stream.fromIterable<WorkersGraphEvent>([
+      {
+        _tag: 'Snapshot',
+        sessionId: target,
+        turns: [{ turnId, label: 'Run tests', startedAt: 100, endedAt: 500 }],
+        workers: [
+          {
+            sessionId: confirmSessionId,
+            parentSessionId: target,
+            parentTurnId: turnId,
+            title: 'Lint worker',
+            agentId: AgentId.make('fake'),
+            agentName: 'Fake',
+            modelName: 'Model A',
+            status: 'running',
+            createdAt: 120,
+            startedAt: 125,
+            contextUsage: { _tag: 'reported', used: 4_000, capacity: 100_000 },
+            nestedWorkerCount: 1,
+            steps: [
+              {
+                stepId: StepId.make('w-step-1'),
+                turnId,
+                kind: 'execute',
+                label: 'npm run lint',
+                status: 'running',
+                startedAt: 130,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        _tag: 'StepUpsert',
+        workerSessionId: confirmSessionId,
+        step: {
+          stepId: StepId.make('w-step-1'),
+          turnId,
+          kind: 'execute',
+          label: 'npm run lint',
+          status: 'done',
+          startedAt: 130,
+          endedAt: 200,
+        },
+      },
+    ]),
+  'Session.getStep': ({ stepId }) =>
+    Effect.succeed<Step>({
+      _tag: 'Step',
+      id: stepId,
+      turnId,
+      title: 'npm run lint',
+      kind: 'execute',
+      status: 'done',
+      files: ['src/index.ts'],
+      diffs: [],
+      output: '0 errors',
+      startedAt: 130,
+      endedAt: 200,
+      exitCode: 0,
+    }),
 });
 
 /** A page load: a fresh port pair and a new client against the running server. */
@@ -380,6 +444,28 @@ describe('Session.events over the MessagePort transport', () => {
       const client = yield* connect();
       const listed = yield* client['Session.list']({ projectId: ProjectId.make('project-1') });
       expect(listed).toEqual(listedSummaries);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('round-trips Session.workersGraph stream and Session.getStep unary RPC', () =>
+    Effect.gen(function* () {
+      const connect = yield* startServer();
+      const client = yield* connect();
+      const events = yield* client['Session.workersGraph']({ sessionId }).pipe(
+        Stream.runCollect,
+        Effect.timeout('5 seconds'),
+      );
+      expect(events).toHaveLength(2);
+      expect(events[0]?._tag).toBe('Snapshot');
+      expect(events[1]?._tag).toBe('StepUpsert');
+
+      const step = yield* client['Session.getStep']({
+        sessionId: confirmSessionId,
+        stepId: StepId.make('w-step-1'),
+      });
+      expect(step.id).toBe(StepId.make('w-step-1'));
+      expect(step.output).toBe('0 errors');
+      expect(step.exitCode).toBe(0);
     }).pipe(Effect.scoped),
   );
 });
