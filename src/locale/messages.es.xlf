@@ -1001,6 +1001,14 @@
         <source>Close Flow</source>
         <target state="translated">Cerrar Flujo</target>
       </trans-unit>
+      <trans-unit id="3843289352179329824" datatype="html">
+        <source>Remote device offline</source>
+        <target>Dispositivo remoto sin conexión</target>
+      </trans-unit>
+      <trans-unit id="5621794400816142810" datatype="html">
+        <source>Could not load Flow.</source>
+        <target state="translated">No se pudo cargar el Flujo.</target>
+      </trans-unit>
       <trans-unit id="1618865828945173244" datatype="html">
         <source>No steps yet</source>
         <target state="translated">Sin pasos todavía</target>
@@ -3494,10 +3502,6 @@
         <source><x id="INTERPOLATION" equiv-text="{{ workers().length }}"/> total</source>
         <target><x id="INTERPOLATION" equiv-text="{{ workers().length }}"/> en total</target>
       </trans-unit>
-      <trans-unit id="3843289352179329824" datatype="html">
-        <source>Remote device offline</source>
-        <target>Dispositivo remoto sin conexión</target>
-      </trans-unit>
       <trans-unit id="1406916010154976704" datatype="html">
         <source>Could not load Workers graph.</source>
         <target>No se pudo cargar el grafo de Workers.</target>
@@ -3518,9 +3522,21 @@
         <source><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> nested</source>
         <target><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> anidados</target>
       </trans-unit>
+      <trans-unit id="8466639946797025553" datatype="html">
+        <source>Could not load nested Workers.</source>
+        <target state="translated">No se pudieron cargar los Workers anidados.</target>
+      </trans-unit>
       <trans-unit id="7571734268100270555" datatype="html">
         <source>Loading nested workers…</source>
         <target>Cargando Workers anidados…</target>
+      </trans-unit>
+      <trans-unit id="1952246277097388551" datatype="html">
+        <source>No nested workers.</source>
+        <target state="translated">Sin Workers anidados.</target>
+      </trans-unit>
+      <trans-unit id="3522434918590536947" datatype="html">
+        <source>Could not load step details.</source>
+        <target state="translated">No se pudieron cargar los detalles del paso.</target>
       </trans-unit>
       <trans-unit id="1142135261054477134" datatype="html">
         <source><x id="PH" equiv-text="worker.title"/>. Open Worker session</source>
