@@ -6,13 +6,16 @@ import { Timestamp } from '../../../shared/projects/projects.rpc';
 import {
   CompactionId,
   MessageId,
+  PermissionRequestId,
   SessionId,
   SessionsRpcs,
+  StepId,
   TurnId,
   type SessionStreamItem,
 } from '../../../shared/sessions/sessions.rpc';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
+import { FlowPaneState } from '../../core/flow-pane';
 import { FlowPane } from './flow-pane';
 
 const sid = SessionId.make('session-flow-1');
@@ -188,5 +191,137 @@ describe('FlowPane', () => {
 
     const contextStrip = fixture.nativeElement.querySelector('[data-testid="flow-context-strip"]');
     expect(contextStrip?.textContent).toContain('50k / 200k (25%)');
+  });
+
+  it('drills into Turn flow on Turn pill click, opens Step inspector (pausing Follow live), and jumps on Permission gate click', async () => {
+    const stepId = StepId.make('step-run-1');
+    const permId = PermissionRequestId.make('perm-run-1');
+    const items: ReadonlyArray<SessionStreamItem> = [
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 1,
+          at: ts(1_000),
+          item: {
+            _tag: 'TurnStarted',
+            turnId: t1,
+            agentId: AgentId.make('claude'),
+            model: 'sonnet-4',
+            permissionMode: 'ask',
+          },
+        },
+      },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 2,
+          at: ts(1_500),
+          item: {
+            _tag: 'Step',
+            id: stepId,
+            turnId: t1,
+            title: 'npm test',
+            kind: 'execute',
+            status: 'running',
+            files: [],
+            diffs: [],
+            output: 'running…',
+            startedAt: ts(1_500),
+          },
+        },
+      },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 3,
+          at: ts(1_600),
+          item: {
+            _tag: 'PermissionRequest',
+            id: permId,
+            turnId: t1,
+            stepId,
+            options: [],
+            state: { _tag: 'pending' },
+          },
+        },
+      },
+      {
+        _tag: 'Live',
+        state: {
+          agentStatus: 'ready',
+          status: 'working',
+          runningTurn: t1,
+          options: { permissionMode: 'ask' },
+          commands: [],
+          queue: [],
+          title: { autoIsPlaceholder: true },
+          commandsLoaded: true,
+          canAttachImages: false,
+          imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+        },
+      },
+    ];
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [
+        { provide: DESKTOP_LAYER, useValue: makeSessionEventsLayer(Stream.fromIterable(items)) },
+      ],
+    });
+
+    const flowPane = TestBed.inject(FlowPaneState);
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+
+    // Click Turn pill in Session flow -> drills into Turn flow
+    const turnPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${t1}"]`,
+    ) as HTMLButtonElement | null;
+    expect(turnPill).not.toBeNull();
+    turnPill?.click();
+    fixture.detectChanges();
+
+    expect(flowPane.selectedTurnId(sid)).toBe(t1);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="flow-back-to-session"]'),
+    ).not.toBeNull();
+
+    // Enable Follow live, then click Step pill -> opens inspector and pauses Follow live
+    flowPane.setFollowLive(sid, true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="flow-follow-live"]')).toBeNull();
+
+    const stepPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${stepId}"]`,
+    ) as HTMLButtonElement | null;
+    expect(stepPill).not.toBeNull();
+    stepPill?.click();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="flow-step-inspector"]'),
+    ).not.toBeNull();
+    expect(flowPane.isFollowLive(sid)).toBe(false);
+
+    // Follow live pill appears and re-engages followLive on click
+    const followBtn = fixture.nativeElement.querySelector(
+      '[data-testid="flow-follow-live"]',
+    ) as HTMLButtonElement | null;
+    expect(followBtn).not.toBeNull();
+    followBtn?.click();
+    fixture.detectChanges();
+    expect(flowPane.isFollowLive(sid)).toBe(true);
+
+    // Permission gate badge jumps to live Permission prompt
+    const gate = fixture.nativeElement.querySelector(
+      '[data-testid="flow-permission-gate"]',
+    ) as HTMLElement | null;
+    expect(gate).not.toBeNull();
+    gate?.click();
+    fixture.detectChanges();
+    expect(flowPane.permissionJumpRequest()?.permissionId).toBe(permId);
   });
 });

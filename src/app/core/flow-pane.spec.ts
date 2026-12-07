@@ -8,7 +8,7 @@ import {
   type BrowserEvent,
   type BrowserState,
 } from '../../shared/browser/browser.rpc';
-import { SessionId } from '../../shared/sessions/sessions.rpc';
+import { PermissionRequestId, SessionId, TurnId } from '../../shared/sessions/sessions.rpc';
 import { BrowserPaneState } from './browser-pane';
 import { makeDesktopTestLayer } from './desktop-layers';
 import { DESKTOP_LAYER } from './effect-runtime';
@@ -85,5 +85,37 @@ describe('FlowPaneState', () => {
     expect(flow.isOpen(s1)).toBe(false);
     expect(openCalls.some((c) => c.sessionId === s1 && c.open === true)).toBe(true);
     expect(browser).toBeDefined();
+  });
+
+  it('tracks Turn drill-down, followLive, and permission jump requests per Session', () => {
+    const layer = makeDesktopTestLayer(
+      BrowserRpcs.toLayerHandler('Browser.events', () => Stream.empty),
+    );
+    TestBed.configureTestingModule({
+      providers: [{ provide: DESKTOP_LAYER, useValue: layer }],
+    });
+
+    const flow = TestBed.inject(FlowPaneState);
+    const t1 = TurnId.make('t-1');
+    const p1 = PermissionRequestId.make('perm-1');
+
+    expect(flow.selectedTurnId(s1)).toBeNull();
+    expect(flow.isFollowLive(s1)).toBe(false);
+
+    flow.openTurn(s1, t1, { followLive: true });
+    expect(flow.isOpen(s1)).toBe(true);
+    expect(flow.selectedTurnId(s1)).toBe(t1);
+    expect(flow.isFollowLive(s1)).toBe(true);
+    expect(flow.selectedTurnId(s2)).toBeNull();
+
+    flow.setFollowLive(s1, false);
+    expect(flow.isFollowLive(s1)).toBe(false);
+
+    flow.requestJumpToPermission(s1, p1);
+    expect(flow.permissionJumpRequest()).toEqual({ sessionId: s1, permissionId: p1, seq: 1 });
+
+    flow.backToSession(s1);
+    expect(flow.selectedTurnId(s1)).toBeNull();
+    expect(flow.isFollowLive(s1)).toBe(false);
   });
 });

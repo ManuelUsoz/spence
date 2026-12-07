@@ -1,3 +1,4 @@
+import { NgComponentOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -10,16 +11,28 @@ import {
 import { HlmButtonImports } from '@ui/button';
 import { FlowContextHairline, FlowTimeline, FlowTimelineSkeleton } from '@ui/flow-timeline';
 import { Effect, Schedule, Stream } from 'effect';
-import type { ContextUsage, SessionId } from '../../../shared/sessions/sessions.rpc';
+import {
+  PermissionRequestId,
+  TurnId,
+  type ContextUsage,
+  type SessionId,
+  type StepId,
+} from '../../../shared/sessions/sessions.rpc';
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
-import { FlowPaneState } from '../../core/flow-pane';
+import { FlowPaneState, STEP_DETAILS_VIEW } from '../../core/flow-pane';
 import {
   applySessionFlowEvent,
   emptySessionFlow,
   toTimelinePills,
   type SessionFlowState,
 } from './session-flow-model';
+import {
+  applyTurnFlowEvent,
+  buildTurnFlowPills,
+  emptyTurnFlowState,
+  type TurnFlowState,
+} from './turn-flow-model';
 
 const RESUBSCRIBE_AFTER = '500 millis';
 const SKELETON_DELAY_MS = 150;
@@ -62,11 +75,18 @@ const describeContextUsage = (
 };
 
 /**
- * Right-hand **Flow** side pane displaying **Session flow** derived purely from `Session.events`.
+ * Right-hand **Flow** side pane displaying **Session flow** and **Turn flow**
+ * derived purely from `Session.events`.
  */
 @Component({
   selector: 'app-flow-pane',
-  imports: [FlowTimeline, FlowContextHairline, FlowTimelineSkeleton, HlmButtonImports],
+  imports: [
+    NgComponentOutlet,
+    FlowTimeline,
+    FlowContextHairline,
+    FlowTimelineSkeleton,
+    HlmButtonImports,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
@@ -75,11 +95,44 @@ const describeContextUsage = (
       data-testid="flow-pane-header"
     >
       <div class="flex min-w-0 items-center gap-1.5">
-        <span class="text-xs font-medium" i18n>Flow</span>
-        <span class="text-muted-foreground text-xs" aria-hidden="true">·</span>
-        <span class="text-muted-foreground truncate text-xs" i18n>Session</span>
+        @if (selectedTurnId() !== null) {
+          <button
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="text-muted-foreground -ml-1.5 h-6 px-1.5 text-xs font-normal"
+            data-testid="flow-back-to-session"
+            (click)="backToSession()"
+            i18n
+          >
+            ← Session
+          </button>
+          <span class="text-muted-foreground text-xs" aria-hidden="true">·</span>
+          <span class="truncate text-xs font-medium" data-testid="flow-turn-title">
+            {{ selectedTurnTitle() }}
+          </span>
+        } @else {
+          <span class="text-xs font-medium" i18n>Flow</span>
+          <span class="text-muted-foreground text-xs" aria-hidden="true">·</span>
+          <span class="text-muted-foreground truncate text-xs" i18n>Session</span>
+        }
       </div>
       <div class="flex items-center gap-1">
+        @if (showFollowLivePill()) {
+          <button
+            hlmBtn
+            type="button"
+            variant="outline"
+            size="sm"
+            class="h-6 px-2 text-xs font-normal"
+            data-testid="flow-follow-live"
+            (click)="resumeFollowLive()"
+            i18n
+          >
+            Follow live
+          </button>
+        }
         @if (canSwitchToBrowser()) {
           <button
             hlmBtn
@@ -127,6 +180,74 @@ const describeContextUsage = (
         @if (showSkeleton()) {
           <app-flow-timeline-skeleton />
         }
+      } @else if (selectedTurnId() !== null) {
+        @if (turnTimelinePills().length === 0) {
+          <div
+            class="text-muted-foreground flex flex-1 flex-col items-center justify-center px-6 text-center text-xs"
+            data-testid="flow-turn-empty-state"
+          >
+            <p class="text-foreground/80 font-medium" i18n>No steps yet</p>
+            <p class="mt-1 max-w-56" i18n>
+              Steps, thoughts, and workers for this Turn will appear here.
+            </p>
+          </div>
+        } @else {
+          <app-flow-timeline
+            [pills]="turnTimelinePills()"
+            [dividers]="[]"
+            [nowMs]="nowMs()"
+            [live]="isSelectedTurnRunning()"
+            [followLive]="followLive()"
+            (pillClicked)="onTurnPillClick($event)"
+            (gateClicked)="onPermissionGateClick($event)"
+            (userPanned)="onUserPanned()"
+          />
+        }
+
+        @if (inspectedStep(); as step) {
+          <section
+            class="border-border/60 bg-background flex max-h-64 shrink-0 flex-col border-t"
+            data-testid="flow-step-inspector"
+          >
+            <div
+              class="border-border/60 flex h-8 shrink-0 items-center justify-between gap-2 border-b px-3"
+            >
+              <span class="truncate text-xs font-medium" data-testid="flow-step-inspector-title">
+                {{ step.title || step.kind }}
+              </span>
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground size-6"
+                aria-label="Close Step inspector"
+                i18n-aria-label
+                data-testid="flow-step-inspector-close"
+                (click)="closeInspector()"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+            <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+              @if (stepDetailsView) {
+                <ng-container *ngComponentOutlet="stepDetailsView; inputs: inspectedStepInputs()" />
+              }
+            </div>
+          </section>
+        }
       } @else if (pills().length === 0) {
         <div
           class="text-muted-foreground flex flex-1 flex-col items-center justify-center px-6 text-center text-xs"
@@ -143,6 +264,7 @@ const describeContextUsage = (
           [dividers]="state().dividers"
           [nowMs]="nowMs()"
           [live]="isRunning()"
+          (pillClicked)="onSessionPillClick($event)"
         />
       }
     </div>
@@ -164,26 +286,96 @@ const describeContextUsage = (
 export class FlowPane {
   private readonly runtime = inject(EffectRuntime);
   private readonly flowPane = inject(FlowPaneState);
+  protected readonly stepDetailsView = inject(STEP_DETAILS_VIEW);
 
   readonly sessionId = input.required<SessionId>();
   readonly canSwitchToBrowser = input<boolean>(true);
 
   protected readonly state = signal<SessionFlowState>(emptySessionFlow);
+  protected readonly turnState = signal<TurnFlowState>(emptyTurnFlowState);
   protected readonly showSkeleton = signal(false);
   protected readonly nowMs = signal(Date.now());
+  protected readonly expandedGroupIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly inspectedStepId = signal<StepId | null>(null);
+
+  protected readonly selectedTurnId = computed(() =>
+    this.flowPane.selectedTurnId(this.sessionId()),
+  );
+  protected readonly followLive = computed(() => this.flowPane.isFollowLive(this.sessionId()));
 
   protected readonly pills = computed(() => toTimelinePills(this.state().turns));
   protected readonly isRunning = computed(() =>
     this.state().turns.some((turn) => turn.endedAt === null),
   );
+
+  protected readonly selectedTurn = computed(() => {
+    const turnId = this.selectedTurnId();
+    if (turnId === null) return null;
+    return this.state().turns.find((t) => t.turnId === turnId) ?? null;
+  });
+
+  protected readonly selectedTurnTitle = computed(() => {
+    const turn = this.selectedTurn();
+    if (turn === null) return $localize`Turn`;
+    return turn.label;
+  });
+
+  protected readonly isSelectedTurnRunning = computed(() => {
+    const turn = this.selectedTurn();
+    return turn !== null && turn.endedAt === null;
+  });
+
+  protected readonly showFollowLivePill = computed(
+    () => this.selectedTurnId() !== null && this.isSelectedTurnRunning() && !this.followLive(),
+  );
+
+  protected readonly builtTurnFlow = computed(() => {
+    const turnId = this.selectedTurnId();
+    if (turnId === null) return null;
+    return buildTurnFlowPills(this.turnState(), turnId, {
+      nowMs: this.nowMs(),
+      expandedGroupIds: this.expandedGroupIds(),
+      selectedStepId: this.inspectedStepId(),
+    });
+  });
+
+  protected readonly turnTimelinePills = computed(
+    () => this.builtTurnFlow()?.pills.map((entry) => entry.pill) ?? [],
+  );
+
+  protected readonly inspectedStep = computed(() => {
+    const stepId = this.inspectedStepId();
+    if (stepId === null) return null;
+    return this.builtTurnFlow()?.stepsById.get(stepId) ?? null;
+  });
+
+  protected readonly inspectedStepInputs = computed(() => {
+    const step = this.inspectedStep();
+    if (step === null) return {};
+    return {
+      step,
+      prefix: 'receipt-step' as const,
+      live: step.status === 'running' || step.status === 'pending',
+    };
+  });
+
   protected readonly contextSummary = computed(() =>
     describeContextUsage(this.state().contextUsage),
   );
 
   constructor() {
+    effect(() => {
+      // Reset local Turn UI state whenever the active Session or selected Turn changes.
+      this.sessionId();
+      this.selectedTurnId();
+      this.expandedGroupIds.set(new Set());
+      this.inspectedStepId.set(null);
+    });
+
     effect((onCleanup) => {
       const sid = this.sessionId();
       this.state.set(emptySessionFlow);
+      this.turnState.set(emptyTurnFlowState);
       this.showSkeleton.set(false);
       this.nowMs.set(Date.now());
 
@@ -203,6 +395,7 @@ export class FlowPane {
             Stream.runForEach((item) =>
               Effect.sync(() => {
                 this.state.update((prev) => applySessionFlowEvent(prev, item));
+                this.turnState.update((prev) => applyTurnFlowEvent(prev, item));
                 this.nowMs.set(Date.now());
               }),
             ),
@@ -218,6 +411,52 @@ export class FlowPane {
         aborts.abort();
       });
     });
+  }
+
+  protected onSessionPillClick(pillId: string): void {
+    this.flowPane.openTurn(this.sessionId(), TurnId.make(pillId));
+  }
+
+  protected onTurnPillClick(pillId: string): void {
+    const entry = this.builtTurnFlow()?.pills.find((e) => e.pill.id === pillId);
+    if (entry === undefined) return;
+    if (entry.kind === 'group' && entry.groupId !== undefined) {
+      const groupId = entry.groupId;
+      this.expandedGroupIds.update((prev) => {
+        const next = new Set(prev);
+        next.add(groupId);
+        return next;
+      });
+      return;
+    }
+    if (entry.kind === 'step' && entry.stepId !== undefined) {
+      this.inspectedStepId.set(entry.stepId);
+      if (this.followLive()) {
+        this.flowPane.setFollowLive(this.sessionId(), false);
+      }
+    }
+  }
+
+  protected onPermissionGateClick(gateId: string): void {
+    this.flowPane.requestJumpToPermission(this.sessionId(), PermissionRequestId.make(gateId));
+  }
+
+  protected onUserPanned(): void {
+    if (this.followLive()) {
+      this.flowPane.setFollowLive(this.sessionId(), false);
+    }
+  }
+
+  protected resumeFollowLive(): void {
+    this.flowPane.setFollowLive(this.sessionId(), true);
+  }
+
+  protected closeInspector(): void {
+    this.inspectedStepId.set(null);
+  }
+
+  protected backToSession(): void {
+    this.flowPane.backToSession(this.sessionId());
   }
 
   protected close(): void {

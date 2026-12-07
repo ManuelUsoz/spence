@@ -5,6 +5,7 @@ import {
   computed,
   input,
   linkedSignal,
+  output,
   untracked,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -49,36 +50,69 @@ let nextDrawerId = 0;
         [disabled]="work().endedAt !== null"
         (expandedChange)="onExpandedChange($event)"
       >
-        <button
-          type="button"
-          hlmTraceCollapsibleTrigger
-          hlmTraceLine
-          class="w-full max-w-full cursor-pointer text-left"
-          data-testid="ticker-toggle"
-        >
-          <ng-icon name="phosphorCircleNotch" class="size-4 shrink-0 motion-safe:animate-spin" />
-          @if (icon(); as iconName) {
-            <ng-icon [name]="iconName" class="size-4 shrink-0" />
-          }
-          @if (thinking(); as tail) {
-            <span class="min-w-0 flex-1 truncate italic" [attr.aria-label]="accessibleName()">{{
-              tail
-            }}</span>
-          } @else if (target(); as text) {
-            <span
-              class="min-w-0 flex-1 truncate"
-              [class.font-mono]="isTargetMachine()"
-              [class.text-xs]="isTargetMachine()"
-              [attr.aria-label]="accessibleName()"
-              >{{ text }}</span
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            hlmTraceCollapsibleTrigger
+            hlmTraceLine
+            class="min-w-0 flex-1 cursor-pointer text-left"
+            data-testid="ticker-toggle"
+          >
+            <ng-icon name="phosphorCircleNotch" class="size-4 shrink-0 motion-safe:animate-spin" />
+            @if (icon(); as iconName) {
+              <ng-icon [name]="iconName" class="size-4 shrink-0" />
+            }
+            @if (thinking(); as tail) {
+              <span class="min-w-0 flex-1 truncate italic" [attr.aria-label]="accessibleName()">{{
+                tail
+              }}</span>
+            } @else if (target(); as text) {
+              <span
+                class="min-w-0 flex-1 truncate"
+                [class.font-mono]="isTargetMachine()"
+                [class.text-xs]="isTargetMachine()"
+                [attr.aria-label]="accessibleName()"
+                >{{ text }}</span
+              >
+            } @else {
+              <span class="min-w-0 flex-1 truncate" [attr.aria-label]="accessibleName()" i18n>
+                Starting…
+              </span>
+            }
+            <span class="tabular-nums shrink-0">{{ elapsed() }}</span>
+          </button>
+          <button
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="text-muted-foreground hover:text-foreground size-6 shrink-0"
+            aria-label="Open Turn in Flow"
+            i18n-aria-label
+            title="Open Turn in Flow"
+            i18n-title
+            data-testid="ticker-open-flow"
+            (click)="openFlow.emit()"
+          >
+            <svg
+              aria-hidden="true"
+              class="size-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             >
-          } @else {
-            <span class="min-w-0 flex-1 truncate" [attr.aria-label]="accessibleName()" i18n>
-              Starting…
-            </span>
-          }
-          <span class="tabular-nums shrink-0">{{ elapsed() }}</span>
-        </button>
+              <rect x="2" y="9" width="6" height="6" rx="1.5" />
+              <rect x="16" y="4" width="6" height="6" rx="1.5" />
+              <rect x="16" y="14" width="6" height="6" rx="1.5" />
+              <path d="M8 12h4" />
+              <path d="M12 12V7h4" />
+              <path d="M12 12v5h4" />
+            </svg>
+          </button>
+        </div>
 
         @if (expanded()) {
           <hlm-trace-collapsible-content
@@ -208,6 +242,7 @@ export class Ticker {
   readonly work = input.required<TurnWork>();
   readonly now = input.required<number>();
   readonly turnId = input<TurnId | null>(null);
+  readonly openFlow = output<void>();
 
   protected readonly drawerId = `ticker-drawer-${++nextDrawerId}`;
 

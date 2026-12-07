@@ -7,7 +7,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { SessionId } from '../../shared/sessions/sessions.rpc';
+import type { PermissionRequestId, SessionId, TurnId } from '../../shared/sessions/sessions.rpc';
 import { BrowserPaneState } from './browser-pane';
 
 /**
@@ -18,6 +18,21 @@ export const FLOW_PANE_VIEW = new InjectionToken<Type<unknown> | null>('FLOW_PAN
   providedIn: 'root',
   factory: () => null,
 });
+
+/**
+ * The component that renders a Step's structured details (`step`, `prefix`, `live`) inside the Flow Step inspector.
+ * Provided by `app.config.ts` so `features/flow` never imports `features/session`.
+ */
+export const STEP_DETAILS_VIEW = new InjectionToken<Type<unknown> | null>('STEP_DETAILS_VIEW', {
+  providedIn: 'root',
+  factory: () => null,
+});
+
+export interface PermissionJumpRequest {
+  readonly sessionId: SessionId;
+  readonly permissionId: PermissionRequestId;
+  readonly seq: number;
+}
 
 /**
  * Per-Session open/closed state for the unified right-hand **Flow** side pane.
@@ -31,6 +46,12 @@ export const FLOW_PANE_VIEW = new InjectionToken<Type<unknown> | null>('FLOW_PAN
 export class FlowPaneState {
   private readonly browser = inject(BrowserPaneState);
   private readonly _openBySession = signal<ReadonlyMap<SessionId, boolean>>(new Map());
+  private readonly _turnBySession = signal<ReadonlyMap<SessionId, TurnId>>(new Map());
+  private readonly _followLiveBySession = signal<ReadonlyMap<SessionId, boolean>>(new Map());
+  private readonly _permissionJump = signal<PermissionJumpRequest | null>(null);
+  private _jumpSeq = 0;
+
+  readonly permissionJumpRequest = this._permissionJump.asReadonly();
 
   constructor() {
     effect(() => {
@@ -87,6 +108,55 @@ export class FlowPaneState {
   switchToBrowser(sessionId: SessionId): void {
     this.close(sessionId);
     void this.browser.setOpen(sessionId, true);
+  }
+
+  selectedTurnId(sessionId: SessionId | null): TurnId | null {
+    if (sessionId === null) return null;
+    return this._turnBySession().get(sessionId) ?? null;
+  }
+
+  openTurn(
+    sessionId: SessionId,
+    turnId: TurnId,
+    options?: { readonly followLive?: boolean },
+  ): void {
+    this.open(sessionId);
+    this._turnBySession.update((map) => {
+      if (map.get(sessionId) === turnId) return map;
+      const next = new Map(map);
+      next.set(sessionId, turnId);
+      return next;
+    });
+    this.setFollowLive(sessionId, options?.followLive ?? false);
+  }
+
+  backToSession(sessionId: SessionId): void {
+    this._turnBySession.update((map) => {
+      if (!map.has(sessionId)) return map;
+      const next = new Map(map);
+      next.delete(sessionId);
+      return next;
+    });
+    this.setFollowLive(sessionId, false);
+  }
+
+  isFollowLive(sessionId: SessionId | null): boolean {
+    if (sessionId === null) return false;
+    return this._followLiveBySession().get(sessionId) ?? false;
+  }
+
+  setFollowLive(sessionId: SessionId, follow: boolean): void {
+    this._followLiveBySession.update((map) => {
+      if ((map.get(sessionId) ?? false) === follow) return map;
+      const next = new Map(map);
+      next.set(sessionId, follow);
+      return next;
+    });
+  }
+
+  requestJumpToPermission(sessionId: SessionId, permissionId: PermissionRequestId): void {
+    this._jumpSeq += 1;
+    this._permissionJump.set({ sessionId, permissionId, seq: this._jumpSeq });
   }
 
   private setOpen(sessionId: SessionId, open: boolean): void {

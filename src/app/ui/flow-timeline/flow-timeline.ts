@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import {
   computeFlowLayout,
   type FlowLayoutDivider,
@@ -13,6 +22,8 @@ export interface FlowTimelinePill {
   readonly label: string;
   readonly sublabel?: string;
   readonly badge?: string;
+  readonly gateId?: string;
+  readonly gateLabel?: string;
   readonly status: FlowPillStatus;
   readonly startMs: number;
   readonly endMs: number | null;
@@ -104,7 +115,11 @@ export class FlowTimelineSkeleton {}
 @Component({
   selector: 'app-flow-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-h-0 flex-1 overflow-x-auto overflow-y-auto' },
+  host: {
+    class: 'block min-h-0 flex-1 overflow-x-auto overflow-y-auto',
+    '(wheel)': 'onManualPan()',
+    '(pointerdown)': 'onManualPan()',
+  },
   template: `
     <div
       class="relative select-none"
@@ -214,6 +229,21 @@ export class FlowTimelineSkeleton {}
 
           <span class="min-w-0 flex-1 truncate font-medium">{{ item.data.label }}</span>
 
+          @if (item.data.gateLabel; as gateLabel) {
+            <span
+              role="button"
+              tabindex="0"
+              class="bg-[var(--attention)]/20 text-[var(--attention)] border-[var(--attention)]/50 hover:bg-[var(--attention)]/30 shrink-0 rounded border px-1 py-0.5 text-[10px] leading-none font-medium"
+              data-testid="flow-permission-gate"
+              [attr.data-gate-id]="item.data.gateId ?? item.data.id"
+              (click)="onGateClick($event, item.data.gateId ?? item.data.id)"
+              (keydown.enter)="onGateClick($event, item.data.gateId ?? item.data.id)"
+              (keydown.space)="onGateClick($event, item.data.gateId ?? item.data.id)"
+            >
+              {{ gateLabel }}
+            </span>
+          }
+
           @if (item.data.badge; as badge) {
             <span
               class="bg-muted text-muted-foreground shrink-0 rounded px-1 py-0.5 text-[10px] leading-none"
@@ -234,12 +264,41 @@ export class FlowTimelineSkeleton {}
   `,
 })
 export class FlowTimeline {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   readonly pills = input<ReadonlyArray<FlowTimelinePill>>([]);
   readonly dividers = input<ReadonlyArray<FlowTimelineDivider>>([]);
   readonly nowMs = input<number>(Date.now());
   readonly live = input<boolean>(false);
+  readonly followLive = input<boolean>(false);
 
   readonly pillClicked = output<string>();
+  readonly gateClicked = output<string>();
+  readonly userPanned = output<void>();
+
+  constructor() {
+    effect(() => {
+      if (!this.followLive()) return;
+      const targetX = this.layout().nowX;
+      const el = this.host.nativeElement;
+      if (el.clientWidth > 0) {
+        const desiredLeft = Math.max(0, targetX - el.clientWidth + 64);
+        el.scrollLeft = desiredLeft;
+      }
+    });
+  }
+
+  protected onManualPan(): void {
+    if (this.followLive()) {
+      this.userPanned.emit();
+    }
+  }
+
+  protected onGateClick(event: Event, gateId: string): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.gateClicked.emit(gateId);
+  }
 
   protected readonly layout = computed(() => {
     const items: ReadonlyArray<FlowLayoutItem> = this.pills().map((p) => ({
