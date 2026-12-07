@@ -182,8 +182,11 @@ The domain language of Spence. Add a term here before using it in code; see `doc
   completion), routed to notification channels (OS notification when unfocused, in-app toast when focused, and future
   channels such as voice).
 - **Browser**: the embedded web side pane bound to a local Session, hosted in Electron `WebContentsView` instances
-  under a shared `persist:spence-browser` partition with no preload script and denied hardware permissions. Remote
-  Sessions disable it.
+  under a shared `persist:spence-browser` partition with no preload script and denied hardware permissions. Shares the
+  Tab-level right-hand side-pane slot with **Flow**. Remote Sessions disable it.
+- **Flow**: the visual side pane bound to a Session, sharing the Tab-level right-hand side-pane slot with **Browser**
+  and switching between the **Session flow** (Turns and Rewind checkpoints) and a **Turn flow** (Steps within a Turn).
+  Avoid: drawer, inspector panel.
 - **Page**: one web page open inside a Session's **Browser** (its own URL, title, loading state, navigation history,
   and `WebContentsView`), switchable via the Page strip.
 - **Browser handoff**: an Agent pausing its Turn on the embedded **Browser** so the user can complete a step (such as
