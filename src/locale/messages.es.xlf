@@ -973,6 +973,10 @@
         <source>Measuring context…</source>
         <target state="translated">Midiendo contexto…</target>
       </trans-unit>
+      <trans-unit id="6739436164908501583" datatype="html">
+        <source> ← Session </source>
+        <target state="translated"> ← Sesión </target>
+      </trans-unit>
       <trans-unit id="8888491308706722034" datatype="html">
         <source>Flow</source>
         <target state="translated">Flujo</target>
@@ -981,6 +985,10 @@
         <source>Session</source>
         <target state="translated">Sesión</target>
       </trans-unit>
+      <trans-unit id="714310886876497845" datatype="html">
+        <source> Follow live </source>
+        <target state="translated"> Seguir en vivo </target>
+      </trans-unit>
       <trans-unit id="618370683829461322" datatype="html">
         <source> Browser </source>
         <target state="translated"> Navegador </target>
@@ -988,6 +996,18 @@
       <trans-unit id="1137928832421374255" datatype="html">
         <source>Close Flow</source>
         <target state="translated">Cerrar Flujo</target>
+      </trans-unit>
+      <trans-unit id="1618865828945173244" datatype="html">
+        <source>No steps yet</source>
+        <target state="translated">Sin pasos todavía</target>
+      </trans-unit>
+      <trans-unit id="538686897643513284" datatype="html">
+        <source> Steps, thoughts, and workers for this Turn will appear here. </source>
+        <target state="translated"> Los pasos, pensamientos y workers de este Turno aparecerán aquí. </target>
+      </trans-unit>
+      <trans-unit id="5464756609187931546" datatype="html">
+        <source>Close Step inspector</source>
+        <target state="translated">Cerrar inspector de Paso</target>
       </trans-unit>
       <trans-unit id="8653008637472858837" datatype="html">
         <source>No Turns yet</source>
@@ -1000,6 +1020,10 @@
       <trans-unit id="889581076845216138" datatype="html">
         <source>Context</source>
         <target>Contexto</target>
+      </trans-unit>
+      <trans-unit id="8503767092684163333" datatype="html">
+        <source>Turn</source>
+        <target state="translated">Turno</target>
       </trans-unit>
       <trans-unit id="5574768840758186891" datatype="html">
         <source>Create Pull request</source>
@@ -2597,6 +2621,10 @@
       <trans-unit id="4753468362183919253" datatype="html">
         <source>Med</source>
         <target state="translated">Med</target>
+      </trans-unit>
+      <trans-unit id="3809009990363562769" datatype="html">
+        <source>Open Turn in Flow</source>
+        <target state="translated">Abrir Turno en Flujo</target>
       </trans-unit>
       <trans-unit id="8856905278208146821" datatype="html">
         <source> <x id="ICU" equiv-text="{work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}" xid="2378118788920150984"/> </source>
