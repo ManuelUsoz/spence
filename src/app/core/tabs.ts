@@ -1084,6 +1084,7 @@ export class Tabs {
         kind,
         sessionId,
         ...(paneId === undefined ? {} : { sourcePaneId: paneId }),
+        ...(focusedWorkerId === undefined ? {} : { focusedWorkerId }),
       },
       false,
     );

@@ -765,7 +765,10 @@ describe('SessionView', () => {
     expect(items[0]?.textContent).toContain('Haiku 5.5');
     expect(items[1]?.textContent).toContain('Running');
     items[0]?.click();
-    expect(TestBed.inject(Tabs).active()?.session).toBe(done);
+    expect(TestBed.inject(Tabs).activeTabOverlay()).toMatchObject({
+      kind: 'Workers',
+      focusedWorkerId: done,
+    });
   });
 
   it('shows no Workers line when no Worker was started', async () => {

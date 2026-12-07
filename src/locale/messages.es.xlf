@@ -3490,29 +3490,41 @@
         <source><x id="INTERPOLATION" equiv-text="{{ runningCount() }}"/> running</source>
         <target><x id="INTERPOLATION" equiv-text="{{ runningCount() }}"/> en marcha</target>
       </trans-unit>
-      <trans-unit id="5831606134300714095" datatype="html">
-        <source>Needs permission</source>
-        <target>Necesita permiso</target>
+      <trans-unit id="4297496103809168566" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ workers().length }}"/> total</source>
+        <target><x id="INTERPOLATION" equiv-text="{{ workers().length }}"/> en total</target>
       </trans-unit>
-      <trans-unit id="4471277768650583130" datatype="html">
-        <source>See session</source>
-        <target>Ver sesión</target>
+      <trans-unit id="3843289352179329824" datatype="html">
+        <source>Remote device offline</source>
+        <target>Dispositivo remoto sin conexión</target>
       </trans-unit>
-      <trans-unit id="3443707796732687587" datatype="html">
-        <source> No workers running </source>
-        <target> No hay Workers trabajando </target>
+      <trans-unit id="1406916010154976704" datatype="html">
+        <source>Could not load Workers graph.</source>
+        <target>No se pudo cargar el grafo de Workers.</target>
       </trans-unit>
-      <trans-unit id="4258208435936453528" datatype="html">
-        <source><x id="PH" equiv-text="worker.title"/>, needs permission. See session</source>
-        <target><x id="PH" equiv-text="worker.title"/>, necesita permiso. Ver sesión</target>
+      <trans-unit id="4407374209589720521" datatype="html">
+        <source> No Workers in this Session yet. </source>
+        <target> Aún no hay Workers en esta Sesión. </target>
       </trans-unit>
-      <trans-unit id="6594347626390380582" datatype="html">
-        <source><x id="PH" equiv-text="worker.title"/>, reconnecting. See session</source>
-        <target><x id="PH" equiv-text="worker.title"/>, reconectando. Ver sesión</target>
+      <trans-unit id="3692768893348671778" datatype="html">
+        <source> Workers spawned by the Agent will branch here off their Turn anchor. </source>
+        <target> Los Workers iniciados por el Agente se ramificarán aquí desde su Turno de origen. </target>
       </trans-unit>
-      <trans-unit id="4537617728677186201" datatype="html">
-        <source><x id="PH" equiv-text="worker.title"/>, working. See session</source>
-        <target><x id="PH" equiv-text="worker.title"/>, trabajando. Ver sesión</target>
+      <trans-unit id="6590272270135023337" datatype="html">
+        <source>Parent Session</source>
+        <target>Sesión principal</target>
+      </trans-unit>
+      <trans-unit id="4806092552720252445" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> nested</source>
+        <target><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> anidados</target>
+      </trans-unit>
+      <trans-unit id="7571734268100270555" datatype="html">
+        <source>Loading nested workers…</source>
+        <target>Cargando Workers anidados…</target>
+      </trans-unit>
+      <trans-unit id="1142135261054477134" datatype="html">
+        <source><x id="PH" equiv-text="worker.title"/>. Open Worker session</source>
+        <target><x id="PH" equiv-text="worker.title"/>. Abrir sesión del Worker</target>
       </trans-unit>
       <trans-unit id="5053583666516683247" datatype="html">
         <source><x id="seconds" equiv-text="totalSeconds"/>s</source>
@@ -4008,10 +4020,6 @@
       <trans-unit id="5757858480934465593" datatype="html">
         <source>Toggle Browser</source>
         <target state="translated">Mostrar u ocultar el Navegador</target>
-      </trans-unit>
-      <trans-unit id="6590272270135023337" datatype="html">
-        <source>Parent Session</source>
-        <target>Sesión principal</target>
       </trans-unit>
       <trans-unit id="7385280764508722387" datatype="html">
         <source>Session actions</source>
