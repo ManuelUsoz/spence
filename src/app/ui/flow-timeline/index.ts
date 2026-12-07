@@ -4,6 +4,7 @@ export {
   FlowTimelineSkeleton,
   type FlowPillStatus,
   type FlowTimelineDivider,
+  type FlowTimelineFocusRequest,
   type FlowTimelinePill,
 } from './flow-timeline';
 export {
