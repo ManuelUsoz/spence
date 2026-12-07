@@ -3217,6 +3217,32 @@ export class SessionView implements OnInit {
         btn?.focus();
       }
     });
+    effect(() => {
+      const req = this.flowPane.rewindRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      void this.startRewind(req.turnId);
+    });
+    effect((onCleanup) => {
+      const req = this.flowPane.threadJumpRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      const target = this.host.nativeElement.querySelector<HTMLElement>(
+        `[data-turn-id="${req.turnId}"]`,
+      );
+      if (target === null) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const highlightClasses = ['ring-2', 'ring-ring/60', 'rounded-md', 'transition-shadow'];
+      target.setAttribute('data-flow-highlight', 'true');
+      target.classList.add(...highlightClasses);
+      const timer = setTimeout(() => {
+        target.removeAttribute('data-flow-highlight');
+        target.classList.remove(...highlightClasses);
+      }, 1500);
+      onCleanup(() => {
+        clearTimeout(timer);
+        target.removeAttribute('data-flow-highlight');
+        target.classList.remove(...highlightClasses);
+      });
+    });
     void this.runtime.run(DesktopApi.use((api) => api['Settings.get']())).then((exit) => {
       if (Exit.isSuccess(exit)) {
         this.defaultSendMode.set(exit.value.sendMode);

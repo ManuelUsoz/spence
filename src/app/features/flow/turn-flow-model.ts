@@ -1,5 +1,6 @@
 import type { FlowPillStatus, FlowTimelinePill } from '@ui/flow-timeline';
 import type {
+  ForkTarget,
   PermissionRequest,
   PermissionRequestId,
   SessionStreamItem,
@@ -29,6 +30,7 @@ export interface TurnFlowState {
   readonly thoughts: ReadonlyArray<TurnFlowThought>;
   readonly permissions: ReadonlyArray<PermissionRequest>;
   readonly workers: ReadonlyArray<WorkerInfo>;
+  readonly forks: ReadonlyArray<ForkTarget>;
 }
 
 export const emptyTurnFlowState: TurnFlowState = {
@@ -37,10 +39,11 @@ export const emptyTurnFlowState: TurnFlowState = {
   thoughts: [],
   permissions: [],
   workers: [],
+  forks: [],
 };
 
 export interface TurnFlowPillEntry {
-  readonly kind: 'step' | 'group' | 'thought' | 'worker';
+  readonly kind: 'step' | 'group' | 'thought' | 'worker' | 'fork';
   readonly pill: FlowTimelinePill;
   readonly stepId?: StepId;
   readonly groupId?: string;
@@ -185,19 +188,24 @@ export const applyTurnFlowEvent = (
     case 'Transcript':
       return applyTranscript(state, item.event);
     case 'Live':
-      return item.state.workers === undefined ? state : { ...state, workers: item.state.workers };
+      return {
+        ...state,
+        workers: item.state.workers ?? state.workers,
+        forks: item.state.forks ?? state.forks,
+      };
     case 'TranscriptReset':
-      return { ...emptyTurnFlowState, workers: state.workers };
+      return { ...emptyTurnFlowState, workers: state.workers, forks: state.forks };
   }
 };
 
 interface RawTimelineNode {
-  readonly kind: 'step' | 'thought' | 'worker';
+  readonly kind: 'step' | 'thought' | 'worker' | 'fork';
   readonly startMs: number;
   readonly endMs: number | null;
   readonly step?: Step;
   readonly thought?: TurnFlowThought;
   readonly worker?: WorkerInfo;
+  readonly fork?: ForkTarget;
 }
 
 const formatGroupLabel = (steps: ReadonlyArray<Step>): string => {
@@ -224,6 +232,7 @@ export const buildTurnFlowPills = (
   const stepsById = new Map<StepId, Step>(steps.map((s) => [s.id, s]));
   const thoughts = state.thoughts.filter((t) => t.turnId === turnId);
   const workers = state.workers.filter((w) => w.turnId === turnId);
+  const forks = state.forks.filter((f) => f.sourceTurnId === turnId);
 
   const pendingPermissionByStep = new Map<StepId, PermissionRequest>();
   for (const perm of state.permissions) {
@@ -252,6 +261,13 @@ export const buildTurnFlowPills = (
     const startMs = worker.startedAt ?? options.nowMs;
     const endMs = worker.state === 'running' || worker.state === 'requiresAction' ? null : startMs;
     rawNodes.push({ kind: 'worker', startMs, endMs, worker });
+  }
+  const latestNodeEnd = rawNodes.reduce<number>(
+    (max, n) => Math.max(max, n.endMs ?? n.startMs),
+    options.nowMs,
+  );
+  for (const fork of forks) {
+    rawNodes.push({ kind: 'fork', startMs: latestNodeEnd, endMs: latestNodeEnd, fork });
   }
 
   rawNodes.sort((a, b) => a.startMs - b.startMs);
@@ -361,6 +377,18 @@ export const buildTurnFlowPills = (
           label: truncateLabel(node.worker.title || 'Worker'),
           badge: 'Worker',
           status: workerStateToPill(node.worker.state),
+          startMs: node.startMs,
+          endMs: node.endMs,
+        },
+      });
+    } else if (node.kind === 'fork' && node.fork !== undefined) {
+      entries.push({
+        kind: 'fork',
+        pill: {
+          id: `fork:${node.fork.forkSessionId}`,
+          label: truncateLabel(node.fork.forkTitle || 'Fork'),
+          badge: 'Fork',
+          status: 'neutral',
           startMs: node.startMs,
           endMs: node.endMs,
         },

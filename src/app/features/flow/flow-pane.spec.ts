@@ -324,4 +324,173 @@ describe('FlowPane', () => {
     fixture.detectChanges();
     expect(flowPane.permissionJumpRequest()?.permissionId).toBe(permId);
   });
+
+  it('triggers Rewind request, renders outgoing Worker & Fork pills, and jumps to Thread from Turn pill, Turn flow header, and Step inspector', async () => {
+    const sid = SessionId.make('session-links');
+    const workerSid = SessionId.make('worker-child-1');
+    const forkSid = SessionId.make('fork-child-1');
+    const t1 = TurnId.make('turn-links-1');
+    const stepId = StepId.make('step-links-1');
+    const items: ReadonlyArray<SessionStreamItem> = [
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 1,
+          at: ts(1_000),
+          item: { _tag: 'TurnStarted', turnId: t1, permissionMode: 'ask' },
+        },
+      },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 2,
+          at: ts(1_200),
+          item: {
+            _tag: 'Step',
+            id: stepId,
+            turnId: t1,
+            kind: 'edit',
+            title: 'Update layout',
+            status: 'done',
+            startedAt: ts(1_200),
+            endedAt: ts(1_600),
+            output: '',
+            outputTruncated: false,
+            files: [],
+            diffs: [],
+          },
+        },
+      },
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 3,
+          at: ts(2_000),
+          item: { _tag: 'TurnEnded', turnId: t1, outcome: { _tag: 'done' } },
+        },
+      },
+      {
+        _tag: 'Live',
+        state: {
+          agentStatus: 'ready',
+          status: 'idle',
+          options: { permissionMode: 'ask' },
+          commands: [],
+          queue: [],
+          title: { autoIsPlaceholder: true },
+          commandsLoaded: true,
+          canAttachImages: false,
+          imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+          workers: [
+            {
+              sessionId: workerSid,
+              title: 'Research helper',
+              state: 'idle',
+              turnId: t1,
+              startedAt: ts(1_300),
+            },
+          ],
+          forks: [
+            {
+              forkSessionId: forkSid,
+              sourceTurnId: t1,
+              forkTitle: 'Alternative approach',
+            },
+          ],
+        },
+      },
+    ];
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [
+        { provide: DESKTOP_LAYER, useValue: makeSessionEventsLayer(Stream.fromIterable(items)) },
+      ],
+    });
+
+    const flowPane = TestBed.inject(FlowPaneState);
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+
+    // Outgoing Worker and Fork pills render in Session flow
+    expect(
+      fixture.nativeElement.querySelector(
+        `[data-testid="flow-pill"][data-pill-id="worker:${workerSid}"]`,
+      ),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector(
+        `[data-testid="flow-pill"][data-pill-id="fork:${forkSid}"]`,
+      ),
+    ).not.toBeNull();
+
+    // Rewind checkpoint on Turn pill emits rewindRequest without drilling into Turn flow
+    const rewindBtn = fixture.nativeElement.querySelector(
+      `[data-testid="flow-rewind-checkpoint"][data-turn-id="${t1}"]`,
+    ) as HTMLElement | null;
+    expect(rewindBtn).not.toBeNull();
+    rewindBtn?.click();
+    fixture.detectChanges();
+    expect(flowPane.rewindRequest()?.turnId).toBe(t1);
+    expect(flowPane.selectedTurnId(sid)).toBeNull();
+
+    // Jump to Thread on Turn pill emits threadJumpRequest without drilling into Turn flow
+    const jumpPillBtn = fixture.nativeElement.querySelector(
+      `[data-testid="flow-jump-to-thread"][data-turn-id="${t1}"]`,
+    ) as HTMLElement | null;
+    expect(jumpPillBtn).not.toBeNull();
+    jumpPillBtn?.click();
+    fixture.detectChanges();
+    const seq1 = flowPane.threadJumpRequest()?.seq ?? 0;
+    expect(flowPane.threadJumpRequest()?.turnId).toBe(t1);
+    expect(flowPane.selectedTurnId(sid)).toBeNull();
+
+    // Drill into Turn flow -> outgoing Worker and Fork pills also appear
+    const turnPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${t1}"]`,
+    ) as HTMLButtonElement | null;
+    turnPill?.click();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector(
+        `[data-testid="flow-pill"][data-pill-id="worker:${workerSid}"]`,
+      ),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector(
+        `[data-testid="flow-pill"][data-pill-id="fork:${forkSid}"]`,
+      ),
+    ).not.toBeNull();
+
+    // Jump to Thread from Turn flow header
+    const turnHeaderJump = fixture.nativeElement.querySelector(
+      '[data-testid="flow-turn-jump-to-thread"]',
+    ) as HTMLButtonElement | null;
+    expect(turnHeaderJump).not.toBeNull();
+    turnHeaderJump?.click();
+    fixture.detectChanges();
+    const seq2 = flowPane.threadJumpRequest()?.seq ?? 0;
+    expect(seq2).toBeGreaterThan(seq1);
+    expect(flowPane.threadJumpRequest()?.turnId).toBe(t1);
+
+    // Open Step inspector and Jump to Thread from Step inspector
+    const stepPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${stepId}"]`,
+    ) as HTMLButtonElement | null;
+    stepPill?.click();
+    fixture.detectChanges();
+
+    const stepJump = fixture.nativeElement.querySelector(
+      '[data-testid="flow-step-jump-to-thread"]',
+    ) as HTMLButtonElement | null;
+    expect(stepJump).not.toBeNull();
+    stepJump?.click();
+    fixture.detectChanges();
+    expect(flowPane.threadJumpRequest()?.seq ?? 0).toBeGreaterThan(seq2);
+    expect(flowPane.threadJumpRequest()?.turnId).toBe(t1);
+  });
 });

@@ -1154,6 +1154,7 @@ export const layerSessions = Layer.effect(
           title: child.userTitle ?? child.autoTitle ?? 'Worker',
           state: 'unknown',
           agentId: child.agentId,
+          ...(child.parentTurnId === undefined ? {} : { turnId: child.parentTurnId }),
         });
       }
       return workers.length === 0 ? {} : { workers };
@@ -2026,6 +2027,9 @@ export const layerSessions = Layer.effect(
                   cwd: update.cwd ?? session.meta.cwd,
                   agentId: session.meta.agentId,
                   parentSessionId: session.meta.id,
+                  ...(session.running === undefined
+                    ? {}
+                    : { parentTurnId: session.running.turnId }),
                   autoTitleIsPlaceholder: false,
                   ...(update.title === null || update.title === undefined
                     ? {}
@@ -2961,7 +2965,13 @@ export const layerSessions = Layer.effect(
           permissionMode,
           ...(parent === undefined
             ? {}
-            : { parentSessionId: parent.meta.id, workerKind: 'owned' as const }),
+            : {
+                parentSessionId: parent.meta.id,
+                workerKind: 'owned' as const,
+                ...((parent.running?.turnId ?? workflow?.turnId) === undefined
+                  ? {}
+                  : { parentTurnId: parent.running?.turnId ?? workflow?.turnId }),
+              }),
           ...(workflow === undefined ? {} : { workflowTurnId: workflow.turnId }),
           ...(coordinatedId === undefined ? {} : { coordinatedStart: true as const }),
         },

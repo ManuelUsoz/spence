@@ -13,7 +13,6 @@ import { FlowContextHairline, FlowTimeline, FlowTimelineSkeleton } from '@ui/flo
 import { Effect, Schedule, Stream } from 'effect';
 import {
   PermissionRequestId,
-  TurnId,
   type ContextUsage,
   type SessionId,
   type StepId,
@@ -119,6 +118,20 @@ const describeContextUsage = (
         }
       </div>
       <div class="flex items-center gap-1">
+        @if (selectedTurnId() !== null) {
+          <button
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="text-muted-foreground h-6 px-2 text-xs font-normal"
+            data-testid="flow-turn-jump-to-thread"
+            (click)="jumpToSelectedTurn()"
+            i18n
+          >
+            Jump to Thread
+          </button>
+        }
         @if (showFollowLivePill()) {
           <button
             hlmBtn
@@ -215,31 +228,45 @@ const describeContextUsage = (
               <span class="truncate text-xs font-medium" data-testid="flow-step-inspector-title">
                 {{ step.title || step.kind }}
               </span>
-              <button
-                hlmBtn
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class="text-muted-foreground size-6"
-                aria-label="Close Step inspector"
-                i18n-aria-label
-                data-testid="flow-step-inspector-close"
-                (click)="closeInspector()"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="size-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+              <div class="flex items-center gap-1">
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="text-muted-foreground h-6 px-2 text-xs font-normal"
+                  data-testid="flow-step-jump-to-thread"
+                  (click)="jumpToSelectedTurn()"
+                  i18n
                 >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-              </button>
+                  Jump to Thread
+                </button>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-muted-foreground size-6"
+                  aria-label="Close Step inspector"
+                  i18n-aria-label
+                  data-testid="flow-step-inspector-close"
+                  (click)="closeInspector()"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="size-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
               @if (stepDetailsView) {
@@ -265,6 +292,8 @@ const describeContextUsage = (
           [nowMs]="nowMs()"
           [live]="isRunning()"
           (pillClicked)="onSessionPillClick($event)"
+          (rewindClicked)="onRewindClick($event)"
+          (jumpClicked)="onJumpToThread($event)"
         />
       }
     </div>
@@ -303,7 +332,9 @@ export class FlowPane {
   );
   protected readonly followLive = computed(() => this.flowPane.isFollowLive(this.sessionId()));
 
-  protected readonly pills = computed(() => toTimelinePills(this.state().turns));
+  protected readonly pills = computed(() =>
+    toTimelinePills(this.state().turns, this.state().workers, this.state().forks),
+  );
   protected readonly isRunning = computed(() =>
     this.state().turns.some((turn) => turn.endedAt === null),
   );
@@ -414,7 +445,27 @@ export class FlowPane {
   }
 
   protected onSessionPillClick(pillId: string): void {
-    this.flowPane.openTurn(this.sessionId(), TurnId.make(pillId));
+    const turn = this.state().turns.find((t) => t.turnId === pillId);
+    if (turn === undefined) return;
+    this.flowPane.openTurn(this.sessionId(), turn.turnId);
+  }
+
+  protected onRewindClick(pillId: string): void {
+    const turn = this.state().turns.find((t) => t.turnId === pillId);
+    if (turn === undefined) return;
+    this.flowPane.requestRewind(this.sessionId(), turn.turnId);
+  }
+
+  protected onJumpToThread(pillId: string): void {
+    const turn = this.state().turns.find((t) => t.turnId === pillId);
+    if (turn === undefined) return;
+    this.flowPane.requestJumpToThread(this.sessionId(), turn.turnId);
+  }
+
+  protected jumpToSelectedTurn(): void {
+    const turnId = this.selectedTurnId();
+    if (turnId === null) return;
+    this.flowPane.requestJumpToThread(this.sessionId(), turnId);
   }
 
   protected onTurnPillClick(pillId: string): void {

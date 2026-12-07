@@ -24,6 +24,10 @@ export interface FlowTimelinePill {
   readonly badge?: string;
   readonly gateId?: string;
   readonly gateLabel?: string;
+  readonly rewindable?: boolean;
+  readonly rewindLabel?: string;
+  readonly jumpable?: boolean;
+  readonly jumpLabel?: string;
   readonly status: FlowPillStatus;
   readonly startMs: number;
   readonly endMs: number | null;
@@ -217,7 +221,7 @@ export class FlowTimelineSkeleton {}
           [style.top.px]="item.pos.y"
           [style.width.px]="item.pos.width"
           [style.height.px]="item.pos.height"
-          class="focus-visible:ring-ring absolute flex items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-colors outline-none focus-visible:ring-2"
+          class="group focus-visible:ring-ring absolute flex items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-colors outline-none focus-visible:ring-2"
           [class]="pillClasses(item.data)"
           (click)="pillClicked.emit(item.data.id)"
         >
@@ -227,7 +231,41 @@ export class FlowTimelineSkeleton {}
             class="bg-background border-border pointer-events-none absolute -left-[4px] top-1/2 size-[6px] -translate-y-1/2 border"
           ></span>
 
+          @if (item.data.rewindable) {
+            <span
+              role="button"
+              tabindex="0"
+              class="text-muted-foreground hover:bg-destructive/15 hover:text-destructive focus-visible:ring-ring shrink-0 rounded px-1 py-0.5 text-[11px] leading-none opacity-0 transition-opacity outline-none group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 focus-visible:ring-1"
+              data-testid="flow-rewind-checkpoint"
+              [attr.data-turn-id]="item.data.id"
+              [attr.aria-label]="item.data.rewindLabel ?? 'Rewind to this Turn'"
+              [attr.title]="item.data.rewindLabel ?? 'Rewind to this Turn'"
+              (click)="onRewindClick($event, item.data.id)"
+              (keydown.enter)="onRewindClick($event, item.data.id)"
+              (keydown.space)="onRewindClick($event, item.data.id)"
+            >
+              ↺
+            </span>
+          }
+
           <span class="min-w-0 flex-1 truncate font-medium">{{ item.data.label }}</span>
+
+          @if (item.data.jumpable) {
+            <span
+              role="button"
+              tabindex="0"
+              class="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring shrink-0 rounded px-1 py-0.5 text-[11px] leading-none opacity-0 transition-opacity outline-none group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 focus-visible:ring-1"
+              data-testid="flow-jump-to-thread"
+              [attr.data-turn-id]="item.data.id"
+              [attr.aria-label]="item.data.jumpLabel ?? 'Jump to Thread'"
+              [attr.title]="item.data.jumpLabel ?? 'Jump to Thread'"
+              (click)="onJumpClick($event, item.data.id)"
+              (keydown.enter)="onJumpClick($event, item.data.id)"
+              (keydown.space)="onJumpClick($event, item.data.id)"
+            >
+              ↗
+            </span>
+          }
 
           @if (item.data.gateLabel; as gateLabel) {
             <span
@@ -274,6 +312,8 @@ export class FlowTimeline {
 
   readonly pillClicked = output<string>();
   readonly gateClicked = output<string>();
+  readonly rewindClicked = output<string>();
+  readonly jumpClicked = output<string>();
   readonly userPanned = output<void>();
 
   constructor() {
@@ -298,6 +338,18 @@ export class FlowTimeline {
     event.stopPropagation();
     event.preventDefault();
     this.gateClicked.emit(gateId);
+  }
+
+  protected onRewindClick(event: Event, pillId: string): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.rewindClicked.emit(pillId);
+  }
+
+  protected onJumpClick(event: Event, pillId: string): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.jumpClicked.emit(pillId);
   }
 
   protected readonly layout = computed(() => {

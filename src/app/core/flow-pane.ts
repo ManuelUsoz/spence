@@ -34,6 +34,18 @@ export interface PermissionJumpRequest {
   readonly seq: number;
 }
 
+export interface RewindRequest {
+  readonly sessionId: SessionId;
+  readonly turnId: TurnId;
+  readonly seq: number;
+}
+
+export interface ThreadJumpRequest {
+  readonly sessionId: SessionId;
+  readonly turnId: TurnId;
+  readonly seq: number;
+}
+
 /**
  * Per-Session open/closed state for the unified right-hand **Flow** side pane.
  *
@@ -49,9 +61,13 @@ export class FlowPaneState {
   private readonly _turnBySession = signal<ReadonlyMap<SessionId, TurnId>>(new Map());
   private readonly _followLiveBySession = signal<ReadonlyMap<SessionId, boolean>>(new Map());
   private readonly _permissionJump = signal<PermissionJumpRequest | null>(null);
+  private readonly _rewindRequest = signal<RewindRequest | null>(null);
+  private readonly _threadJump = signal<ThreadJumpRequest | null>(null);
   private _jumpSeq = 0;
 
   readonly permissionJumpRequest = this._permissionJump.asReadonly();
+  readonly rewindRequest = this._rewindRequest.asReadonly();
+  readonly threadJumpRequest = this._threadJump.asReadonly();
 
   constructor() {
     effect(() => {
@@ -157,6 +173,16 @@ export class FlowPaneState {
   requestJumpToPermission(sessionId: SessionId, permissionId: PermissionRequestId): void {
     this._jumpSeq += 1;
     this._permissionJump.set({ sessionId, permissionId, seq: this._jumpSeq });
+  }
+
+  requestRewind(sessionId: SessionId, turnId: TurnId): void {
+    this._jumpSeq += 1;
+    this._rewindRequest.set({ sessionId, turnId, seq: this._jumpSeq });
+  }
+
+  requestJumpToThread(sessionId: SessionId, turnId: TurnId): void {
+    this._jumpSeq += 1;
+    this._threadJump.set({ sessionId, turnId, seq: this._jumpSeq });
   }
 
   private setOpen(sessionId: SessionId, open: boolean): void {

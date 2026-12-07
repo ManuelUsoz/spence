@@ -2,11 +2,14 @@ import type { FlowPillStatus, FlowTimelineDivider, FlowTimelinePill } from '@ui/
 import type { AgentId } from '../../../shared/agents/agents.rpc';
 import type {
   ContextUsage,
+  ForkTarget,
   SessionStreamItem,
   TranscriptEvent,
   TurnId,
   TurnOutcome,
+  WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
+import { resolveWorkerParentTurnId } from '../../../shared/sessions/worker-parent-turn';
 
 export interface SessionFlowTurn {
   readonly turnId: TurnId;
@@ -23,6 +26,8 @@ export interface SessionFlowTurn {
 export interface SessionFlowState {
   readonly turns: ReadonlyArray<SessionFlowTurn>;
   readonly dividers: ReadonlyArray<FlowTimelineDivider>;
+  readonly workers: ReadonlyArray<WorkerInfo>;
+  readonly forks: ReadonlyArray<ForkTarget>;
   readonly contextUsage: ContextUsage | null;
   readonly lastSeq: number;
   readonly generation: number;
@@ -32,6 +37,8 @@ export interface SessionFlowState {
 export const emptySessionFlow: SessionFlowState = {
   turns: [],
   dividers: [],
+  workers: [],
+  forks: [],
   contextUsage: null,
   lastSeq: 0,
   generation: 0,
@@ -195,6 +202,8 @@ export const applySessionFlowEvent = (
       return {
         ...state,
         contextUsage: item.state.contextUsage ?? state.contextUsage,
+        workers: item.state.workers ?? state.workers,
+        forks: item.state.forks ?? state.forks,
         hasSnapshot: true,
       };
     case 'TranscriptReset':
@@ -202,19 +211,92 @@ export const applySessionFlowEvent = (
         ...emptySessionFlow,
         generation: item.generation,
         contextUsage: state.contextUsage,
+        workers: state.workers,
+        forks: state.forks,
         hasSnapshot: state.hasSnapshot,
       };
   }
 };
 
+const workerStateToStatus = (state: WorkerInfo['state']): FlowPillStatus => {
+  switch (state) {
+    case 'running':
+      return 'running';
+    case 'requiresAction':
+      return 'warning';
+    case 'idle':
+      return 'done';
+    case 'unknown':
+      return 'neutral';
+  }
+};
+
 export const toTimelinePills = (
   turns: ReadonlyArray<SessionFlowTurn>,
-): ReadonlyArray<FlowTimelinePill> =>
-  turns.map((turn) => ({
+  workers: ReadonlyArray<WorkerInfo> = [],
+  forks: ReadonlyArray<ForkTarget> = [],
+): ReadonlyArray<FlowTimelinePill> => {
+  const pills: Array<FlowTimelinePill> = turns.map((turn) => ({
     id: turn.turnId,
     label: turn.label,
     status: turn.status,
     startMs: turn.startedAt,
     endMs: turn.endedAt,
+    lane: 0,
+    rewindable: true,
+    jumpable: true,
     ...(turn.agentModelBadge === undefined ? {} : { badge: turn.agentModelBadge }),
   }));
+
+  const turnById = new Map<TurnId, SessionFlowTurn>(turns.map((t) => [t.turnId, t]));
+  const rootStartMs = turns[0]?.startedAt ?? 0;
+  const laneCountByAnchor = new Map<string, number>();
+  const nextLaneFor = (anchorKey: string): number => {
+    const lane = (laneCountByAnchor.get(anchorKey) ?? 0) + 1;
+    laneCountByAnchor.set(anchorKey, lane);
+    return lane;
+  };
+
+  for (const worker of workers) {
+    const parentTurnId = resolveWorkerParentTurnId(
+      {
+        ...(worker.turnId === undefined ? {} : { parentTurnId: worker.turnId }),
+        ...(worker.startedAt === undefined ? {} : { createdAt: worker.startedAt }),
+      },
+      turns,
+    );
+    const parentTurn = parentTurnId === null ? undefined : turnById.get(parentTurnId);
+    const anchorKey = parentTurn === undefined ? '__root__' : parentTurn.turnId;
+    const startMs = worker.startedAt ?? parentTurn?.startedAt ?? rootStartMs;
+    const endMs =
+      worker.state === 'running' || worker.state === 'requiresAction'
+        ? null
+        : (parentTurn?.endedAt ?? startMs);
+    pills.push({
+      id: `worker:${worker.sessionId}`,
+      label: worker.title || 'Worker',
+      badge: 'Worker',
+      status: workerStateToStatus(worker.state),
+      startMs,
+      endMs,
+      lane: nextLaneFor(anchorKey),
+    });
+  }
+
+  for (const fork of forks) {
+    const parentTurn = turnById.get(fork.sourceTurnId);
+    const anchorKey = parentTurn === undefined ? '__root__' : parentTurn.turnId;
+    const startMs = parentTurn?.endedAt ?? parentTurn?.startedAt ?? rootStartMs;
+    pills.push({
+      id: `fork:${fork.forkSessionId}`,
+      label: fork.forkTitle || 'Fork',
+      badge: 'Fork',
+      status: 'neutral',
+      startMs,
+      endMs: startMs,
+      lane: nextLaneFor(anchorKey),
+    });
+  }
+
+  return pills;
+};
