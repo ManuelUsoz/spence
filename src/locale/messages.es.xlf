@@ -985,6 +985,10 @@
         <source>Session</source>
         <target state="translated">Sesión</target>
       </trans-unit>
+      <trans-unit id="7911214633128246584" datatype="html">
+        <source> Jump to Thread </source>
+        <target state="translated"> Ir al hilo </target>
+      </trans-unit>
       <trans-unit id="714310886876497845" datatype="html">
         <source> Follow live </source>
         <target state="translated"> Seguir en vivo </target>
