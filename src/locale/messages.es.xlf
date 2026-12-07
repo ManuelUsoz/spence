@@ -965,6 +965,42 @@
         <source><x id="PH" equiv-text="branch"/> · <x id="PH_1" equiv-text="entry.folderName"/> (missing)</source>
         <target state="translated"><x id="PH" equiv-text="branch"/> · <x id="PH_1" equiv-text="entry.folderName"/> (falta)</target>
       </trans-unit>
+      <trans-unit id="1021974959957378650" datatype="html">
+        <source>Context unavailable</source>
+        <target state="translated">Contexto no disponible</target>
+      </trans-unit>
+      <trans-unit id="7015345223562052207" datatype="html">
+        <source>Measuring context…</source>
+        <target state="translated">Midiendo contexto…</target>
+      </trans-unit>
+      <trans-unit id="8888491308706722034" datatype="html">
+        <source>Flow</source>
+        <target state="translated">Flujo</target>
+      </trans-unit>
+      <trans-unit id="5903110565317428249" datatype="html">
+        <source>Session</source>
+        <target state="translated">Sesión</target>
+      </trans-unit>
+      <trans-unit id="618370683829461322" datatype="html">
+        <source> Browser </source>
+        <target state="translated"> Navegador </target>
+      </trans-unit>
+      <trans-unit id="1137928832421374255" datatype="html">
+        <source>Close Flow</source>
+        <target state="translated">Cerrar Flujo</target>
+      </trans-unit>
+      <trans-unit id="8653008637472858837" datatype="html">
+        <source>No Turns yet</source>
+        <target state="translated">Sin Turnos todavía</target>
+      </trans-unit>
+      <trans-unit id="7213554720202829455" datatype="html">
+        <source> Send a message to see this Session’s timeline appear here. </source>
+        <target state="translated"> Envía un mensaje para ver aparecer aquí la línea de tiempo de esta Sesión. </target>
+      </trans-unit>
+      <trans-unit id="889581076845216138" datatype="html">
+        <source>Context</source>
+        <target>Contexto</target>
+      </trans-unit>
       <trans-unit id="5574768840758186891" datatype="html">
         <source>Create Pull request</source>
         <target state="translated">Crear Pull request</target>
@@ -3905,6 +3941,10 @@
         <source>This Session runs on <x id="INTERPOLATION" equiv-text="{{ device }}"/></source>
         <target state="translated">Esta Sesión se ejecuta en <x id="INTERPOLATION" equiv-text="{{ device }}"/></target>
       </trans-unit>
+      <trans-unit id="3875191941450106975" datatype="html">
+        <source>Toggle Flow</source>
+        <target state="translated">Mostrar u ocultar Flujo</target>
+      </trans-unit>
       <trans-unit id="5855712980171403039" datatype="html">
         <source>Browser</source>
         <target state="translated">Navegador</target>
@@ -3944,10 +3984,6 @@
       <trans-unit id="7385280764508722387" datatype="html">
         <source>Session actions</source>
         <target>Acciones de Sesión</target>
-      </trans-unit>
-      <trans-unit id="889581076845216138" datatype="html">
-        <source>Context</source>
-        <target>Contexto</target>
       </trans-unit>
       <trans-unit id="4034335343603809033" datatype="html">
         <source>Change background</source>
@@ -5547,10 +5583,6 @@
       <trans-unit id="6705229159343794357" datatype="html">
         <source>Select a Project to view Issues.</source>
         <target state="translated">Selecciona un proyecto para ver sus incidencias.</target>
-      </trans-unit>
-      <trans-unit id="3570771475105662960" datatype="html">
-        <source>Resize Browser pane</source>
-        <target state="translated">Cambiar tamaño del panel del Navegador</target>
       </trans-unit>
       <trans-unit id="7214084903273959260" datatype="html">
         <source>Project Tabs</source>
