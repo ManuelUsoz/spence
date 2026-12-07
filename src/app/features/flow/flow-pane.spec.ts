@@ -652,7 +652,7 @@ describe('FlowPane', () => {
       `[data-testid="flow-pill"][data-pill-id="${failedStepId}"]`,
     ) as HTMLButtonElement | null;
     expect(failedPill).not.toBeNull();
-    expect(failedPill?.getAttribute('data-status')).toBe('failed');
+    expect(failedPill?.getAttribute('data-pill-status')).toBe('failed');
 
     failedPill?.click();
     fixture.detectChanges();
