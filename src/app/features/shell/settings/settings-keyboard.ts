@@ -21,6 +21,7 @@ const shortcuts = (): ReadonlyArray<Shortcut> => [
   { label: $localize`Quote selected text`, binding: { mod: true, shift: true, key: 'q' } },
   { label: $localize`Session actions`, binding: { mod: true, shift: true, key: 'k' } },
   { label: $localize`Switch between Ask and Auto`, binding: { mod: true, shift: true, key: 'a' } },
+  { label: $localize`Toggle Flow`, binding: { mod: true, shift: true, key: 'f' } },
   { label: $localize`Send a message during a Turn`, binding: { mod: true, key: 'Enter' } },
   { label: $localize`Close the Panel`, binding: { mod: true, key: 'w' } },
   { label: $localize`Next Tab`, binding: { ctrl: true, code: 'Tab' } },

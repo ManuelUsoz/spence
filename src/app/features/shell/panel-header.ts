@@ -21,6 +21,7 @@ import type { ProjectId } from '../../../shared/projects/projects.rpc';
 import type { SessionId } from '../../../shared/sessions/sessions.rpc';
 import type { PaneId, TabId, WorkspacePanel } from '../../../shared/tabs/tabs.rpc';
 import { BrowserPaneState } from '../../core/browser-pane';
+import { FlowPaneState } from '../../core/flow-pane';
 import { Keymap } from '../../core/keymap';
 import { PanelRegistry, type PanelHeaderMeta } from '../../core/panel-registry';
 import { RemoteDevices } from '../../core/remote-devices';
@@ -275,6 +276,38 @@ const INTERACTIVE_DRAG_IGNORE = 'button, input, a, select, [role="combobox"], [r
             type="button"
             variant="ghost"
             size="sm"
+            data-testid="toggle-flow"
+            class="text-muted-foreground gap-1.5 rounded-full font-normal"
+            [class.bg-accent]="flowOpen()"
+            [class.text-foreground]="flowOpen()"
+            [attr.aria-pressed]="flowOpen()"
+            title="Toggle Flow"
+            i18n-title
+            (click)="toggleFlow(sid)"
+          >
+            <svg
+              class="size-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="5" width="6" height="5" rx="1" />
+              <rect x="15" y="5" width="6" height="5" rx="1" />
+              <rect x="15" y="14" width="6" height="5" rx="1" />
+              <path d="M9 7.5h6" />
+              <path d="M12 7.5v9h3" />
+            </svg>
+            <span [class]="compactWorkerLabel()" i18n>Flow</span>
+          </button>
+          <button
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="sm"
             data-testid="toggle-browser"
             class="text-muted-foreground gap-1.5 rounded-full font-normal"
             [class.bg-accent]="browserOpen()"
@@ -439,6 +472,7 @@ export class PanelHeader {
 
   private readonly keymap = inject(Keymap);
   private readonly browser = inject(BrowserPaneState);
+  private readonly flowPane = inject(FlowPaneState);
   private readonly toolbar = inject(SessionToolbar);
   private readonly registry = inject(PanelRegistry);
   private readonly tabs = inject(Tabs);
@@ -500,6 +534,7 @@ export class PanelHeader {
   protected readonly browserOpen = computed(
     () => !this.browserRemote() && this.browser.isOpen(this.liveSessionId()),
   );
+  protected readonly flowOpen = computed(() => this.flowPane.isOpen(this.liveSessionId()));
   protected readonly browserTitle = computed(() =>
     this.browserRemote()
       ? $localize`Browser is not available for remote Sessions`
@@ -622,6 +657,10 @@ export class PanelHeader {
 
   protected openWorkers(sessionId: SessionId): void {
     this.tabs.openWorkersPanel(sessionId, this.paneId() ?? undefined, this.projectId());
+  }
+
+  protected toggleFlow(sessionId: SessionId): void {
+    this.flowPane.toggle(sessionId);
   }
 
   protected toggleBrowser(sessionId: SessionId): void {

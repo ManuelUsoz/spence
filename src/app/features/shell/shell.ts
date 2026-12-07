@@ -29,6 +29,7 @@ import {
 } from '../../../shared/tabs/workspace-layout';
 import { PanelId, type WorkspacePanel, type WorkspaceTab } from '../../../shared/tabs/tabs.rpc';
 import { BROWSER_PANE_VIEW, BrowserPaneState } from '../../core/browser-pane';
+import { FLOW_PANE_VIEW, FlowPaneState } from '../../core/flow-pane';
 import { DeviceScopeDirective } from '../../core/device-scope.directive';
 import { FontPresets } from '../../core/font-presets';
 import { Keymap } from '../../core/keymap';
@@ -239,30 +240,45 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                     [canSplit]="canSplitActiveTab()"
                   />
                 }
-                @if (browserPaneReady() && activeBrowserSession(); as browserSessionId) {
+                @if (activeRightPane(); as rightPane) {
                   <div
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label="Resize Browser pane"
-                    i18n-aria-label
-                    [attr.aria-valuenow]="browserWidth()"
+                    [attr.aria-label]="
+                      rightPane.kind === 'browser' ? 'Resize Browser pane' : 'Resize Flow pane'
+                    "
+                    [attr.aria-valuenow]="rightPaneWidth()"
                     [attr.aria-valuemin]="minBrowserWidth"
                     [attr.aria-valuemax]="maxBrowserWidth"
                     tabindex="0"
                     data-testid="browser-resize-handle"
                     class="bg-border hover:bg-ring/60 w-1 shrink-0 cursor-col-resize touch-none transition-colors select-none"
-                    (pointerdown)="startResize($event, splitContainer, browserSessionId)"
-                    (keydown.arrowLeft)="nudgeWidth(splitContainer, browserSessionId, 16)"
-                    (keydown.arrowRight)="nudgeWidth(splitContainer, browserSessionId, -16)"
+                    (pointerdown)="startResize($event, splitContainer, rightPane.sessionId)"
+                    (keydown.arrowLeft)="nudgeWidth(splitContainer, rightPane.sessionId, 16)"
+                    (keydown.arrowRight)="nudgeWidth(splitContainer, rightPane.sessionId, -16)"
                   ></div>
                   <aside
-                    data-testid="browser-pane-container"
+                    [attr.data-testid]="
+                      rightPane.kind === 'browser'
+                        ? 'browser-pane-container'
+                        : 'flow-pane-container'
+                    "
                     class="bg-background border-border/60 flex h-full shrink-0 flex-col border-l"
-                    [style.width.px]="browserWidth()"
+                    [style.width.px]="rightPaneWidth()"
                   >
-                    @if (browserView; as view) {
+                    @if (rightPane.kind === 'browser' && browserView; as view) {
                       <ng-container
-                        *ngComponentOutlet="view; inputs: { sessionId: browserSessionId }"
+                        *ngComponentOutlet="view; inputs: { sessionId: rightPane.sessionId }"
+                      />
+                    } @else if (rightPane.kind === 'flow' && flowView; as view) {
+                      <ng-container
+                        *ngComponentOutlet="
+                          view;
+                          inputs: {
+                            sessionId: rightPane.sessionId,
+                            canSwitchToBrowser: rightPane.canSwitchToBrowser,
+                          }
+                        "
                       />
                     }
                   </aside>
@@ -299,6 +315,7 @@ export class Shell {
   protected readonly tabs = inject(Tabs);
   private readonly registry = inject(PanelRegistry);
   protected readonly browserView = inject(BROWSER_PANE_VIEW);
+  protected readonly flowView = inject(FLOW_PANE_VIEW);
   private readonly projects = inject(ProjectsState);
   protected readonly showAgentReadiness = computed(() => {
     const state = this.projects.state();
@@ -313,6 +330,7 @@ export class Shell {
   protected readonly installNotifications = inject(AgentInstallNotifications);
   protected readonly lowQuotaNotifications = inject(LowQuotaNotifications);
   private readonly browser = inject(BrowserPaneState);
+  private readonly flow = inject(FlowPaneState);
   private readonly document = inject(DOCUMENT);
   protected readonly settings = inject(SettingsState);
   protected readonly prState = inject(PullRequestsState);
@@ -346,6 +364,50 @@ export class Shell {
     const id = this.activeBrowserSession();
     return this.browserView !== null && id !== null && this.browser.isOpen(id);
   });
+
+  protected readonly activeFlowSession = computed((): SessionId | null => {
+    if (this.settings.open()) return null;
+    if (this.tabs.activeTabOverlay() !== null) return null;
+    const panel = this.tabs.focusedPanel();
+    if (panel === null) return null;
+    const spec = panel.spec;
+    if (spec._tag === 'Session') {
+      return spec.sessionId ?? null;
+    }
+    if (spec._tag === 'Changes' || spec._tag === 'Workers') {
+      return spec.sessionId;
+    }
+    return null;
+  });
+
+  protected readonly activeRightPane = computed(
+    ():
+      | { readonly kind: 'browser'; readonly sessionId: SessionId }
+      | {
+          readonly kind: 'flow';
+          readonly sessionId: SessionId;
+          readonly canSwitchToBrowser: boolean;
+        }
+      | null => {
+      const browserSessionId = this.activeBrowserSession();
+      if (this.browserPaneReady() && browserSessionId !== null) {
+        return { kind: 'browser', sessionId: browserSessionId };
+      }
+      const flowSessionId = this.activeFlowSession();
+      if (this.flowView !== null && flowSessionId !== null && this.flow.isOpen(flowSessionId)) {
+        return {
+          kind: 'flow',
+          sessionId: flowSessionId,
+          canSwitchToBrowser: this.activeProject()?.device === undefined,
+        };
+      }
+      return null;
+    },
+  );
+
+  protected readonly rightPaneWidth = computed(() =>
+    this.browser.widthFor(this.activeRightPane()?.sessionId ?? null),
+  );
 
   protected readonly browserWidth = computed(() =>
     this.browser.widthFor(this.activeBrowserSession()),
@@ -620,6 +682,16 @@ export class Shell {
       run: () => {
         const project = this.activeProject();
         if (project !== null) this.tabs.newTab(project.id, project.device);
+      },
+      destroyRef,
+    });
+
+    this.keymap.register({
+      binding: { mod: true, shift: true, key: 'f' },
+      when: () => !this.settings.open() && this.activeFlowSession() !== null,
+      run: () => {
+        const sid = this.activeFlowSession();
+        if (sid !== null) this.flow.toggle(sid);
       },
       destroyRef,
     });

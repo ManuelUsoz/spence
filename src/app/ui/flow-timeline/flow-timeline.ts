@@ -1,0 +1,298 @@
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  computeFlowLayout,
+  type FlowLayoutDivider,
+  type FlowLayoutItem,
+  type PositionedPill,
+} from './layout';
+
+export type FlowPillStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'warning' | 'neutral';
+
+export interface FlowTimelinePill {
+  readonly id: string;
+  readonly label: string;
+  readonly sublabel?: string;
+  readonly badge?: string;
+  readonly status: FlowPillStatus;
+  readonly startMs: number;
+  readonly endMs: number | null;
+  readonly lane?: number;
+  readonly selected?: boolean;
+  readonly ariaLabel?: string;
+}
+
+export interface FlowTimelineDivider {
+  readonly id: string;
+  readonly atMs: number;
+  readonly label: string;
+  readonly kind: 'compaction' | 'handoff' | 'cleared';
+}
+
+interface RenderPill {
+  readonly data: FlowTimelinePill;
+  readonly pos: PositionedPill;
+}
+
+/** Inline 2px Context usage hairline bar. */
+@Component({
+  selector: 'app-flow-context-hairline',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block w-full' },
+  template: `
+    <div
+      class="bg-border/60 relative h-[2px] w-full overflow-hidden rounded-full"
+      data-testid="flow-context-hairline"
+      role="progressbar"
+      [attr.aria-valuenow]="percent()"
+      aria-valuemin="0"
+      aria-valuemax="100"
+    >
+      @if (percent() !== null) {
+        <div
+          class="h-full rounded-full transition-[width] duration-200"
+          [class]="barClass()"
+          [style.width.%]="percent()"
+        ></div>
+      }
+    </div>
+  `,
+})
+export class FlowContextHairline {
+  readonly usedRatio = input<number | null>(null);
+
+  protected readonly percent = computed(() => {
+    const ratio = this.usedRatio();
+    if (ratio === null || !Number.isFinite(ratio)) return null;
+    return Math.min(100, Math.max(0, Math.round(ratio * 100)));
+  });
+
+  protected readonly barClass = computed(() => {
+    const pct = this.percent();
+    if (pct === null) return 'bg-muted-foreground/40';
+    if (pct >= 85) return 'bg-destructive';
+    if (pct >= 65) return 'bg-[var(--attention)]';
+    return 'bg-foreground/60';
+  });
+}
+
+/** Pill skeleton shown after ~150ms during initial Flow load. */
+@Component({
+  selector: 'app-flow-timeline-skeleton',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block px-4 py-6' },
+  template: `
+    <div
+      class="flex items-center gap-3"
+      data-testid="flow-timeline-skeleton"
+      aria-busy="true"
+      aria-label="Loading flow"
+    >
+      <div class="bg-muted/70 h-8 w-24 motion-safe:animate-pulse rounded-md"></div>
+      <div class="bg-border h-px w-4"></div>
+      <div class="bg-muted/70 h-8 w-32 motion-safe:animate-pulse rounded-md"></div>
+      <div class="bg-border h-px w-4"></div>
+      <div class="bg-muted/70 h-8 w-20 motion-safe:animate-pulse rounded-md"></div>
+    </div>
+  `,
+})
+export class FlowTimelineSkeleton {}
+
+/**
+ * Presentational horizontal timeline canvas with time-axis grid, idle-gap compression,
+ * live `now` playhead, orthogonal rounded SVG connectors, and connected pills with `□` ports.
+ */
+@Component({
+  selector: 'app-flow-timeline',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block min-h-0 flex-1 overflow-x-auto overflow-y-auto' },
+  template: `
+    <div
+      class="relative select-none"
+      data-testid="flow-timeline-canvas"
+      [style.width.px]="layout().totalWidth"
+      [style.height.px]="layout().totalHeight"
+    >
+      <!-- Time-axis grid header -->
+      <div
+        class="border-border/50 text-muted-foreground pointer-events-none absolute inset-x-0 top-0 h-6 border-b font-mono text-[10px] tabular-nums"
+        data-testid="flow-time-axis"
+      >
+        @for (tick of layout().ticks; track tick.x) {
+          <span
+            class="absolute top-1 -translate-x-1/2 whitespace-nowrap"
+            [style.left.px]="tick.x"
+          >
+            {{ tick.label }}
+          </span>
+        }
+      </div>
+
+      <!-- Idle-gap compression markers -->
+      @for (gap of layout().gaps; track gap.id) {
+        <div
+          class="border-border/50 text-muted-foreground/70 pointer-events-none absolute top-6 bottom-0 flex items-start justify-center border-x border-dashed bg-muted/20 pt-1 font-mono text-[10px] tabular-nums"
+          data-testid="flow-idle-gap"
+          [style.left.px]="gap.x"
+          [style.width.px]="gap.width"
+        >
+          <span>{{ gap.label }}</span>
+        </div>
+      }
+
+      <!-- Muted milestone dividers (Compaction / Summary handoff / Clear) -->
+      @for (divider of renderedDividers(); track divider.data.id) {
+        <div
+          class="pointer-events-none absolute top-6 bottom-0 flex flex-col items-center"
+          data-testid="flow-divider"
+          [attr.data-divider-kind]="divider.data.kind"
+          [style.left.px]="divider.x"
+        >
+          <div class="border-border h-full border-l border-dashed"></div>
+          <span
+            class="bg-background text-muted-foreground border-border/60 absolute bottom-1 -translate-x-1/2 rounded border px-1.5 py-0.5 text-[10px] whitespace-nowrap"
+          >
+            {{ divider.data.label }}
+          </span>
+        </div>
+      }
+
+      <!-- Live now playhead -->
+      @if (live()) {
+        <div
+          class="bg-foreground/40 pointer-events-none absolute top-6 bottom-0 w-px"
+          data-testid="flow-now-playhead"
+          [style.left.px]="layout().nowX"
+        >
+          <span
+            class="bg-foreground text-background absolute -top-5 -translate-x-1/2 rounded px-1 font-mono text-[9px] leading-4"
+          >
+            now
+          </span>
+        </div>
+      }
+
+      <!-- Orthogonal rounded SVG connectors -->
+      <svg
+        class="pointer-events-none absolute inset-0 overflow-visible"
+        [attr.width]="layout().totalWidth"
+        [attr.height]="layout().totalHeight"
+        aria-hidden="true"
+      >
+        @for (conn of layout().connectors; track conn.id) {
+          <path
+            [attr.d]="conn.d"
+            fill="none"
+            class="stroke-border"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        }
+      </svg>
+
+      <!-- Connected pills with connector ports -->
+      @for (item of renderedPills(); track item.data.id) {
+        <button
+          type="button"
+          data-testid="flow-pill"
+          [attr.data-pill-id]="item.data.id"
+          [attr.data-pill-status]="item.data.status"
+          [attr.aria-label]="item.data.ariaLabel ?? item.data.label"
+          [style.left.px]="item.pos.x"
+          [style.top.px]="item.pos.y"
+          [style.width.px]="item.pos.width"
+          [style.height.px]="item.pos.height"
+          class="focus-visible:ring-ring absolute flex items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-colors outline-none focus-visible:ring-2"
+          [class]="pillClasses(item.data)"
+          (click)="pillClicked.emit(item.data.id)"
+        >
+          <!-- Left connector port -->
+          <span
+            aria-hidden="true"
+            class="bg-background border-border pointer-events-none absolute -left-[4px] top-1/2 size-[6px] -translate-y-1/2 border"
+          ></span>
+
+          <span class="min-w-0 flex-1 truncate font-medium">{{ item.data.label }}</span>
+
+          @if (item.data.badge; as badge) {
+            <span
+              class="bg-muted text-muted-foreground shrink-0 rounded px-1 py-0.5 text-[10px] leading-none"
+              data-testid="flow-pill-badge"
+            >
+              {{ badge }}
+            </span>
+          }
+
+          <!-- Right connector port -->
+          <span
+            aria-hidden="true"
+            class="bg-background border-border pointer-events-none absolute -right-[4px] top-1/2 size-[6px] -translate-y-1/2 border"
+          ></span>
+        </button>
+      }
+    </div>
+  `,
+})
+export class FlowTimeline {
+  readonly pills = input<ReadonlyArray<FlowTimelinePill>>([]);
+  readonly dividers = input<ReadonlyArray<FlowTimelineDivider>>([]);
+  readonly nowMs = input<number>(Date.now());
+  readonly live = input<boolean>(false);
+
+  readonly pillClicked = output<string>();
+
+  protected readonly layout = computed(() => {
+    const items: ReadonlyArray<FlowLayoutItem> = this.pills().map((p) => ({
+      id: p.id,
+      startMs: p.startMs,
+      endMs: p.endMs,
+      ...(p.lane === undefined ? {} : { lane: p.lane }),
+    }));
+    const divs: ReadonlyArray<FlowLayoutDivider> = this.dividers().map((d) => ({
+      id: d.id,
+      atMs: d.atMs,
+    }));
+    return computeFlowLayout({
+      items,
+      dividers: divs,
+      nowMs: this.nowMs(),
+    });
+  });
+
+  protected readonly renderedPills = computed((): ReadonlyArray<RenderPill> => {
+    const byId = new Map(this.pills().map((p) => [p.id, p]));
+    const result: Array<RenderPill> = [];
+    for (const pos of this.layout().pills) {
+      const data = byId.get(pos.id);
+      if (data !== undefined) result.push({ data, pos });
+    }
+    return result;
+  });
+
+  protected readonly renderedDividers = computed(() => {
+    const byId = new Map(this.dividers().map((d) => [d.id, d]));
+    const result: Array<{ readonly data: FlowTimelineDivider; readonly x: number }> = [];
+    for (const pos of this.layout().dividers) {
+      const data = byId.get(pos.id);
+      if (data !== undefined) result.push({ data, x: pos.x });
+    }
+    return result;
+  });
+
+  protected pillClasses(pill: FlowTimelinePill): string {
+    const selected = pill.selected === true ? 'ring-1 ring-ring ' : '';
+    switch (pill.status) {
+      case 'running':
+        return `${selected}bg-card text-foreground border-foreground/40`;
+      case 'failed':
+        return `${selected}bg-destructive/10 text-destructive border-destructive/40`;
+      case 'warning':
+        return `${selected}bg-[color-mix(in_oklch,var(--attention)_12%,transparent)] text-[var(--attention)] border-[var(--attention)]/40`;
+      case 'cancelled':
+        return `${selected}bg-muted/50 text-muted-foreground border-border/70`;
+      case 'done':
+      case 'neutral':
+        return `${selected}bg-card text-foreground border-border hover:bg-muted/60`;
+    }
+  }
+}

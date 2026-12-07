@@ -23,6 +23,7 @@
       "@ui/agent-tile": ["./src/app/ui/agent-tile/index.ts"],
       "@ui/font-preview": ["./src/app/ui/font-preview/index.ts"],
       "@ui/pill": ["./src/app/ui/pill/index.ts"],
+      "@ui/flow-timeline": ["./src/app/ui/flow-timeline/index.ts"],
       "@ui/activity-mark": ["./src/app/ui/activity-mark/index.ts"],
       "@ui/list-view-empty": ["./src/app/ui/list-view-empty/index.ts"],
       "@ui/composer-picker": ["./src/app/ui/composer-picker/index.ts"],
