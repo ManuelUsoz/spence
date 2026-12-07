@@ -545,4 +545,53 @@ describe('WorkersPanelHost', () => {
     expect(document.activeElement).toBe(opener);
     opener.remove();
   });
+
+  it('renders inline error + Retry when Session.workersGraph fails with a non-SessionError defect and recovers on Retry', async () => {
+    let attempts = 0;
+    const handlers = SessionsRpcs.toLayerHandler('Session.workersGraph', () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Stream.die(new Error('transport boom'));
+      }
+      const snapshotEvent: WorkersGraphEvent = {
+        _tag: 'Snapshot',
+        sessionId: s1,
+        turns: [{ turnId: t1, label: 'Fix build', startedAt: Timestamp.make(50) }],
+        workers: [makeBranch()],
+      };
+      return Stream.make(snapshotEvent);
+    });
+
+    TestBed.configureTestingModule({
+      imports: [WorkersPanelHost],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const fixture = TestBed.createComponent(WorkersPanelHost);
+    fixture.componentRef.setInput('panel', {
+      id: PanelId.make('panel-workers-defect'),
+      spec: { _tag: 'Workers', sessionId: s1 },
+    } satisfies WorkspacePanel);
+    fixture.componentRef.setInput('projectId', p1);
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const errorEl = fixture.nativeElement.querySelector('[data-testid="workers-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl.textContent).toContain('Could not load Workers graph.');
+
+    const retryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="workers-retry"]',
+    ) as HTMLButtonElement | null;
+    expect(retryBtn).not.toBeNull();
+    retryBtn?.click();
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="workers-error"]')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="worker-branch"]')).toHaveLength(1);
+    expect(attempts).toBe(2);
+  });
 });

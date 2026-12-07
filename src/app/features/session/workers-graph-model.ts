@@ -1,4 +1,5 @@
 import type { FlowPillStatus } from '@ui/flow-timeline';
+import { formatCompactTokens } from '../../../shared/sessions/session-helpers';
 import type {
   ContextUsage,
   WorkerGraphBranch,
@@ -90,12 +91,6 @@ export const workerStepToPillStatus = (step: WorkerGraphStep): FlowPillStatus =>
     case 'cancelled':
       return 'cancelled';
   }
-};
-
-const formatCompactTokens = (count: number): string => {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${Math.round(count / 1_000)}k`;
-  return String(count);
 };
 
 export interface WorkerContextSummary {

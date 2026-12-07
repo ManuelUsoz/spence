@@ -17,6 +17,7 @@ import {
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { FlowPaneState } from '../../core/flow-pane';
+import { Tabs } from '../../core/tabs';
 import { FlowPane } from './flow-pane';
 
 const sid = SessionId.make('session-flow-1');
@@ -869,5 +870,129 @@ describe('FlowPane', () => {
     fixture.detectChanges();
     expect(document.activeElement).toBe(externalInput);
     externalInput.remove();
+  });
+
+  it('opens the Workers overlay focused on that Worker when clicking an outgoing Worker pill in Turn flow', async () => {
+    const workerId = SessionId.make('worker-turn-1');
+    const items: ReadonlyArray<SessionStreamItem> = [
+      {
+        _tag: 'Transcript',
+        event: {
+          seq: 1,
+          at: ts(1_000),
+          item: {
+            _tag: 'TurnStarted',
+            turnId: t1,
+            agentId: AgentId.make('claude'),
+            model: 'sonnet-4',
+            permissionMode: 'ask',
+          },
+        },
+      },
+      {
+        _tag: 'Live',
+        state: {
+          agentStatus: 'ready',
+          status: 'working',
+          options: { permissionMode: 'ask' },
+          commands: [],
+          queue: [],
+          title: { autoIsPlaceholder: true },
+          commandsLoaded: true,
+          canAttachImages: false,
+          imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+          workers: [
+            {
+              sessionId: workerId,
+              title: 'Run tests',
+              state: 'running',
+              startedAt: ts(1_200),
+              turnId: t1,
+            },
+          ],
+        },
+      },
+    ];
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [
+        { provide: DESKTOP_LAYER, useValue: makeSessionEventsLayer(Stream.fromIterable(items)) },
+      ],
+    });
+
+    const tabs = TestBed.inject(Tabs);
+    const openWorkersSpy = vi.spyOn(tabs, 'openWorkersPanel');
+    const flowPane = TestBed.inject(FlowPaneState);
+    flowPane.openTurn(sid, t1);
+
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+
+    const workerPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="worker:${workerId}"]`,
+    ) as HTMLButtonElement | null;
+    expect(workerPill).not.toBeNull();
+    workerPill?.click();
+    fixture.detectChanges();
+
+    expect(openWorkersSpy).toHaveBeenCalledWith(sid, undefined, undefined, workerId);
+  });
+
+  it('renders inline error + Retry when Session.events fails with a non-SessionError defect and recovers on Retry', async () => {
+    let attempts = 0;
+    const layer = makeDesktopTestLayer(
+      SessionsRpcs.toLayerHandler('Session.events', () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return Stream.die(new Error('transport boom'));
+        }
+        return Stream.make({
+          _tag: 'Live',
+          state: {
+            agentStatus: 'ready',
+            status: 'idle',
+            options: { permissionMode: 'ask' },
+            commands: [],
+            queue: [],
+            title: { autoIsPlaceholder: true },
+            commandsLoaded: true,
+            canAttachImages: false,
+            imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+          },
+        } satisfies SessionStreamItem);
+      }),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [{ provide: DESKTOP_LAYER, useValue: layer }],
+    });
+
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 25));
+    fixture.detectChanges();
+
+    const errorEl = fixture.nativeElement.querySelector('[data-testid="flow-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl.textContent).toContain('Could not load Flow.');
+
+    const retryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="flow-retry"]',
+    ) as HTMLButtonElement | null;
+    expect(retryBtn).not.toBeNull();
+    retryBtn?.click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 25));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="flow-error"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="flow-empty-state"]')).not.toBeNull();
+    expect(attempts).toBe(2);
   });
 });

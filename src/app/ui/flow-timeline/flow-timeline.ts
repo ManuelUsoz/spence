@@ -191,7 +191,7 @@ export class FlowTimelineSkeleton {}
           [style.left.px]="layout().nowX"
         >
           <span
-            class="bg-foreground text-background absolute -top-5 -translate-x-1/2 rounded px-1 font-mono text-[9px] leading-4"
+            class="bg-foreground text-background absolute -top-5 -translate-x-1/2 rounded px-1 text-[9px] leading-4"
           >
             now
           </span>

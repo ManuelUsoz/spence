@@ -18,11 +18,11 @@ import {
   FlowTimelineSkeleton,
   type FlowTimelineFocusRequest,
 } from '@ui/flow-timeline';
-import { Cause, Effect, Option, Predicate, Schedule, Stream } from 'effect';
+import { Cause, Effect, Stream } from 'effect';
+import { findSessionError, formatCompactTokens } from '../../../shared/sessions/session-helpers';
 import {
   PermissionRequestId,
   type ContextUsage,
-  type SessionError,
   type SessionId,
   type StepId,
 } from '../../../shared/sessions/sessions.rpc';
@@ -44,24 +44,7 @@ import {
   type TurnFlowState,
 } from './turn-flow-model';
 
-const RESUBSCRIBE_AFTER = '500 millis';
 const SKELETON_DELAY_MS = 150;
-
-const isSessionError = Predicate.isTagged('SessionError');
-
-const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
-  const err = Cause.findErrorOption(cause);
-  if (Option.isSome(err) && isSessionError(err.value)) {
-    return err.value as SessionError;
-  }
-  return null;
-};
-
-const formatTokens = (count: number): string => {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${Math.round(count / 1_000)}k`;
-  return String(count);
-};
 
 const describeContextUsage = (
   usage: ContextUsage | null,
@@ -73,21 +56,21 @@ const describeContextUsage = (
     case 'reported': {
       const pct = usage.capacity > 0 ? Math.round((usage.used / usage.capacity) * 100) : 0;
       return {
-        label: `${formatTokens(usage.used)} / ${formatTokens(usage.capacity)} (${pct}%)`,
+        label: `${formatCompactTokens(usage.used)} / ${formatCompactTokens(usage.capacity)} (${pct}%)`,
         ratio: usage.capacity > 0 ? usage.used / usage.capacity : null,
       };
     }
     case 'countOnly':
-      return { label: `${formatTokens(usage.used)} tokens`, ratio: null };
+      return { label: `${formatCompactTokens(usage.used)} tokens`, ratio: null };
     case 'historical': {
       if (usage.capacity !== undefined && usage.capacity > 0) {
         const pct = Math.round((usage.used / usage.capacity) * 100);
         return {
-          label: `${formatTokens(usage.used)} / ${formatTokens(usage.capacity)} (${pct}%)`,
+          label: `${formatCompactTokens(usage.used)} / ${formatCompactTokens(usage.capacity)} (${pct}%)`,
           ratio: usage.used / usage.capacity,
         };
       }
-      return { label: `${formatTokens(usage.used)} tokens`, ratio: null };
+      return { label: `${formatCompactTokens(usage.used)} tokens`, ratio: null };
     }
     case 'waiting':
       return { label: $localize`Measuring context…`, ratio: null };
@@ -353,7 +336,7 @@ const describeContextUsage = (
     >
       <div class="flex items-center justify-between gap-2 text-[11px]">
         <span class="text-muted-foreground" i18n>Context</span>
-        <span class="text-foreground/80 font-mono text-[10px] tabular-nums">
+        <span class="text-foreground/80 text-[10px] tabular-nums">
           {{ contextSummary().label }}
         </span>
       </div>
@@ -508,17 +491,12 @@ export class FlowPane {
         Effect.sandbox,
         Effect.tapError((cause) =>
           Effect.sync(() => {
+            if (Cause.hasInterruptsOnly(cause)) return;
             const err = findSessionError(cause);
-            if (err !== null) {
-              this.showSkeleton.set(false);
-              this.errorReason.set(err.reason === 'RemoteOffline' ? 'offline' : 'error');
-            }
+            this.showSkeleton.set(false);
+            this.errorReason.set(err?.reason === 'RemoteOffline' ? 'offline' : 'error');
           }),
         ),
-        Effect.retry({
-          schedule: Schedule.spaced(RESUBSCRIBE_AFTER),
-          while: (cause) => !Cause.hasDies(cause) && findSessionError(cause) === null,
-        }),
         Effect.ignore,
       );
 
@@ -566,6 +544,10 @@ export class FlowPane {
   protected onTurnPillClick(pillId: string): void {
     const entry = this.builtTurnFlow()?.pills.find((e) => e.pill.id === pillId);
     if (entry === undefined) return;
+    if (entry.kind === 'worker' && entry.workerSessionId !== undefined) {
+      this.tabs.openWorkersPanel(this.sessionId(), undefined, undefined, entry.workerSessionId);
+      return;
+    }
     if (entry.kind === 'group' && entry.groupId !== undefined) {
       const groupId = entry.groupId;
       this.expandedGroupIds.update((prev) => {

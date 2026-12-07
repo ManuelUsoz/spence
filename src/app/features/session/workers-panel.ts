@@ -15,10 +15,10 @@ import { AgentTile } from '@ui/agent-tile';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
 import { FlowContextHairline, FlowTimelineSkeleton } from '@ui/flow-timeline';
-import { Cause, Effect, Option, Predicate, Schedule, Stream } from 'effect';
+import { Cause, Effect, Stream } from 'effect';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import { findSessionError } from '../../../shared/sessions/session-helpers';
 import type {
-  SessionError,
   SessionId,
   Step,
   StepId,
@@ -47,17 +47,6 @@ import {
 const TICK_MS = 1000;
 const SKELETON_DELAY_MS = 150;
 const RUNNING_STEP_REFRESH_MS = 1500;
-const RESUBSCRIBE_AFTER = '500 millis';
-
-const isSessionError = Predicate.isTagged('SessionError');
-
-const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
-  const err = Cause.findErrorOption(cause);
-  if (Option.isSome(err) && isSessionError(err.value)) {
-    return err.value as SessionError;
-  }
-  return null;
-};
 
 const DESTRUCTIVE_TINT = {
   stroke: 'color-mix(in oklab, var(--destructive) 65%, var(--border))',
@@ -788,17 +777,12 @@ export class WorkersPanelHost {
         Effect.sandbox,
         Effect.tapError((cause) =>
           Effect.sync(() => {
+            if (Cause.hasInterruptsOnly(cause)) return;
             const err = findSessionError(cause);
-            if (err !== null) {
-              this.showSkeleton.set(false);
-              this.errorReason.set(err.reason === 'RemoteOffline' ? 'offline' : 'error');
-            }
+            this.showSkeleton.set(false);
+            this.errorReason.set(err?.reason === 'RemoteOffline' ? 'offline' : 'error');
           }),
         ),
-        Effect.retry({
-          schedule: Schedule.spaced(RESUBSCRIBE_AFTER),
-          while: (cause) => !Cause.hasDies(cause) && findSessionError(cause) === null,
-        }),
         Effect.ignore,
       );
 
@@ -954,24 +938,19 @@ export class WorkersPanelHost {
       Effect.sandbox,
       Effect.tapError((cause) =>
         Effect.sync(() => {
+          if (Cause.hasInterruptsOnly(cause)) return;
           const err = findSessionError(cause);
-          if (err !== null) {
-            this.nestedByParent.update((prev) => {
-              const next = new Map(prev);
-              next.set(workerId, {
-                hasSnapshot: false,
-                workers: [],
-                errorReason: err.reason === 'RemoteOffline' ? 'offline' : 'error',
-              });
-              return next;
+          this.nestedByParent.update((prev) => {
+            const next = new Map(prev);
+            next.set(workerId, {
+              hasSnapshot: false,
+              workers: [],
+              errorReason: err?.reason === 'RemoteOffline' ? 'offline' : 'error',
             });
-          }
+            return next;
+          });
         }),
       ),
-      Effect.retry({
-        schedule: Schedule.spaced(RESUBSCRIBE_AFTER),
-        while: (cause) => !Cause.hasDies(cause) && findSessionError(cause) === null,
-      }),
       Effect.ignore,
     );
 

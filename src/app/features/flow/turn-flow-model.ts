@@ -3,6 +3,7 @@ import type {
   ForkTarget,
   PermissionRequest,
   PermissionRequestId,
+  SessionId,
   SessionStreamItem,
   Step,
   StepId,
@@ -48,6 +49,7 @@ export interface TurnFlowPillEntry {
   readonly stepId?: StepId;
   readonly groupId?: string;
   readonly permissionId?: PermissionRequestId;
+  readonly workerSessionId?: SessionId;
 }
 
 export interface BuiltTurnFlow {
@@ -372,6 +374,7 @@ export const buildTurnFlowPills = (
     } else if (node.kind === 'worker' && node.worker !== undefined) {
       entries.push({
         kind: 'worker',
+        workerSessionId: node.worker.sessionId,
         pill: {
           id: `worker:${node.worker.sessionId}`,
           label: truncateLabel(node.worker.title || 'Worker'),
