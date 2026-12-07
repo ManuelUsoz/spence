@@ -540,6 +540,7 @@ describe('WorkersPanelHost', () => {
 
     // Destroying the overlay releases pushModal and restores focus to opener
     fixture.destroy();
+    fixture.nativeElement.remove();
     await flush();
     expect(document.activeElement).toBe(opener);
     opener.remove();
