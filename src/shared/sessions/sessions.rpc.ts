@@ -920,6 +920,7 @@ export class SessionError extends Schema.TaggedError<SessionError>()('SessionErr
     'ExitUnconfirmed',
     'PullRequestUnavailable',
     'IssueUnavailable',
+    'RemoteOffline',
   ]),
   detail: Schema.String,
 }) {}

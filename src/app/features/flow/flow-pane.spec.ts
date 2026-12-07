@@ -7,6 +7,7 @@ import {
   CompactionId,
   MessageId,
   PermissionRequestId,
+  SessionError,
   SessionId,
   SessionsRpcs,
   StepId,
@@ -492,5 +493,172 @@ describe('FlowPane', () => {
     fixture.detectChanges();
     expect(flowPane.threadJumpRequest()?.seq ?? 0).toBeGreaterThan(seq2);
     expect(flowPane.threadJumpRequest()?.turnId).toBe(t1);
+  });
+
+  it('renders inline Remote device offline + Retry on RemoteOffline SessionError and recovers on Retry', async () => {
+    let attempts = 0;
+    const handlers = SessionsRpcs.toLayerHandler('Session.events', () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Stream.fail(
+          new SessionError({ reason: 'RemoteOffline', detail: 'Device is offline' }),
+        );
+      }
+      return Stream.fromIterable<SessionStreamItem>([
+        {
+          _tag: 'Live',
+          state: {
+            agentStatus: 'ready',
+            status: 'idle',
+            options: { permissionMode: 'ask' },
+            commands: [],
+            queue: [],
+            title: { autoIsPlaceholder: true },
+            commandsLoaded: true,
+            canAttachImages: false,
+            imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+          },
+        },
+      ]);
+    });
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    const errorEl = fixture.nativeElement.querySelector('[data-testid="flow-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl.textContent).toContain('Remote device offline');
+
+    const retryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="flow-retry"]',
+    ) as HTMLButtonElement | null;
+    expect(retryBtn).not.toBeNull();
+    retryBtn?.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    expect(attempts).toBe(2);
+    expect(fixture.nativeElement.querySelector('[data-testid="flow-error"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="flow-empty-state"]')).not.toBeNull();
+  });
+
+  it('renders inline error + Retry on generic SessionError and keeps failed Steps inspectable in the drawer', async () => {
+    let attempts = 0;
+    const failedStepId = StepId.make('step-failed-1');
+    const handlers = SessionsRpcs.toLayerHandler('Session.events', () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Stream.fail(new SessionError({ reason: 'NotFound', detail: 'Session missing' }));
+      }
+      return Stream.fromIterable<SessionStreamItem>([
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: ts(1_000),
+            item: { _tag: 'TurnStarted', turnId: t1, permissionMode: 'ask' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: ts(1_100),
+            item: {
+              _tag: 'Step',
+              id: failedStepId,
+              turnId: t1,
+              title: 'npm test',
+              kind: 'execute',
+              status: 'failed',
+              files: [],
+              diffs: [],
+              output: 'AssertionError: expected 1 to be 2',
+              startedAt: ts(1_100),
+              endedAt: ts(1_400),
+              exitCode: 1,
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 3,
+            at: ts(1_500),
+            item: {
+              _tag: 'TurnEnded',
+              turnId: t1,
+              outcome: { _tag: 'failed', reason: 'agentError', detail: 'Tests failed' },
+            },
+          },
+        },
+        {
+          _tag: 'Live',
+          state: {
+            agentStatus: 'ready',
+            status: 'idle',
+            options: { permissionMode: 'ask' },
+            commands: [],
+            queue: [],
+            title: { autoIsPlaceholder: true },
+            commandsLoaded: true,
+            canAttachImages: false,
+            imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+          },
+        },
+      ]);
+    });
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    const errorEl = fixture.nativeElement.querySelector('[data-testid="flow-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl.textContent).toContain('Could not load Flow.');
+
+    const retryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="flow-retry"]',
+    ) as HTMLButtonElement | null;
+    retryBtn?.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    // Drill into Turn flow and inspect the failed Step
+    const turnPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${t1}"]`,
+    ) as HTMLButtonElement | null;
+    turnPill?.click();
+    fixture.detectChanges();
+
+    const failedPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${failedStepId}"]`,
+    ) as HTMLButtonElement | null;
+    expect(failedPill).not.toBeNull();
+    expect(failedPill?.getAttribute('data-status')).toBe('failed');
+
+    failedPill?.click();
+    fixture.detectChanges();
+
+    const inspector = fixture.nativeElement.querySelector('[data-testid="flow-step-inspector"]');
+    expect(inspector).not.toBeNull();
+    expect(inspector.textContent).toContain('npm test');
   });
 });

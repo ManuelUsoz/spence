@@ -67,6 +67,8 @@ const fromSessionError = (error: SessionError): MessagingError => {
   switch (error.reason) {
     case 'NotFound':
       return new MessagingError({ reason: 'NotFound', detail: error.detail });
+    case 'RemoteOffline':
+      return new MessagingError({ reason: 'Offline', detail: error.detail });
     case 'Unsupported':
       return new MessagingError({ reason: 'Forbidden', detail: error.detail });
     case 'AgentNotInstalled':

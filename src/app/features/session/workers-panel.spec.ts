@@ -208,10 +208,23 @@ describe('WorkersPanelHost', () => {
     expect(TestBed.inject(Tabs)).toBeDefined();
   });
 
-  it('renders Remote device offline + Retry when Session.workersGraph fails with RemoteOffline', async () => {
-    const handlers = SessionsRpcs.toLayerHandler('Session.workersGraph', () =>
-      Stream.fail(new SessionError({ reason: 'NotFound', detail: 'Remote device offline' })),
-    );
+  it('renders Remote device offline + Retry when Session.workersGraph fails with RemoteOffline and recovers on Retry', async () => {
+    let attempts = 0;
+    const handlers = SessionsRpcs.toLayerHandler('Session.workersGraph', () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Stream.fail(
+          new SessionError({ reason: 'RemoteOffline', detail: 'Device disconnected' }),
+        );
+      }
+      const snapshotEvent: WorkersGraphEvent = {
+        _tag: 'Snapshot',
+        sessionId: s1,
+        turns: [{ turnId: t1, label: 'Fix build', startedAt: Timestamp.make(50) }],
+        workers: [makeBranch()],
+      };
+      return Stream.make(snapshotEvent);
+    });
 
     TestBed.configureTestingModule({
       imports: [WorkersPanelHost],
@@ -231,5 +244,177 @@ describe('WorkersPanelHost', () => {
     const errorEl = fixture.nativeElement.querySelector('[data-testid="workers-error"]');
     expect(errorEl).not.toBeNull();
     expect(errorEl.textContent).toContain('Remote device offline');
+
+    const retryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="workers-retry"]',
+    ) as HTMLButtonElement | null;
+    expect(retryBtn).not.toBeNull();
+    retryBtn?.click();
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    expect(attempts).toBe(2);
+    expect(fixture.nativeElement.querySelector('[data-testid="workers-error"]')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="worker-branch"]')).toHaveLength(1);
+  });
+
+  it('renders failed Worker branch with destructive status and keeps failed Step inspectable in the drawer', async () => {
+    const failedStepId = StepId.make('step-fail-1');
+    const failedStep: Step = {
+      _tag: 'Step',
+      id: failedStepId,
+      turnId: t1,
+      title: 'npm run build',
+      kind: 'execute',
+      status: 'failed',
+      files: ['src/app.ts'],
+      diffs: [],
+      output: 'TS2322: Type mismatch',
+      startedAt: Timestamp.make(110),
+      endedAt: Timestamp.make(140),
+      exitCode: 1,
+    };
+    const handlers = Layer.mergeAll(
+      SessionsRpcs.toLayerHandler('Session.workersGraph', () => {
+        const snapshotEvent: WorkersGraphEvent = {
+          _tag: 'Snapshot',
+          sessionId: s1,
+          turns: [{ turnId: t1, label: 'Build', startedAt: Timestamp.make(50) }],
+          workers: [
+            makeBranch({
+              status: 'failed',
+              endedAt: Timestamp.make(150),
+              steps: [
+                {
+                  stepId: failedStepId,
+                  turnId: t1,
+                  kind: 'execute',
+                  label: 'npm run build',
+                  status: 'failed',
+                  startedAt: Timestamp.make(110),
+                  endedAt: Timestamp.make(140),
+                },
+              ],
+            }),
+          ],
+        };
+        return Stream.make(snapshotEvent);
+      }),
+      SessionsRpcs.toLayerHandler('Session.getStep', () => Effect.succeed(failedStep)),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [WorkersPanelHost],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const fixture = TestBed.createComponent(WorkersPanelHost);
+    fixture.componentRef.setInput('panel', {
+      id: PanelId.make('panel-workers-failed'),
+      spec: { _tag: 'Workers', sessionId: s1 },
+    } satisfies WorkspacePanel);
+    fixture.componentRef.setInput('projectId', p1);
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const branch = fixture.nativeElement.querySelector(
+      '[data-testid="worker-branch"]',
+    ) as HTMLElement | null;
+    expect(branch?.getAttribute('data-status')).toBe('failed');
+    expect(branch?.getAttribute('data-join')).toBe('capped');
+
+    const stepPill = fixture.nativeElement.querySelector(
+      '[data-testid="worker-step-pill"]',
+    ) as HTMLButtonElement | null;
+    expect(stepPill?.getAttribute('data-status')).toBe('failed');
+    stepPill?.click();
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const inspector = fixture.nativeElement.querySelector('[data-testid="workers-step-inspector"]');
+    expect(inspector).not.toBeNull();
+    expect(inspector.textContent).toContain('TS2322: Type mismatch');
+  });
+
+  it('shows inline error + Retry when nested Session.workersGraph fails and recovers on Retry', async () => {
+    let nestedAttempts = 0;
+    const handlers = SessionsRpcs.toLayerHandler('Session.workersGraph', ({ sessionId }) => {
+      if (sessionId === w1) {
+        nestedAttempts += 1;
+        if (nestedAttempts === 1) {
+          return Stream.fail(
+            new SessionError({ reason: 'RemoteOffline', detail: 'Remote offline' }),
+          );
+        }
+        const nestedSnapshot: WorkersGraphEvent = {
+          _tag: 'Snapshot',
+          sessionId: w1,
+          turns: [],
+          workers: [
+            makeBranch({
+              sessionId: w2,
+              parentSessionId: w1,
+              title: 'Recovered nested worker',
+              nestedWorkerCount: 0,
+              steps: [],
+            }),
+          ],
+        };
+        return Stream.make(nestedSnapshot);
+      }
+      const rootSnapshot: WorkersGraphEvent = {
+        _tag: 'Snapshot',
+        sessionId: s1,
+        turns: [{ turnId: t1, label: 'Root', startedAt: Timestamp.make(50) }],
+        workers: [makeBranch({ nestedWorkerCount: 1 })],
+      };
+      return Stream.make(rootSnapshot);
+    });
+
+    TestBed.configureTestingModule({
+      imports: [WorkersPanelHost],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const fixture = TestBed.createComponent(WorkersPanelHost);
+    fixture.componentRef.setInput('panel', {
+      id: PanelId.make('panel-workers-nested-err'),
+      spec: { _tag: 'Workers', sessionId: s1 },
+    } satisfies WorkspacePanel);
+    fixture.componentRef.setInput('projectId', p1);
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const nestedToggle = fixture.nativeElement.querySelector(
+      '[data-testid="worker-nested-toggle"]',
+    ) as HTMLButtonElement | null;
+    nestedToggle?.click();
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const nestedError = fixture.nativeElement.querySelector('[data-testid="worker-nested-error"]');
+    expect(nestedError).not.toBeNull();
+    expect(nestedError.textContent).toContain('Remote device offline');
+
+    const nestedRetry = fixture.nativeElement.querySelector(
+      '[data-testid="worker-nested-retry"]',
+    ) as HTMLButtonElement | null;
+    nestedRetry?.click();
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    expect(nestedAttempts).toBe(2);
+    expect(fixture.nativeElement.querySelector('[data-testid="worker-nested-error"]')).toBeNull();
+    const nestedBranches = fixture.nativeElement.querySelectorAll(
+      '[data-testid="worker-nested-branch"]',
+    );
+    expect(nestedBranches).toHaveLength(1);
+    expect(nestedBranches[0].textContent).toContain('Recovered nested worker');
   });
 });

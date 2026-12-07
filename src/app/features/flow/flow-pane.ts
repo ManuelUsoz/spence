@@ -10,10 +10,11 @@ import {
 } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
 import { FlowContextHairline, FlowTimeline, FlowTimelineSkeleton } from '@ui/flow-timeline';
-import { Effect, Schedule, Stream } from 'effect';
+import { Cause, Effect, Option, Predicate, Schedule, Stream } from 'effect';
 import {
   PermissionRequestId,
   type ContextUsage,
+  type SessionError,
   type SessionId,
   type StepId,
 } from '../../../shared/sessions/sessions.rpc';
@@ -36,6 +37,16 @@ import {
 
 const RESUBSCRIBE_AFTER = '500 millis';
 const SKELETON_DELAY_MS = 150;
+
+const isSessionError = Predicate.isTagged('SessionError');
+
+const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
+  const err = Cause.findErrorOption(cause);
+  if (Option.isSome(err) && isSessionError(err.value)) {
+    return err.value as SessionError;
+  }
+  return null;
+};
 
 const formatTokens = (count: number): string => {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
@@ -190,7 +201,32 @@ const describeContextUsage = (
     </header>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-      @if (!state().hasSnapshot) {
+      @if (errorReason(); as reason) {
+        <div
+          class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+          data-testid="flow-error"
+        >
+          <p class="text-muted-foreground text-xs">
+            @if (reason === 'offline') {
+              <ng-container i18n>Remote device offline</ng-container>
+            } @else {
+              <ng-container i18n>Could not load Flow.</ng-container>
+            }
+          </p>
+          <button
+            type="button"
+            hlmBtn
+            variant="outline"
+            size="sm"
+            class="h-7 px-2.5 text-xs"
+            data-testid="flow-retry"
+            (click)="onRetry()"
+            i18n
+          >
+            Retry
+          </button>
+        </div>
+      } @else if (!state().hasSnapshot) {
         @if (showSkeleton()) {
           <app-flow-timeline-skeleton />
         }
@@ -325,9 +361,11 @@ export class FlowPane {
   protected readonly state = signal<SessionFlowState>(emptySessionFlow);
   protected readonly turnState = signal<TurnFlowState>(emptyTurnFlowState);
   protected readonly showSkeleton = signal(false);
+  protected readonly errorReason = signal<'offline' | 'error' | null>(null);
   protected readonly nowMs = signal(Date.now());
   protected readonly expandedGroupIds = signal<ReadonlySet<string>>(new Set());
   protected readonly inspectedStepId = signal<StepId | null>(null);
+  private readonly retryTick = signal(0);
 
   protected readonly selectedTurnId = computed(() =>
     this.flowPane.selectedTurnId(this.sessionId()),
@@ -407,13 +445,15 @@ export class FlowPane {
 
     effect((onCleanup) => {
       const sid = this.sessionId();
+      this.retryTick();
       this.state.set(emptySessionFlow);
       this.turnState.set(emptyTurnFlowState);
       this.showSkeleton.set(false);
+      this.errorReason.set(null);
       this.nowMs.set(Date.now());
 
       const skeletonTimer = setTimeout(() => {
-        if (!this.state().hasSnapshot) {
+        if (!this.state().hasSnapshot && this.errorReason() === null) {
           this.showSkeleton.set(true);
         }
       }, SKELETON_DELAY_MS);
@@ -427,6 +467,8 @@ export class FlowPane {
           stream.pipe(
             Stream.runForEach((item) =>
               Effect.sync(() => {
+                this.showSkeleton.set(false);
+                this.errorReason.set(null);
                 this.state.update((prev) => applySessionFlowEvent(prev, item));
                 this.turnState.update((prev) => applyTurnFlowEvent(prev, item));
                 this.nowMs.set(Date.now());
@@ -434,7 +476,21 @@ export class FlowPane {
             ),
           ),
         ),
-        Effect.retry(Schedule.spaced(RESUBSCRIBE_AFTER)),
+        Effect.sandbox,
+        Effect.tapError((cause) =>
+          Effect.sync(() => {
+            const err = findSessionError(cause);
+            if (err !== null) {
+              this.showSkeleton.set(false);
+              this.errorReason.set(err.reason === 'RemoteOffline' ? 'offline' : 'error');
+            }
+          }),
+        ),
+        Effect.retry({
+          schedule: Schedule.spaced(RESUBSCRIBE_AFTER),
+          while: (cause) => !Cause.hasDies(cause) && findSessionError(cause) === null,
+        }),
+        Effect.ignore,
       );
 
       void this.runtime.run(streamProgram, { signal: aborts.signal });
@@ -526,5 +582,9 @@ export class FlowPane {
 
   protected switchToBrowser(): void {
     this.flowPane.switchToBrowser(this.sessionId());
+  }
+
+  protected onRetry(): void {
+    this.retryTick.update((n) => n + 1);
   }
 }

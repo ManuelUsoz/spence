@@ -236,7 +236,12 @@ const layerHandlers = SessionsRpcs.toLayer({
   'Session.unarchive': die,
   'Session.countWorkers': die,
   'Session.delete': die,
-  'Session.events': ({ afterSeq }) => {
+  'Session.events': ({ sessionId: target, afterSeq }) => {
+    if (target === failSessionId) {
+      return Stream.fail(
+        new SessionError({ reason: 'RemoteOffline', detail: 'Remote device offline' }),
+      );
+    }
     asked.push(afterSeq);
     return Stream.fromIterable(
       served.filter(
@@ -267,8 +272,38 @@ const layerHandlers = SessionsRpcs.toLayer({
       ...(kind === 'fork' ? { forkSessionId: failSessionId } : {}),
     }),
   'Session.listHandoffAttempts': () => Effect.succeed([]),
-  'Session.workersGraph': ({ sessionId: target }) =>
-    Stream.fromIterable<WorkersGraphEvent>([
+  'Session.workersGraph': ({ sessionId: target }) => {
+    if (target === failSessionId) {
+      return Stream.fail(
+        new SessionError({ reason: 'RemoteOffline', detail: 'Remote device offline' }),
+      );
+    }
+    if (target === confirmSessionId) {
+      return Stream.fromIterable<WorkersGraphEvent>([
+        {
+          _tag: 'Snapshot',
+          sessionId: target,
+          turns: [{ turnId, label: 'Lint worker turn', startedAt: 125 }],
+          workers: [
+            {
+              sessionId: SessionId.make('nested-worker-1'),
+              parentSessionId: target,
+              parentTurnId: turnId,
+              title: 'Sub-lint worker',
+              agentId: AgentId.make('fake'),
+              agentName: 'Fake',
+              status: 'done',
+              createdAt: 135,
+              startedAt: 136,
+              endedAt: 180,
+              nestedWorkerCount: 0,
+              steps: [],
+            },
+          ],
+        },
+      ]);
+    }
+    return Stream.fromIterable<WorkersGraphEvent>([
       {
         _tag: 'Snapshot',
         sessionId: target,
@@ -313,9 +348,15 @@ const layerHandlers = SessionsRpcs.toLayer({
           endedAt: 200,
         },
       },
-    ]),
-  'Session.getStep': ({ stepId }) =>
-    Effect.succeed<Step>({
+    ]);
+  },
+  'Session.getStep': ({ sessionId: target, stepId }) => {
+    if (target === failSessionId) {
+      return Effect.fail(
+        new SessionError({ reason: 'RemoteOffline', detail: 'Remote device offline' }),
+      );
+    }
+    return Effect.succeed<Step>({
       _tag: 'Step',
       id: stepId,
       turnId,
@@ -328,7 +369,8 @@ const layerHandlers = SessionsRpcs.toLayer({
       startedAt: 130,
       endedAt: 200,
       exitCode: 0,
-    }),
+    });
+  },
 });
 
 /** A page load: a fresh port pair and a new client against the running server. */
@@ -467,5 +509,69 @@ describe('Session.events over the MessagePort transport', () => {
       expect(step.output).toBe('0 errors');
       expect(step.exitCode).toBe(0);
     }).pipe(Effect.scoped),
+  );
+
+  it.live('round-trips on-demand nested Session.workersGraph subscription for a child Worker', () =>
+    Effect.gen(function* () {
+      const connect = yield* startServer();
+      const client = yield* connect();
+      const parentEvents = yield* client['Session.workersGraph']({ sessionId }).pipe(
+        Stream.runCollect,
+        Effect.timeout('5 seconds'),
+      );
+      const snapshot = parentEvents[0];
+      expect(snapshot?._tag).toBe('Snapshot');
+      if (snapshot?._tag !== 'Snapshot') return;
+      expect(snapshot.workers[0]?.nestedWorkerCount).toBe(1);
+
+      const childSessionId = snapshot.workers[0]?.sessionId;
+      expect(childSessionId).toBe(confirmSessionId);
+      if (childSessionId === undefined) return;
+
+      const nestedEvents = yield* client['Session.workersGraph']({
+        sessionId: childSessionId,
+      }).pipe(Stream.runCollect, Effect.timeout('5 seconds'));
+      expect(nestedEvents).toHaveLength(1);
+      const nestedSnapshot = nestedEvents[0];
+      expect(nestedSnapshot?._tag).toBe('Snapshot');
+      if (nestedSnapshot?._tag !== 'Snapshot') return;
+      expect(nestedSnapshot.workers).toHaveLength(1);
+      expect(nestedSnapshot.workers[0]?.title).toBe('Sub-lint worker');
+      expect(nestedSnapshot.workers[0]?.parentSessionId).toBe(confirmSessionId);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    'propagates SessionError RemoteOffline over transport for Session.workersGraph, Session.getStep, and Session.events',
+    () =>
+      Effect.gen(function* () {
+        const connect = yield* startServer();
+        const client = yield* connect();
+
+        const graphErr = yield* client['Session.workersGraph']({
+          sessionId: failSessionId,
+        }).pipe(Stream.runCollect, Effect.flip, Effect.timeout('5 seconds'));
+        expect(graphErr._tag).toBe('SessionError');
+        if (graphErr._tag === 'SessionError') {
+          expect(graphErr.reason).toBe('RemoteOffline');
+        }
+
+        const stepErr = yield* client['Session.getStep']({
+          sessionId: failSessionId,
+          stepId: StepId.make('w-step-1'),
+        }).pipe(Effect.flip, Effect.timeout('5 seconds'));
+        expect(stepErr._tag).toBe('SessionError');
+        if (stepErr._tag === 'SessionError') {
+          expect(stepErr.reason).toBe('RemoteOffline');
+        }
+
+        const eventsErr = yield* client['Session.events']({
+          sessionId: failSessionId,
+        }).pipe(Stream.runCollect, Effect.flip, Effect.timeout('5 seconds'));
+        expect(eventsErr._tag).toBe('SessionError');
+        if (eventsErr._tag === 'SessionError') {
+          expect(eventsErr.reason).toBe('RemoteOffline');
+        }
+      }).pipe(Effect.scoped),
   );
 });

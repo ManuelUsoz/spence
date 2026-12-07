@@ -58,6 +58,23 @@ const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
   return null;
 };
 
+const DESTRUCTIVE_TINT = {
+  stroke: 'color-mix(in oklab, var(--destructive) 65%, var(--border))',
+  surface: 'color-mix(in oklab, var(--destructive) 8%, transparent)',
+} as const;
+
+export interface NestedWorkersEntry {
+  readonly hasSnapshot: boolean;
+  readonly workers: ReadonlyArray<WorkerGraphBranch>;
+  readonly errorReason: 'offline' | 'error' | null;
+}
+
+const emptyNestedEntry: NestedWorkersEntry = {
+  hasSnapshot: false,
+  workers: [],
+  errorReason: null,
+};
+
 /**
  * Horizontal **Workers branch graph** replacing the legacy flat Workers list:
  * every Worker in the Parent Session persists as one muted-tint horizontal branch (~52–56px row
@@ -156,7 +173,7 @@ const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
         <!-- Horizontal Worker branches (~54px row spacing) -->
         <div class="flex flex-col gap-2">
           @for (worker of workers(); track worker.sessionId; let i = $index) {
-            @let tint = tintFor(i);
+            @let tint = branchTintFor(worker, i);
             @let ctx = contextFor(worker);
             @let join = joinFor(worker);
             @let isFocused = focusedWorkerId() === worker.sessionId;
@@ -167,6 +184,7 @@ const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
               [style.border-color]="tint.stroke"
               [style.background]="tint.surface"
               [attr.data-worker-id]="worker.sessionId"
+              [attr.data-status]="worker.status"
               [attr.data-focused]="isFocused ? 'true' : null"
               [attr.data-join]="join"
               data-testid="worker-branch"
@@ -307,25 +325,84 @@ const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
 
             <!-- On-demand nested Workers list -->
             @if (isNestedExpanded(worker.sessionId)) {
+              @let nestedState = nestedStateFor(worker.sessionId);
               <div class="ml-8 flex flex-col gap-1.5" data-testid="worker-nested-branches">
-                @for (nested of nestedWorkersFor(worker.sessionId); track nested.sessionId) {
+                @if (nestedState.errorReason; as nestedErr) {
                   <div
-                    class="border-border/60 bg-card/60 flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
-                    data-testid="worker-nested-branch"
+                    class="border-border bg-card flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                    data-testid="worker-nested-error"
                   >
+                    <span class="text-muted-foreground">
+                      @if (nestedErr === 'offline') {
+                        <ng-container i18n>Remote device offline</ng-container>
+                      } @else {
+                        <ng-container i18n>Could not load nested Workers.</ng-container>
+                      }
+                    </span>
                     <button
                       type="button"
-                      class="hover:underline truncate font-medium"
-                      (click)="openWorker.emit(nested)"
+                      hlmBtn
+                      variant="outline"
+                      size="sm"
+                      class="h-6 px-2 text-xs"
+                      data-testid="worker-nested-retry"
+                      (click)="retryNested.emit(worker.sessionId)"
+                      i18n
                     >
-                      {{ nested.title }}
+                      Retry
                     </button>
-                    <span class="text-muted-foreground tabular-nums">{{ nested.status }}</span>
                   </div>
-                } @empty {
+                } @else if (!nestedState.hasSnapshot) {
                   <span class="text-muted-foreground px-2 text-xs" i18n
                     >Loading nested workers…</span
                   >
+                } @else {
+                  @for (nested of nestedState.workers; track nested.sessionId; let ni = $index) {
+                    @let nestedTint = branchTintFor(nested, i + ni + 1);
+                    <div
+                      class="flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                      [style.border-color]="nestedTint.stroke"
+                      [style.background]="nestedTint.surface"
+                      [attr.data-worker-id]="nested.sessionId"
+                      [attr.data-status]="nested.status"
+                      data-testid="worker-nested-branch"
+                    >
+                      <button
+                        type="button"
+                        class="hover:underline max-w-44 shrink-0 truncate font-medium text-start"
+                        (click)="openWorker.emit(nested)"
+                      >
+                        {{ nested.title }}
+                      </button>
+                      <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+                        @for (step of nested.steps; track step.stepId) {
+                          @let pillStatus = stepStatus(step);
+                          @let selected =
+                            inspectedStepId() === step.stepId &&
+                            inspectedWorkerId() === nested.sessionId;
+                          <button
+                            type="button"
+                            class="border-border/80 bg-card hover:bg-accent focus-visible:ring-ring inline-flex h-6 max-w-40 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] outline-none focus-visible:ring-2"
+                            [class.border-destructive]="pillStatus === 'failed'"
+                            [class.text-destructive]="pillStatus === 'failed'"
+                            [class.ring-2]="selected"
+                            [class.ring-ring]="selected"
+                            [attr.data-step-id]="step.stepId"
+                            [attr.data-status]="pillStatus"
+                            data-testid="worker-step-pill"
+                            (click)="inspectStep.emit({ workerSessionId: nested.sessionId, step })"
+                          >
+                            <span class="truncate font-mono text-[10px]">{{ step.label }}</span>
+                          </button>
+                        }
+                      </div>
+                      <span class="text-muted-foreground shrink-0 tabular-nums">{{
+                        nested.status
+                      }}</span>
+                    </div>
+                  } @empty {
+                    <span class="text-muted-foreground px-2 text-xs" i18n>No nested workers.</span>
+                  }
                 }
               </div>
             }
@@ -359,6 +436,47 @@ const findSessionError = (cause: Cause.Cause<unknown>): SessionError | null => {
           <app-step-details [step]="step" prefix="worker-step" [live]="step.status === 'running'" />
         </div>
       </section>
+    } @else if (inspectedStepError(); as stepErr) {
+      <section
+        class="border-border bg-card flex shrink-0 flex-col overflow-hidden rounded-xl border"
+        data-testid="workers-step-inspector"
+      >
+        <div class="border-border/60 flex items-center justify-between gap-2 border-b px-3 py-1.5">
+          <span class="text-muted-foreground text-xs">
+            @if (stepErr === 'offline') {
+              <ng-container i18n>Remote device offline</ng-container>
+            } @else {
+              <ng-container i18n>Could not load step details.</ng-container>
+            }
+          </span>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              class="h-6 px-2 text-xs"
+              data-testid="workers-step-inspector-retry"
+              (click)="retryStep.emit()"
+              i18n
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              hlmBtn
+              variant="ghost"
+              size="sm"
+              class="h-6 px-2 text-xs"
+              data-testid="workers-step-inspector-close"
+              (click)="closeInspector.emit()"
+              i18n
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </section>
     }
   `,
 })
@@ -371,10 +489,9 @@ export class WorkersPanel {
   readonly inspectedWorkerId = input<SessionId | null>(null);
   readonly inspectedStepId = input<StepId | null>(null);
   readonly inspectedStep = input<Step | null>(null);
+  readonly inspectedStepError = input<'offline' | 'error' | null>(null);
   readonly expandedNestedIds = input<ReadonlySet<SessionId>>(new Set());
-  readonly nestedByParent = input<ReadonlyMap<SessionId, ReadonlyArray<WorkerGraphBranch>>>(
-    new Map(),
-  );
+  readonly nestedByParent = input<ReadonlyMap<SessionId, NestedWorkersEntry>>(new Map());
 
   readonly openWorker = output<WorkerGraphBranch>();
   readonly inspectStep = output<{
@@ -382,7 +499,9 @@ export class WorkersPanel {
     readonly step: WorkerGraphStep;
   }>();
   readonly closeInspector = output<void>();
+  readonly retryStep = output<void>();
   readonly toggleNested = output<SessionId>();
+  readonly retryNested = output<SessionId>();
   readonly retry = output<void>();
 
   private readonly now = signal(Date.now());
@@ -399,8 +518,8 @@ export class WorkersPanel {
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
-  protected tintFor(index: number) {
-    return workerBranchTint(index);
+  protected branchTintFor(worker: WorkerGraphBranch, index: number) {
+    return worker.status === 'failed' ? DESTRUCTIVE_TINT : workerBranchTint(index);
   }
 
   protected contextFor(worker: WorkerGraphBranch) {
@@ -419,8 +538,8 @@ export class WorkersPanel {
     return this.expandedNestedIds().has(workerId);
   }
 
-  protected nestedWorkersFor(workerId: SessionId): ReadonlyArray<WorkerGraphBranch> {
-    return this.nestedByParent().get(workerId) ?? [];
+  protected nestedStateFor(workerId: SessionId): NestedWorkersEntry {
+    return this.nestedByParent().get(workerId) ?? emptyNestedEntry;
   }
 
   protected meta(worker: WorkerGraphBranch): string {
@@ -461,12 +580,15 @@ export class WorkersPanel {
       [inspectedWorkerId]="inspectedTarget()?.workerSessionId ?? null"
       [inspectedStepId]="inspectedTarget()?.stepId ?? null"
       [inspectedStep]="inspectedStep()"
+      [inspectedStepError]="inspectedStepError()"
       [expandedNestedIds]="expandedNestedIds()"
       [nestedByParent]="nestedByParent()"
       (openWorker)="openWorker($event)"
       (inspectStep)="onInspectStep($event)"
       (closeInspector)="closeInspector()"
+      (retryStep)="onRetryStep()"
       (toggleNested)="onToggleNested($event)"
+      (retryNested)="onRetryNested($event)"
       (retry)="onRetry()"
     />
   `,
@@ -488,12 +610,12 @@ export class WorkersPanelHost {
     readonly stepId: StepId;
   } | null>(null);
   protected readonly inspectedStep = signal<Step | null>(null);
+  protected readonly inspectedStepError = signal<'offline' | 'error' | null>(null);
   protected readonly expandedNestedIds = signal<ReadonlySet<SessionId>>(new Set());
-  protected readonly nestedByParent = signal<
-    ReadonlyMap<SessionId, ReadonlyArray<WorkerGraphBranch>>
-  >(new Map());
+  protected readonly nestedByParent = signal<ReadonlyMap<SessionId, NestedWorkersEntry>>(new Map());
 
   private readonly retryTick = signal(0);
+  private readonly stepRetryTick = signal(0);
   private readonly nestedAborts = new Map<SessionId, AbortController>();
 
   private readonly sessionId = computed((): SessionId | null => {
@@ -559,9 +681,7 @@ export class WorkersPanelHost {
             const err = findSessionError(cause);
             if (err !== null) {
               this.showSkeleton.set(false);
-              this.errorReason.set(
-                err.detail.toLowerCase().includes('offline') ? 'offline' : 'error',
-              );
+              this.errorReason.set(err.reason === 'RemoteOffline' ? 'offline' : 'error');
             }
           }),
         ),
@@ -583,10 +703,16 @@ export class WorkersPanelHost {
     // On-demand `Session.getStep` fetch + lightweight refresh while `running`.
     effect((onCleanup) => {
       const target = this.inspectedTarget();
+      this.stepRetryTick();
       if (target === null) {
         this.inspectedStep.set(null);
+        this.inspectedStepError.set(null);
         return;
       }
+
+      untracked(() => {
+        this.inspectedStepError.set(null);
+      });
 
       const aborts = new AbortController();
       let refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -602,9 +728,18 @@ export class WorkersPanelHost {
           Effect.tap((step) =>
             Effect.sync(() => {
               this.inspectedStep.set(step);
+              this.inspectedStepError.set(null);
               if (step.status === 'running' && !aborts.signal.aborted) {
                 refreshTimer = setTimeout(fetchStep, RUNNING_STEP_REFRESH_MS);
               }
+            }),
+          ),
+          Effect.sandbox,
+          Effect.tapError((cause) =>
+            Effect.sync(() => {
+              const err = findSessionError(cause);
+              this.inspectedStep.set(null);
+              this.inspectedStepError.set(err?.reason === 'RemoteOffline' ? 'offline' : 'error');
             }),
           ),
           Effect.ignore,
@@ -644,6 +779,11 @@ export class WorkersPanelHost {
   protected closeInspector(): void {
     this.inspectedTarget.set(null);
     this.inspectedStep.set(null);
+    this.inspectedStepError.set(null);
+  }
+
+  protected onRetryStep(): void {
+    this.stepRetryTick.update((n) => n + 1);
   }
 
   protected onToggleNested(workerId: SessionId): void {
@@ -664,6 +804,21 @@ export class WorkersPanelHost {
       next.add(workerId);
       return next;
     });
+    this.subscribeNested(workerId);
+  }
+
+  protected onRetryNested(workerId: SessionId): void {
+    this.nestedAborts.get(workerId)?.abort();
+    this.nestedAborts.delete(workerId);
+    this.subscribeNested(workerId);
+  }
+
+  private subscribeNested(workerId: SessionId): void {
+    this.nestedByParent.update((prev) => {
+      const next = new Map(prev);
+      next.set(workerId, emptyNestedEntry);
+      return next;
+    });
 
     const aborts = new AbortController();
     this.nestedAborts.set(workerId, aborts);
@@ -672,7 +827,11 @@ export class WorkersPanelHost {
       nestedState = applyWorkersGraphEvent(nestedState, event);
       this.nestedByParent.update((prev) => {
         const next = new Map(prev);
-        next.set(workerId, nestedState.workers);
+        next.set(workerId, {
+          hasSnapshot: nestedState.hasSnapshot,
+          workers: nestedState.workers,
+          errorReason: null,
+        });
         return next;
       });
     };
@@ -681,7 +840,30 @@ export class WorkersPanelHost {
       yield* api['Session.workersGraph']({ sessionId: workerId }).pipe(
         Stream.runForEach((event: WorkersGraphEvent) => Effect.sync(() => onNestedEvent(event))),
       );
-    }).pipe(Effect.ignore);
+    }).pipe(
+      Effect.sandbox,
+      Effect.tapError((cause) =>
+        Effect.sync(() => {
+          const err = findSessionError(cause);
+          if (err !== null) {
+            this.nestedByParent.update((prev) => {
+              const next = new Map(prev);
+              next.set(workerId, {
+                hasSnapshot: false,
+                workers: [],
+                errorReason: err.reason === 'RemoteOffline' ? 'offline' : 'error',
+              });
+              return next;
+            });
+          }
+        }),
+      ),
+      Effect.retry({
+        schedule: Schedule.spaced(RESUBSCRIBE_AFTER),
+        while: (cause) => !Cause.hasDies(cause) && findSessionError(cause) === null,
+      }),
+      Effect.ignore,
+    );
 
     void this.runtime.run(program, { signal: aborts.signal });
   }
