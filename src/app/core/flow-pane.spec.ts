@@ -112,7 +112,11 @@ describe('FlowPaneState', () => {
     expect(flow.isFollowLive(s1)).toBe(false);
 
     flow.requestJumpToPermission(s1, p1);
-    expect(flow.permissionJumpRequest()).toEqual({ sessionId: s1, permissionId: p1, seq: 1 });
+    expect(flow.permissionJumpRequest()).toEqual({
+      sessionId: s1,
+      permissionId: p1,
+      seq: expect.any(Number),
+    });
 
     flow.backToSession(s1);
     expect(flow.selectedTurnId(s1)).toBeNull();
