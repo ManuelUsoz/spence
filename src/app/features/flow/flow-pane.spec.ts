@@ -661,4 +661,213 @@ describe('FlowPane', () => {
     expect(inspector).not.toBeNull();
     expect(inspector.textContent).toContain('npm test');
   });
+
+  it('supports roving-tabindex keyboard navigation, Backspace, layered Esc, explicit open focus, close-to-composer, and non-stealing split-Pane switches', async () => {
+    const sid1 = SessionId.make('session-kb-1');
+    const sid2 = SessionId.make('session-kb-2');
+    const t1 = TurnId.make('turn-kb-1');
+    const t2 = TurnId.make('turn-kb-2');
+    const step1 = StepId.make('step-kb-1');
+
+    const liveItem: SessionStreamItem = {
+      _tag: 'Live',
+      state: {
+        agentStatus: 'ready',
+        status: 'idle',
+        options: { permissionMode: 'ask' },
+        commands: [],
+        queue: [],
+        title: { autoIsPlaceholder: true },
+        commandsLoaded: true,
+        canAttachImages: false,
+        imageLimits: { maxBase64Bytes: 0, maxDimensionPx: 0, maxPerMessage: 0 },
+      },
+    };
+
+    const itemsFor = (sid: SessionId): ReadonlyArray<SessionStreamItem> =>
+      sid === sid1
+        ? [
+            {
+              _tag: 'Transcript',
+              event: {
+                seq: 1,
+                at: ts(1_000),
+                item: { _tag: 'TurnStarted', turnId: t1, permissionMode: 'ask' },
+              },
+            },
+            {
+              _tag: 'Transcript',
+              event: {
+                seq: 2,
+                at: ts(1_100),
+                item: {
+                  _tag: 'Step',
+                  id: step1,
+                  turnId: t1,
+                  kind: 'edit',
+                  title: 'Edit file',
+                  status: 'done',
+                  startedAt: ts(1_100),
+                  endedAt: ts(1_500),
+                  output: '',
+                  outputTruncated: false,
+                  files: [],
+                  diffs: [],
+                },
+              },
+            },
+            {
+              _tag: 'Transcript',
+              event: {
+                seq: 3,
+                at: ts(2_000),
+                item: { _tag: 'TurnEnded', turnId: t1, outcome: { _tag: 'done' } },
+              },
+            },
+            {
+              _tag: 'Transcript',
+              event: {
+                seq: 4,
+                at: ts(3_000),
+                item: { _tag: 'TurnStarted', turnId: t2, permissionMode: 'ask' },
+              },
+            },
+            {
+              _tag: 'Transcript',
+              event: {
+                seq: 5,
+                at: ts(4_000),
+                item: { _tag: 'TurnEnded', turnId: t2, outcome: { _tag: 'done' } },
+              },
+            },
+            liveItem,
+          ]
+        : [
+            {
+              _tag: 'Transcript',
+              event: {
+                seq: 1,
+                at: ts(1_000),
+                item: {
+                  _tag: 'TurnStarted',
+                  turnId: TurnId.make('turn-kb-s2'),
+                  permissionMode: 'ask',
+                },
+              },
+            },
+            liveItem,
+          ];
+
+    const handlers = SessionsRpcs.toLayerHandler('Session.events', ({ sessionId }) =>
+      Stream.fromIterable(itemsFor(sessionId)),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [FlowPane],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const flowPane = TestBed.inject(FlowPaneState);
+    const fixture = TestBed.createComponent(FlowPane);
+    fixture.componentRef.setInput('sessionId', sid1);
+    flowPane.open(sid1, { focus: true });
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const pill1 = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${t1}"]`,
+    ) as HTMLButtonElement | null;
+    const pill2 = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${t2}"]`,
+    ) as HTMLButtonElement | null;
+    expect(pill1).not.toBeNull();
+    expect(pill2).not.toBeNull();
+    expect(pill1?.getAttribute('tabindex')).toBe('0');
+    expect(pill2?.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(pill1);
+
+    // ArrowRight moves roving focus chronologically to Turn 2, ArrowLeft returns to Turn 1
+    pill1?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(pill2);
+    expect(pill2?.getAttribute('tabindex')).toBe('0');
+
+    pill2?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(pill1);
+
+    // Enter drills into Turn 1 flow
+    pill1?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(flowPane.selectedTurnId(sid1)).toBe(t1);
+
+    // Backspace steps back up to Session flow
+    const stepPill = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${step1}"]`,
+    ) as HTMLButtonElement | null;
+    expect(stepPill).not.toBeNull();
+    stepPill?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(flowPane.selectedTurnId(sid1)).toBeNull();
+
+    // Drill back into Turn 1 and open Step inspector with Space
+    flowPane.openTurn(sid1, t1);
+    fixture.detectChanges();
+    await Promise.resolve();
+    const stepPill2 = fixture.nativeElement.querySelector(
+      `[data-testid="flow-pill"][data-pill-id="${step1}"]`,
+    ) as HTMLButtonElement | null;
+    stepPill2?.focus();
+    stepPill2?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="flow-step-inspector"]'),
+    ).not.toBeNull();
+
+    // Layered Esc 1: closes Step inspector
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(fixture.nativeElement.querySelector('[data-testid="flow-step-inspector"]')).toBeNull();
+    expect(flowPane.selectedTurnId(sid1)).toBe(t1);
+
+    // Layered Esc 2: peels Turn flow -> Session flow
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(flowPane.selectedTurnId(sid1)).toBeNull();
+    expect(flowPane.isOpen(sid1)).toBe(true);
+
+    // Layered Esc 3: returns focus to Composer without closing Flow
+    const beforeComposerSeq = flowPane.composerFocusRequest()?.seq ?? 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(flowPane.isOpen(sid1)).toBe(true);
+    expect(flowPane.composerFocusRequest()?.sessionId).toBe(sid1);
+    expect(flowPane.composerFocusRequest()?.seq ?? 0).toBeGreaterThan(beforeComposerSeq);
+
+    // Closing Flow requests Composer focus
+    const beforeCloseSeq = flowPane.composerFocusRequest()?.seq ?? 0;
+    flowPane.close(sid1);
+    expect(flowPane.composerFocusRequest()?.sessionId).toBe(sid1);
+    expect(flowPane.composerFocusRequest()?.seq ?? 0).toBeGreaterThan(beforeCloseSeq);
+
+    // Split-Pane switch to sid2 never steals focus from an external element
+    const externalInput = document.createElement('button');
+    document.body.appendChild(externalInput);
+    externalInput.focus();
+    fixture.componentRef.setInput('sessionId', sid2);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(externalInput);
+    externalInput.remove();
+  });
 });

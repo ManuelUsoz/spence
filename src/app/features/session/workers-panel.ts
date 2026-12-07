@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -209,7 +210,11 @@ const emptyNestedEntry: NestedWorkersEntry = {
                 type="button"
                 class="hover:bg-accent/50 focus-visible:ring-ring flex w-56 shrink-0 flex-col gap-1 rounded-lg px-2 py-1 text-start outline-none focus-visible:ring-2"
                 data-testid="worker-branch-header"
+                [attr.data-worker-id]="worker.sessionId"
+                [attr.tabindex]="isActiveCell(worker.sessionId, null) ? 0 : -1"
                 [attr.aria-label]="headerLabel(worker)"
+                (focus)="onCellFocus(worker.sessionId, null)"
+                (keydown)="onCellKeydown($event, worker, null)"
                 (click)="openWorker.emit(worker)"
               >
                 <span class="flex items-center gap-2">
@@ -267,9 +272,13 @@ const emptyNestedEntry: NestedWorkersEntry = {
                     [class.text-destructive]="pillStatus === 'failed'"
                     [class.ring-2]="selected"
                     [class.ring-ring]="selected"
+                    [attr.data-worker-id]="worker.sessionId"
                     [attr.data-step-id]="step.stepId"
                     [attr.data-status]="pillStatus"
+                    [attr.tabindex]="isActiveCell(worker.sessionId, step.stepId) ? 0 : -1"
                     data-testid="worker-step-pill"
+                    (focus)="onCellFocus(worker.sessionId, step.stepId)"
+                    (keydown)="onCellKeydown($event, worker, step)"
                     (click)="inspectStep.emit({ workerSessionId: worker.sessionId, step })"
                   >
                     <span class="truncate font-mono text-[11px]">{{ step.label }}</span>
@@ -504,7 +513,33 @@ export class WorkersPanel {
   readonly retryNested = output<SessionId>();
   readonly retry = output<void>();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly now = signal(Date.now());
+  private readonly focusedCell = signal<{
+    readonly workerId: SessionId;
+    readonly stepId: StepId | null;
+  } | null>(null);
+
+  protected readonly activeCell = computed(() => {
+    const list = this.workers();
+    if (list.length === 0) return null;
+    const current = this.focusedCell();
+    if (current !== null) {
+      const worker = list.find((w) => w.sessionId === current.workerId);
+      if (worker !== undefined) {
+        if (current.stepId === null || worker.steps.some((s) => s.stepId === current.stepId)) {
+          return current;
+        }
+        return { workerId: worker.sessionId, stepId: null };
+      }
+    }
+    const focusedId = this.focusedWorkerId();
+    if (focusedId !== null && list.some((w) => w.sessionId === focusedId)) {
+      return { workerId: focusedId, stepId: null };
+    }
+    const first = list[0];
+    return first === undefined ? null : { workerId: first.sessionId, stepId: null };
+  });
 
   protected readonly runningCount = computed(
     () =>
@@ -516,6 +551,78 @@ export class WorkersPanel {
   constructor() {
     const timer = setInterval(() => this.now.set(Date.now()), TICK_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
+
+  protected isActiveCell(workerId: SessionId, stepId: StepId | null): boolean {
+    const active = this.activeCell();
+    return active !== null && active.workerId === workerId && active.stepId === stepId;
+  }
+
+  protected onCellFocus(workerId: SessionId, stepId: StepId | null): void {
+    this.focusedCell.set({ workerId, stepId });
+  }
+
+  protected onCellKeydown(
+    event: KeyboardEvent,
+    worker: WorkerGraphBranch,
+    step: WorkerGraphStep | null,
+  ): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (step === null) {
+        this.openWorker.emit(worker);
+      } else {
+        this.inspectStep.emit({ workerSessionId: worker.sessionId, step });
+      }
+      return;
+    }
+
+    const list = this.workers();
+    const rowIndex = list.findIndex((w) => w.sessionId === worker.sessionId);
+    if (rowIndex === -1) return;
+
+    const currentCol =
+      step === null ? 0 : worker.steps.findIndex((s) => s.stepId === step.stepId) + 1;
+
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const nextCol = event.key === 'ArrowRight' ? currentCol + 1 : currentCol - 1;
+      if (nextCol < 0 || nextCol > worker.steps.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const nextStepId = nextCol === 0 ? null : (worker.steps[nextCol - 1]?.stepId ?? null);
+      this.focusCell(worker.sessionId, nextStepId);
+      return;
+    }
+
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      const nextRowIndex = event.key === 'ArrowDown' ? rowIndex + 1 : rowIndex - 1;
+      const targetWorker = list[nextRowIndex];
+      if (targetWorker === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const clampedCol = Math.min(currentCol, targetWorker.steps.length);
+      const nextStepId =
+        clampedCol === 0 ? null : (targetWorker.steps[clampedCol - 1]?.stepId ?? null);
+      this.focusCell(targetWorker.sessionId, nextStepId);
+    }
+  }
+
+  private focusCell(workerId: SessionId, stepId: StepId | null): void {
+    this.focusedCell.set({ workerId, stepId });
+    const el = this.host.nativeElement;
+    const selector =
+      stepId === null
+        ? `[data-testid="worker-branch-header"][data-worker-id="${workerId}"]`
+        : `[data-testid="worker-step-pill"][data-worker-id="${workerId}"][data-step-id="${stepId}"]`;
+    const target = el.querySelector<HTMLElement>(selector);
+    if (target === null) return;
+    target.focus({ preventScroll: true });
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 
   protected branchTintFor(worker: WorkerGraphBranch, index: number) {
@@ -634,15 +741,18 @@ export class WorkersPanelHost {
       this.nestedAborts.clear();
     });
 
-    // Esc closes the bottom Step inspector first before the overlay itself dismisses.
-    effect((onCleanup) => {
-      if (this.inspectedTarget() === null) return;
-      const release = this.keymap.registerEscape({
-        layer: 'selection',
-        run: () => this.closeInspector(),
-      });
-      onCleanup(release);
+    // Register Workers overlay as a modal: suspends global shortcuts, closes the Step inspector
+    // first on Esc, then dismisses the overlay and restores focus to its opener.
+    const releaseModal = this.keymap.pushModal({
+      onEscape: () => {
+        if (this.inspectedTarget() !== null) {
+          this.closeInspector();
+        } else {
+          this.tabs.closeTabOverlay();
+        }
+      },
     });
+    destroyRef.onDestroy(releaseModal);
 
     // Main `Session.workersGraph` subscription with ~150ms-delayed skeleton.
     effect((onCleanup) => {

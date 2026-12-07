@@ -2,6 +2,9 @@ import { NgComponentOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
+  DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -9,7 +12,12 @@ import {
   signal,
 } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
-import { FlowContextHairline, FlowTimeline, FlowTimelineSkeleton } from '@ui/flow-timeline';
+import {
+  FlowContextHairline,
+  FlowTimeline,
+  FlowTimelineSkeleton,
+  type FlowTimelineFocusRequest,
+} from '@ui/flow-timeline';
 import { Cause, Effect, Option, Predicate, Schedule, Stream } from 'effect';
 import {
   PermissionRequestId,
@@ -21,6 +29,7 @@ import {
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { FlowPaneState, STEP_DETAILS_VIEW } from '../../core/flow-pane';
+import { Keymap } from '../../core/keymap';
 import { Tabs } from '../../core/tabs';
 import {
   applySessionFlowEvent,
@@ -248,9 +257,11 @@ const describeContextUsage = (
             [nowMs]="nowMs()"
             [live]="isSelectedTurnRunning()"
             [followLive]="followLive()"
+            [focusRequest]="timelineFocusRequest()"
             (pillClicked)="onTurnPillClick($event)"
             (gateClicked)="onPermissionGateClick($event)"
             (userPanned)="onUserPanned()"
+            (backRequested)="backToSession()"
           />
         }
 
@@ -328,6 +339,7 @@ const describeContextUsage = (
           [dividers]="state().dividers"
           [nowMs]="nowMs()"
           [live]="isRunning()"
+          [focusRequest]="timelineFocusRequest()"
           (pillClicked)="onSessionPillClick($event)"
           (rewindClicked)="onRewindClick($event)"
           (jumpClicked)="onJumpToThread($event)"
@@ -350,8 +362,12 @@ const describeContextUsage = (
   `,
 })
 export class FlowPane {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly runtime = inject(EffectRuntime);
   private readonly flowPane = inject(FlowPaneState);
+  private readonly keymap = inject(Keymap);
   private readonly tabs = inject(Tabs);
   protected readonly stepDetailsView = inject(STEP_DETAILS_VIEW);
 
@@ -434,7 +450,20 @@ export class FlowPane {
     describeContextUsage(this.state().contextUsage),
   );
 
+  protected readonly timelineFocusRequest = computed((): FlowTimelineFocusRequest | null => {
+    const req = this.flowPane.flowFocusRequest();
+    if (req === null || req.sessionId !== this.sessionId()) return null;
+    return { pillId: req.pillId, seq: req.seq };
+  });
+
   constructor() {
+    this.keymap.registerEscape({
+      layer: 'selection',
+      when: () => this.isFocusInsideFlow(),
+      run: () => this.handleEscape(),
+      destroyRef: this.destroyRef,
+    });
+
     effect(() => {
       // Reset local Turn UI state whenever the active Session or selected Turn changes.
       this.sessionId();
@@ -573,7 +602,26 @@ export class FlowPane {
   }
 
   protected backToSession(): void {
-    this.flowPane.backToSession(this.sessionId());
+    this.flowPane.backToSession(this.sessionId(), { focusTurn: true });
+  }
+
+  private isFocusInsideFlow(): boolean {
+    const active = this.document.activeElement;
+    return active instanceof Node && this.host.nativeElement.contains(active);
+  }
+
+  private handleEscape(): void {
+    const stepId = this.inspectedStepId();
+    if (stepId !== null) {
+      this.closeInspector();
+      this.flowPane.requestFlowFocus(this.sessionId(), stepId);
+      return;
+    }
+    if (this.selectedTurnId() !== null) {
+      this.flowPane.backToSession(this.sessionId(), { focusTurn: true });
+      return;
+    }
+    this.flowPane.requestComposerFocus(this.sessionId());
   }
 
   protected close(): void {

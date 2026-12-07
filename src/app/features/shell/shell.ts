@@ -691,7 +691,7 @@ export class Shell {
       when: () => !this.settings.open() && this.activeFlowSession() !== null,
       run: () => {
         const sid = this.activeFlowSession();
-        if (sid !== null) this.flow.toggle(sid);
+        if (sid !== null) this.flow.toggle(sid, { focus: true });
       },
       destroyRef,
     });

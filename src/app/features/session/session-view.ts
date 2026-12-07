@@ -3222,6 +3222,13 @@ export class SessionView implements OnInit {
       if (req === null || req.sessionId !== this.sessionId()) return;
       void this.startRewind(req.turnId);
     });
+    effect(() => {
+      const req = this.flowPane.composerFocusRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      queueMicrotask(() => {
+        this.composerInput()?.nativeElement.focus({ preventScroll: true });
+      });
+    });
     effect((onCleanup) => {
       const req = this.flowPane.threadJumpRequest();
       if (req === null || req.sessionId !== this.sessionId()) return;

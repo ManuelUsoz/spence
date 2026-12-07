@@ -46,6 +46,17 @@ export interface ThreadJumpRequest {
   readonly seq: number;
 }
 
+export interface FlowFocusRequest {
+  readonly sessionId: SessionId;
+  readonly pillId: string | null;
+  readonly seq: number;
+}
+
+export interface ComposerFocusRequest {
+  readonly sessionId: SessionId;
+  readonly seq: number;
+}
+
 /**
  * Per-Session open/closed state for the unified right-hand **Flow** side pane.
  *
@@ -63,11 +74,15 @@ export class FlowPaneState {
   private readonly _permissionJump = signal<PermissionJumpRequest | null>(null);
   private readonly _rewindRequest = signal<RewindRequest | null>(null);
   private readonly _threadJump = signal<ThreadJumpRequest | null>(null);
+  private readonly _flowFocus = signal<FlowFocusRequest | null>(null);
+  private readonly _composerFocus = signal<ComposerFocusRequest | null>(null);
   private _jumpSeq = 0;
 
   readonly permissionJumpRequest = this._permissionJump.asReadonly();
   readonly rewindRequest = this._rewindRequest.asReadonly();
   readonly threadJumpRequest = this._threadJump.asReadonly();
+  readonly flowFocusRequest = this._flowFocus.asReadonly();
+  readonly composerFocusRequest = this._composerFocus.asReadonly();
 
   constructor() {
     effect(() => {
@@ -102,27 +117,34 @@ export class FlowPaneState {
     return this._openBySession().get(sessionId) ?? false;
   }
 
-  open(sessionId: SessionId): void {
+  open(sessionId: SessionId, options?: { readonly focus?: boolean }): void {
     this.setOpen(sessionId, true);
     if (this.browser.isOpen(sessionId)) {
       void this.browser.setOpen(sessionId, false);
     }
+    if (options?.focus === true) {
+      this.requestFlowFocus(sessionId, null);
+    }
   }
 
-  close(sessionId: SessionId): void {
+  close(sessionId: SessionId, options?: { readonly restoreComposerFocus?: boolean }): void {
+    const wasOpen = this.isOpen(sessionId);
     this.setOpen(sessionId, false);
+    if (wasOpen && options?.restoreComposerFocus !== false) {
+      this.requestComposerFocus(sessionId);
+    }
   }
 
-  toggle(sessionId: SessionId): void {
+  toggle(sessionId: SessionId, options?: { readonly focus?: boolean }): void {
     if (this.isOpen(sessionId)) {
       this.close(sessionId);
     } else {
-      this.open(sessionId);
+      this.open(sessionId, options);
     }
   }
 
   switchToBrowser(sessionId: SessionId): void {
-    this.close(sessionId);
+    this.close(sessionId, { restoreComposerFocus: false });
     void this.browser.setOpen(sessionId, true);
   }
 
@@ -134,7 +156,7 @@ export class FlowPaneState {
   openTurn(
     sessionId: SessionId,
     turnId: TurnId,
-    options?: { readonly followLive?: boolean },
+    options?: { readonly followLive?: boolean; readonly focus?: boolean },
   ): void {
     this.open(sessionId);
     this._turnBySession.update((map) => {
@@ -144,9 +166,13 @@ export class FlowPaneState {
       return next;
     });
     this.setFollowLive(sessionId, options?.followLive ?? false);
+    if (options?.focus !== false) {
+      this.requestFlowFocus(sessionId, null);
+    }
   }
 
-  backToSession(sessionId: SessionId): void {
+  backToSession(sessionId: SessionId, options?: { readonly focusTurn?: boolean }): void {
+    const prevTurnId = this._turnBySession().get(sessionId) ?? null;
     this._turnBySession.update((map) => {
       if (!map.has(sessionId)) return map;
       const next = new Map(map);
@@ -154,6 +180,9 @@ export class FlowPaneState {
       return next;
     });
     this.setFollowLive(sessionId, false);
+    if (options?.focusTurn === true) {
+      this.requestFlowFocus(sessionId, prevTurnId);
+    }
   }
 
   isFollowLive(sessionId: SessionId | null): boolean {
@@ -183,6 +212,16 @@ export class FlowPaneState {
   requestJumpToThread(sessionId: SessionId, turnId: TurnId): void {
     this._jumpSeq += 1;
     this._threadJump.set({ sessionId, turnId, seq: this._jumpSeq });
+  }
+
+  requestFlowFocus(sessionId: SessionId, pillId: string | null = null): void {
+    this._jumpSeq += 1;
+    this._flowFocus.set({ sessionId, pillId, seq: this._jumpSeq });
+  }
+
+  requestComposerFocus(sessionId: SessionId): void {
+    this._jumpSeq += 1;
+    this._composerFocus.set({ sessionId, seq: this._jumpSeq });
   }
 
   private setOpen(sessionId: SessionId, open: boolean): void {

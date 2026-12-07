@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Effect, Layer, Stream } from 'effect';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentId } from '../../../shared/agents/agents.rpc';
 import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
 import {
@@ -416,5 +416,132 @@ describe('WorkersPanelHost', () => {
     );
     expect(nestedBranches).toHaveLength(1);
     expect(nestedBranches[0].textContent).toContain('Recovered nested worker');
+  });
+
+  it('supports roving-tabindex arrow navigation, Enter/Space activation, and layered modal Esc restoring opener focus', async () => {
+    const step2 = StepId.make('step-2');
+    const workers: ReadonlyArray<WorkerGraphBranch> = [
+      makeBranch({
+        sessionId: w1,
+        title: 'Worker Alpha',
+        steps: [
+          {
+            stepId: step1,
+            turnId: t1,
+            kind: 'execute',
+            label: 'npm test',
+            status: 'done',
+            startedAt: Timestamp.make(2_000),
+          },
+          {
+            stepId: step2,
+            turnId: t1,
+            kind: 'edit',
+            label: 'fix.ts',
+            status: 'done',
+            startedAt: Timestamp.make(2_500),
+          },
+        ],
+      }),
+      makeBranch({
+        sessionId: w2,
+        title: 'Worker Beta',
+        steps: [
+          {
+            stepId: StepId.make('step-b1'),
+            turnId: t1,
+            kind: 'read',
+            label: 'read.ts',
+            status: 'done',
+            startedAt: Timestamp.make(3_000),
+          },
+        ],
+      }),
+    ];
+
+    const handlers = Layer.mergeAll(
+      SessionsRpcs.toLayerHandler('Session.workersGraph', () =>
+        Stream.fromIterable([
+          { _tag: 'Snapshot', sessionId: s1, turns: [], workers } satisfies WorkersGraphEvent,
+        ]),
+      ),
+      SessionsRpcs.toLayerHandler('Session.getStep', () => Effect.succeed(fullStep)),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [WorkersPanelHost],
+      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
+    });
+
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const tabs = TestBed.inject(Tabs);
+    const closeSpy = vi.spyOn(tabs, 'closeTabOverlay');
+
+    const fixture = TestBed.createComponent(WorkersPanelHost);
+    fixture.componentRef.setInput('panel', {
+      id: PanelId.make('panel-workers-kb'),
+      spec: { _tag: 'Workers', sessionId: s1 },
+    } satisfies WorkspacePanel);
+    fixture.componentRef.setInput('projectId', p1);
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+
+    const headers = fixture.nativeElement.querySelectorAll(
+      '[data-testid="worker-branch-header"]',
+    ) as NodeListOf<HTMLButtonElement>;
+    const pills = fixture.nativeElement.querySelectorAll(
+      '[data-testid="worker-step-pill"]',
+    ) as NodeListOf<HTMLButtonElement>;
+    expect(headers).toHaveLength(2);
+    expect(pills).toHaveLength(3);
+    expect(headers[0]?.getAttribute('tabindex')).toBe('0');
+    expect(headers[1]?.getAttribute('tabindex')).toBe('-1');
+
+    // ArrowRight moves from Worker Alpha header -> first step pill -> second step pill
+    headers[0]?.focus();
+    headers[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(pills[0]);
+
+    // ArrowDown moves across lanes to Worker Beta's first step pill
+    pills[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(pills[2]);
+
+    // ArrowUp moves back to Worker Alpha's first step pill, Enter opens Step inspector
+    pills[2]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(pills[0]);
+
+    pills[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workers-step-inspector"]'),
+    ).not.toBeNull();
+
+    // First Esc closes Step inspector without dismissing overlay
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workers-step-inspector"]'),
+    ).toBeNull();
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Second Esc dismisses the Workers overlay
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    // Destroying the overlay releases pushModal and restores focus to opener
+    fixture.destroy();
+    await flush();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 });

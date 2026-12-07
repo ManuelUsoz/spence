@@ -7,6 +7,8 @@ import {
   inject,
   input,
   output,
+  signal,
+  untracked,
 } from '@angular/core';
 import {
   computeFlowLayout,
@@ -14,6 +16,12 @@ import {
   type FlowLayoutItem,
   type PositionedPill,
 } from './layout';
+import { computeAutoPanScrollLeft, findNextNavNode, type FlowNavDirection } from './navigation';
+
+export interface FlowTimelineFocusRequest {
+  readonly pillId: string | null;
+  readonly seq: number;
+}
 
 export type FlowPillStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'warning' | 'neutral';
 
@@ -217,12 +225,15 @@ export class FlowTimelineSkeleton {}
           [attr.data-pill-id]="item.data.id"
           [attr.data-pill-status]="item.data.status"
           [attr.aria-label]="item.data.ariaLabel ?? item.data.label"
+          [attr.tabindex]="activePillId() === item.data.id ? 0 : -1"
           [style.left.px]="item.pos.x"
           [style.top.px]="item.pos.y"
           [style.width.px]="item.pos.width"
           [style.height.px]="item.pos.height"
           class="group focus-visible:ring-ring absolute flex items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-colors outline-none focus-visible:ring-2"
           [class]="pillClasses(item.data)"
+          (focus)="onPillFocus(item.data.id)"
+          (keydown)="onPillKeydown($event, item.data.id)"
           (click)="pillClicked.emit(item.data.id)"
         >
           <!-- Left connector port -->
@@ -309,12 +320,31 @@ export class FlowTimeline {
   readonly nowMs = input<number>(Date.now());
   readonly live = input<boolean>(false);
   readonly followLive = input<boolean>(false);
+  readonly focusRequest = input<FlowTimelineFocusRequest | null>(null);
 
   readonly pillClicked = output<string>();
   readonly gateClicked = output<string>();
   readonly rewindClicked = output<string>();
   readonly jumpClicked = output<string>();
   readonly userPanned = output<void>();
+  readonly backRequested = output<void>();
+
+  private readonly focusedPillId = signal<string | null>(null);
+  private lastAppliedFocusSeq = 0;
+
+  protected readonly activePillId = computed((): string | null => {
+    const rendered = this.renderedPills();
+    if (rendered.length === 0) return null;
+    const focused = this.focusedPillId();
+    if (focused !== null && rendered.some((item) => item.data.id === focused)) {
+      return focused;
+    }
+    const selected = rendered.find((item) => item.data.selected === true);
+    if (selected !== undefined) return selected.data.id;
+    const running = rendered.find((item) => item.data.status === 'running');
+    if (running !== undefined) return running.data.id;
+    return rendered[0]?.data.id ?? null;
+  });
 
   constructor() {
     effect(() => {
@@ -326,6 +356,87 @@ export class FlowTimeline {
         el.scrollLeft = desiredLeft;
       }
     });
+
+    effect(() => {
+      const req = this.focusRequest();
+      const rendered = this.renderedPills();
+      if (req === null || req.seq <= this.lastAppliedFocusSeq || rendered.length === 0) return;
+      this.lastAppliedFocusSeq = req.seq;
+      const targetId =
+        req.pillId !== null && rendered.some((item) => item.data.id === req.pillId)
+          ? req.pillId
+          : untracked(() => this.activePillId());
+      if (targetId === null) return;
+      untracked(() => {
+        this.focusedPillId.set(targetId);
+        queueMicrotask(() => this.focusAndPanPill(targetId));
+      });
+    });
+  }
+
+  protected onPillFocus(pillId: string): void {
+    this.focusedPillId.set(pillId);
+  }
+
+  protected onPillKeydown(event: KeyboardEvent, pillId: string): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+    if (event.key === 'Backspace') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.backRequested.emit();
+      return;
+    }
+
+    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.pillClicked.emit(pillId);
+      return;
+    }
+
+    let direction: FlowNavDirection | null = null;
+    if (event.key === 'ArrowLeft') direction = 'left';
+    else if (event.key === 'ArrowRight') direction = 'right';
+    else if (event.key === 'ArrowUp') direction = 'up';
+    else if (event.key === 'ArrowDown') direction = 'down';
+    if (direction === null) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const nodes = this.renderedPills().map((item) => item.pos);
+    const next = findNextNavNode(nodes, pillId, direction);
+    if (next === null) return;
+
+    this.focusedPillId.set(next.id);
+    if (this.followLive()) {
+      this.userPanned.emit();
+    }
+    this.focusAndPanPill(next.id);
+  }
+
+  private focusAndPanPill(pillId: string): void {
+    const el = this.host.nativeElement;
+    const item = this.renderedPills().find((entry) => entry.data.id === pillId);
+    if (item !== undefined) {
+      const nextScrollLeft = computeAutoPanScrollLeft(
+        el.scrollLeft,
+        el.clientWidth,
+        item.pos.x,
+        item.pos.width,
+      );
+      if (nextScrollLeft !== el.scrollLeft) {
+        el.scrollLeft = nextScrollLeft;
+      }
+    }
+    const buttons = el.querySelectorAll<HTMLButtonElement>('[data-testid="flow-pill"]');
+    for (const button of buttons) {
+      if (button.getAttribute('data-pill-id') === pillId) {
+        button.focus({ preventScroll: true });
+        break;
+      }
+    }
   }
 
   protected onManualPan(): void {
