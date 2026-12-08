@@ -5,7 +5,9 @@ import {
   effect,
   inject,
   LOCALE_ID,
+  signal,
 } from '@angular/core';
+import { Effect, Exit } from 'effect';
 import { AgentTile } from '@ui/agent-tile';
 import { HlmBadgeImports } from '@ui/badge';
 import { HlmButtonImports } from '@ui/button';
@@ -22,6 +24,11 @@ import {
   type QuotaStaleInfo,
   type QuotaWindow,
 } from '../../../shared/quota/quota.rpc';
+import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import type { ProjectUsageSummary } from '../../../shared/sessions/sessions.rpc';
+import { DesktopApi } from '../../core/desktop-api';
+import { onDevice } from '../../core/device-scope';
+import { EffectRuntime } from '../../core/effect-runtime';
 import {
   formatAgentName,
   formatCompactDuration,
@@ -29,6 +36,11 @@ import {
 } from '../../core/quota-format';
 import { QuotaState } from '../../core/quota-state';
 import { RemoteDevices } from '../../core/remote-devices';
+import {
+  formatCompactTokenCount,
+  formatUsageCosts,
+  formatUsageDuration,
+} from '../../core/usage-format';
 import { UsageState } from '../../core/usage-state';
 
 const LOCAL_DEVICE_VALUE = '__local__';
@@ -485,6 +497,58 @@ const formatExtraUsage = (extra: QuotaExtraUsage): string => {
           }
         }
       </section>
+
+      @if (canFetchQuota()) {
+        <section
+          class="flex flex-col gap-4"
+          aria-labelledby="usage-projects-heading"
+          data-testid="usage-projects-section"
+        >
+          <div class="flex items-center justify-between">
+            <h2 id="usage-projects-heading" class="text-foreground text-sm font-medium" i18n>
+              Project usage
+            </h2>
+          </div>
+
+          @if (projectUsageRows().length > 0) {
+            <section hlmCard>
+              <div hlmCardContent class="divide-border divide-y p-0">
+                @for (row of projectUsageRows(); track row.projectId) {
+                  <div
+                    class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                    data-testid="usage-project-row"
+                  >
+                    <div class="min-w-0">
+                      <p class="text-foreground truncate font-medium">{{ row.name }}</p>
+                      <p class="text-muted-foreground text-xs tabular-nums">
+                        {{ row.sessionsLabel }}
+                      </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4 text-xs tabular-nums">
+                      <span class="text-muted-foreground">{{ row.turnsLabel }}</span>
+                      @if (row.durationLabel !== null) {
+                        <span class="text-muted-foreground">{{ row.durationLabel }}</span>
+                      }
+                      @if (row.tokensLabel !== null) {
+                        <span class="text-foreground font-medium">{{ row.tokensLabel }}</span>
+                      }
+                      @if (row.costLabel !== null) {
+                        <span class="text-foreground font-medium">{{ row.costLabel }}</span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+          } @else if (!projectUsageLoading()) {
+            <section hlmCard data-testid="usage-projects-empty">
+              <div hlmCardContent class="text-muted-foreground py-4 text-sm" i18n>
+                No Session usage recorded yet.
+              </div>
+            </section>
+          }
+        </section>
+      }
     </div>
   `,
 })
@@ -492,7 +556,45 @@ export class UsagePage {
   protected readonly usageState = inject(UsageState);
   protected readonly quotaState = inject(QuotaState);
   protected readonly remoteDevices = inject(RemoteDevices);
+  private readonly runtime = inject(EffectRuntime);
   private readonly locale = inject(LOCALE_ID);
+  protected readonly projectUsageLoading = signal(false);
+  private readonly projectSummaries = signal<ReadonlyArray<ProjectUsageSummary>>([]);
+  private readonly projectNames = signal<ReadonlyMap<ProjectId, string>>(new Map());
+
+  protected readonly projectUsageRows = computed(() => {
+    const names = this.projectNames();
+    return this.projectSummaries()
+      .filter((summary) => summary.total.turns > 0)
+      .sort((a, b) => b.total.totalTokens - a.total.totalTokens || b.total.turns - a.total.turns)
+      .map((summary) => {
+        const sessionsPart =
+          summary.sessionCount === 1
+            ? $localize`1 session`
+            : $localize`${summary.sessionCount} sessions`;
+        const workersPart =
+          summary.workerCount > 0
+            ? summary.workerCount === 1
+              ? $localize` · 1 worker`
+              : $localize` · ${summary.workerCount} workers`
+            : '';
+        const turnsLabel =
+          summary.total.turns === 1 ? $localize`1 turn` : $localize`${summary.total.turns} turns`;
+        return {
+          projectId: summary.projectId,
+          name: names.get(summary.projectId) ?? summary.projectId,
+          sessionsLabel: `${sessionsPart}${workersPart}`,
+          turnsLabel,
+          durationLabel:
+            summary.total.durationMs > 0 ? formatUsageDuration(summary.total.durationMs) : null,
+          tokensLabel:
+            summary.total.totalTokens > 0
+              ? `${formatCompactTokenCount(summary.total.totalTokens, this.locale)} tok`
+              : null,
+          costLabel: formatUsageCosts(summary.total.costs, this.locale),
+        };
+      });
+  });
   private readonly timeFmt = new Intl.DateTimeFormat(this.locale, {
     hour: 'numeric',
     minute: '2-digit',
@@ -590,7 +692,32 @@ export class UsagePage {
       const device = this.deviceId();
       if (!this.canFetchQuota()) return;
       void this.quotaState.load(device);
+      void this.loadProjectUsage(device);
     });
+  }
+
+  private async loadProjectUsage(device: DeviceId | null): Promise<void> {
+    this.projectUsageLoading.set(true);
+    const scopeDevice = device ?? undefined;
+    const exit = await this.runtime.run(
+      Effect.all([
+        DesktopApi.use((api) => api['Session.projectUsageSummary']({})).pipe(
+          onDevice(scopeDevice),
+          Effect.orElseSucceed(() => [] as ReadonlyArray<ProjectUsageSummary>),
+        ),
+        DesktopApi.use((api) => api['Projects.list']()).pipe(
+          onDevice(scopeDevice),
+          Effect.orElseSucceed(() => []),
+        ),
+      ]),
+    );
+    if (this.deviceId() !== device) return;
+    this.projectUsageLoading.set(false);
+    if (Exit.isSuccess(exit)) {
+      const [summaries, projects] = exit.value;
+      this.projectSummaries.set(summaries);
+      this.projectNames.set(new Map(projects.map((p) => [p.id, p.name])));
+    }
   }
 
   protected onDeviceToggle(value: unknown): void {
@@ -614,7 +741,9 @@ export class UsagePage {
 
   protected refresh(): void {
     if (!this.canFetchQuota()) return;
-    void this.quotaState.load(this.deviceId(), { force: true });
+    const device = this.deviceId();
+    void this.quotaState.load(device, { force: true });
+    void this.loadProjectUsage(device);
   }
 
   protected retryAgent(agentId: AgentId): void {

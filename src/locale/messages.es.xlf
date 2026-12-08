@@ -2270,9 +2270,29 @@
         <source>Could not copy Project files.</source>
         <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
+      <trans-unit id="8403109524897047107" datatype="html">
+        <source>Session usage</source>
+        <target state="translated">Uso de la sesión</target>
+      </trans-unit>
       <trans-unit id="session.contextRing.quotaHeading" datatype="html">
         <source>Quota</source>
         <target>Cuota</target>
+      </trans-unit>
+      <trans-unit id="222333193331530160" datatype="html">
+        <source>1 turn</source>
+        <target state="translated">1 turno</target>
+      </trans-unit>
+      <trans-unit id="8807653567789818545" datatype="html">
+        <source><x id="PH" equiv-text="turns"/> turns</source>
+        <target state="translated"><x id="PH" equiv-text="turns"/> turnos</target>
+      </trans-unit>
+      <trans-unit id="7588401153120111157" datatype="html">
+        <source>Includes 1 Worker</source>
+        <target state="translated">Incluye 1 Worker</target>
+      </trans-unit>
+      <trans-unit id="5389913705057072104" datatype="html">
+        <source>Includes <x id="PH" equiv-text="summary.workerCount"/> Workers</source>
+        <target state="translated">Incluye <x id="PH" equiv-text="summary.workerCount"/> Workers</target>
       </trans-unit>
       <trans-unit id="session.contextRing.quotaRemaining" datatype="html">
         <source><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% left</source>
@@ -3245,6 +3265,18 @@
       <trans-unit id="3204696500036450923" datatype="html">
         <source> Stop <x id="INTERPOLATION" equiv-text="{{ prompt.agentName }}"/>? </source>
         <target> ¿Detener <x id="INTERPOLATION"/>? </target>
+      </trans-unit>
+      <trans-unit id="1881035373412523363" datatype="html">
+        <source>Context is <x id="INTERPOLATION" equiv-text="{{ prompt.percent }}"/>% full</source>
+        <target state="translated">El contexto está al <x id="INTERPOLATION" equiv-text="{{ prompt.percent }}"/>%</target>
+      </trans-unit>
+      <trans-unit id="6899021029275324068" datatype="html">
+        <source> Start a Summary handoff to continue in a fresh Session with a compact summary of this conversation? </source>
+        <target state="translated"> ¿Iniciar un traspaso con resumen para continuar en una nueva sesión con un resumen compacto de esta conversación? </target>
+      </trans-unit>
+      <trans-unit id="8574648324940556926" datatype="html">
+        <source> Start handoff </source>
+        <target state="translated"> Iniciar traspaso </target>
       </trans-unit>
       <trans-unit id="5192115562853445828" datatype="html">
         <source>Copy message</source>
@@ -4904,17 +4936,41 @@
         <source>Steer</source>
         <target>Dirigir</target>
       </trans-unit>
-      <trans-unit id="9170486113142724394" datatype="html">
-        <source>Context usage nudge</source>
-        <target state="translated">Aviso de uso de contexto</target>
+      <trans-unit id="4606966957004461404" datatype="html">
+        <source>Context usage policy</source>
+        <target state="translated">Política de uso de contexto</target>
       </trans-unit>
-      <trans-unit id="5894499860819209181" datatype="html">
-        <source>Show a quiet Compact or Summary handoff chip near the Composer when Context usage crosses this threshold.</source>
-        <target state="translated">Muestra un aviso discreto para Compactar o hacer un Traspaso con resumen cerca del Composer cuando el uso de contexto supera este umbral.</target>
+      <trans-unit id="8523544939710864359" datatype="html">
+        <source>What Spence does when Context usage reaches the threshold. Projects can override this.</source>
+        <target state="translated">Qué hace Spence cuando el uso de contexto alcanza el umbral. Los proyectos pueden sobrescribirlo.</target>
       </trans-unit>
       <trans-unit id="3500458863157551898" datatype="html">
         <source>Off</source>
         <target state="translated">Desactivado</target>
+      </trans-unit>
+      <trans-unit id="1409517515206235036" datatype="html">
+        <source>Nudge near Composer</source>
+        <target state="translated">Aviso junto al redactor</target>
+      </trans-unit>
+      <trans-unit id="247913736000534732" datatype="html">
+        <source>Auto-compact</source>
+        <target state="translated">Compactar automáticamente</target>
+      </trans-unit>
+      <trans-unit id="672432378820717233" datatype="html">
+        <source>Prompt Summary handoff</source>
+        <target state="translated">Sugerir traspaso con resumen</target>
+      </trans-unit>
+      <trans-unit id="4553847180149490134" datatype="html">
+        <source> Nudge near Composer </source>
+        <target state="translated"> Aviso junto al redactor </target>
+      </trans-unit>
+      <trans-unit id="3439818747118912167" datatype="html">
+        <source> Auto-compact </source>
+        <target state="translated"> Compactar automáticamente </target>
+      </trans-unit>
+      <trans-unit id="511994744127227740" datatype="html">
+        <source> Prompt Summary handoff </source>
+        <target state="translated"> Sugerir traspaso con resumen </target>
       </trans-unit>
       <trans-unit id="1973752153206542220" datatype="html">
         <source>Each new Session gets a different image from the gallery. You can swap one in Session actions.</source>
@@ -5484,6 +5540,14 @@
         <source> Custom instructions </source>
         <target state="translated"> Instrucciones personalizadas </target>
       </trans-unit>
+      <trans-unit id="7642818684655325903" datatype="html">
+        <source> Context usage policy </source>
+        <target state="translated"> Política de uso de contexto </target>
+      </trans-unit>
+      <trans-unit id="4947456939833819536" datatype="html">
+        <source> Inherit from global </source>
+        <target state="translated"> Heredar de global </target>
+      </trans-unit>
       <trans-unit id="8810139481158892708" datatype="html">
         <source>Could not load Projects.</source>
         <target state="translated">No se pudieron cargar los Proyectos.</target>
@@ -5667,6 +5731,22 @@
       <trans-unit id="7036284206110282007" datatype="html">
         <source>days</source>
         <target>días</target>
+      </trans-unit>
+      <trans-unit id="510157710960261771" datatype="html">
+        <source>Compact idle Sessions</source>
+        <target state="translated">Compactar sesiones inactivas</target>
+      </trans-unit>
+      <trans-unit id="6831492114614696652" datatype="html">
+        <source>Automatically compact idle Sessions with supported Agents after this period of inactivity.</source>
+        <target state="translated">Compacta automáticamente las sesiones inactivas con agentes compatibles tras este período de inactividad.</target>
+      </trans-unit>
+      <trans-unit id="6443862522248396803" datatype="html">
+        <source>Minutes idle before compacting</source>
+        <target state="translated">Minutos de inactividad antes de compactar</target>
+      </trans-unit>
+      <trans-unit id="3901733599428143571" datatype="html">
+        <source>min</source>
+        <target state="translated">min</target>
       </trans-unit>
       <trans-unit id="4265784688286854399" datatype="html">
         <source>Could not change the setting.</source>
@@ -5903,6 +5983,30 @@
       <trans-unit id="3928846203486301832" datatype="html">
         <source> No Subscription quota sources were found for this Device. </source>
         <target> No se encontraron fuentes de cuota de suscripción para este Dispositivo. </target>
+      </trans-unit>
+      <trans-unit id="3090530023606680126" datatype="html">
+        <source> Project usage </source>
+        <target state="translated"> Uso por proyecto </target>
+      </trans-unit>
+      <trans-unit id="2607411671847767979" datatype="html">
+        <source> No Session usage recorded yet. </source>
+        <target state="translated"> Aún no se ha registrado uso de sesiones. </target>
+      </trans-unit>
+      <trans-unit id="6787767712685199062" datatype="html">
+        <source>1 session</source>
+        <target state="translated">1 sesión</target>
+      </trans-unit>
+      <trans-unit id="8670214312206536065" datatype="html">
+        <source><x id="PH" equiv-text="summary.sessionCount"/> sessions</source>
+        <target state="translated"><x id="PH" equiv-text="summary.sessionCount"/> sesiones</target>
+      </trans-unit>
+      <trans-unit id="5791383681630177009" datatype="html">
+        <source> · 1 worker</source>
+        <target state="translated"> · 1 worker</target>
+      </trans-unit>
+      <trans-unit id="6491755118302444819" datatype="html">
+        <source> · <x id="PH" equiv-text="summary.workerCount"/> workers</source>
+        <target state="translated"> · <x id="PH" equiv-text="summary.workerCount"/> workers</target>
       </trans-unit>
       <trans-unit id="usage.staleRetryIn" datatype="html">
         <source> · retry in <x id="duration" equiv-text="formatCompactDuration(stale.retryAfterMs)"/></source>

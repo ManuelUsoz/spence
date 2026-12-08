@@ -211,6 +211,7 @@ describe('Remote Projects and execution Settings', () => {
         expect(Object.keys(changed).sort()).toEqual([
           'agents',
           'autoArchiveDays',
+          'autoCompactIdleMinutes',
           'defaultAgent',
           'defaultPermissionMode',
           'subagents',

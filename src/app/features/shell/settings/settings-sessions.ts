@@ -5,7 +5,11 @@ import { HlmSwitchImports } from '@ui/switch';
 import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { Schema } from 'effect';
 import { PermissionMode } from '../../../../shared/projects/projects.rpc';
-import { AUTO_ARCHIVE_DAYS_ON, SubagentMode } from '../../../../shared/settings/settings.rpc';
+import {
+  AUTO_ARCHIVE_DAYS_ON,
+  AUTO_COMPACT_IDLE_MINUTES_ON,
+  SubagentMode,
+} from '../../../../shared/settings/settings.rpc';
 import { RemoteDevices } from '../../../core/remote-devices';
 import { SettingsRow } from './settings-row';
 import { SettingsStore } from './settings-store';
@@ -13,6 +17,8 @@ import { SettingsStore } from './settings-store';
 const isPermissionMode = Schema.is(PermissionMode);
 const isSubagentMode = Schema.is(SubagentMode);
 const isAutoArchiveDays = (days: number): boolean => Number.isInteger(days) && days > 0;
+const isAutoCompactIdleMinutes = (minutes: number): boolean =>
+  Number.isInteger(minutes) && minutes >= 5;
 
 /** Sessions: what a new Session starts with, and when idle ones go away. */
 @Component({
@@ -185,6 +191,46 @@ const isAutoArchiveDays = (days: number): boolean => Number.isInteger(days) && d
           "
         />
       </app-settings-row>
+
+      <app-settings-row
+        label="Compact idle Sessions"
+        i18n-label
+        hint="Automatically compact idle Sessions with supported Agents after this period of inactivity."
+        i18n-hint
+        controlId="settings-auto-compact-idle"
+      >
+        @if (
+          current.settings.autoCompactIdleMinutes !== null &&
+          current.settings.autoCompactIdleMinutes !== undefined
+        ) {
+          <span class="flex items-center gap-2">
+            <input
+              hlmInput
+              type="number"
+              min="5"
+              step="1"
+              class="h-8 w-20 tabular-nums"
+              data-testid="settings-auto-compact-idle-minutes"
+              aria-label="Minutes idle before compacting"
+              i18n-aria-label
+              [value]="current.settings.autoCompactIdleMinutes"
+              (change)="onAutoCompactIdleMinutes($event)"
+            />
+            <span class="text-muted-foreground" i18n>min</span>
+          </span>
+        }
+        <hlm-switch
+          inputId="settings-auto-compact-idle"
+          data-testid="settings-auto-compact-idle"
+          [checked]="
+            current.settings.autoCompactIdleMinutes !== null &&
+            current.settings.autoCompactIdleMinutes !== undefined
+          "
+          (checkedChange)="
+            store.changeExecution({ autoCompactIdleMinutes: $event ? autoCompactIdleOn : null })
+          "
+        />
+      </app-settings-row>
     }
   `,
 })
@@ -208,6 +254,7 @@ export class SettingsSessions {
     void this.store.selectDevice(device?.id);
   }
   protected readonly autoArchiveOn = AUTO_ARCHIVE_DAYS_ON;
+  protected readonly autoCompactIdleOn = AUTO_COMPACT_IDLE_MINUTES_ON;
 
   protected onDefaultAgent(value: unknown): void {
     if (typeof value === 'string' && value !== '')
@@ -225,5 +272,12 @@ export class SettingsSessions {
   protected onAutoArchiveDays(event: Event): void {
     const days = Number((event.target as HTMLInputElement).value);
     if (isAutoArchiveDays(days)) void this.store.changeExecution({ autoArchiveDays: days });
+  }
+
+  protected onAutoCompactIdleMinutes(event: Event): void {
+    const minutes = Number((event.target as HTMLInputElement).value);
+    if (isAutoCompactIdleMinutes(minutes)) {
+      void this.store.changeExecution({ autoCompactIdleMinutes: minutes });
+    }
   }
 }

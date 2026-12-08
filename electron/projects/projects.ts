@@ -122,6 +122,10 @@ const applyPatch = (settings: ProjectSettings, patch: ProjectSettingsPatch): Pro
       next = Object.keys(cleaned).length === 0 ? rest : { ...rest, prMetaReview: cleaned };
     }
   }
+  if (patch.contextPolicy !== undefined) {
+    const { contextPolicy: _cleared, ...rest } = next;
+    next = patch.contextPolicy === null ? rest : { ...rest, contextPolicy: patch.contextPolicy };
+  }
   return next;
 };
 

@@ -104,6 +104,9 @@ import {
   type TurnOutcome,
   type TurnStarted,
   type TurnUsage,
+  type UsageRollup,
+  type SessionUsageSummary,
+  type ProjectUsageSummary,
   WORKFLOW_INTERRUPTED_DETAIL,
   type UnconfirmedExit,
 } from '../../src/shared/sessions/sessions.rpc';
@@ -180,7 +183,11 @@ import {
   stripDrafts,
   visibleSessionIds,
 } from '../../src/shared/tabs/workspace-layout';
-import type { WorkflowKind, WorkflowTarget } from '../../src/shared/settings/settings.rpc';
+import {
+  resolveContextPolicy,
+  type WorkflowKind,
+  type WorkflowTarget,
+} from '../../src/shared/settings/settings.rpc';
 import type {
   PrepareRewindResult,
   RewindCheckpointSummary,
@@ -224,6 +231,7 @@ import {
   permissionSelection,
   toCommands,
 } from './session-options';
+import { emptyUsageRollup, mergeUsageRollups } from './status-fold';
 import {
   activeContextOf,
   AgentContextId,
@@ -374,6 +382,14 @@ export interface SessionsShape {
   readonly countWorkers: (id: SessionId) => Effect.Effect<number, SessionError>;
   /** Sessions that auto-archive must skip: open Tabs, running Turns, or pending Permission requests. */
   readonly protectedFromAutoArchive: Effect.Effect<ReadonlySet<SessionId>>;
+  /** Whether a Session is currently idle and eligible for background auto-compaction. */
+  readonly isEligibleForAutoCompact: (id: SessionId) => Effect.Effect<boolean>;
+  /** Cumulative Usage summary for a Session including its spawned Workers. */
+  readonly usageSummary: (id: SessionId) => Effect.Effect<SessionUsageSummary, SessionError>;
+  /** Cumulative Usage summary per Project (or one Project when `projectId` is given). */
+  readonly projectUsageSummary: (
+    projectId?: ProjectId,
+  ) => Effect.Effect<ReadonlyArray<ProjectUsageSummary>>;
   /** The workspace remembered from the last run (or migrated from legacy v1 tabs) with live Session summaries. */
   readonly restoreTabs: Effect.Effect<RestoredWorkspace>;
   /** Returns unsent Composer text and images remembered in main for an open Session. */
@@ -503,6 +519,8 @@ interface LiveSession {
     | undefined;
   /** A fresh `usage_update` arrived during the current Turn's compaction. */
   compactionReported: boolean;
+  /** Context `used` token count at which auto-compact last fired, preventing repeated loops. */
+  lastAutoCompactUsed: number | undefined;
   /** The Session is deleted: late async events and appends are dropped. */
   deleted: boolean;
   /** Permission requests waiting for the user, with the Agent's side waiting on `answer`. */
@@ -1093,6 +1111,7 @@ export const layerSessions = Layer.effect(
         compacting: undefined,
         handoffRunning: undefined,
         compactionReported: false,
+        lastAutoCompactUsed: undefined,
         deleted: false,
         permissions: new Map(),
         steeringLock: (yield* Semaphore.make(1)).withPermit,
@@ -1975,6 +1994,45 @@ export const layerSessions = Layer.effect(
       yield* store.flush(session.meta.id).pipe(Effect.orDie);
       // A queued Message starts the next Turn once the Turn settles, except after a failure: then the Queue waits.
       if (outcome._tag !== 'failed') yield* drainQueue(session);
+      // Policy-driven auto-compact after a clean Turn when the Session is now idle.
+      if (
+        outcome._tag === 'done' &&
+        session.queue.length === 0 &&
+        session.running === undefined &&
+        session.compacting === undefined &&
+        !session.clearing &&
+        !session.compactionReported &&
+        !isNativeWorker(session.meta) &&
+        session.meta.archivedAt === undefined &&
+        session.state.contextUsage?._tag === 'reported' &&
+        session.state.contextUsage.capacity > 0
+      ) {
+        const reportedUsage = session.state.contextUsage;
+        const [currentSettings, projectList] = yield* Effect.all([
+          settings.get,
+          projects.list.pipe(Effect.orElseSucceed(() => [])),
+        ]);
+        const project = projectList.find((p) => p.id === session.meta.projectId);
+        const policy = resolveContextPolicy(currentSettings, project?.settings.contextPolicy);
+        const pct = (reportedUsage.used / reportedUsage.capacity) * 100;
+        const canCompact =
+          session.agent.capabilities.supportsCompaction &&
+          (session.acpCapabilities === undefined || supportsAcpCompaction(session.acpCapabilities));
+        if (
+          policy.action === 'autoCompact' &&
+          pct >= policy.thresholdPercent &&
+          session.lastAutoCompactUsed !== reportedUsage.used &&
+          canCompact
+        ) {
+          session.lastAutoCompactUsed = reportedUsage.used;
+          yield* Effect.suspend(() => compact(session.meta.id)).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning(`Auto-compact skipped ${session.meta.id}: ${error.detail}`),
+            ),
+            Effect.forkIn(scope),
+          );
+        }
+      }
     });
 
     const onEvent = Effect.fnUntraced(function* (session: LiveSession, event: AcpSessionEvent) {
@@ -2358,6 +2416,14 @@ export const layerSessions = Layer.effect(
         yield* append(session, updates);
       }
       session.compacting = undefined;
+      if (!hadFailureOrCancel) {
+        session.lastAutoCompactUsed = undefined;
+        const compactedAt = Timestamp.make(yield* Clock.currentTimeMillis);
+        session.meta = { ...session.meta, lastCompactedAt: compactedAt };
+        yield* store
+          .updateMeta(session.meta.id, (meta) => ({ ...meta, lastCompactedAt: compactedAt }))
+          .pipe(Effect.ignore);
+      }
       yield* clearCancelGrace(session);
       if (hadFailureOrCancel) {
         session.compactionReported = false;
@@ -7643,6 +7709,102 @@ export const layerSessions = Layer.effect(
       remove,
       countWorkers,
       protectedFromAutoArchive,
+      isEligibleForAutoCompact: Effect.fnUntraced(function* (id: SessionId) {
+        if (workflowRoles.has(id)) return false;
+        const live = open.get(id);
+        if (live !== undefined) {
+          if (
+            live.running !== undefined ||
+            live.clearing ||
+            live.compacting !== undefined ||
+            live.permissions.size > 0 ||
+            live.meta.memoryLost === true ||
+            !live.agent.capabilities.supportsCompaction ||
+            (live.acpCapabilities !== undefined && !supportsAcpCompaction(live.acpCapabilities))
+          ) {
+            return false;
+          }
+          return true;
+        }
+        const meta = yield* store.get(id).pipe(Effect.option);
+        if (meta._tag === 'None') return false;
+        if (meta.value.memoryLost === true || meta.value.archivedAt !== undefined) return false;
+        const agent = catalog.get(meta.value.agentId);
+        return agent !== undefined && agent.capabilities.supportsCompaction;
+      }),
+      usageSummary: Effect.fn('Sessions.usageSummary')(function* (id: SessionId) {
+        yield* store.get(id);
+        const all = yield* store.listAll;
+        const childrenByParent = new Map<SessionId, SessionId[]>();
+        for (const meta of all) {
+          if (meta.parentSessionId !== undefined) {
+            const list = childrenByParent.get(meta.parentSessionId);
+            if (list !== undefined) list.push(meta.id);
+            else childrenByParent.set(meta.parentSessionId, [meta.id]);
+          }
+        }
+        const descendantIds: SessionId[] = [];
+        const queue: SessionId[] = [...(childrenByParent.get(id) ?? [])];
+        const visited = new Set<SessionId>([id]);
+        while (queue.length > 0) {
+          const next = queue.shift();
+          if (next === undefined || visited.has(next)) continue;
+          visited.add(next);
+          descendantIds.push(next);
+          const kids = childrenByParent.get(next);
+          if (kids !== undefined) queue.push(...kids);
+        }
+        const ownFold = yield* store.statusFold(id);
+        const own = ownFold.usage;
+        let workers: UsageRollup = emptyUsageRollup();
+        for (const workerId of descendantIds) {
+          const fold = yield* store.statusFold(workerId).pipe(Effect.option);
+          if (fold._tag === 'Some') {
+            workers = mergeUsageRollups(workers, fold.value.usage);
+          }
+        }
+        return {
+          sessionId: id,
+          own,
+          workers,
+          workerCount: descendantIds.length,
+          total: mergeUsageRollups(own, workers),
+        };
+      }),
+      projectUsageSummary: Effect.fn('Sessions.projectUsageSummary')(function* (
+        projectId?: ProjectId,
+      ) {
+        const all = yield* store.listAll;
+        const filtered =
+          projectId === undefined ? all : all.filter((meta) => meta.projectId === projectId);
+        const byProject = new Map<
+          ProjectId,
+          { sessionCount: number; workerCount: number; total: UsageRollup }
+        >();
+        for (const meta of filtered) {
+          const fold = yield* store.statusFold(meta.id).pipe(Effect.option);
+          const usage = fold._tag === 'Some' ? fold.value.usage : emptyUsageRollup();
+          const current = byProject.get(meta.projectId) ?? {
+            sessionCount: 0,
+            workerCount: 0,
+            total: emptyUsageRollup(),
+          };
+          if (meta.parentSessionId === undefined) current.sessionCount += 1;
+          else current.workerCount += 1;
+          current.total = mergeUsageRollups(current.total, usage);
+          byProject.set(meta.projectId, current);
+        }
+        const results: ProjectUsageSummary[] = [];
+        for (const [pid, acc] of byProject.entries()) {
+          results.push({
+            projectId: pid,
+            sessionCount: acc.sessionCount,
+            workerCount: acc.workerCount,
+            total: acc.total,
+          });
+        }
+        return results;
+      }),
       events,
       workersGraph,
       getStep,

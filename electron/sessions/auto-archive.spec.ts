@@ -142,6 +142,9 @@ const runAutoArchive = <A, E, R>(options: {
             deleted.push(id);
           }),
         protectedFromAutoArchive: Effect.succeed(options.protectedIds),
+        isEligibleForAutoCompact: () => Effect.succeed(false),
+        usageSummary: () => Effect.die('unused'),
+        projectUsageSummary: () => Effect.die('unused'),
         events: () => Stream.die('unused'),
         setTabs: () => Effect.die('unused'),
         restoreTabs: Effect.die('unused'),

@@ -88,6 +88,8 @@ export const SessionMeta = Schema.Struct({
   permissionMode: PermissionMode,
   /** The last valid reported Context usage, restored as `historical` on reopen. */
   contextUsage: Schema.optionalKey(ContextUsageReading),
+  /** Timestamp of the last completed Compaction (used to avoid re-compacting idle threads). */
+  lastCompactedAt: Schema.optionalKey(Timestamp),
   /** Immediate Parent Session for a Worker, independent of Fork lineage. */
   parentSessionId: Schema.optionalKey(SessionId),
   /** Parent Session's Turn that spawned this Worker, when known at spawn time. */
@@ -475,7 +477,7 @@ export const layerSessionStore = Layer.effect(
       if (meta === undefined) return yield* notFound(id);
       const stored = yield* readStored(id);
       const fold = createMutableStatusFold();
-      for (const event of stored) applyStatusFold(fold, event.item);
+      for (const event of stored) applyStatusFold(fold, event.item, event.at);
       const entry: Entry = {
         meta,
         lastSeq: stored.at(-1)?.seq ?? 0,
@@ -549,7 +551,7 @@ export const layerSessionStore = Layer.effect(
           if (coalesced.length === 0) return [];
           const at = yield* Clock.currentTimeMillis;
           const events = coalesced.map((item): TranscriptEvent => {
-            applyStatusFold(entry.fold, item);
+            applyStatusFold(entry.fold, item, at);
             return { seq: ++entry.lastSeq, at, item };
           });
           entry.pending.push(...events);
@@ -596,7 +598,7 @@ export const layerSessionStore = Layer.effect(
           entry.pending = [];
           entry.lastSeq = kept.at(-1)?.seq ?? 0;
           entry.fold = createMutableStatusFold();
-          for (const event of kept) applyStatusFold(entry.fold, event.item);
+          for (const event of kept) applyStatusFold(entry.fold, event.item, event.at);
           entry.metaDirty = false;
           yield* store.writeLines(transcriptFile(id), StoredEvent, kept);
           yield* store.writeVersioned(metaFile(id), entry.meta);
