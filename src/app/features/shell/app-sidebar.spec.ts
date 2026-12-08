@@ -251,6 +251,8 @@ const makeLayer = (options: MountOptions = {}) => {
     'Session.revalidateHandoff': () => Effect.die('unused'),
     'Session.executeHandoff': () => Effect.die('unused'),
     'Session.listHandoffAttempts': () => Effect.die('unused'),
+    'Session.workersGraph': () => Stream.empty,
+    'Session.getStep': () => Effect.die('Session.getStep unused'),
     'Session.archive': ({ sessionId }) =>
       Effect.sync(() => {
         options.archived?.push(sessionId);
@@ -635,6 +637,8 @@ const mountShell = (): ShellControls => {
       'Session.revalidateHandoff': () => Effect.die('unused'),
       'Session.executeHandoff': () => Effect.die('unused'),
       'Session.listHandoffAttempts': () => Effect.die('unused'),
+      'Session.workersGraph': () => Stream.empty,
+      'Session.getStep': () => Effect.die('Session.getStep unused'),
       'Session.archive': ({ sessionId }) =>
         failArchive.has(sessionId)
           ? Effect.fail(new SessionError({ reason: 'NotFound', detail: 'fail archive' }))

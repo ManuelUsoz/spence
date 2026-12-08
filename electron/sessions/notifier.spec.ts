@@ -192,6 +192,8 @@ const stubSessions = (changes: Stream.Stream<SessionChange>) =>
       clearIssueAttachments: () => Effect.die('unused'),
       issueDraftRefs: Effect.die('unused'),
       attachCrossDeviceTools: () => Effect.die('unused'),
+      workersGraph: () => Stream.empty,
+      getStep: () => Effect.die('getStep unused'),
     } satisfies SessionsShape),
   );
 

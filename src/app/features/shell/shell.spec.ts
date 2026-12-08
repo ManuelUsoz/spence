@@ -26,7 +26,12 @@ import { toast } from '@ui/toast';
 import { HlmSidebarService, provideHlmSidebarConfig } from '@ui/sidebar';
 import { DEVICE_SCOPE_HEADER, DevicesRpcs, DeviceId } from '../../../shared/devices/devices.rpc';
 import { NotificationsRpcs } from '../../../shared/notifications/notifications.rpc';
-import { ProjectId, ProjectsRpcs, type Project } from '../../../shared/projects/projects.rpc';
+import {
+  ProjectId,
+  ProjectsRpcs,
+  Timestamp,
+  type Project,
+} from '../../../shared/projects/projects.rpc';
 import {
   SessionId,
   SessionsRpcs,
@@ -35,6 +40,7 @@ import {
   type SessionChange,
   type SessionNotification,
   type SessionSummary,
+  type WorkersGraphEvent,
 } from '../../../shared/sessions/sessions.rpc';
 import { SettingsRpcs, type Settings } from '../../../shared/settings/settings.rpc';
 import {
@@ -255,6 +261,7 @@ interface DesktopFixtureOptions {
   readonly updates?: Array<WorkspaceState>;
   readonly visibilityUpdates?: Array<boolean>;
   readonly changesBySession?: (sessionId: SessionId) => ChangesResult;
+  readonly workersGraphBySession?: (sessionId: SessionId) => WorkersGraphEvent;
   readonly changes?: Stream.Stream<SessionChange>;
   readonly activations?: Stream.Stream<TabActivation>;
   readonly notifications?: Stream.Stream<SessionNotification>;
@@ -531,6 +538,11 @@ const desktopLayer = (options: DesktopFixtureOptions = {}) => {
         'Session.revalidateHandoff': () => Effect.die('unused'),
         'Session.executeHandoff': () => Effect.die('unused'),
         'Session.listHandoffAttempts': () => Effect.die('unused'),
+        'Session.workersGraph': ({ sessionId }) =>
+          options.workersGraphBySession === undefined
+            ? Stream.empty
+            : Stream.succeed(options.workersGraphBySession(sessionId)),
+        'Session.getStep': () => Effect.die('Session.getStep unused'),
         'Session.events': () =>
           options.referenceTest === undefined
             ? Stream.empty
@@ -1218,6 +1230,22 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
         excludedCount: 0,
         remotes: [],
       }),
+      workersGraphBySession: (sid) => ({
+        _tag: 'Snapshot',
+        sessionId: sid,
+        turns: [],
+        workers: [
+          {
+            sessionId: w1,
+            parentSessionId: s1,
+            title: 'Worker One',
+            status: 'running',
+            createdAt: Timestamp.make(1),
+            steps: [],
+            nestedWorkerCount: 0,
+          },
+        ],
+      }),
       restored: makeRestored(
         [
           {
@@ -1288,9 +1316,9 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     host.querySelector<HTMLButtonElement>('[data-testid="open-workers"]')!.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(host.querySelector('[data-testid="worker-row"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="worker-branch-header"]')).not.toBeNull();
     });
-    host.querySelector<HTMLButtonElement>('[data-testid="worker-row"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-testid="worker-branch-header"]')!.click();
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="tab-overlay-header"]')).toBeNull();
     expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(1);

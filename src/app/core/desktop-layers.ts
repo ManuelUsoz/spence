@@ -107,6 +107,8 @@ export const layerSessionsUnused = SessionsRpcs.toLayer({
   'Session.executeHandoff': () => Effect.die('Session.executeHandoff is not served in this test'),
   'Session.listHandoffAttempts': () =>
     Effect.die('Session.listHandoffAttempts is not served in this test'),
+  'Session.workersGraph': () => Stream.die('Session.workersGraph is not served in this test'),
+  'Session.getStep': () => Effect.die('Session.getStep is not served in this test'),
 });
 
 /** Rewind handlers that die (except `listCheckpoints`, which every Session view reads). */

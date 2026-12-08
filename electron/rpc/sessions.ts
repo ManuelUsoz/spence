@@ -116,6 +116,10 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
   'Session.executeHandoff': (input) => Sessions.use((sessions) => sessions.executeHandoff(input)),
   'Session.listHandoffAttempts': ({ sessionId }) =>
     Sessions.use((sessions) => sessions.listHandoffAttempts(sessionId)),
+  'Session.workersGraph': ({ sessionId }) =>
+    Stream.unwrap(Sessions.use((sessions) => Effect.succeed(sessions.workersGraph(sessionId)))),
+  'Session.getStep': ({ sessionId, stepId }) =>
+    Sessions.use((sessions) => sessions.getStep(sessionId, stepId)),
 });
 
 export const layerSessionsHandlers = layerSessionsHandlersWith.pipe(

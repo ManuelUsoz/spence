@@ -89,6 +89,7 @@ export interface TabOverlay {
   readonly kind: 'Changes' | 'Workers';
   readonly sessionId: SessionId;
   readonly sourcePaneId?: PaneId;
+  readonly focusedWorkerId?: SessionId;
 }
 
 /**
@@ -944,8 +945,9 @@ export class Tabs {
     sessionId: SessionId,
     sourcePaneId?: PaneId,
     projectId?: ProjectId,
+    focusedWorkerId?: SessionId,
   ): TabId | null {
-    return this.openTabOverlay('Workers', sessionId, sourcePaneId, projectId);
+    return this.openTabOverlay('Workers', sessionId, sourcePaneId, projectId, focusedWorkerId);
   }
 
   /** Dismisses the full-Tab `Changes`/`Workers` overlay on `tabId` (defaulting to the active Tab). */
@@ -1031,6 +1033,7 @@ export class Tabs {
     sessionId: SessionId,
     sourcePaneId?: PaneId,
     projectId?: ProjectId,
+    focusedWorkerId?: SessionId,
   ): TabId | null {
     const current = this._workspace();
     const fromPane = sourcePaneId === undefined ? undefined : findPane(current, sourcePaneId);
@@ -1055,6 +1058,7 @@ export class Tabs {
           kind,
           sessionId,
           ...(resolvedPaneId === undefined ? {} : { sourcePaneId: resolvedPaneId }),
+          ...(focusedWorkerId === undefined ? {} : { focusedWorkerId }),
         },
         !changed,
       );
@@ -1080,6 +1084,7 @@ export class Tabs {
         kind,
         sessionId,
         ...(paneId === undefined ? {} : { sourcePaneId: paneId }),
+        ...(focusedWorkerId === undefined ? {} : { focusedWorkerId }),
       },
       false,
     );

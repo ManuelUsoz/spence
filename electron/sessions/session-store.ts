@@ -90,6 +90,8 @@ export const SessionMeta = Schema.Struct({
   contextUsage: Schema.optionalKey(ContextUsageReading),
   /** Immediate Parent Session for a Worker, independent of Fork lineage. */
   parentSessionId: Schema.optionalKey(SessionId),
+  /** Parent Session's Turn that spawned this Worker, when known at spawn time. */
+  parentTurnId: Schema.optionalKey(TurnId),
   /** Absent on legacy native records; owned Workers must be explicitly marked. */
   workerKind: Schema.optionalKey(WorkerKind),
   workflowTurnId: Schema.optionalKey(TurnId),

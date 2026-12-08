@@ -6,6 +6,7 @@ import {
   inject,
   input,
   LOCALE_ID,
+  output,
   signal,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -39,16 +40,51 @@ type StepItem = TurnWork['steps'][number];
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-2 text-sm', 'data-testid': 'receipt' },
   template: `
-    <button
-      type="button"
-      class="text-muted-foreground hover:text-foreground flex w-fit max-w-full items-center gap-1 text-[13px] tabular-nums"
-      data-testid="receipt-summary"
-      [attr.aria-expanded]="expanded()"
-      (click)="expanded.set(!expanded())"
-    >
-      <span class="truncate">{{ summaryLine() }}</span>
-      <span aria-hidden="true" class="transition-transform" [class.rotate-90]="expanded()">›</span>
-    </button>
+    <div class="flex w-fit max-w-full items-center gap-1">
+      <button
+        type="button"
+        class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1 text-[13px] tabular-nums"
+        data-testid="receipt-summary"
+        [attr.aria-expanded]="expanded()"
+        (click)="expanded.set(!expanded())"
+      >
+        <span class="truncate">{{ summaryLine() }}</span>
+        <span aria-hidden="true" class="transition-transform" [class.rotate-90]="expanded()"
+          >›</span
+        >
+      </button>
+      <button
+        hlmBtn
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        class="text-muted-foreground hover:text-foreground size-6 shrink-0"
+        aria-label="Open Turn in Flow"
+        i18n-aria-label
+        title="Open Turn in Flow"
+        i18n-title
+        data-testid="receipt-open-flow"
+        (click)="openFlow.emit()"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="2" y="9" width="6" height="6" rx="1.5" />
+          <rect x="16" y="4" width="6" height="6" rx="1.5" />
+          <rect x="16" y="14" width="6" height="6" rx="1.5" />
+          <path d="M8 12h4" />
+          <path d="M12 12V7h4" />
+          <path d="M12 12v5h4" />
+        </svg>
+      </button>
+    </div>
 
     <div class="flex flex-col gap-2" data-testid="receipt-details" [hidden]="!expanded()">
       @if (files().length > 0) {
@@ -184,6 +220,7 @@ type StepItem = TurnWork['steps'][number];
 export class Receipt {
   readonly work = input.required<TurnWork>();
   readonly permissions = input.required<ReadonlyArray<ThreadPermission>>();
+  readonly openFlow = output<void>();
   private readonly locale = inject(LOCALE_ID);
   protected readonly expanded = signal(false);
 

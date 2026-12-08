@@ -1,4 +1,9 @@
 import { listWorktrees } from '../worktrees/worktrees-core';
+import {
+  buildWorkerGraphBranch,
+  buildWorkerGraphTurnAnchors,
+  extractFullStep,
+} from './workers-graph';
 import { checkoutDirectoryMissing } from '../worktrees/checkout-directory';
 import { checkoutRemoving, reservePreparation } from '../worktrees/checkout-reservation';
 import { IssueSnapshots, type IssueRef } from '../issue-trackers/issue-snapshots';
@@ -78,6 +83,8 @@ import {
   SessionId,
   type SessionOptionChange,
   type SessionStreamItem,
+  type WorkerGraphBranch,
+  type WorkersGraphEvent,
   type SessionChange,
   type SessionOptions,
   type SessionStatus,
@@ -347,6 +354,10 @@ export interface SessionsShape {
     id: SessionId,
     afterSeq?: number,
   ) => Stream.Stream<SessionStreamItem, SessionError>;
+  /** Streams the Session's Workers branch graph: initial snapshot + lightweight incremental deltas. */
+  readonly workersGraph: (id: SessionId) => Stream.Stream<WorkersGraphEvent, SessionError>;
+  /** Returns the full `Step` payload for `stepId` in `id`, or `NotFound`. */
+  readonly getStep: (id: SessionId, stepId: StepId) => Effect.Effect<Step, SessionError>;
   /**
    * The window's workspace Tabs changed: tracks open Sessions across all Projects and visible expanded Sessions in
    * the active Project's active Tab, and persists non-draft layouts for the next launch.
@@ -1154,6 +1165,7 @@ export const layerSessions = Layer.effect(
           title: child.userTitle ?? child.autoTitle ?? 'Worker',
           state: 'unknown',
           agentId: child.agentId,
+          ...(child.parentTurnId === undefined ? {} : { turnId: child.parentTurnId }),
         });
       }
       return workers.length === 0 ? {} : { workers };
@@ -2026,6 +2038,9 @@ export const layerSessions = Layer.effect(
                   cwd: update.cwd ?? session.meta.cwd,
                   agentId: session.meta.agentId,
                   parentSessionId: session.meta.id,
+                  ...(session.running === undefined
+                    ? {}
+                    : { parentTurnId: session.running.turnId }),
                   autoTitleIsPlaceholder: false,
                   ...(update.title === null || update.title === undefined
                     ? {}
@@ -2961,7 +2976,13 @@ export const layerSessions = Layer.effect(
           permissionMode,
           ...(parent === undefined
             ? {}
-            : { parentSessionId: parent.meta.id, workerKind: 'owned' as const }),
+            : {
+                parentSessionId: parent.meta.id,
+                workerKind: 'owned' as const,
+                ...((parent.running?.turnId ?? workflow?.turnId) === undefined
+                  ? {}
+                  : { parentTurnId: parent.running?.turnId ?? workflow?.turnId }),
+              }),
           ...(workflow === undefined ? {} : { workflowTurnId: workflow.turnId }),
           ...(coordinatedId === undefined ? {} : { coordinatedStart: true as const }),
         },
@@ -6549,6 +6570,123 @@ export const layerSessions = Layer.effect(
         }),
       );
 
+    const getStep = Effect.fn('Sessions.getStep')(function* (id: SessionId, stepId: StepId) {
+      const session = yield* lookup(id);
+      const replayed = session.prompted ? yield* store.replay(id) : [];
+      const step = extractFullStep(replayed, stepId);
+      if (step === undefined) {
+        return yield* new SessionError({
+          reason: 'NotFound',
+          detail: `Step ${stepId} was not found in session ${id}`,
+        });
+      }
+      return step;
+    });
+
+    const workersGraph = (id: SessionId) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const parent = yield* lookup(id);
+          const parentLive = yield* PubSub.subscribe(parent.hub);
+          const parentEvents = parent.prompted ? yield* store.replay(id) : [];
+          const parentTurns = buildWorkerGraphTurnAnchors(parentEvents);
+
+          const directChildren = () => {
+            const list: Array<LiveSession> = [];
+            for (const candidate of open.values()) {
+              if (!candidate.deleted && candidate.meta.parentSessionId === id) {
+                list.push(candidate);
+              }
+            }
+            list.sort((a, b) => a.meta.createdAt - b.meta.createdAt);
+            return list;
+          };
+
+          const countDirectChildren = (workerId: SessionId): number => {
+            let count = 0;
+            for (const candidate of open.values()) {
+              if (!candidate.deleted && candidate.meta.parentSessionId === workerId) {
+                count += 1;
+              }
+            }
+            return count;
+          };
+
+          const buildBranch = (child: LiveSession): Effect.Effect<WorkerGraphBranch> =>
+            Effect.gen(function* () {
+              const liveState = yield* snapshot(child);
+              const childEvents = child.prompted ? yield* store.replay(child.meta.id) : [];
+              const agentInfo = catalog.get(child.meta.agentId);
+              const modelValue = liveState.options.model?.value;
+              const modelName =
+                modelValue === undefined
+                  ? undefined
+                  : (liveState.options.model?.choices.find((c) => c.id === modelValue)?.name ??
+                    modelValue);
+              const titleObj = titleOf(child.meta);
+              return buildWorkerGraphBranch({
+                sessionId: child.meta.id,
+                parentSessionId: id,
+                ...(child.meta.parentTurnId !== undefined
+                  ? { parentTurnId: child.meta.parentTurnId }
+                  : {}),
+                title: titleObj.user ?? titleObj.auto ?? 'Worker',
+                agentId: child.meta.agentId,
+                ...(agentInfo !== undefined ? { agentName: agentInfo.name } : {}),
+                ...(modelName !== undefined ? { modelName } : {}),
+                createdAt: child.meta.createdAt,
+                liveStatus: liveState.status,
+                ...(liveState.contextUsage !== undefined
+                  ? { contextUsage: liveState.contextUsage }
+                  : {}),
+                nestedWorkerCount: countDirectChildren(child.meta.id),
+                events: childEvents,
+                parentTurns,
+              });
+            }).pipe(Effect.orDie);
+
+          const initialWorkers: Array<WorkerGraphBranch> = [];
+          const knownIds = new Set<SessionId>();
+          for (const child of directChildren()) {
+            knownIds.add(child.meta.id);
+            initialWorkers.push(yield* buildBranch(child));
+          }
+
+          const initial: WorkersGraphEvent = {
+            _tag: 'Snapshot',
+            sessionId: id,
+            turns: parentTurns,
+            workers: initialWorkers,
+          };
+
+          const updates = Stream.fromSubscription(parentLive).pipe(
+            Stream.filter((item) => item._tag === 'Live'),
+            Stream.mapEffect(
+              Effect.fnUntraced(function* () {
+                const deltas: Array<WorkersGraphEvent> = [];
+                const currentChildren = directChildren();
+                const currentIds = new Set<SessionId>();
+                for (const child of currentChildren) {
+                  currentIds.add(child.meta.id);
+                  knownIds.add(child.meta.id);
+                  deltas.push({ _tag: 'WorkerUpsert', worker: yield* buildBranch(child) });
+                }
+                for (const prevId of [...knownIds]) {
+                  if (!currentIds.has(prevId)) {
+                    knownIds.delete(prevId);
+                    deltas.push({ _tag: 'WorkerRemoved', workerSessionId: prevId });
+                  }
+                }
+                return deltas;
+              }),
+            ),
+            Stream.flatMap((deltas) => Stream.fromIterable(deltas)),
+          );
+
+          return Stream.concat(Stream.make(initial), updates);
+        }),
+      );
+
     /** The Session's Tab is shown: connects it, in the background; how that goes shows in its Agent status. */
     const activate = (id: SessionId) =>
       lookup(id).pipe(
@@ -7485,6 +7623,8 @@ export const layerSessions = Layer.effect(
       countWorkers,
       protectedFromAutoArchive,
       events,
+      workersGraph,
+      getStep,
       setTabs,
       restoreTabs,
       getComposer,

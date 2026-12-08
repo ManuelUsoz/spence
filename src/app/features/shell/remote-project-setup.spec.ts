@@ -186,6 +186,8 @@ const layer = (served: Served) =>
         'Session.revalidateHandoff': die,
         'Session.executeHandoff': die,
         'Session.listHandoffAttempts': die,
+        'Session.workersGraph': () => Stream.empty,
+        'Session.getStep': () => Effect.die('Session.getStep unused'),
       }),
       TabsRpcs.toLayer({
         'Tabs.restore': () => Effect.succeed({ workspace: EMPTY_WORKSPACE, sessions: [] }),

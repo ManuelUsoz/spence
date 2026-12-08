@@ -26,7 +26,7 @@ export const hasStepDetails = (step: Step): boolean =>
           ? 'border-border/60 mt-1 mb-1 ml-3 flex flex-col gap-1.5 border-l pl-3 text-xs'
           : 'border-border/60 mt-1 mb-1.5 ml-3 flex flex-col gap-2 border-l pl-3 text-xs'
       "
-      [attr.data-testid]="prefix() === 'ticker-step' ? 'ticker-step-tail' : 'receipt-step-details'"
+      [attr.data-testid]="prefix() === 'ticker-step' ? 'ticker-step-tail' : prefix() + '-details'"
     >
       @if (item.cwd) {
         <div class="flex flex-col gap-1">
@@ -101,7 +101,7 @@ export const hasStepDetails = (step: Step): boolean =>
 })
 export class StepDetails {
   readonly step = input.required<Step>();
-  readonly prefix = input<'receipt-step' | 'ticker-step'>('receipt-step');
+  readonly prefix = input<'receipt-step' | 'ticker-step' | 'worker-step'>('receipt-step');
   readonly live = input(false);
 
   protected readonly hasDetails = computed(() => hasStepDetails(this.step()));

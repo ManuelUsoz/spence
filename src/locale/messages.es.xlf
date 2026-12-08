@@ -965,6 +965,78 @@
         <source><x id="PH" equiv-text="branch"/> · <x id="PH_1" equiv-text="entry.folderName"/> (missing)</source>
         <target state="translated"><x id="PH" equiv-text="branch"/> · <x id="PH_1" equiv-text="entry.folderName"/> (falta)</target>
       </trans-unit>
+      <trans-unit id="1021974959957378650" datatype="html">
+        <source>Context unavailable</source>
+        <target state="translated">Contexto no disponible</target>
+      </trans-unit>
+      <trans-unit id="7015345223562052207" datatype="html">
+        <source>Measuring context…</source>
+        <target state="translated">Midiendo contexto…</target>
+      </trans-unit>
+      <trans-unit id="6739436164908501583" datatype="html">
+        <source> ← Session </source>
+        <target state="translated"> ← Sesión </target>
+      </trans-unit>
+      <trans-unit id="8888491308706722034" datatype="html">
+        <source>Flow</source>
+        <target state="translated">Flujo</target>
+      </trans-unit>
+      <trans-unit id="5903110565317428249" datatype="html">
+        <source>Session</source>
+        <target state="translated">Sesión</target>
+      </trans-unit>
+      <trans-unit id="7911214633128246584" datatype="html">
+        <source> Jump to Thread </source>
+        <target state="translated"> Ir al hilo </target>
+      </trans-unit>
+      <trans-unit id="714310886876497845" datatype="html">
+        <source> Follow live </source>
+        <target state="translated"> Seguir en vivo </target>
+      </trans-unit>
+      <trans-unit id="618370683829461322" datatype="html">
+        <source> Browser </source>
+        <target state="translated"> Navegador </target>
+      </trans-unit>
+      <trans-unit id="1137928832421374255" datatype="html">
+        <source>Close Flow</source>
+        <target state="translated">Cerrar Flujo</target>
+      </trans-unit>
+      <trans-unit id="3843289352179329824" datatype="html">
+        <source>Remote device offline</source>
+        <target>Dispositivo remoto sin conexión</target>
+      </trans-unit>
+      <trans-unit id="5621794400816142810" datatype="html">
+        <source>Could not load Flow.</source>
+        <target state="translated">No se pudo cargar el Flujo.</target>
+      </trans-unit>
+      <trans-unit id="1618865828945173244" datatype="html">
+        <source>No steps yet</source>
+        <target state="translated">Sin pasos todavía</target>
+      </trans-unit>
+      <trans-unit id="538686897643513284" datatype="html">
+        <source> Steps, thoughts, and workers for this Turn will appear here. </source>
+        <target state="translated"> Los pasos, pensamientos y workers de este Turno aparecerán aquí. </target>
+      </trans-unit>
+      <trans-unit id="5464756609187931546" datatype="html">
+        <source>Close Step inspector</source>
+        <target state="translated">Cerrar inspector de Paso</target>
+      </trans-unit>
+      <trans-unit id="8653008637472858837" datatype="html">
+        <source>No Turns yet</source>
+        <target state="translated">Sin Turnos todavía</target>
+      </trans-unit>
+      <trans-unit id="7213554720202829455" datatype="html">
+        <source> Send a message to see this Session’s timeline appear here. </source>
+        <target state="translated"> Envía un mensaje para ver aparecer aquí la línea de tiempo de esta Sesión. </target>
+      </trans-unit>
+      <trans-unit id="889581076845216138" datatype="html">
+        <source>Context</source>
+        <target>Contexto</target>
+      </trans-unit>
+      <trans-unit id="8503767092684163333" datatype="html">
+        <source>Turn</source>
+        <target state="translated">Turno</target>
+      </trans-unit>
       <trans-unit id="5574768840758186891" datatype="html">
         <source>Create Pull request</source>
         <target state="translated">Crear Pull request</target>
@@ -2562,6 +2634,10 @@
         <source>Med</source>
         <target state="translated">Med</target>
       </trans-unit>
+      <trans-unit id="3809009990363562769" datatype="html">
+        <source>Open Turn in Flow</source>
+        <target state="translated">Abrir Turno en Flujo</target>
+      </trans-unit>
       <trans-unit id="8856905278208146821" datatype="html">
         <source> <x id="ICU" equiv-text="{work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}" xid="2378118788920150984"/> </source>
         <target> <x id="ICU" equiv-text="{work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}" xid="2378118788920150984"/> </target>
@@ -3422,29 +3498,49 @@
         <source><x id="INTERPOLATION" equiv-text="{{ runningCount() }}"/> running</source>
         <target><x id="INTERPOLATION" equiv-text="{{ runningCount() }}"/> en marcha</target>
       </trans-unit>
-      <trans-unit id="5831606134300714095" datatype="html">
-        <source>Needs permission</source>
-        <target>Necesita permiso</target>
+      <trans-unit id="4297496103809168566" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ workers().length }}"/> total</source>
+        <target><x id="INTERPOLATION" equiv-text="{{ workers().length }}"/> en total</target>
       </trans-unit>
-      <trans-unit id="4471277768650583130" datatype="html">
-        <source>See session</source>
-        <target>Ver sesión</target>
+      <trans-unit id="1406916010154976704" datatype="html">
+        <source>Could not load Workers graph.</source>
+        <target>No se pudo cargar el grafo de Workers.</target>
       </trans-unit>
-      <trans-unit id="3443707796732687587" datatype="html">
-        <source> No workers running </source>
-        <target> No hay Workers trabajando </target>
+      <trans-unit id="4407374209589720521" datatype="html">
+        <source> No Workers in this Session yet. </source>
+        <target> Aún no hay Workers en esta Sesión. </target>
       </trans-unit>
-      <trans-unit id="4258208435936453528" datatype="html">
-        <source><x id="PH" equiv-text="worker.title"/>, needs permission. See session</source>
-        <target><x id="PH" equiv-text="worker.title"/>, necesita permiso. Ver sesión</target>
+      <trans-unit id="3692768893348671778" datatype="html">
+        <source> Workers spawned by the Agent will branch here off their Turn anchor. </source>
+        <target> Los Workers iniciados por el Agente se ramificarán aquí desde su Turno de origen. </target>
       </trans-unit>
-      <trans-unit id="6594347626390380582" datatype="html">
-        <source><x id="PH" equiv-text="worker.title"/>, reconnecting. See session</source>
-        <target><x id="PH" equiv-text="worker.title"/>, reconectando. Ver sesión</target>
+      <trans-unit id="6590272270135023337" datatype="html">
+        <source>Parent Session</source>
+        <target>Sesión principal</target>
       </trans-unit>
-      <trans-unit id="4537617728677186201" datatype="html">
-        <source><x id="PH" equiv-text="worker.title"/>, working. See session</source>
-        <target><x id="PH" equiv-text="worker.title"/>, trabajando. Ver sesión</target>
+      <trans-unit id="4806092552720252445" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> nested</source>
+        <target><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> anidados</target>
+      </trans-unit>
+      <trans-unit id="8466639946797025553" datatype="html">
+        <source>Could not load nested Workers.</source>
+        <target state="translated">No se pudieron cargar los Workers anidados.</target>
+      </trans-unit>
+      <trans-unit id="7571734268100270555" datatype="html">
+        <source>Loading nested workers…</source>
+        <target>Cargando Workers anidados…</target>
+      </trans-unit>
+      <trans-unit id="1952246277097388551" datatype="html">
+        <source>No nested workers.</source>
+        <target state="translated">Sin Workers anidados.</target>
+      </trans-unit>
+      <trans-unit id="3522434918590536947" datatype="html">
+        <source>Could not load step details.</source>
+        <target state="translated">No se pudieron cargar los detalles del paso.</target>
+      </trans-unit>
+      <trans-unit id="1142135261054477134" datatype="html">
+        <source><x id="PH" equiv-text="worker.title"/>. Open Worker session</source>
+        <target><x id="PH" equiv-text="worker.title"/>. Abrir sesión del Worker</target>
       </trans-unit>
       <trans-unit id="5053583666516683247" datatype="html">
         <source><x id="seconds" equiv-text="totalSeconds"/>s</source>
@@ -3905,6 +4001,10 @@
         <source>This Session runs on <x id="INTERPOLATION" equiv-text="{{ device }}"/></source>
         <target state="translated">Esta Sesión se ejecuta en <x id="INTERPOLATION" equiv-text="{{ device }}"/></target>
       </trans-unit>
+      <trans-unit id="3875191941450106975" datatype="html">
+        <source>Toggle Flow</source>
+        <target state="translated">Mostrar u ocultar Flujo</target>
+      </trans-unit>
       <trans-unit id="5855712980171403039" datatype="html">
         <source>Browser</source>
         <target state="translated">Navegador</target>
@@ -3937,17 +4037,9 @@
         <source>Toggle Browser</source>
         <target state="translated">Mostrar u ocultar el Navegador</target>
       </trans-unit>
-      <trans-unit id="6590272270135023337" datatype="html">
-        <source>Parent Session</source>
-        <target>Sesión principal</target>
-      </trans-unit>
       <trans-unit id="7385280764508722387" datatype="html">
         <source>Session actions</source>
         <target>Acciones de Sesión</target>
-      </trans-unit>
-      <trans-unit id="889581076845216138" datatype="html">
-        <source>Context</source>
-        <target>Contexto</target>
       </trans-unit>
       <trans-unit id="4034335343603809033" datatype="html">
         <source>Change background</source>
@@ -5547,10 +5639,6 @@
       <trans-unit id="6705229159343794357" datatype="html">
         <source>Select a Project to view Issues.</source>
         <target state="translated">Selecciona un proyecto para ver sus incidencias.</target>
-      </trans-unit>
-      <trans-unit id="3570771475105662960" datatype="html">
-        <source>Resize Browser pane</source>
-        <target state="translated">Cambiar tamaño del panel del Navegador</target>
       </trans-unit>
       <trans-unit id="7214084903273959260" datatype="html">
         <source>Project Tabs</source>

@@ -117,6 +117,7 @@ import { isPullRequestUrl } from '../../../shared/pull-requests/pr-url';
 import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import { Receipt } from './receipt';
 import { Ticker } from './ticker';
+import { FlowPaneState } from '../../core/flow-pane';
 import { ThreadAsideComponent } from './thread-aside';
 import {
   emptyThread,
@@ -908,6 +909,7 @@ function greetingFor(hour: number): string {
                   [now]="now()"
                   [turnId]="row.turnId"
                   [attr.data-turn-id]="row.turnId"
+                  (openFlow)="openTurnInFlow(row.turnId, true)"
                 />
               }
             }
@@ -1045,6 +1047,7 @@ function greetingFor(hour: number): string {
                   [work]="work"
                   [permissions]="thread().permissions"
                   [attr.data-turn-id]="row.turnId"
+                  (openFlow)="openTurnInFlow(row.turnId, false)"
                 >
                   @if (workersForTurn(row.turnId); as turnWorkers) {
                     @if (turnWorkers.length > 0) {
@@ -2207,7 +2210,7 @@ function greetingFor(hour: number): string {
             hlmDropdownMenuItem
             class="h-auto items-start justify-start gap-2.5 py-2 text-start"
             data-testid="workers-line-item"
-            (triggered)="openWorker(worker.sessionId, worker.title)"
+            (triggered)="openWorkerInGraph(worker.sessionId)"
           >
             <app-agent-tile
               [agentId]="worker.agentId ?? ''"
@@ -2409,6 +2412,7 @@ export class SessionView implements OnInit {
   private readonly deviceScope = inject(DeviceScope, { optional: true });
   private readonly remoteDevices = inject(RemoteDevices);
   private readonly tabs = inject(Tabs);
+  private readonly flowPane = inject(FlowPaneState);
   private readonly aborts = new AbortController();
   private readonly composerInput = viewChild<ElementRef<HTMLTextAreaElement>>('composerInput');
   private readonly composerBackdrop = viewChild<ElementRef<HTMLElement>>('composerBackdrop');
@@ -2422,6 +2426,10 @@ export class SessionView implements OnInit {
   private ticker: ReturnType<typeof setInterval> | undefined;
   private initialFocusDone = false;
   private caretApplied = false;
+
+  protected openTurnInFlow(turnId: TurnId, followLive: boolean): void {
+    this.flowPane.openTurn(this.sessionId(), turnId, { followLive });
+  }
 
   readonly sessionId = input.required<SessionId>();
   readonly paneId = input<PaneId | null>(null);
@@ -3199,6 +3207,49 @@ export class SessionView implements OnInit {
   protected readonly sortedOptions = computed(() => this.pendingPermission()?.options ?? []);
 
   constructor() {
+    effect(() => {
+      const req = this.flowPane.permissionJumpRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      const dock = this.host.nativeElement.querySelector('app-dock');
+      if (dock instanceof HTMLElement) {
+        dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const btn = dock.querySelector<HTMLElement>('button:not([disabled])');
+        btn?.focus();
+      }
+    });
+    effect(() => {
+      const req = this.flowPane.rewindRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      void this.startRewind(req.turnId);
+    });
+    effect(() => {
+      const req = this.flowPane.composerFocusRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      queueMicrotask(() => {
+        this.composerInput()?.nativeElement.focus({ preventScroll: true });
+      });
+    });
+    effect((onCleanup) => {
+      const req = this.flowPane.threadJumpRequest();
+      if (req === null || req.sessionId !== this.sessionId()) return;
+      const target = this.host.nativeElement.querySelector<HTMLElement>(
+        `[data-turn-id="${req.turnId}"]`,
+      );
+      if (target === null) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const highlightClasses = ['ring-2', 'ring-ring/60', 'rounded-md', 'transition-shadow'];
+      target.setAttribute('data-flow-highlight', 'true');
+      target.classList.add(...highlightClasses);
+      const timer = setTimeout(() => {
+        target.removeAttribute('data-flow-highlight');
+        target.classList.remove(...highlightClasses);
+      }, 1500);
+      onCleanup(() => {
+        clearTimeout(timer);
+        target.removeAttribute('data-flow-highlight');
+        target.classList.remove(...highlightClasses);
+      });
+    });
     void this.runtime.run(DesktopApi.use((api) => api['Settings.get']())).then((exit) => {
       if (Exit.isSuccess(exit)) {
         this.defaultSendMode.set(exit.value.sendMode);
@@ -4756,6 +4807,15 @@ export class SessionView implements OnInit {
       this.sessionId(),
       this.paneId() ?? undefined,
       this.projectId() ?? undefined,
+    );
+  }
+
+  protected openWorkerInGraph(workerSessionId: SessionId): void {
+    this.tabs.openWorkersPanel(
+      this.sessionId(),
+      this.paneId() ?? undefined,
+      this.projectId() ?? undefined,
+      workerSessionId,
     );
   }
 
