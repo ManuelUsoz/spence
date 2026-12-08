@@ -19,7 +19,11 @@ import { layerProjectPickerHandlers, layerProjectsHandlers } from './projects';
 import { layerPullRequestsHandlers } from './pull-requests';
 import { layerQuotaHandlers } from './quota';
 import { layerRemoteInfoHandlers } from './remote';
-import { layerSessionRewindHandlers, layerSessionsHandlers } from './sessions';
+import {
+  layerSessionRewindHandlers,
+  layerSessionsHandlers,
+  layerSessionUsageHandlers,
+} from './sessions';
 import { layerExecutionSettingsHandlers, layerSettingsHandlers } from './settings';
 import { layerSourceControlEditorHandlers, layerSourceControlHandlers } from './source-control';
 import { layerTabsHandlers } from './tabs';
@@ -61,6 +65,7 @@ export const layerDesktopHandlers = Layer.mergeAll(
   layerPullRequestsHandlers,
   layerIssueTrackersHandlers,
   layerSessionRewindHandlers,
+  layerSessionUsageHandlers,
   layerTerminalsHandlers,
   relayRemoteAssets(routeToDevices(DeviceScopedRpcs)(layerDeviceScopedHandlers)),
 );

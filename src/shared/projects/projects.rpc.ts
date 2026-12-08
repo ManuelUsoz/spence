@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { AgentDefault, EffortDefault, ModelDefault } from '../agents/agents.rpc';
+import { ContextPolicy } from '../settings/context-policy';
 
 /** A point in time, as milliseconds since the epoch. Every domain that records time uses it. */
 export const Timestamp = Schema.Number.annotate({ identifier: 'Timestamp' });
@@ -44,6 +45,7 @@ export const ProjectSettings = Schema.Struct({
   targetRemote: Schema.optionalKey(Schema.String),
   issueTracker: Schema.optionalKey(TrackerBinding),
   prMetaReview: Schema.optional(ProjectMetaReviewOverride),
+  contextPolicy: Schema.optionalKey(ContextPolicy),
 }).annotate({ identifier: 'ProjectSettings' });
 export type ProjectSettings = typeof ProjectSettings.Type;
 
@@ -55,6 +57,7 @@ export const ProjectSettingsPatch = Schema.Struct({
   targetRemote: Schema.optionalKey(Schema.NullOr(Schema.String)),
   issueTracker: Schema.optionalKey(Schema.NullOr(TrackerBinding)),
   prMetaReview: Schema.optional(Schema.NullOr(ProjectMetaReviewOverride)),
+  contextPolicy: Schema.optionalKey(Schema.NullOr(ContextPolicy)),
 }).annotate({ identifier: 'ProjectSettingsPatch' });
 export type ProjectSettingsPatch = typeof ProjectSettingsPatch.Type;
 

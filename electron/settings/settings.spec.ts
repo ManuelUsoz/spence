@@ -6,6 +6,7 @@ import path from 'node:path';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import {
   DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  DEFAULT_CONTEXT_POLICY,
   DEFAULT_PULL_REQUEST_SETTINGS,
   DEFAULT_WALLPAPER_ID,
   type Language,
@@ -35,10 +36,12 @@ const DEFAULTS: SettingsValue = {
   notifications: true,
   sendMode: 'queue',
   contextNudgeThreshold: DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  contextPolicy: DEFAULT_CONTEXT_POLICY,
   projectOrder: { by: 'lastUsed', direction: 'desc' },
   defaultPermissionMode: 'auto',
   defaultAgent: 'claude',
   autoArchiveDays: null,
+  autoCompactIdleMinutes: null,
   subagents: 'workers',
   crossProjectAccess: [],
   browserAllowedOrigins: [],

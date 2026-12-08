@@ -16,7 +16,7 @@ import { PullRequestsRpcs } from '../pull-requests/pull-requests.rpc';
 import { QuotaRpcs } from '../quota/quota.rpc';
 import { RemoteInfoRpcs } from '../remote/remote.rpc';
 import { SessionRewindRpcs } from '../sessions/rewind.rpc';
-import { SessionsRpcs } from '../sessions/sessions.rpc';
+import { SessionsRpcs, SessionUsageRpcs } from '../sessions/sessions.rpc';
 import { ExecutionSettingsRpcs, SettingsRpcs } from '../settings/settings.rpc';
 import { SourceControlEditorRpcs, SourceControlRpcs } from '../source-control/source-control.rpc';
 import { TerminalsRpcs } from '../terminals/terminals.rpc';
@@ -28,6 +28,7 @@ export const DesktopRpcs = AppInfoRpcs.merge(AgentsRpcs)
   .merge(BrowserRpcs)
   .merge(ProjectsRpcs)
   .merge(SessionsRpcs)
+  .merge(SessionUsageRpcs)
   .merge(SessionRewindRpcs)
   .merge(SettingsRpcs)
   .merge(TabsRpcs)

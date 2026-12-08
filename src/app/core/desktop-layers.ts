@@ -17,7 +17,7 @@ import { PullRequestsRpcs } from '../../shared/pull-requests/pull-requests.rpc';
 import { QuotaRpcs } from '../../shared/quota/quota.rpc';
 import { DesktopRpcs } from '../../shared/rpc/desktop-rpcs';
 import { SessionRewindRpcs } from '../../shared/sessions/rewind.rpc';
-import { SessionsRpcs } from '../../shared/sessions/sessions.rpc';
+import { SessionsRpcs, SessionUsageRpcs } from '../../shared/sessions/sessions.rpc';
 import { ExecutionSettingsRpcs, SettingsRpcs } from '../../shared/settings/settings.rpc';
 import {
   SourceControlEditorRpcs,
@@ -109,6 +109,46 @@ export const layerSessionsUnused = SessionsRpcs.toLayer({
     Effect.die('Session.listHandoffAttempts is not served in this test'),
   'Session.workersGraph': () => Stream.die('Session.workersGraph is not served in this test'),
   'Session.getStep': () => Effect.die('Session.getStep is not served in this test'),
+});
+
+/** Cumulative Usage handlers with empty defaults for tests that do not exercise Usage rollups. */
+export const layerSessionUsageUnused = SessionUsageRpcs.toLayer({
+  'Session.usageSummary': ({ sessionId }) =>
+    Effect.succeed({
+      sessionId,
+      own: {
+        turns: 0,
+        durationMs: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedTokens: 0,
+        thoughtTokens: 0,
+        totalTokens: 0,
+        costs: [],
+      },
+      workers: {
+        turns: 0,
+        durationMs: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedTokens: 0,
+        thoughtTokens: 0,
+        totalTokens: 0,
+        costs: [],
+      },
+      workerCount: 0,
+      total: {
+        turns: 0,
+        durationMs: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedTokens: 0,
+        thoughtTokens: 0,
+        totalTokens: 0,
+        costs: [],
+      },
+    }),
+  'Session.projectUsageSummary': () => Effect.succeed([]),
 });
 
 /** Rewind handlers that die (except `listCheckpoints`, which every Session view reads). */
@@ -377,6 +417,7 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerBrowserUnused,
   layerProjectsUnused,
   layerSessionsUnused,
+  layerSessionUsageUnused,
   layerSessionRewindUnused,
   layerSettingsUnused,
   layerExecutionSettingsUnused,

@@ -16,6 +16,7 @@ import { layerPowerEventsLive } from '../lan/power';
 import { layerRemoteNotifier } from '../lan/remote-notifier';
 import { layerStoreUserData } from '../store/store';
 import { layerAutoArchiveLive } from '../sessions/auto-archive';
+import { layerAutoCompactLive } from '../sessions/auto-compact';
 import { layerInAppNotificationChannelLive } from '../sessions/in-app-notifications';
 import { layerNotificationDispatcherLive } from '../sessions/notifier';
 import { layerNotifierLive } from '../sessions/os-notifier';
@@ -65,6 +66,8 @@ const layerRpcServer = RpcServer.layer(DesktopRpcs, { disableFatalDefects: true 
   Layer.provideMerge(layerBrowserMain),
   // Periodic idle auto-archive sharing the same memoized Settings, SessionStore, and Sessions.
   Layer.provideMerge(layerAutoArchiveLive),
+  // Periodic idle auto-compact sharing the same memoized Settings, SessionStore, and Sessions.
+  Layer.provideMerge(layerAutoCompactLive),
   // Memoized PullRequestsService shared with Projects.remove eviction and Turn-end checks.
   Layer.provideMerge(layerPullRequestsServiceMain),
   // Memoized QuotaService shared with QuotaRpcs and Sessions post-Turn cooldown notifications.

@@ -87,7 +87,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 - **Custom Workflows**
   - Generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
 
-- **Context & token management v2**
+- ~~**Context & token management v2**~~ — **DONE**
   - **Auto-compact / handoff policy**: optional per-Settings or per-Project rule to trigger **Compaction** or prompt for a **Summary handoff** at a chosen context percentage.
   - **Compact idle threads automatically**
   - **Session & Project cumulative Usage summary**: lightweight rollup of total Turns, time, tokens, and cost per Session (including spawned Workers) and per Project.

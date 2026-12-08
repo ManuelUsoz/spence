@@ -22,7 +22,13 @@ import type {
   ProjectId,
   ProjectMetaReviewOverride,
 } from '../../../../shared/projects/projects.rpc';
-import { DEFAULT_META_REVIEW_SETTINGS } from '../../../../shared/settings/settings.rpc';
+import {
+  ContextPolicyAction,
+  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  DEFAULT_META_REVIEW_SETTINGS,
+  type ContextPolicy,
+} from '../../../../shared/settings/settings.rpc';
+import { Schema } from 'effect';
 import { DesktopApi } from '../../../core/desktop-api';
 import { onDevice } from '../../../core/device-scope';
 import { EffectRuntime } from '../../../core/effect-runtime';
@@ -75,6 +81,17 @@ const setPrMetaReview = (
   DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { prMetaReview } })).pipe(
     onDevice(device),
   );
+
+const setContextPolicy = (
+  id: ProjectId,
+  contextPolicy: ContextPolicy | null,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { contextPolicy } })).pipe(
+    onDevice(device),
+  );
+
+const isContextPolicyAction = Schema.is(ContextPolicyAction);
 
 @Component({
   selector: 'app-settings-projects',
@@ -423,6 +440,80 @@ const setPrMetaReview = (
             @if (project.device === undefined) {
               <app-project-issue-tracker data-project-issue-tracker [project]="project" />
             }
+            @let ctxOverride = project.settings.contextPolicy;
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label
+                class="text-muted-foreground text-xs"
+                [for]="'project-context-policy-' + project.id"
+                i18n
+              >
+                Context usage policy
+              </label>
+              <div class="flex flex-wrap items-center gap-2">
+                <hlm-select
+                  data-testid="project-context-policy-action"
+                  [value]="ctxOverride?.action ?? 'inherit'"
+                  (valueChange)="
+                    changeContextPolicyAction(project.id, project.device, ctxOverride, $event)
+                  "
+                >
+                  <hlm-select-trigger [buttonId]="'project-context-policy-' + project.id">
+                    @switch (ctxOverride?.action) {
+                      @case ('off') {
+                        <span i18n>Off</span>
+                      }
+                      @case ('nudge') {
+                        <span i18n>Nudge near Composer</span>
+                      }
+                      @case ('autoCompact') {
+                        <span i18n>Auto-compact</span>
+                      }
+                      @case ('promptHandoff') {
+                        <span i18n>Prompt Summary handoff</span>
+                      }
+                      @default {
+                        <span i18n>Inherit from global</span>
+                      }
+                    }
+                  </hlm-select-trigger>
+                  <hlm-select-content *hlmSelectPortal>
+                    <hlm-select-item value="inherit" data-value="inherit" i18n>
+                      Inherit from global
+                    </hlm-select-item>
+                    <hlm-select-item value="off" data-value="off" i18n>Off</hlm-select-item>
+                    <hlm-select-item value="nudge" data-value="nudge" i18n>
+                      Nudge near Composer
+                    </hlm-select-item>
+                    <hlm-select-item value="autoCompact" data-value="autoCompact" i18n>
+                      Auto-compact
+                    </hlm-select-item>
+                    <hlm-select-item value="promptHandoff" data-value="promptHandoff" i18n>
+                      Prompt Summary handoff
+                    </hlm-select-item>
+                  </hlm-select-content>
+                </hlm-select>
+                @if (ctxOverride !== undefined && ctxOverride.action !== 'off') {
+                  <hlm-select
+                    data-testid="project-context-policy-threshold"
+                    [value]="'' + ctxOverride.thresholdPercent"
+                    (valueChange)="
+                      changeContextPolicyThreshold(project.id, project.device, ctxOverride, $event)
+                    "
+                  >
+                    <hlm-select-trigger>
+                      <span>{{ ctxOverride.thresholdPercent }}%</span>
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      <hlm-select-item value="70" data-value="70">70%</hlm-select-item>
+                      <hlm-select-item value="75" data-value="75">75%</hlm-select-item>
+                      <hlm-select-item value="80" data-value="80">80%</hlm-select-item>
+                      <hlm-select-item value="85" data-value="85">85%</hlm-select-item>
+                      <hlm-select-item value="90" data-value="90">90%</hlm-select-item>
+                    </hlm-select-content>
+                  </hlm-select>
+                }
+              </div>
+            </div>
           </li>
         }
       </ul>
@@ -740,6 +831,43 @@ export class SettingsProjects {
     override: ProjectMetaReviewOverride | null,
   ): Promise<void> {
     const exit = await this.runtime.run(setPrMetaReview(id, override, device));
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not change the Project settings.`);
+  }
+
+  protected async changeContextPolicyAction(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ContextPolicy | undefined,
+    value: unknown,
+  ): Promise<void> {
+    if (value === 'inherit') {
+      const exit = await this.runtime.run(setContextPolicy(id, null, device));
+      if (exit._tag === 'Success') this.projects.changed(exit.value);
+      else toast.error($localize`Could not change the Project settings.`);
+      return;
+    }
+    if (!isContextPolicyAction(value)) return;
+    const next: ContextPolicy = {
+      action: value,
+      thresholdPercent: current?.thresholdPercent ?? DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+    };
+    const exit = await this.runtime.run(setContextPolicy(id, next, device));
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not change the Project settings.`);
+  }
+
+  protected async changeContextPolicyThreshold(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    current: ContextPolicy,
+    value: unknown,
+  ): Promise<void> {
+    if (typeof value !== 'string') return;
+    const parsed = Number.parseInt(value, 10);
+    if (!Number.isInteger(parsed) || parsed < 50 || parsed > 95) return;
+    const next: ContextPolicy = { action: current.action, thresholdPercent: parsed };
+    const exit = await this.runtime.run(setContextPolicy(id, next, device));
     if (exit._tag === 'Success') this.projects.changed(exit.value);
     else toast.error($localize`Could not change the Project settings.`);
   }

@@ -9,8 +9,26 @@ import {
   ModelDefault,
 } from '../agents/agents.rpc';
 import { PermissionMode, ProjectId, Timestamp } from '../projects/projects.rpc';
+import {
+  ContextNudgeThreshold,
+  ContextPolicy,
+  ContextPolicyAction,
+  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  DEFAULT_CONTEXT_POLICY,
+  resolveContextPolicy,
+} from './context-policy';
 
-export { AgentDefault, EffortDefault, ModelDefault };
+export {
+  AgentDefault,
+  ContextNudgeThreshold,
+  ContextPolicy,
+  ContextPolicyAction,
+  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  DEFAULT_CONTEXT_POLICY,
+  EffortDefault,
+  ModelDefault,
+  resolveContextPolicy,
+};
 
 /** The Language Setting: `system` follows the OS languages (see `pickLocale` in main). */
 export const Language = Schema.Literals(['system', 'en', 'es']).annotate({
@@ -82,6 +100,15 @@ export type AutoArchiveDays = typeof AutoArchiveDays.Type;
 /** The value Auto-archive takes when the user turns it on. */
 export const AUTO_ARCHIVE_DAYS_ON = 30;
 
+/** Minutes a Session may stay idle before Spence compacts it automatically; `null` is off. */
+export const AutoCompactIdleMinutes = Schema.NullOr(
+  Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
+).annotate({ identifier: 'AutoCompactIdleMinutes' });
+export type AutoCompactIdleMinutes = typeof AutoCompactIdleMinutes.Type;
+
+/** The value Auto-compact idle takes when the user turns it on. */
+export const AUTO_COMPACT_IDLE_MINUTES_ON = 30;
+
 /** One Agent's defaults as stored in `settings.json`. */
 export const AgentDefaults = Schema.Struct({
   model: ModelDefault,
@@ -147,6 +174,7 @@ const executionFields = {
   defaultPermissionMode: PermissionMode,
   defaultAgent: AgentDefault,
   autoArchiveDays: AutoArchiveDays,
+  autoCompactIdleMinutes: Schema.optional(AutoCompactIdleMinutes),
   subagents: SubagentMode,
   agents: Schema.Record(AgentId, AgentSettings),
 };
@@ -195,15 +223,6 @@ export const DEFAULT_PULL_REQUEST_SETTINGS: PullRequestSettings = {
   metaReview: DEFAULT_META_REVIEW_SETTINGS,
 };
 
-/** Default percentage of Context usage at which the Composer nudges to Compact or hand off. */
-export const DEFAULT_CONTEXT_NUDGE_THRESHOLD = 80;
-
-/** Context usage percentage threshold (50–95) for showing the quiet nudge near the Composer; `null` disables it. */
-export const ContextNudgeThreshold = Schema.NullOr(
-  Schema.Int.check(Schema.isGreaterThanOrEqualTo(50), Schema.isLessThanOrEqualTo(95)),
-).annotate({ identifier: 'ContextNudgeThreshold' });
-export type ContextNudgeThreshold = typeof ContextNudgeThreshold.Type;
-
 /**
  * Every Setting, fully resolved: defaults filled in, one entry per Catalog Agent. Language, Theme, notifications,
  * Project order and the cross-Project allow-list are the viewing Device's own and never reach a Paired device.
@@ -223,6 +242,8 @@ export const Settings = Schema.Struct({
   sendMode: SendMode,
   /** Context usage percentage threshold (50–95) for nudging Compact/Handoff, or `null` when off. */
   contextNudgeThreshold: Schema.optional(ContextNudgeThreshold),
+  /** Global Context usage policy (off, nudge, autoCompact, promptHandoff) and threshold. */
+  contextPolicy: Schema.optional(ContextPolicy),
   projectOrder: ProjectOrder,
   /** The Project pairs the user allowed to message each other; empty by default (cross-Project is off). */
   crossProjectAccess: Schema.Array(CrossProjectAccess),
@@ -236,6 +257,7 @@ const executionPatchFields = {
   defaultPermissionMode: Schema.optional(PermissionMode),
   defaultAgent: Schema.optional(AgentDefault),
   autoArchiveDays: Schema.optional(AutoArchiveDays),
+  autoCompactIdleMinutes: Schema.optional(AutoCompactIdleMinutes),
   subagents: Schema.optional(SubagentMode),
   agents: Schema.optional(
     Schema.Record(
@@ -269,6 +291,7 @@ export const SettingsPatch = Schema.Struct({
   notifications: Schema.optional(Schema.Boolean),
   sendMode: Schema.optional(SendMode),
   contextNudgeThreshold: Schema.optional(ContextNudgeThreshold),
+  contextPolicy: Schema.optional(ContextPolicy),
   projectOrder: Schema.optional(ProjectOrder),
   /** Replaces the whole allow-list. */
   crossProjectAccess: Schema.optional(Schema.Array(CrossProjectAccess)),

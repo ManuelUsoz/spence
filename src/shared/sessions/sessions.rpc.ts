@@ -236,6 +236,44 @@ export const TurnUsage = Schema.Struct({
 }).annotate({ identifier: 'TurnUsage' });
 export type TurnUsage = typeof TurnUsage.Type;
 
+export const CostByCurrency = Schema.Struct({
+  currency: Schema.String,
+  amount: Schema.Number,
+}).annotate({ identifier: 'CostByCurrency' });
+export type CostByCurrency = typeof CostByCurrency.Type;
+
+/** Cumulative Turn, duration, token, and cost rollup across one or more Sessions. */
+export const UsageRollup = Schema.Struct({
+  turns: Schema.Number,
+  durationMs: Schema.Number,
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  cachedTokens: Schema.Number,
+  thoughtTokens: Schema.Number,
+  totalTokens: Schema.Number,
+  costs: Schema.Array(CostByCurrency),
+}).annotate({ identifier: 'UsageRollup' });
+export type UsageRollup = typeof UsageRollup.Type;
+
+/** Cumulative Usage summary for a Session, separating its own Turns from its spawned Workers. */
+export const SessionUsageSummary = Schema.Struct({
+  sessionId: SessionId,
+  own: UsageRollup,
+  workers: UsageRollup,
+  workerCount: Schema.Number,
+  total: UsageRollup,
+}).annotate({ identifier: 'SessionUsageSummary' });
+export type SessionUsageSummary = typeof SessionUsageSummary.Type;
+
+/** Cumulative Usage summary for a Project across all of its Sessions and spawned Workers. */
+export const ProjectUsageSummary = Schema.Struct({
+  projectId: ProjectId,
+  sessionCount: Schema.Number,
+  workerCount: Schema.Number,
+  total: UsageRollup,
+}).annotate({ identifier: 'ProjectUsageSummary' });
+export type ProjectUsageSummary = typeof ProjectUsageSummary.Type;
+
 export const TurnEnded = Schema.TaggedStruct('TurnEnded', {
   turnId: TurnId,
   outcome: TurnOutcome,
@@ -1425,5 +1463,20 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, stepId: StepId },
     success: Step,
     error: SessionError,
+  }),
+);
+
+/** Cumulative Usage summary RPCs for Sessions (including spawned Workers) and Projects. */
+export const SessionUsageRpcs = RpcGroup.make(
+  /** Cumulative Usage summary (Turns, duration, tokens, cost) for a Session including its spawned Workers. */
+  Rpc.make('Session.usageSummary', {
+    payload: { sessionId: SessionId },
+    success: SessionUsageSummary,
+    error: SessionError,
+  }),
+  /** Cumulative Usage summary per Project (or one Project when `projectId` is given). */
+  Rpc.make('Session.projectUsageSummary', {
+    payload: { projectId: Schema.optionalKey(ProjectId) },
+    success: Schema.Array(ProjectUsageSummary),
   }),
 );

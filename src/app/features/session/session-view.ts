@@ -38,7 +38,9 @@ import type {
 import type { PullRequestSummary } from '../../../shared/pull-requests/pull-requests.rpc';
 import { AgentId, type Agent } from '../../../shared/agents/agents.rpc';
 import {
-  DEFAULT_CONTEXT_NUDGE_THRESHOLD,
+  DEFAULT_CONTEXT_POLICY,
+  resolveContextPolicy,
+  type ContextPolicy,
   type SendMode,
   type WorkflowKind,
 } from '../../../shared/settings/settings.rpc';
@@ -70,6 +72,7 @@ import {
   type QueuedMessage,
   type SessionId,
   type SessionStreamItem,
+  type SessionUsageSummary,
   type TurnId,
   type WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
@@ -81,7 +84,7 @@ import {
   type ComposerImageAttachment,
 } from '../../core/composer-bridge';
 import { DesktopApi } from '../../core/desktop-api';
-import { DeviceScope } from '../../core/device-scope';
+import { DeviceScope, onDevice } from '../../core/device-scope';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { IssuesState } from '../../core/issues-state';
 import { TerminalsState } from '../../core/terminals-state';
@@ -2075,6 +2078,7 @@ function greetingFor(hour: number): string {
                   [agentId]="activeAgent()"
                   [modelId]="model()?.value"
                   [deviceId]="owningDeviceId()"
+                  [sessionUsage]="sessionUsageSummary()"
                 />
                 @if (running() || compacting()) {
                   @if (stopAgentReady()) {
@@ -2393,6 +2397,46 @@ function greetingFor(hour: number): string {
         }
       </hlm-alert-dialog-content>
     </hlm-alert-dialog>
+
+    <hlm-alert-dialog
+      [state]="showHandoffPrompt() !== null ? 'open' : 'closed'"
+      (closed)="dismissHandoffPrompt()"
+    >
+      <hlm-alert-dialog-content
+        *hlmAlertDialogPortal="let ctx"
+        data-testid="context-handoff-prompt-dialog"
+      >
+        @if (showHandoffPrompt(); as prompt) {
+          <hlm-alert-dialog-header>
+            <h2 hlmAlertDialogTitle i18n>Context is {{ prompt.percent }}% full</h2>
+            <p hlmAlertDialogDescription data-testid="context-handoff-prompt-description" i18n>
+              Start a Summary handoff to continue in a fresh Session with a compact summary of this
+              conversation?
+            </p>
+          </hlm-alert-dialog-header>
+          <hlm-alert-dialog-footer>
+            <button
+              hlmAlertDialogCancel
+              type="button"
+              data-testid="context-handoff-prompt-cancel"
+              (click)="dismissHandoffPrompt()"
+              i18n
+            >
+              Cancel
+            </button>
+            <button
+              hlmAlertDialogAction
+              type="button"
+              data-testid="context-handoff-prompt-confirm"
+              (click)="confirmHandoffPrompt(prompt.used)"
+              i18n
+            >
+              Start handoff
+            </button>
+          </hlm-alert-dialog-footer>
+        }
+      </hlm-alert-dialog-content>
+    </hlm-alert-dialog>
   `,
 })
 export class SessionView implements OnInit {
@@ -2472,7 +2516,12 @@ export class SessionView implements OnInit {
   protected readonly findOpen = signal(false);
   protected readonly findQuery = signal('');
   protected readonly findMatchIndex = signal(0);
-  private readonly contextNudgeThreshold = signal<number | null>(DEFAULT_CONTEXT_NUDGE_THRESHOLD);
+  private readonly globalContextPolicy = signal<ContextPolicy>(DEFAULT_CONTEXT_POLICY);
+  private readonly projectContextPolicy = signal<ContextPolicy | undefined>(undefined);
+  protected readonly sessionUsageSummary = signal<SessionUsageSummary | null>(null);
+  private readonly effectiveContextPolicy = computed<ContextPolicy>(
+    () => this.projectContextPolicy() ?? this.globalContextPolicy(),
+  );
   private readonly dismissedNudgeAtUsed = signal<number | null>(null);
   private readonly composerLoaded = signal(false);
   private lastSaved: ComposerDraft | null = null;
@@ -3139,7 +3188,27 @@ export class SessionView implements OnInit {
     ) {
       return null;
     }
-    const nudge = contextNudgeState(this.contextUsage(), this.contextNudgeThreshold());
+    const policy = this.effectiveContextPolicy();
+    if (policy.action === 'off' || policy.action === 'promptHandoff') return null;
+    if (policy.action === 'autoCompact' && this.supportsCompaction()) return null;
+    const nudge = contextNudgeState(this.contextUsage(), policy.thresholdPercent);
+    if (nudge === null) return null;
+    if (this.dismissedNudgeAtUsed() === nudge.used) return null;
+    return nudge;
+  });
+  protected readonly showHandoffPrompt = computed(() => {
+    if (
+      this.running() ||
+      this.compacting() ||
+      this.clearing() ||
+      this.memoryLost() ||
+      this.deviceAway() !== null
+    ) {
+      return null;
+    }
+    const policy = this.effectiveContextPolicy();
+    if (policy.action !== 'promptHandoff') return null;
+    const nudge = contextNudgeState(this.contextUsage(), policy.thresholdPercent);
     if (nudge === null) return null;
     if (this.dismissedNudgeAtUsed() === nudge.used) return null;
     return nudge;
@@ -3259,10 +3328,39 @@ export class SessionView implements OnInit {
     void this.runtime.run(DesktopApi.use((api) => api['Settings.get']())).then((exit) => {
       if (Exit.isSuccess(exit)) {
         this.defaultSendMode.set(exit.value.sendMode);
-        if (exit.value.contextNudgeThreshold !== undefined) {
-          this.contextNudgeThreshold.set(exit.value.contextNudgeThreshold);
-        }
+        this.globalContextPolicy.set(resolveContextPolicy(exit.value));
       }
+    });
+    effect(() => {
+      const projectId = this.projectId();
+      const device = this.owningDeviceId() ?? undefined;
+      this.projectContextPolicy.set(undefined);
+      if (this.deviceAway() !== null) return;
+      void this.runtime
+        .run(DesktopApi.use((api) => api['Projects.list']()).pipe(onDevice(device)))
+        .then((exit) => {
+          if (Exit.isSuccess(exit)) {
+            const found = exit.value.find((p) => p.id === projectId);
+            this.projectContextPolicy.set(found?.settings.contextPolicy);
+          }
+        });
+    });
+    effect(() => {
+      const sessionId = this.sessionId();
+      const device = this.owningDeviceId() ?? undefined;
+      const isRunning = this.running();
+      if (isRunning || this.deviceAway() !== null) return;
+      void this.runtime
+        .run(
+          DesktopApi.use((api) => api['Session.usageSummary']({ sessionId })).pipe(
+            onDevice(device),
+          ),
+        )
+        .then((exit) => {
+          if (Exit.isSuccess(exit) && this.sessionId() === sessionId) {
+            this.sessionUsageSummary.set(exit.value);
+          }
+        });
     });
     this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== undefined) clearTimeout(this.copyTimer);
@@ -3606,6 +3704,11 @@ export class SessionView implements OnInit {
     effect((onCleanup) => {
       if (this.stopAgentConfirm() === null) return;
       const release = this.keymap.pushModal({ onEscape: () => this.dismissStopAgentConfirm() });
+      onCleanup(release);
+    });
+    effect((onCleanup) => {
+      if (this.showHandoffPrompt() === null) return;
+      const release = this.keymap.pushModal({ onEscape: () => this.dismissHandoffPrompt() });
       onCleanup(release);
     });
     effect(() => {
@@ -5017,6 +5120,16 @@ export class SessionView implements OnInit {
 
   protected dismissContextNudge(used: number): void {
     this.dismissedNudgeAtUsed.set(used);
+  }
+
+  protected dismissHandoffPrompt(): void {
+    const prompt = this.showHandoffPrompt();
+    if (prompt !== null) this.dismissedNudgeAtUsed.set(prompt.used);
+  }
+
+  protected confirmHandoffPrompt(used: number): void {
+    this.dismissedNudgeAtUsed.set(used);
+    this.onNudgeHandoff();
   }
 
   protected onNudgeHandoff(): void {

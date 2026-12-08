@@ -13,9 +13,14 @@ import { HlmTooltipImports } from '@ui/tooltip';
 import type { AgentId } from '../../../shared/agents/agents.rpc';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
 import type { QuotaWindow } from '../../../shared/quota/quota.rpc';
-import type { ContextUsage, ContextUsageReading } from '../../../shared/sessions/sessions.rpc';
+import type {
+  ContextUsage,
+  ContextUsageReading,
+  SessionUsageSummary,
+} from '../../../shared/sessions/sessions.rpc';
 import { formatResetCountdown } from '../../core/quota-format';
 import { QuotaState } from '../../core/quota-state';
+import { formatUsageDuration, formatUsageRollupTokensAndCost } from '../../core/usage-format';
 import { UsageState } from '../../core/usage-state';
 
 const LOW_QUOTA_THRESHOLD = 15;
@@ -66,6 +71,21 @@ const matchesModel = (window: QuotaWindow, modelId: string | null | undefined): 
         <p class="text-background/75 tabular-nums">{{ model().detail }}</p>
         <p class="text-background/75">{{ model().provenance }}</p>
         <p class="text-background/75">{{ model().freshness }}</p>
+        @if (sessionUsageSummaryText(); as summary) {
+          <div
+            class="border-background/15 mt-1.5 space-y-0.5 border-t pt-1.5"
+            data-testid="context-ring-session-usage"
+          >
+            <p class="font-medium" i18n>Session usage</p>
+            <p class="text-background/85 tabular-nums">{{ summary.headline }}</p>
+            @if (summary.tokensAndCost; as detail) {
+              <p class="text-background/75 tabular-nums">{{ detail }}</p>
+            }
+            @if (summary.workersLine; as workers) {
+              <p class="text-background/70 tabular-nums">{{ workers }}</p>
+            }
+          </div>
+        }
         @if (quotaRows().length > 0) {
           <div
             class="border-background/15 mt-1.5 space-y-1 border-t pt-1.5"
@@ -156,6 +176,28 @@ export class ContextRing {
   readonly agentId = input<AgentId | null>(null);
   readonly modelId = input<string | null | undefined>(null);
   readonly deviceId = input<DeviceId | null>(null);
+  readonly sessionUsage = input<SessionUsageSummary | null>(null);
+
+  protected readonly sessionUsageSummaryText = computed(() => {
+    const summary = this.sessionUsage();
+    if (summary === null || summary.total.turns === 0) return null;
+    const turns = summary.total.turns;
+    const turnsLabel = turns === 1 ? $localize`1 turn` : $localize`${turns} turns`;
+    const duration =
+      summary.total.durationMs > 0 ? ` · ${formatUsageDuration(summary.total.durationMs)}` : '';
+    const tokensAndCost = formatUsageRollupTokensAndCost(summary.total, this.locale);
+    const workersLine =
+      summary.workerCount > 0
+        ? summary.workerCount === 1
+          ? $localize`Includes 1 Worker`
+          : $localize`Includes ${summary.workerCount} Workers`
+        : null;
+    return {
+      headline: `${turnsLabel}${duration}`,
+      tokensAndCost,
+      workersLine,
+    };
+  });
 
   private readonly locale = inject(LOCALE_ID);
   private readonly quotaState = inject(QuotaState);
