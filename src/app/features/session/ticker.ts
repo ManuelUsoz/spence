@@ -15,6 +15,7 @@ import { HlmTraceImports } from '@ui/trace';
 import type { Step, StepId, TurnId } from '../../../shared/sessions/sessions.rpc';
 import { hasStepDetails, StepDetails } from './step-details';
 import { activityIconName, stepIconName, threadIcons } from './step-icons';
+import { detectTurnStall } from './stall-detector';
 import {
   activityLabel,
   formatElapsed,
@@ -81,6 +82,27 @@ let nextDrawerId = 0;
             }
             <span class="tabular-nums shrink-0">{{ elapsed() }}</span>
           </button>
+          @if (liveDiffSummary(); as summary) {
+            <button
+              hlmBtn
+              type="button"
+              [variant]="liveDiffOpen() ? 'secondary' : 'ghost'"
+              size="sm"
+              class="text-muted-foreground hover:text-foreground h-6 shrink-0 gap-1 px-1.5 text-xs font-normal"
+              [attr.aria-pressed]="liveDiffOpen()"
+              data-testid="ticker-live-diff-toggle"
+              (click)="toggleLiveDiff.emit()"
+            >
+              <span i18n>Live diff</span>
+              <span class="tabular-nums text-[11px]">{{ summary.count }}</span>
+              @if (summary.added > 0 || summary.removed > 0) {
+                <span class="tabular-nums text-[11px]">
+                  <span class="text-[var(--diff-add)]">+{{ summary.added }}</span>
+                  <span class="text-[var(--diff-del)]"> −{{ summary.removed }}</span>
+                </span>
+              }
+            </button>
+          }
           <button
             hlmBtn
             type="button"
@@ -113,6 +135,93 @@ let nextDrawerId = 0;
             </svg>
           </button>
         </div>
+
+        @if (visibleStallHint(); as hint) {
+          <div
+            class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-[var(--attention)]/25 bg-[var(--attention)]/10 px-2.5 py-1.5 text-xs text-foreground"
+            role="status"
+            data-testid="ticker-stall-notice"
+          >
+            <span class="min-w-0 flex-1 truncate text-[var(--attention)]">
+              @if (hint.kind === 'loop') {
+                <span i18n>Repeated failing command ({{ hint.repeatCount }}×): </span>
+                <code class="font-mono text-xs text-foreground">{{ hint.command }}</code>
+              } @else {
+                <span i18n
+                  >No output for
+                  <span class="tabular-nums">{{ formatDuration(hint.silentMs) }}</span></span
+                >
+              }
+            </span>
+            <div class="flex shrink-0 items-center gap-1">
+              @if (steeringSupported()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-6 px-2 text-xs font-normal"
+                  data-testid="ticker-stall-steer"
+                  (click)="steer.emit()"
+                  i18n
+                >
+                  Steer
+                </button>
+              }
+              @if (!stopAgentReady()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-6 px-2 text-xs font-normal"
+                  data-testid="ticker-stall-cancel"
+                  (click)="cancel.emit()"
+                  i18n
+                >
+                  Cancel
+                </button>
+              }
+              <button
+                hlmBtn
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-6 px-2 text-xs font-normal"
+                data-testid="ticker-stall-stop-agent"
+                (click)="stopAgent.emit()"
+                i18n
+              >
+                Stop Agent
+              </button>
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground size-6"
+                aria-label="Dismiss notice"
+                i18n-aria-label
+                data-testid="ticker-stall-dismiss"
+                (click)="dismissStallHint(hint.fingerprint)"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        }
 
         @if (expanded()) {
           <hlm-trace-collapsible-content
@@ -242,7 +351,15 @@ export class Ticker {
   readonly work = input.required<TurnWork>();
   readonly now = input.required<number>();
   readonly turnId = input<TurnId | null>(null);
+  readonly steeringSupported = input<boolean>(false);
+  readonly stopAgentReady = input<boolean>(false);
+  readonly hasPendingPermission = input<boolean>(false);
+  readonly liveDiffOpen = input<boolean>(false);
   readonly openFlow = output<void>();
+  readonly steer = output<void>();
+  readonly cancel = output<void>();
+  readonly stopAgent = output<void>();
+  readonly toggleLiveDiff = output<void>();
 
   protected readonly drawerId = `ticker-drawer-${++nextDrawerId}`;
 
@@ -267,7 +384,36 @@ export class Ticker {
     computation: () => null,
   });
 
+  private readonly dismissedStallKey = linkedSignal<string | null, string | null>({
+    source: this.activeTurnKey,
+    computation: () => null,
+  });
+
   protected readonly files = computed(() => touchedFiles(this.work()));
+
+  protected readonly liveDiffSummary = computed(() => {
+    const withDiffs = this.files().filter((file) => file.diff !== null);
+    if (withDiffs.length === 0) return null;
+    let added = 0;
+    let removed = 0;
+    for (const file of withDiffs) {
+      if (file.stats !== null) {
+        added += file.stats.added;
+        removed += file.stats.removed;
+      }
+    }
+    return { count: withDiffs.length, added, removed };
+  });
+
+  private readonly stallHint = computed(() =>
+    detectTurnStall(this.work(), this.now(), this.hasPendingPermission()),
+  );
+
+  protected readonly visibleStallHint = computed(() => {
+    const hint = this.stallHint();
+    if (hint === null) return null;
+    return this.dismissedStallKey() === hint.fingerprint ? null : hint;
+  });
 
   protected readonly elapsed = computed(() => formatElapsed(this.now() - this.work().startedAt));
 
@@ -334,6 +480,14 @@ export class Ticker {
 
   protected toggleFile(path: string): void {
     this.selectedFile.update((current) => (current === path ? null : path));
+  }
+
+  protected dismissStallHint(fingerprint: string): void {
+    this.dismissedStallKey.set(fingerprint);
+  }
+
+  protected formatDuration(ms: number): string {
+    return formatElapsed(ms);
   }
 
   protected diffFor(path: string): ReadonlyArray<DiffHunk> | null {

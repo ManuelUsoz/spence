@@ -47,7 +47,16 @@ const personProvenance = Effect.fnUntraced(function* (from: SendingSession) {
     sessionTitle: from.title,
     projectName: from.projectName,
     hops: 0,
-    chain: [{ deviceId: from.device ?? self.id, sessionId: from.sessionId }],
+    chain: [
+      {
+        deviceId: from.device ?? self.id,
+        sessionId: from.sessionId,
+        deviceName: self.name,
+        sessionTitle: from.title,
+        projectName: from.projectName,
+        by: 'person',
+      },
+    ],
   };
   return provenance;
 });

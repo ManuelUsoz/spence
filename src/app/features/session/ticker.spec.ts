@@ -24,6 +24,7 @@ const makeStep = (patch?: Partial<Step>): Step => ({
 const makeWork = (patch?: Partial<TurnWork>): TurnWork => ({
   startedAt: 1_000,
   endedAt: null,
+  lastActivityAt: 1_000,
   steps: [makeStep()],
   thought: '',
   thoughtMs: 0,

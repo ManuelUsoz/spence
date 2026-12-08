@@ -75,10 +75,10 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
   - A lightweight per-Worktree terminal drawer / Panel for running commands, watching dev servers, and sending selected terminal output directly into the Composer.
 - **Agent visibility v2 (multi-Agent & live workspace)**
   - **Live Activity / Fleet view**: unified overlay showing all active Sessions and spawned Workers in a **Parent → Worker** tree with each one's live Ticker line, elapsed time, files touched, and `blocked` / `error` status.
-  - **Live follow-along diff**: toggleable live diff / "Files touched this Turn" view updating mid-Turn so devs can watch edits land and use `Steer` early.
-  - **Stall / loop detection hint**: quiet Ticker notice when an Agent produces no output past a threshold or repeats the same failing command, pairing with `Steer`, `Cancel`, and `Stop Agent`.
-  - **Agent-to-Agent message trace**: collapsible hop/provenance trace for **Session-to-Session Messages** (local and across Paired Devices).
-  - **Flamegraph**: 5- Where agents (including main session took the most time)
+  - ~~**Live follow-along diff**~~ — **DONE**: toggleable live diff / "Files touched this Turn" view updating mid-Turn so devs can watch edits land and use `Steer` early.
+  - ~~**Stall / loop detection hint**~~ — **DONE**: quiet Ticker notice when an Agent produces no output past a threshold or repeats the same failing command, pairing with `Steer`, `Cancel`, and `Stop Agent`.
+  - ~~**Agent-to-Agent message trace**~~ — **DONE**: collapsible hop/provenance trace for **Session-to-Session Messages** (local and across Paired Devices).
+  - ~~**Flamegraph**~~ — **DONE**: 5- Where agents (including main session took the most time)
 - **Embedded Browser v2 (100% loop)**
   - **Network / failed XHR capture** in the Human-to-Session Composer bridge alongside Screenshot, Element picker, and Console errors.
   - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.

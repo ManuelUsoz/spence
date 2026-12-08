@@ -13,6 +13,13 @@ import {
 } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
 import {
+  Flamegraph,
+  formatFlamegraphDuration,
+  formatFlamegraphTokens,
+  type FlamegraphMode,
+  type FlamegraphNode,
+} from '@ui/flamegraph';
+import {
   FlowContextHairline,
   FlowTimeline,
   FlowTimelineSkeleton,
@@ -22,15 +29,23 @@ import { Cause, Effect, Stream } from 'effect';
 import { findSessionError, formatCompactTokens } from '../../../shared/sessions/session-helpers';
 import {
   PermissionRequestId,
+  SessionId,
+  StepId,
+  TurnId,
   type ContextUsage,
-  type SessionId,
-  type StepId,
+  type Step,
 } from '../../../shared/sessions/sessions.rpc';
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
-import { FlowPaneState, STEP_DETAILS_VIEW } from '../../core/flow-pane';
+import { FlowPaneState, STEP_DETAILS_VIEW, type FlowViewMode } from '../../core/flow-pane';
 import { Keymap } from '../../core/keymap';
 import { Tabs } from '../../core/tabs';
+import {
+  applyFlamegraphEvent,
+  buildSessionFlamegraph,
+  emptyFlamegraphState,
+  type FlamegraphTranscriptState,
+} from './flamegraph-model';
 import {
   applySessionFlowEvent,
   emptySessionFlow,
@@ -85,6 +100,7 @@ const describeContextUsage = (
   selector: 'app-flow-pane',
   imports: [
     NgComponentOutlet,
+    Flamegraph,
     FlowTimeline,
     FlowContextHairline,
     FlowTimelineSkeleton,
@@ -98,7 +114,7 @@ const describeContextUsage = (
       data-testid="flow-pane-header"
     >
       <div class="flex min-w-0 items-center gap-1.5">
-        @if (selectedTurnId() !== null) {
+        @if (viewMode() === 'timeline' && selectedTurnId() !== null) {
           <button
             hlmBtn
             type="button"
@@ -117,8 +133,41 @@ const describeContextUsage = (
           </span>
         } @else {
           <span class="text-xs font-medium" i18n>Flow</span>
-          <span class="text-muted-foreground text-xs" aria-hidden="true">·</span>
-          <span class="text-muted-foreground truncate text-xs" i18n>Session</span>
+          <div
+            class="bg-muted ml-1 inline-flex rounded-md p-0.5 text-[11px]"
+            role="group"
+            aria-label="Flow view"
+            i18n-aria-label
+          >
+            <button
+              type="button"
+              class="rounded px-2 py-0.5 transition-colors"
+              [class.bg-background]="viewMode() === 'timeline'"
+              [class.text-foreground]="viewMode() === 'timeline'"
+              [class.font-medium]="viewMode() === 'timeline'"
+              [class.text-muted-foreground]="viewMode() !== 'timeline'"
+              [attr.aria-pressed]="viewMode() === 'timeline'"
+              data-testid="flow-mode-timeline"
+              (click)="setViewMode('timeline')"
+              i18n
+            >
+              Timeline
+            </button>
+            <button
+              type="button"
+              class="rounded px-2 py-0.5 transition-colors"
+              [class.bg-background]="viewMode() === 'flamegraph'"
+              [class.text-foreground]="viewMode() === 'flamegraph'"
+              [class.font-medium]="viewMode() === 'flamegraph'"
+              [class.text-muted-foreground]="viewMode() !== 'flamegraph'"
+              [attr.aria-pressed]="viewMode() === 'flamegraph'"
+              data-testid="flow-mode-flamegraph"
+              (click)="setViewMode('flamegraph')"
+              i18n
+            >
+              Flamegraph
+            </button>
+          </div>
         }
       </div>
       <div class="flex items-center gap-1">
@@ -221,6 +270,121 @@ const describeContextUsage = (
       } @else if (!state().hasSnapshot) {
         @if (showSkeleton()) {
           <app-flow-timeline-skeleton />
+        }
+      } @else if (viewMode() === 'flamegraph') {
+        @if (flamegraphRoot(); as root) {
+          <app-flamegraph
+            [root]="root"
+            [mode]="flamegraphMode()"
+            [selectedId]="inspectedFlameNode()?.id ?? null"
+            [live]="isRunning()"
+            (modeChange)="flamegraphMode.set($event)"
+            (nodeSelected)="onFlameNodeSelected($event)"
+          />
+          @if (inspectedFlameNode(); as node) {
+            <section
+              class="border-border/60 bg-background flex max-h-64 shrink-0 flex-col border-t"
+              data-testid="flow-flamegraph-inspector"
+            >
+              <div
+                class="border-border/60 flex h-8 shrink-0 items-center justify-between gap-2 border-b px-3"
+              >
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="truncate text-xs font-medium">{{ node.label }}</span>
+                  <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                    {{ formatFlameDuration(node.endMs - node.startMs) }}
+                    @if (node.tokens > 0) {
+                      · {{ formatFlameTokens(node.tokens) }} tokens
+                    }
+                  </span>
+                </div>
+                <div class="flex shrink-0 items-center gap-1">
+                  @if (node.category === 'waiting') {
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="text-muted-foreground h-6 px-2 text-xs font-normal"
+                      data-testid="flow-flame-jump-permission"
+                      (click)="jumpToFlamePermission(node.id)"
+                      i18n
+                    >
+                      Jump to approval
+                    </button>
+                  } @else if (node.category === 'subagent') {
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="text-muted-foreground h-6 px-2 text-xs font-normal"
+                      data-testid="flow-flame-open-worker"
+                      (click)="openFlameWorker(node.id)"
+                      i18n
+                    >
+                      Open Worker
+                    </button>
+                  } @else if (node.category === 'turn' || node.category === 'model') {
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="text-muted-foreground h-6 px-2 text-xs font-normal"
+                      data-testid="flow-flame-jump-thread"
+                      (click)="jumpToFlameTurn(node.id)"
+                      i18n
+                    >
+                      Jump to Thread
+                    </button>
+                  }
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    class="text-muted-foreground size-6"
+                    aria-label="Close inspector"
+                    i18n-aria-label
+                    data-testid="flow-flame-inspector-close"
+                    (click)="inspectedFlameNode.set(null)"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      class="size-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              @if (inspectedFlameStepInputs(); as stepInputs) {
+                <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+                  @if (stepDetailsView) {
+                    <ng-container *ngComponentOutlet="stepDetailsView; inputs: stepInputs" />
+                  }
+                </div>
+              }
+            </section>
+          }
+        } @else {
+          <div
+            class="text-muted-foreground flex flex-1 flex-col items-center justify-center px-6 text-center text-xs"
+            data-testid="flow-flamegraph-empty"
+          >
+            <p class="text-foreground/80 font-medium" i18n>No Turns yet</p>
+            <p class="mt-1 max-w-56" i18n>
+              Send a message to see where this Session and its Agents spend time.
+            </p>
+          </div>
         }
       } @else if (selectedTurnId() !== null) {
         @if (turnTimelinePills().length === 0) {
@@ -359,12 +523,43 @@ export class FlowPane {
 
   protected readonly state = signal<SessionFlowState>(emptySessionFlow);
   protected readonly turnState = signal<TurnFlowState>(emptyTurnFlowState);
+  protected readonly flameState = signal<FlamegraphTranscriptState>(emptyFlamegraphState);
+  protected readonly workerFlameStates = signal<ReadonlyMap<SessionId, FlamegraphTranscriptState>>(
+    new Map(),
+  );
+  protected readonly flamegraphMode = signal<FlamegraphMode>('time');
+  protected readonly inspectedFlameNode = signal<FlamegraphNode | null>(null);
   protected readonly showSkeleton = signal(false);
   protected readonly errorReason = signal<'offline' | 'error' | null>(null);
   protected readonly nowMs = signal(Date.now());
   protected readonly expandedGroupIds = signal<ReadonlySet<string>>(new Set());
   protected readonly inspectedStepId = signal<StepId | null>(null);
   private readonly retryTick = signal(0);
+
+  protected readonly viewMode = computed(() => this.flowPane.viewMode(this.sessionId()));
+
+  protected readonly flamegraphRoot = computed(() =>
+    buildSessionFlamegraph(this.flameState(), this.workerFlameStates(), this.nowMs()),
+  );
+
+  protected readonly inspectedFlameStepInputs = computed(() => {
+    const node = this.inspectedFlameNode();
+    if (node === null || node.category !== 'tool' || !node.id.startsWith('step:')) return null;
+    const stepId = StepId.make(node.id.slice('step:'.length));
+    let step: Step | undefined = this.flameState().steps.find((s) => s.id === stepId);
+    if (step === undefined) {
+      for (const wState of this.workerFlameStates().values()) {
+        step = wState.steps.find((s) => s.id === stepId);
+        if (step !== undefined) break;
+      }
+    }
+    if (step === undefined) return null;
+    return {
+      step,
+      prefix: 'receipt-step' as const,
+      live: step.status === 'running' || step.status === 'pending',
+    };
+  });
 
   protected readonly selectedTurnId = computed(() =>
     this.flowPane.selectedTurnId(this.sessionId()),
@@ -460,6 +655,9 @@ export class FlowPane {
       this.retryTick();
       this.state.set(emptySessionFlow);
       this.turnState.set(emptyTurnFlowState);
+      this.flameState.set(emptyFlamegraphState);
+      this.workerFlameStates.set(new Map());
+      this.inspectedFlameNode.set(null);
       this.showSkeleton.set(false);
       this.errorReason.set(null);
       this.nowMs.set(Date.now());
@@ -483,6 +681,7 @@ export class FlowPane {
                 this.errorReason.set(null);
                 this.state.update((prev) => applySessionFlowEvent(prev, item));
                 this.turnState.update((prev) => applyTurnFlowEvent(prev, item));
+                this.flameState.update((prev) => applyFlamegraphEvent(prev, item));
                 this.nowMs.set(Date.now());
               }),
             ),
@@ -507,6 +706,100 @@ export class FlowPane {
         aborts.abort();
       });
     });
+
+    // Subscribe to spawned Worker transcripts while Flamegraph mode is active so Subagent bars show nested spans.
+    effect((onCleanup) => {
+      if (this.viewMode() !== 'flamegraph') return;
+      const workerIds = this.flameState().workers.map((w) => w.sessionId);
+      if (workerIds.length === 0) return;
+      const aborts = new AbortController();
+      for (const workerId of workerIds) {
+        const workerProgram = Effect.gen(function* () {
+          const api = yield* DesktopApi;
+          return api['Session.events']({ sessionId: workerId, afterSeq: 0 });
+        }).pipe(
+          Effect.flatMap((stream) =>
+            stream.pipe(
+              Stream.runForEach((item) =>
+                Effect.sync(() => {
+                  this.workerFlameStates.update((prev) => {
+                    const next = new Map(prev);
+                    const current = next.get(workerId) ?? emptyFlamegraphState;
+                    next.set(workerId, applyFlamegraphEvent(current, item));
+                    return next;
+                  });
+                  this.nowMs.set(Date.now());
+                }),
+              ),
+            ),
+          ),
+          Effect.ignore,
+        );
+        void this.runtime.run(workerProgram, { signal: aborts.signal });
+      }
+      onCleanup(() => {
+        aborts.abort();
+      });
+    });
+
+    // Keep live durations ticking every second while a Turn is running.
+    effect((onCleanup) => {
+      if (!this.isRunning()) return;
+      const interval = setInterval(() => {
+        this.nowMs.set(Date.now());
+      }, 1_000);
+      onCleanup(() => {
+        clearInterval(interval);
+      });
+    });
+  }
+
+  protected setViewMode(mode: FlowViewMode): void {
+    this.flowPane.setViewMode(this.sessionId(), mode);
+    this.inspectedFlameNode.set(null);
+  }
+
+  protected onFlameNodeSelected(node: FlamegraphNode): void {
+    this.inspectedFlameNode.set(node);
+  }
+
+  protected jumpToFlamePermission(nodeId: string): void {
+    if (!nodeId.startsWith('perm:')) return;
+    this.flowPane.requestJumpToPermission(
+      this.sessionId(),
+      PermissionRequestId.make(nodeId.slice('perm:'.length)),
+    );
+  }
+
+  protected openFlameWorker(nodeId: string): void {
+    if (!nodeId.startsWith('worker:')) return;
+    const workerId = SessionId.make(nodeId.slice('worker:'.length));
+    this.tabs.openWorkersPanel(this.sessionId(), undefined, undefined, workerId);
+  }
+
+  protected jumpToFlameTurn(nodeId: string): void {
+    if (nodeId.startsWith('turn:')) {
+      this.flowPane.requestJumpToThread(
+        this.sessionId(),
+        TurnId.make(nodeId.slice('turn:'.length)),
+      );
+      return;
+    }
+    if (nodeId.startsWith('model:')) {
+      const rest = nodeId.slice('model:'.length);
+      const lastColon = rest.lastIndexOf(':');
+      if (lastColon > 0) {
+        this.flowPane.requestJumpToThread(this.sessionId(), TurnId.make(rest.slice(0, lastColon)));
+      }
+    }
+  }
+
+  protected formatFlameDuration(ms: number): string {
+    return formatFlamegraphDuration(ms);
+  }
+
+  protected formatFlameTokens(tokens: number): string {
+    return formatFlamegraphTokens(tokens);
   }
 
   protected onSessionPillClick(pillId: string): void {

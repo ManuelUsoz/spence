@@ -40,6 +40,8 @@ export type TurnActivity = 'starting' | 'thinking' | 'step' | 'writing';
 export interface TurnWork {
   readonly startedAt: number;
   readonly endedAt: number | null;
+  /** Timestamp of the most recent progress event in this Turn (Thought, Step, Message, or Plan). */
+  readonly lastActivityAt: number;
   readonly workflow?: WorkflowKind;
   /** In the order they started; an update replaces the Step with its id. */
   readonly steps: ReadonlyArray<Step>;
@@ -148,6 +150,7 @@ export const emptyThread: Thread = {
 const startWork = (at: number, workflow?: WorkflowKind): TurnWork => ({
   startedAt: at,
   endedAt: null,
+  lastActivityAt: at,
   ...(workflow === undefined ? {} : { workflow }),
   steps: [],
   thought: '',
@@ -219,21 +222,30 @@ const patchStepDelta = (steps: ReadonlyArray<Step>, delta: StepDelta): ReadonlyA
 const foldWork = (work: TurnWork, item: TranscriptItem, at: number): TurnWork => {
   switch (item._tag) {
     case 'Thought':
-      return think(work, at, item.text, '\n\n');
+      return { ...think(work, at, item.text, '\n\n'), lastActivityAt: at };
     case 'ThoughtDelta':
-      return think(work, at, item.text, '');
+      return { ...think(work, at, item.text, ''), lastActivityAt: at };
     case 'Step':
-      return { ...stopThinking(work, at), steps: putStep(work.steps, item), activity: 'step' };
+      return {
+        ...stopThinking(work, at),
+        steps: putStep(work.steps, item),
+        activity: 'step',
+        lastActivityAt: at,
+      };
     case 'StepDelta': {
       const steps = patchStepDelta(work.steps, item);
-      return steps === work.steps ? work : { ...work, steps };
+      return steps === work.steps
+        ? { ...work, lastActivityAt: at }
+        : { ...work, steps, lastActivityAt: at };
     }
     case 'Message':
     case 'MessageDelta':
-      if (work.activity === 'writing' && work.thinkingSince === null) return work;
-      return { ...stopThinking(work, at), activity: 'writing' };
+      if (work.activity === 'writing' && work.thinkingSince === null) {
+        return work.lastActivityAt === at ? work : { ...work, lastActivityAt: at };
+      }
+      return { ...stopThinking(work, at), activity: 'writing', lastActivityAt: at };
     case 'Plan':
-      return { ...work, plan: item };
+      return { ...work, plan: item, lastActivityAt: at };
     case 'TurnEnded':
       return {
         ...stopThinking(work, at),
@@ -1074,6 +1086,17 @@ export const touchedFiles = (work: TurnWork): ReadonlyArray<TouchedFile> => {
     diff,
     stats: diff === null ? null : diffStats(diff.before, diff.after),
   }));
+};
+
+/** The path of the most recently edited file (with a diff) in a Turn, or `null` if none. */
+export const latestEditedFilePath = (work: TurnWork): string | null => {
+  let latest: string | null = null;
+  for (const step of work.steps) {
+    for (const diff of step.diffs) {
+      latest = diff.path;
+    }
+  }
+  return latest;
 };
 
 /** `true` when the Step target represents a command or file path rendered in monospace. */
