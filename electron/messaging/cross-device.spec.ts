@@ -53,7 +53,16 @@ describe('Cross-device messages from a person', () => {
           hops: 0,
           device: { id: viewerSelf.id, name: viewerSelf.name },
           by: 'person',
-          chain: [{ deviceId: viewerSelf.id, sessionId: from }],
+          chain: [
+            {
+              deviceId: viewerSelf.id,
+              sessionId: from,
+              deviceName: viewerSelf.name,
+              sessionTitle: 'Plan the release',
+              projectName: 'spence',
+              by: 'person',
+            },
+          ],
         });
         // A person's own Message asks nobody for an answer on the receiving side.
         const [listed] = yield* host.run(Sessions.use((s) => s.list(target.project.id)));

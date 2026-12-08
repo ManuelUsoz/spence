@@ -249,10 +249,15 @@ export type TurnEnded = typeof TurnEnded.Type;
 export const Role = Schema.Literals(['user', 'agent']).annotate({ identifier: 'Role' });
 export type Role = typeof Role.Type;
 
-/** One Session a Cross-device message passed through on its way, by the Device it lives on. */
+/** One Session a Session-to-Session or Cross-device message passed through on its way. */
 export const ChainLink = Schema.Struct({
   deviceId: DeviceId,
   sessionId: SessionId,
+  deviceName: Schema.optionalKey(Schema.String),
+  sessionTitle: Schema.optionalKey(Schema.String),
+  projectId: Schema.optionalKey(ProjectId),
+  projectName: Schema.optionalKey(Schema.String),
+  by: Schema.optionalKey(Schema.Literals(['person', 'agent'])),
 }).annotate({ identifier: 'ChainLink' });
 export type ChainLink = typeof ChainLink.Type;
 

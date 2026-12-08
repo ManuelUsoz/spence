@@ -1,4 +1,5 @@
 import { listWorktrees } from '../worktrees/worktrees-core';
+import { DeviceId } from '../../src/shared/devices/devices.rpc';
 import {
   buildWorkerGraphBranch,
   buildWorkerGraphTurnAnchors,
@@ -3667,6 +3668,15 @@ export const layerSessions = Layer.effect(
               title: sessionTitle(child),
               by: 'agent',
               hops: 1,
+              chain: [
+                {
+                  deviceId: DeviceId.make('local'),
+                  sessionId: id,
+                  sessionTitle: sessionTitle(child),
+                  projectId: child.meta.projectId,
+                  by: 'agent',
+                },
+              ],
             };
             yield* enqueueMessage(parentId, [{ _tag: 'text', text: body }], from).pipe(
               Effect.ignore,
@@ -5101,6 +5111,17 @@ export const layerSessions = Layer.effect(
           by: 'agent',
           hops,
           exchangeId: id,
+          chain: [
+            ...sender.turnChain,
+            {
+              deviceId: DeviceId.make('local'),
+              sessionId: sender.meta.id,
+              sessionTitle: sessionTitle(sender),
+              projectId: sourceProject.id,
+              projectName: sourceProject.name,
+              by: 'agent',
+            },
+          ],
           ...(!start && input.needsUser ? { needsUser: true } : {}),
         },
         target,

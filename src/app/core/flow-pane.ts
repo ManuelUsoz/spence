@@ -28,6 +28,8 @@ export const STEP_DETAILS_VIEW = new InjectionToken<Type<unknown> | null>('STEP_
   factory: () => null,
 });
 
+export type FlowViewMode = 'timeline' | 'flamegraph';
+
 export interface PermissionJumpRequest {
   readonly sessionId: SessionId;
   readonly permissionId: PermissionRequestId;
@@ -70,6 +72,7 @@ export class FlowPaneState {
   private readonly browser = inject(BrowserPaneState);
   private readonly _openBySession = signal<ReadonlyMap<SessionId, boolean>>(new Map());
   private readonly _turnBySession = signal<ReadonlyMap<SessionId, TurnId>>(new Map());
+  private readonly _viewModeBySession = signal<ReadonlyMap<SessionId, FlowViewMode>>(new Map());
   private readonly _followLiveBySession = signal<ReadonlyMap<SessionId, boolean>>(new Map());
   private readonly _permissionJump = signal<PermissionJumpRequest | null>(null);
   private readonly _rewindRequest = signal<RewindRequest | null>(null);
@@ -151,6 +154,20 @@ export class FlowPaneState {
   selectedTurnId(sessionId: SessionId | null): TurnId | null {
     if (sessionId === null) return null;
     return this._turnBySession().get(sessionId) ?? null;
+  }
+
+  viewMode(sessionId: SessionId | null): FlowViewMode {
+    if (sessionId === null) return 'timeline';
+    return this._viewModeBySession().get(sessionId) ?? 'timeline';
+  }
+
+  setViewMode(sessionId: SessionId, mode: FlowViewMode): void {
+    this._viewModeBySession.update((map) => {
+      if ((map.get(sessionId) ?? 'timeline') === mode) return map;
+      const next = new Map(map);
+      next.set(sessionId, mode);
+      return next;
+    });
   }
 
   openTurn(

@@ -117,6 +117,8 @@ import { isPullRequestUrl } from '../../../shared/pull-requests/pr-url';
 import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import { Receipt } from './receipt';
 import { Ticker } from './ticker';
+import { LiveDiffPanel } from './live-diff-panel';
+import { MessageTrace } from './message-trace';
 import { FlowPaneState } from '../../core/flow-pane';
 import { ThreadAsideComponent } from './thread-aside';
 import {
@@ -476,6 +478,8 @@ function greetingFor(hour: number): string {
     DeviceOfflineBar,
     Dock,
     Ticker,
+    LiveDiffPanel,
+    MessageTrace,
     Receipt,
     ThreadAsideComponent,
   ],
@@ -630,34 +634,10 @@ function greetingFor(hour: number): string {
                   [attr.data-turn-id]="row.message.turnId"
                   [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
                 >
-                  <div class="mb-1 text-[11px]">
-                    @if (sender.device; as device) {
-                      <span data-testid="message-provenance">
-                        @if (sender.by === 'agent') {
-                          <span i18n
-                            >From an Agent · {{ device.name }} · {{ sender.title }} in
-                            {{ sender.projectName ?? '' }}</span
-                          >
-                          @if (sender.permissionMode; as mode) {
-                            <span i18n>
-                              · asked under its
-                              {mode, select, ask {Ask} auto {Auto} other {{{ mode }}}} mode</span
-                            >
-                          }
-                        } @else {
-                          <span i18n
-                            >From you · {{ device.name }} · {{ sender.title }} in
-                            {{ sender.projectName ?? '' }}</span
-                          >
-                        }
-                      </span>
-                    } @else {
-                      <span class="italic" i18n>Message from {{ sender.title }}</span>
-                    }
-                    @if (sender.needsUser) {
-                      <span class="ml-1.5 italic" i18n>needs your answer</span>
-                    }
-                  </div>
+                  <app-message-trace
+                    [sender]="sender"
+                    (openSession)="openSession($event.sessionId, $event.title, $event.projectId)"
+                  />
                   <div class="text-foreground">{{ row.message.text }}</div>
                 </div>
               } @else if (row.message.role === 'user') {
@@ -908,8 +888,16 @@ function greetingFor(hour: number): string {
                   [work]="work"
                   [now]="now()"
                   [turnId]="row.turnId"
+                  [steeringSupported]="live()?.steeringSupported === true"
+                  [stopAgentReady]="stopAgentReady()"
+                  [hasPendingPermission]="pendingPermission() !== null"
+                  [liveDiffOpen]="liveDiffOpen()"
                   [attr.data-turn-id]="row.turnId"
                   (openFlow)="openTurnInFlow(row.turnId, true)"
+                  (steer)="focusComposerForSteer()"
+                  (cancel)="stop()"
+                  (stopAgent)="onStopAgentClick()"
+                  (toggleLiveDiff)="toggleLiveDiff(row.turnId)"
                 />
               }
             }
@@ -1277,6 +1265,15 @@ function greetingFor(hour: number): string {
             (cancelLogin)="onCancelLogin()"
             (installed)="onRetryAgent()"
             (locate)="onLocateProject()"
+          />
+        }
+        @if (liveDiffOpen() && liveDiffWork(); as diffWork) {
+          <app-live-diff-panel
+            [work]="diffWork"
+            [running]="running()"
+            [steeringSupported]="live()?.steeringSupported === true"
+            (closed)="closeLiveDiff()"
+            (steer)="focusComposerForSteer()"
           />
         }
         <app-dock
@@ -2500,6 +2497,15 @@ export class SessionView implements OnInit {
   } | null>(null);
   protected readonly handoffAttempts = signal<ReadonlyArray<HandoffAttempt>>([]);
   protected readonly stoppingAgent = signal(false);
+  protected readonly liveDiffOpen = signal(false);
+  private readonly liveDiffTurnId = signal<TurnId | null>(null);
+  protected readonly liveDiffWork = computed(() => {
+    const turnId = this.thread().running ?? this.liveDiffTurnId();
+    if (turnId === null) return null;
+    const work = this.thread().work.get(turnId) ?? null;
+    if (work === null || !work.steps.some((step) => step.diffs.length > 0)) return null;
+    return work;
+  });
   protected readonly stopAgentConfirm = signal<{
     readonly agentName: string;
     readonly otherWorkingCount: number;
@@ -5883,6 +5889,19 @@ export class SessionView implements OnInit {
 
   protected clearQueued(): void {
     void this.runtime.run(clearSessionQueue(this.sessionId()), { signal: this.aborts.signal });
+  }
+
+  protected toggleLiveDiff(turnId: TurnId): void {
+    this.liveDiffTurnId.set(turnId);
+    this.liveDiffOpen.update((open) => !open);
+  }
+
+  protected closeLiveDiff(): void {
+    this.liveDiffOpen.set(false);
+  }
+
+  protected focusComposerForSteer(): void {
+    this.composerInput()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected commitQueuedEdit(item: QueuedMessage, value: string): void {

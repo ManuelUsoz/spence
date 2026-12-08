@@ -35,6 +35,7 @@ const userMessage = (
 const workWithDiff = (): TurnWork => ({
   startedAt: 100,
   endedAt: 200,
+  lastActivityAt: 200,
   steps: [
     {
       _tag: 'Step',

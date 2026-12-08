@@ -122,7 +122,17 @@ const makeAgentTools = Effect.gen(function* () {
       sessionTitle: caller.title,
       projectName: caller.projectName,
       hops: caller.hops + 1,
-      chain: [...caller.chain, { deviceId: self.id, sessionId: caller.sessionId }],
+      chain: [
+        ...caller.chain,
+        {
+          deviceId: self.id,
+          sessionId: caller.sessionId,
+          deviceName: self.name,
+          sessionTitle: caller.title,
+          projectName: caller.projectName,
+          by: 'agent',
+        },
+      ],
       permissionMode: caller.permissionMode,
     };
     return provenance;

@@ -981,9 +981,17 @@
         <source>Flow</source>
         <target state="translated">Flujo</target>
       </trans-unit>
-      <trans-unit id="5903110565317428249" datatype="html">
-        <source>Session</source>
-        <target state="translated">Sesión</target>
+      <trans-unit id="5373339153892418084" datatype="html">
+        <source>Flow view</source>
+        <target state="translated">Vista de Flujo</target>
+      </trans-unit>
+      <trans-unit id="2504073486553404993" datatype="html">
+        <source> Timeline </source>
+        <target state="translated"> Línea de tiempo </target>
+      </trans-unit>
+      <trans-unit id="1983360465192437654" datatype="html">
+        <source> Flamegraph </source>
+        <target state="translated"> Flamegraph </target>
       </trans-unit>
       <trans-unit id="7911214633128246584" datatype="html">
         <source> Jump to Thread </source>
@@ -1009,6 +1017,26 @@
         <source>Could not load Flow.</source>
         <target state="translated">No se pudo cargar el Flujo.</target>
       </trans-unit>
+      <trans-unit id="4817806889766250018" datatype="html">
+        <source> Jump to approval </source>
+        <target state="translated"> Ir a la aprobación </target>
+      </trans-unit>
+      <trans-unit id="7705420418251119290" datatype="html">
+        <source> Open Worker </source>
+        <target state="translated"> Abrir Worker </target>
+      </trans-unit>
+      <trans-unit id="1075179600597491281" datatype="html">
+        <source>Close inspector</source>
+        <target state="translated">Cerrar inspector</target>
+      </trans-unit>
+      <trans-unit id="8653008637472858837" datatype="html">
+        <source>No Turns yet</source>
+        <target state="translated">Sin Turnos todavía</target>
+      </trans-unit>
+      <trans-unit id="4344858768267394651" datatype="html">
+        <source> Send a message to see where this Session and its Agents spend time. </source>
+        <target state="translated"> Envía un mensaje para ver dónde pasan tiempo esta Sesión y sus Agentes. </target>
+      </trans-unit>
       <trans-unit id="1618865828945173244" datatype="html">
         <source>No steps yet</source>
         <target state="translated">Sin pasos todavía</target>
@@ -1020,10 +1048,6 @@
       <trans-unit id="5464756609187931546" datatype="html">
         <source>Close Step inspector</source>
         <target state="translated">Cerrar inspector de Paso</target>
-      </trans-unit>
-      <trans-unit id="8653008637472858837" datatype="html">
-        <source>No Turns yet</source>
-        <target state="translated">Sin Turnos todavía</target>
       </trans-unit>
       <trans-unit id="7213554720202829455" datatype="html">
         <source> Send a message to see this Session’s timeline appear here. </source>
@@ -2522,6 +2546,30 @@
         <source>Remove image</source>
         <target>Quitar imagen</target>
       </trans-unit>
+      <trans-unit id="497980176313490832" datatype="html">
+        <source>Files touched this Turn</source>
+        <target state="translated">Archivos modificados en este Turno</target>
+      </trans-unit>
+      <trans-unit id="8153047032092678462" datatype="html">
+        <source>· Turn finished</source>
+        <target state="translated">· Turno finalizado</target>
+      </trans-unit>
+      <trans-unit id="7159329893238463893" datatype="html">
+        <source> Follow latest </source>
+        <target state="translated"> Seguir último </target>
+      </trans-unit>
+      <trans-unit id="2162931271447602565" datatype="html">
+        <source> Steer </source>
+        <target> Dirigir </target>
+      </trans-unit>
+      <trans-unit id="768115800228772044" datatype="html">
+        <source>Close live diff</source>
+        <target state="translated">Cerrar diff en vivo</target>
+      </trans-unit>
+      <trans-unit id="8850920009975168679" datatype="html">
+        <source>Touched files</source>
+        <target state="translated">Archivos modificados</target>
+      </trans-unit>
       <trans-unit id="5484053933047545005" datatype="html">
         <source>Previous context couldn&apos;t be restored.</source>
         <target>No se pudo restaurar el contexto anterior.</target>
@@ -2553,6 +2601,54 @@
       <trans-unit id="6626848377258265639" datatype="html">
         <source>Image not available right now</source>
         <target state="translated">Imagen no disponible por ahora</target>
+      </trans-unit>
+      <trans-unit id="2757465268023647152" datatype="html">
+        <source>From an Agent · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender().title }}"/> in <x id="INTERPOLATION_2" equiv-text="{{ sender().projectName ?? &apos;&apos; }}"/></source>
+        <target state="translated">De un Agente · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></target>
+      </trans-unit>
+      <trans-unit id="1689481757664321902" datatype="html">
+        <source> · asked under its <x id="ICU" equiv-text="{mode, select, ask {Ask} auto {Auto} other {{{ mode }}}}" xid="7253454938863828423"/> mode</source>
+        <target> · lo pidió en su modo <x id="ICU" equiv-text="{mode, select, ask {Ask} auto {Auto} other {{{ mode }}}}" xid="7253454938863828423"/></target>
+      </trans-unit>
+      <trans-unit id="4977004017397742609" datatype="html">
+        <source>{VAR_SELECT, select, ask {Ask} auto {Auto} other {<x id="INTERPOLATION"/>}}</source>
+        <target>{VAR_SELECT, select, ask {Preguntar} auto {Auto} other {<x id="INTERPOLATION"/>}}</target>
+      </trans-unit>
+      <trans-unit id="3309195656794531807" datatype="html">
+        <source>From you · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender().title }}"/> in <x id="INTERPOLATION_2" equiv-text="{{ sender().projectName ?? &apos;&apos; }}"/></source>
+        <target state="translated">De ti · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></target>
+      </trans-unit>
+      <trans-unit id="4982990297496199268" datatype="html">
+        <source>Message from <x id="INTERPOLATION" equiv-text="{{ sender().title }}"/></source>
+        <target state="translated">Mensaje de <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></target>
+      </trans-unit>
+      <trans-unit id="8272230049312784271" datatype="html">
+        <source>needs your answer</source>
+        <target state="translated">necesita tu respuesta</target>
+      </trans-unit>
+      <trans-unit id="720557322859638078" datatype="html">
+        <source>You</source>
+        <target state="translated">Tú</target>
+      </trans-unit>
+      <trans-unit id="7089409187707735142" datatype="html">
+        <source>This session</source>
+        <target state="translated">Esta sesión</target>
+      </trans-unit>
+      <trans-unit id="7287480917222352478" datatype="html">
+        <source>Permission: <x id="ICU" equiv-text="{mode, select, ask {Ask} auto {Auto} other {{{ mode }}}}" xid="7253454938863828423"/></source>
+        <target state="translated">Permiso: <x id="ICU" equiv-text="{mode, select, ask {Ask} auto {Auto} other {{{ mode }}}}" xid="7253454938863828423"/></target>
+      </trans-unit>
+      <trans-unit id="4031145983343995019" datatype="html">
+        <source>Exchange: </source>
+        <target state="translated">Intercambio: </target>
+      </trans-unit>
+      <trans-unit id="6251457360352047126" datatype="html">
+        <source>1 hop</source>
+        <target state="translated">1 salto</target>
+      </trans-unit>
+      <trans-unit id="62857279424809055" datatype="html">
+        <source><x id="PH" equiv-text="count"/> hops</source>
+        <target state="translated"><x id="PH" equiv-text="count"/> saltos</target>
       </trans-unit>
       <trans-unit id="1238583382012712938" datatype="html">
         <source> Clear </source>
@@ -2750,10 +2846,6 @@
         <source>Steer: sent now, into the running Turn</source>
         <target>Dirigir: se envía ya, al Turn en curso</target>
       </trans-unit>
-      <trans-unit id="2162931271447602565" datatype="html">
-        <source> Steer </source>
-        <target> Dirigir </target>
-      </trans-unit>
       <trans-unit id="9064454645767187074" datatype="html">
         <source>Compaction is running. Stop or wait for it to finish first.</source>
         <target>Hay una compactación en curso. Detenla o espera a que termine primero.</target>
@@ -2885,30 +2977,6 @@
       <trans-unit id="8058464960164914137" datatype="html">
         <source>Context lost</source>
         <target>Contexto perdido</target>
-      </trans-unit>
-      <trans-unit id="2757465268023647152" datatype="html">
-        <source>From an Agent · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> in <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></source>
-        <target state="translated">De un Agente · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></target>
-      </trans-unit>
-      <trans-unit id="1689481757664321902" datatype="html">
-        <source> · asked under its <x id="ICU" equiv-text="{mode, select, ask {Ask} auto {Auto} other {{{ mode }}}}" xid="7253454938863828423"/> mode</source>
-        <target> · lo pidió en su modo <x id="ICU" equiv-text="{mode, select, ask {Ask} auto {Auto} other {{{ mode }}}}" xid="7253454938863828423"/></target>
-      </trans-unit>
-      <trans-unit id="4977004017397742609" datatype="html">
-        <source>{VAR_SELECT, select, ask {Ask} auto {Auto} other {<x id="INTERPOLATION"/>}}</source>
-        <target>{VAR_SELECT, select, ask {Preguntar} auto {Auto} other {<x id="INTERPOLATION"/>}}</target>
-      </trans-unit>
-      <trans-unit id="3309195656794531807" datatype="html">
-        <source>From you · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> in <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></source>
-        <target state="translated">De ti · <x id="INTERPOLATION" equiv-text="{{ device.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ sender.title }}"/> en <x id="INTERPOLATION_2" equiv-text="{{ sender.projectName ?? &apos;&apos; }}"/></target>
-      </trans-unit>
-      <trans-unit id="4982990297496199268" datatype="html">
-        <source>Message from <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></source>
-        <target state="translated">Mensaje de <x id="INTERPOLATION" equiv-text="{{ sender.title }}"/></target>
-      </trans-unit>
-      <trans-unit id="8272230049312784271" datatype="html">
-        <source>needs your answer</source>
-        <target state="translated">necesita tu respuesta</target>
       </trans-unit>
       <trans-unit id="3517550046701184661" datatype="html">
         <source>Show less</source>
@@ -3481,6 +3549,22 @@
       <trans-unit id="7396439932390946122" datatype="html">
         <source> Starting… </source>
         <target state="translated"> Iniciando… </target>
+      </trans-unit>
+      <trans-unit id="1831724542974105787" datatype="html">
+        <source>Live diff</source>
+        <target state="translated">Diff en vivo</target>
+      </trans-unit>
+      <trans-unit id="2218509469815031699" datatype="html">
+        <source>Repeated failing command (<x id="INTERPOLATION" equiv-text="{{ hint.repeatCount }}"/>×): </source>
+        <target state="translated">Comando fallido repetido (<x id="INTERPOLATION" equiv-text="{{ hint.repeatCount }}"/>×): </target>
+      </trans-unit>
+      <trans-unit id="6208931713489577377" datatype="html">
+        <source>No output for <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ formatDuration(hint.silentMs) }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
+        <target state="translated">Sin salida durante <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ formatDuration(hint.silentMs) }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
+      </trans-unit>
+      <trans-unit id="2355575155771711571" datatype="html">
+        <source>Dismiss notice</source>
+        <target state="translated">Descartar aviso</target>
       </trans-unit>
       <trans-unit id="3590288020667398750" datatype="html">
         <source> No steps yet. </source>
@@ -6015,6 +6099,62 @@
       <trans-unit id="84160718622756632" datatype="html">
         <source> This diff is long; only the start is shown. </source>
         <target state="translated"> Este diff es largo; solo se muestra el principio. </target>
+      </trans-unit>
+      <trans-unit id="3474683526068722378" datatype="html">
+        <source>Flamegraph metric</source>
+        <target state="translated">Métrica del flamegraph</target>
+      </trans-unit>
+      <trans-unit id="4419644197265684329" datatype="html">
+        <source> Time </source>
+        <target state="translated"> Tiempo </target>
+      </trans-unit>
+      <trans-unit id="2502326904654547900" datatype="html">
+        <source> Tokens </source>
+        <target state="translated"> Tokens </target>
+      </trans-unit>
+      <trans-unit id="3648694462473804722" datatype="html">
+        <source>Flamegraph zoom</source>
+        <target state="translated">Zoom del flamegraph</target>
+      </trans-unit>
+      <trans-unit id="2932360890997178383" datatype="html">
+        <source>Tool</source>
+        <target state="translated">Herramienta</target>
+      </trans-unit>
+      <trans-unit id="6751715259454909025" datatype="html">
+        <source>Subagent</source>
+        <target state="translated">Subagente</target>
+      </trans-unit>
+      <trans-unit id="4638901914414812121" datatype="html">
+        <source>Waiting on you</source>
+        <target state="translated">Esperándote</target>
+      </trans-unit>
+      <trans-unit id="3164591526784543951" datatype="html">
+        <source>No token usage reported yet</source>
+        <target state="translated">Aún no se informó uso de tokens</target>
+      </trans-unit>
+      <trans-unit id="6508154619156146782" datatype="html">
+        <source>Token widths appear once the Agent reports Turn usage.</source>
+        <target state="translated">Los anchos de tokens aparecen cuando el Agente informa el uso del Turno.</target>
+      </trans-unit>
+      <trans-unit id="2805891916817808631" datatype="html">
+        <source>· Failed</source>
+        <target state="translated">· Falló</target>
+      </trans-unit>
+      <trans-unit id="7770740891197773555" datatype="html">
+        <source>· Running</source>
+        <target state="translated">· En ejecución</target>
+      </trans-unit>
+      <trans-unit id="2823708970944326244" datatype="html">
+        <source>Bars run left to right in the order they happened; width is wall time. Hover for a summary, click to inspect, double-click to zoom.</source>
+        <target state="translated">Las barras van de izquierda a derecha en el orden en que ocurrieron; el ancho es el tiempo real. Pasa el cursor para ver un resumen, haz clic para inspeccionar, doble clic para acercar.</target>
+      </trans-unit>
+      <trans-unit id="5731003793135764608" datatype="html">
+        <source>Bars run left to right in the order they happened; width is tokens. Hover for a summary, click to inspect, double-click to zoom.</source>
+        <target state="translated">Las barras van de izquierda a derecha en el orden en que ocurrieron; el ancho son tokens. Pasa el cursor para ver un resumen, haz clic para inspeccionar, doble clic para acercar.</target>
+      </trans-unit>
+      <trans-unit id="5903110565317428249" datatype="html">
+        <source>Session</source>
+        <target state="translated">Sesión</target>
       </trans-unit>
       <trans-unit id="8829497237648100098" datatype="html">
         <source>Filter</source>
