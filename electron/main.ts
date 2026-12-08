@@ -24,11 +24,19 @@ import { installE2EHook } from './settings/e2e-hook';
 import { Settings } from './settings/settings';
 import { setTheme, windowBackground } from './settings/window';
 
-/** The e2e harness gives each run its own data directory so it never touches the user's data. */
+/**
+ * Isolate data directories so E2E runs and local dev builds never collide with an installed Spence
+ * (neither on disk under `<userData>/spence/` nor on `app.requestSingleInstanceLock()`).
+ */
 const isE2E = process.env['SPENCE_E2E'] === '1';
 const isE2EHidden = isE2E && process.env['SPENCE_E2E_VISIBLE'] !== '1';
-const e2eUserData = isE2E ? process.env['SPENCE_USER_DATA'] : undefined;
-if (e2eUserData) app.setPath('userData', e2eUserData);
+const isDevInstance = !app.isPackaged && !isE2E;
+const customUserData = process.env['SPENCE_USER_DATA'];
+if (customUserData) {
+  app.setPath('userData', customUserData);
+} else if (isDevInstance) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'spence-dev'));
+}
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -157,7 +165,7 @@ const createWindow = (locale: Locale): void => {
     minHeight: 480,
     show: false, // avoid the white flash, show once the renderer is ready
     ...(isE2EHidden ? { x: -10000, y: -10000, skipTaskbar: true, focusable: false } : {}),
-    title: 'Spence',
+    title: isDevInstance ? 'Spence (Dev)' : 'Spence',
     // Keeps the first paint close to the background of the theme in effect (see src/styles.css).
     backgroundColor: windowBackground(),
     webPreferences: {
@@ -170,6 +178,12 @@ const createWindow = (locale: Locale): void => {
     },
   });
   setBrowserWindow(mainWindow);
+  if (isDevInstance) {
+    // Keep the dev window title instead of letting `<title>Spence</title>` in index.html overwrite it.
+    mainWindow.on('page-title-updated', (event) => {
+      event.preventDefault();
+    });
+  }
 
   const prodKeysDisabled = isProductionKeysDisabled(app.isPackaged, process.env);
   if (process.platform === 'darwin') {
@@ -286,7 +300,7 @@ if (squirrelStartup) {
 
   void app.whenReady().then(async () => {
     if (process.platform === 'win32') {
-      app.setAppUserModelId('com.spence.app');
+      app.setAppUserModelId(isDevInstance ? 'com.spence.app.dev' : 'com.spence.app');
     }
     setSystemLanguages(app.getPreferredSystemLanguages());
 
