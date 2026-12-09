@@ -3913,6 +3913,38 @@
         <source>Search this Project</source>
         <target>Buscar en este Proyecto</target>
       </trans-unit>
+      <trans-unit id="6448754822556733564" datatype="html">
+        <source>Sidebar grouping</source>
+        <target state="translated">Agrupación de la barra lateral</target>
+      </trans-unit>
+      <trans-unit id="3653048554215358825" datatype="html">
+        <source>Group by</source>
+        <target state="translated">Agrupar por</target>
+      </trans-unit>
+      <trans-unit id="8497528947328199741" datatype="html">
+        <source>Time</source>
+        <target state="translated">Tiempo</target>
+      </trans-unit>
+      <trans-unit id="8086948833275257352" datatype="html">
+        <source>Flat</source>
+        <target state="translated">Plana</target>
+      </trans-unit>
+      <trans-unit id="5611592591303869712" datatype="html">
+        <source>Status</source>
+        <target state="translated">Estado</target>
+      </trans-unit>
+      <trans-unit id="7590013429208346303" datatype="html">
+        <source>Custom</source>
+        <target state="translated">Personalizado</target>
+      </trans-unit>
+      <trans-unit id="4820661291338025329" datatype="html">
+        <source>New group…</source>
+        <target state="translated">Nuevo grupo…</target>
+      </trans-unit>
+      <trans-unit id="9034228173385934220" datatype="html">
+        <source>Default in Settings…</source>
+        <target state="translated">Valor predeterminado en Ajustes…</target>
+      </trans-unit>
       <trans-unit id="2794255488137935783" datatype="html">
         <source> No Projects yet. </source>
         <target> Aún no hay Proyectos. </target>
@@ -3936,6 +3968,58 @@
       <trans-unit id="7169152346779544128" datatype="html">
         <source> No Sessions match. </source>
         <target> Ninguna Sesión coincide. </target>
+      </trans-unit>
+      <trans-unit id="4296542518018293988" datatype="html">
+        <source>New group</source>
+        <target state="translated">Nuevo grupo</target>
+      </trans-unit>
+      <trans-unit id="7652887289032829540" datatype="html">
+        <source>Create a custom group for this Project.</source>
+        <target state="translated">Crea un grupo personalizado para este Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="2041629809382689328" datatype="html">
+        <source>Group name</source>
+        <target state="translated">Nombre del grupo</target>
+      </trans-unit>
+      <trans-unit id="7941428823403788384" datatype="html">
+        <source> Create </source>
+        <target state="translated"> Crear </target>
+      </trans-unit>
+      <trans-unit id="1672348802630090844" datatype="html">
+        <source>Could not change the Project settings.</source>
+        <target>No se pudieron cambiar los ajustes del Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="7812132974286254394" datatype="html">
+        <source>Could not create the Custom group.</source>
+        <target state="translated">No se pudo crear el grupo personalizado.</target>
+      </trans-unit>
+      <trans-unit id="340016275760967600" datatype="html">
+        <source>Could not rename the Custom group.</source>
+        <target state="translated">No se pudo renombrar el grupo personalizado.</target>
+      </trans-unit>
+      <trans-unit id="4574196868008107153" datatype="html">
+        <source>Could not reorder Custom groups.</source>
+        <target state="translated">No se pudieron reordenar los grupos personalizados.</target>
+      </trans-unit>
+      <trans-unit id="6960304025753574002" datatype="html">
+        <source>Could not delete the Custom group.</source>
+        <target state="translated">No se pudo eliminar el grupo personalizado.</target>
+      </trans-unit>
+      <trans-unit id="8805390698421928028" datatype="html">
+        <source>Delete group “<x id="groupName" equiv-text="group.name"/>”?</source>
+        <target state="translated">¿Eliminar el grupo «<x id="groupName" equiv-text="group.name"/>»?</target>
+      </trans-unit>
+      <trans-unit id="1627310184782863202" datatype="html">
+        <source>1 Session will move to Ungrouped.</source>
+        <target state="translated">1 Sesión se moverá a Sin grupo.</target>
+      </trans-unit>
+      <trans-unit id="8364141287898378382" datatype="html">
+        <source><x id="count" equiv-text="affectedCount"/> Sessions will move to Ungrouped.</source>
+        <target state="translated"><x id="count" equiv-text="affectedCount"/> Sesiones se moverán a Sin grupo.</target>
+      </trans-unit>
+      <trans-unit id="964872918749243145" datatype="html">
+        <source>Could not move the Session to that group.</source>
+        <target state="translated">No se pudo mover la Sesión a ese grupo.</target>
       </trans-unit>
       <trans-unit id="4739192041642658545" datatype="html">
         <source>Needs you</source>
@@ -4435,6 +4519,10 @@
         <source>The Message could not be sent. Nothing was sent.</source>
         <target state="translated">No se pudo enviar el Mensaje. No se envió nada.</target>
       </trans-unit>
+      <trans-unit id="2080795702464659362" datatype="html">
+        <source>Move to group</source>
+        <target state="translated">Mover al grupo</target>
+      </trans-unit>
       <trans-unit id="7219589066937463566" datatype="html">
         <source> Unarchive <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ selectedCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
         <target> Desarchivar <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ selectedCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
@@ -4460,9 +4548,21 @@
         <source>Rename</source>
         <target>Renombrar</target>
       </trans-unit>
+      <trans-unit id="7425524211157837406" datatype="html">
+        <source>Unpin</source>
+        <target state="translated">Desfijar</target>
+      </trans-unit>
       <trans-unit id="1055686627716339120" datatype="html">
         <source>Archive</source>
         <target>Archivar</target>
+      </trans-unit>
+      <trans-unit id="2001707694707596139" datatype="html">
+        <source>Ungrouped</source>
+        <target state="translated">Sin grupo</target>
+      </trans-unit>
+      <trans-unit id="3435381389198791401" datatype="html">
+        <source> New group… </source>
+        <target state="translated"> Nuevo grupo… </target>
       </trans-unit>
       <trans-unit id="6048892649018070225" datatype="html">
         <source>Today</source>
@@ -4471,6 +4571,21 @@
       <trans-unit id="904263491421405349" datatype="html">
         <source>Earlier</source>
         <target>Anteriores</target>
+      </trans-unit>
+      <trans-unit id="9081463435738465430" datatype="html">
+        <source>Blocked</source>
+        <target state="translated">Bloqueadas</target>
+        <note priority="1" from="description">sidebar status group</note>
+      </trans-unit>
+      <trans-unit id="1519954996184640001" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+        <note priority="1" from="description">sidebar status group</note>
+      </trans-unit>
+      <trans-unit id="7172821451196469931" datatype="html">
+        <source>(missing)</source>
+        <target state="translated">(faltante)</target>
+        <note priority="1" from="description">missing worktree marker</note>
       </trans-unit>
       <trans-unit id="6052766076365105714" datatype="html">
         <source>now</source>
@@ -4491,6 +4606,10 @@
         <source><x id="count" equiv-text="days"/>d</source>
         <target><x id="count" equiv-text="days"/> d</target>
         <note priority="1" from="description">time since, in days</note>
+      </trans-unit>
+      <trans-unit id="3403181698540524437" datatype="html">
+        <source>Custom group name</source>
+        <target state="translated">Nombre del grupo personalizado</target>
       </trans-unit>
       <trans-unit id="7140593376232854321" datatype="html">
         <source> Show <x id="INTERPOLATION" equiv-text="{{ hiddenCount() }}"/> more </source>
@@ -4655,6 +4774,14 @@
       <trans-unit id="1142161217670715701" datatype="html">
         <source>Could not delete <x id="count" equiv-text="count"/> Sessions.</source>
         <target>No se pudieron eliminar <x id="count" equiv-text="failed"/> Sesiones.</target>
+      </trans-unit>
+      <trans-unit id="5104335521937784208" datatype="html">
+        <source>Could not pin &quot;<x id="title" equiv-text="title"/>&quot;.</source>
+        <target state="translated">No se pudo fijar «<x id="title" equiv-text="title"/>».</target>
+      </trans-unit>
+      <trans-unit id="8891017244270175240" datatype="html">
+        <source>Could not unpin &quot;<x id="title" equiv-text="title"/>&quot;.</source>
+        <target state="translated">No se pudo desfijar «<x id="title" equiv-text="title"/>».</target>
       </trans-unit>
       <trans-unit id="3188430589797990929" datatype="html">
         <source>Fonts</source>
@@ -5012,6 +5139,34 @@
         <source>Descending</source>
         <target>Descendente</target>
       </trans-unit>
+      <trans-unit id="6602247894401401957" datatype="html">
+        <source>Default grouping for Projects without their own override.</source>
+        <target state="translated">Agrupación predeterminada para Proyectos sin configuración propia.</target>
+      </trans-unit>
+      <trans-unit id="4419644197265684329" datatype="html">
+        <source> Time </source>
+        <target state="translated"> Tiempo </target>
+      </trans-unit>
+      <trans-unit id="8369118534205601283" datatype="html">
+        <source> Flat </source>
+        <target state="translated"> Plana </target>
+      </trans-unit>
+      <trans-unit id="7598140067120478725" datatype="html">
+        <source> Worktree </source>
+        <target state="translated"> Worktree </target>
+      </trans-unit>
+      <trans-unit id="3921936630482954781" datatype="html">
+        <source> Agent </source>
+        <target state="translated"> Agente </target>
+      </trans-unit>
+      <trans-unit id="4282587102956396340" datatype="html">
+        <source> Status </source>
+        <target state="translated"> Estado </target>
+      </trans-unit>
+      <trans-unit id="3243505317143754724" datatype="html">
+        <source> Custom </source>
+        <target state="translated"> Personalizado </target>
+      </trans-unit>
       <trans-unit id="4638444845398798751" datatype="html">
         <source>Notify me about background Sessions</source>
         <target>Notificarme sobre Sesiones en segundo plano</target>
@@ -5087,10 +5242,6 @@
       <trans-unit id="3349676468612051329" datatype="html">
         <source>Image is too large (max 10 MB).</source>
         <target state="translated">La imagen es demasiado grande (máx. 10 MB).</target>
-      </trans-unit>
-      <trans-unit id="7590013429208346303" datatype="html">
-        <source>Custom</source>
-        <target state="translated">Personalizado</target>
       </trans-unit>
       <trans-unit id="1464134678151157152" datatype="html">
         <source>OAuth Device Flow</source>
@@ -5572,6 +5723,10 @@
         <source>Could not load Settings.</source>
         <target state="translated">No se pudieron cargar los Ajustes.</target>
       </trans-unit>
+      <trans-unit id="7202773301005014947" datatype="html">
+        <source> Sidebar grouping </source>
+        <target state="translated"> Agrupación de la barra lateral </target>
+      </trans-unit>
       <trans-unit id="7210822550895367056" datatype="html">
         <source> Worktree setup command </source>
         <target state="translated"> Comando de preparación del worktree </target>
@@ -5620,10 +5775,6 @@
         <source> Auto-run on open </source>
         <target state="translated"> Ejecutar automáticamente al abrir </target>
       </trans-unit>
-      <trans-unit id="3921936630482954781" datatype="html">
-        <source> Agent </source>
-        <target state="translated"> Agente </target>
-      </trans-unit>
       <trans-unit id="2623200237597663006" datatype="html">
         <source> Effort </source>
         <target state="translated"> Esfuerzo </target>
@@ -5660,10 +5811,6 @@
         <source>Use global default (Auto)</source>
         <target state="translated">Usar el valor global (Auto)</target>
       </trans-unit>
-      <trans-unit id="1672348802630090844" datatype="html">
-        <source>Could not change the Project settings.</source>
-        <target>No se pudieron cambiar los ajustes del Proyecto.</target>
-      </trans-unit>
       <trans-unit id="7996027614435274345" datatype="html">
         <source>Could not save the Project files.</source>
         <target>No se pudieron guardar los archivos del Proyecto.</target>
@@ -5683,6 +5830,10 @@
       <trans-unit id="5516017254113396307" datatype="html">
         <source>Inherit from global (<x id="PH" equiv-text="globalName"/>)</source>
         <target state="translated">Heredar de global (<x id="PH" equiv-text="globalName"/>)</target>
+      </trans-unit>
+      <trans-unit id="5933740306969803475" datatype="html">
+        <source>Default (<x id="mode" equiv-text="label"/>)</source>
+        <target state="translated">Predeterminado (<x id="mode" equiv-text="label"/>)</target>
       </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>
@@ -6080,10 +6231,6 @@
         <source>No subscription quota</source>
         <target state="translated">Sin cuota de suscripción</target>
       </trans-unit>
-      <trans-unit id="1519954996184640001" datatype="html">
-        <source>Error</source>
-        <target>Error</target>
-      </trans-unit>
       <trans-unit id="3888367889753042684" datatype="html">
         <source>No Agents available</source>
         <target>No hay Agentes disponibles</target>
@@ -6339,10 +6486,6 @@
       <trans-unit id="3474683526068722378" datatype="html">
         <source>Flamegraph metric</source>
         <target state="translated">Métrica del flamegraph</target>
-      </trans-unit>
-      <trans-unit id="4419644197265684329" datatype="html">
-        <source> Time </source>
-        <target state="translated"> Tiempo </target>
       </trans-unit>
       <trans-unit id="2502326904654547900" datatype="html">
         <source> Tokens </source>

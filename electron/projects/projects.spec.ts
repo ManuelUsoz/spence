@@ -4,7 +4,7 @@ import { TestClock } from 'effect/testing';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { CustomGroupId, ProjectId } from '../../src/shared/projects/projects.rpc';
 import { layerStore } from '../store/store';
 import { FolderPicker, Folders } from './folders';
 import { layerProjects, Projects } from './projects';
@@ -70,6 +70,32 @@ const addFolder = (world: World, folder: string) =>
 const unknownId = ProjectId.make('nope');
 
 describe('Projects', () => {
+  it.effect('persists and clears a per-Project sidebarGrouping override', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const project = yield* addFolder(world, '/work/grouping');
+        if (project === null) return expect.unreachable();
+        expect(project.settings.sidebarGrouping).toBeUndefined();
+
+        const updated = yield* Projects.use((p) =>
+          p.setSettings(project.id, { sidebarGrouping: 'flat' }),
+        );
+        expect(updated.settings.sidebarGrouping).toBe('flat');
+        expect((yield* Projects.use((p) => p.check(project.id))).settings.sidebarGrouping).toBe(
+          'flat',
+        );
+
+        const cleared = yield* Projects.use((p) =>
+          p.setSettings(project.id, { sidebarGrouping: null }),
+        );
+        expect(cleared.settings.sidebarGrouping).toBeUndefined();
+        expect(
+          (yield* Projects.use((p) => p.check(project.id))).settings.sidebarGrouping,
+        ).toBeUndefined();
+      }),
+    ),
+  );
+
   it.effect('forgets a tracker binding when a Project is removed and later re-added', () =>
     withProjects('linux', (world) =>
       Effect.gen(function* () {
@@ -414,6 +440,94 @@ describe('Projects', () => {
         const [listed] = yield* Projects.use((p) => p.list);
         expect(listed?.lastUsedAt).toBe(added.lastUsedAt + 3_600_000);
         expect(listed?.addedAt).toBe(added.addedAt);
+      }),
+    ),
+  );
+
+  it.effect('creates, renames, and deletes custom groups in order', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const added = yield* addFolder(world, '/work/app');
+        if (added === null) return expect.unreachable();
+
+        const first = yield* Projects.use((p) => p.createCustomGroup(added.id, '  Frontend  '));
+        expect(first.group.name).toBe('Frontend');
+        expect(first.project.settings.customGroups).toEqual([first.group]);
+
+        const second = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Backend'));
+        expect(second.project.settings.customGroups).toEqual([first.group, second.group]);
+
+        const renamed = yield* Projects.use((p) =>
+          p.renameCustomGroup(added.id, first.group.id, 'UI'),
+        );
+        expect(renamed.settings.customGroups).toEqual([
+          { id: first.group.id, name: 'UI' },
+          second.group,
+        ]);
+
+        const blankCreate = yield* Effect.flip(
+          Projects.use((p) => p.createCustomGroup(added.id, '   ')),
+        );
+        expect(blankCreate.reason).toBe('InvalidCustomGroupName');
+
+        const blankRename = yield* Effect.flip(
+          Projects.use((p) => p.renameCustomGroup(added.id, first.group.id, '')),
+        );
+        expect(blankRename.reason).toBe('InvalidCustomGroupName');
+
+        const afterDelete = yield* Projects.use((p) =>
+          p.deleteCustomGroup(added.id, first.group.id),
+        );
+        expect(afterDelete.settings.customGroups).toEqual([second.group]);
+
+        const afterDeleteAll = yield* Projects.use((p) =>
+          p.deleteCustomGroup(added.id, second.group.id),
+        );
+        expect(afterDeleteAll.settings.customGroups).toBeUndefined();
+      }),
+    ),
+  );
+
+  it.effect('reorders custom groups, persists order, and validates the permutation', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const added = yield* addFolder(world, '/work/app');
+        if (added === null) return expect.unreachable();
+
+        const first = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Alpha'));
+        const second = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Beta'));
+        const third = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Gamma'));
+
+        const reordered = yield* Projects.use((p) =>
+          p.reorderCustomGroups(added.id, [third.group.id, first.group.id, second.group.id]),
+        );
+        expect(reordered.settings.customGroups).toEqual([third.group, first.group, second.group]);
+
+        const [listed] = yield* Projects.use((p) => p.list);
+        expect(listed?.settings.customGroups).toEqual([third.group, first.group, second.group]);
+
+        const missing = yield* Effect.flip(
+          Projects.use((p) => p.reorderCustomGroups(added.id, [third.group.id, first.group.id])),
+        );
+        expect(missing.reason).toBe('InvalidCustomGroupOrder');
+
+        const duplicate = yield* Effect.flip(
+          Projects.use((p) =>
+            p.reorderCustomGroups(added.id, [third.group.id, third.group.id, second.group.id]),
+          ),
+        );
+        expect(duplicate.reason).toBe('InvalidCustomGroupOrder');
+
+        const unknown = yield* Effect.flip(
+          Projects.use((p) =>
+            p.reorderCustomGroups(added.id, [
+              third.group.id,
+              first.group.id,
+              CustomGroupId.make('missing-id'),
+            ]),
+          ),
+        );
+        expect(unknown.reason).toBe('InvalidCustomGroupOrder');
       }),
     ),
   );

@@ -76,6 +76,8 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
     Sessions.use((sessions) => sessions.stopAgent(sessionId, force)),
   'Session.rename': ({ sessionId, title }) =>
     Sessions.use((sessions) => sessions.rename(sessionId, title)),
+  'Session.setPinned': ({ sessionId, pinned }) =>
+    Sessions.use((sessions) => sessions.setPinned(sessionId, pinned)),
   'Session.retryAgent': ({ sessionId }) =>
     Sessions.use((sessions) => sessions.retryAgent(sessionId)).pipe(
       logDiagnostic('Session.retryAgent'),
@@ -101,6 +103,8 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
     Sessions.use((sessions) => sessions.startEmptyContext(sessionId)),
   'Session.archive': ({ sessionId }) => Sessions.use((sessions) => sessions.archive(sessionId)),
   'Session.unarchive': ({ sessionId }) => Sessions.use((sessions) => sessions.unarchive(sessionId)),
+  'Session.moveToGroup': ({ sessionIds, customGroupId }) =>
+    Sessions.use((sessions) => sessions.moveToGroup(sessionIds, customGroupId)),
   'Session.countWorkers': ({ sessionId }) =>
     Sessions.use((sessions) => sessions.countWorkers(sessionId)),
   'Session.delete': ({ sessionId }) => Sessions.use((sessions) => sessions.remove(sessionId)),

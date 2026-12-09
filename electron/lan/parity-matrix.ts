@@ -291,6 +291,8 @@ const sessionLifecycle: ParityCase = Effect.fnUntraced(function* (side) {
   const list = side.call((api) => api['Session.list']({ projectId }));
   yield* side.call((api) => api['Session.rename']({ sessionId, title: 'Renamed here' }));
   const renamed = yield* list;
+  yield* side.call((api) => api['Session.setPinned']({ sessionId, pinned: true }));
+  const pinned = yield* list;
   yield* side.call((api) => api['Session.archive']({ sessionId }));
   const archived = yield* list;
   yield* side.call((api) => api['Session.unarchive']({ sessionId }));
@@ -301,11 +303,13 @@ const sessionLifecycle: ParityCase = Effect.fnUntraced(function* (side) {
   const summary = (sessions: typeof renamed) =>
     sessions.map((session) => ({
       title: session.title,
+      pinned: session.pinned === true,
       archived: session.archivedAt !== undefined,
     }));
   return {
     outcome: {
       renamed: summary(renamed),
+      pinned: summary(pinned),
       archived: summary(archived),
       unarchived: summary(unarchived),
       workers,
@@ -537,6 +541,49 @@ const executionSettings: ParityCase = Effect.fnUntraced(function* (side) {
     api['ExecutionSettings.update']({ patch: { defaultPermissionMode: 'ask' } }),
   );
   return { outcome: { before, after } };
+});
+
+const customGroups: ParityCase = Effect.fnUntraced(function* (side) {
+  const { projectId, sessionId } = yield* newSession(side);
+  yield* prompt(side, sessionId, (script) => script.reply('grouped'));
+  yield* transcript(side, sessionId, 1);
+  const created = yield* side.call((api) =>
+    api['Projects.createCustomGroup']({ id: projectId, name: 'Workstream' }),
+  );
+  const second = yield* side.call((api) =>
+    api['Projects.createCustomGroup']({ id: projectId, name: 'Backlog' }),
+  );
+  const reordered = yield* side.call((api) =>
+    api['Projects.reorderCustomGroups']({
+      id: projectId,
+      groupIds: [second.group.id, created.group.id],
+    }),
+  );
+  const renamed = yield* side.call((api) =>
+    api['Projects.renameCustomGroup']({
+      id: projectId,
+      groupId: created.group.id,
+      name: 'Renamed',
+    }),
+  );
+  yield* side.call((api) =>
+    api['Session.moveToGroup']({ sessionIds: [sessionId], customGroupId: created.group.id }),
+  );
+  const assigned = yield* side.call((api) => api['Session.list']({ projectId }));
+  const afterDelete = yield* side.call((api) =>
+    api['Projects.deleteCustomGroup']({ id: projectId, groupId: created.group.id }),
+  );
+  const unassigned = yield* side.call((api) => api['Session.list']({ projectId }));
+  return {
+    outcome: {
+      createdName: created.group.name,
+      reorderedNames: reordered.settings.customGroups?.map((g) => g.name) ?? [],
+      renamedNames: renamed.settings.customGroups?.map((g) => g.name) ?? [],
+      assigned: assigned.some((s) => s.id === sessionId && s.customGroupId === created.group.id),
+      remainingGroups: afterDelete.settings.customGroups?.length ?? 0,
+      unassigned: unassigned.some((s) => s.id === sessionId && s.customGroupId === undefined),
+    },
+  };
 });
 
 const agentsSetup: ParityCase = Effect.fnUntraced(function* (side) {
@@ -960,6 +1007,7 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     title: 'rename, archive, unarchive and delete a Session',
     covers: rpc(
       'Session.rename',
+      'Session.setPinned',
       'Session.archive',
       'Session.unarchive',
       'Session.delete',
@@ -1054,6 +1102,19 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     ),
     parity: { _tag: 'Same' },
     case: projects,
+  },
+  {
+    id: 'custom-groups',
+    title: 'create, rename, delete Custom groups and move Sessions',
+    covers: rpc(
+      'Projects.createCustomGroup',
+      'Projects.renameCustomGroup',
+      'Projects.deleteCustomGroup',
+      'Projects.reorderCustomGroups',
+      'Session.moveToGroup',
+    ),
+    parity: { _tag: 'Same' },
+    case: customGroups,
   },
   {
     id: 'native-picker',

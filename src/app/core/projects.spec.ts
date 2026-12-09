@@ -28,6 +28,10 @@ const handlers = ProjectsRpcs.toLayer({
   'Projects.addFolder': () => Effect.die('unused'),
   'Projects.locateFolder': () => Effect.die('unused'),
   'Projects.check': () => Effect.succeed(app),
+  'Projects.createCustomGroup': () => Effect.die('unused'),
+  'Projects.renameCustomGroup': () => Effect.die('unused'),
+  'Projects.deleteCustomGroup': () => Effect.die('unused'),
+  'Projects.reorderCustomGroups': () => Effect.die('unused'),
   'Projects.setSettings': ({ patch }) =>
     Effect.succeed({ ...app, settings: patch.defaultPermissionMode === null ? {} : app.settings }),
 });

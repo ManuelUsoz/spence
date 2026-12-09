@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 import { AgentDefault, EffortDefault, ModelDefault } from '../agents/agents.rpc';
 import { ContextPolicy } from '../settings/context-policy';
+import { SidebarGroupingMode } from '../settings/sidebar-grouping';
 
 /** A point in time, as milliseconds since the epoch. Every domain that records time uses it. */
 export const Timestamp = Schema.Number.annotate({ identifier: 'Timestamp' });
@@ -12,6 +13,19 @@ export const ProjectId = Schema.String.pipe(Schema.brand('ProjectId')).annotate(
   identifier: 'ProjectId',
 });
 export type ProjectId = typeof ProjectId.Type;
+
+/** Identifies a per-Project Custom group; stored on Sessions assigned to that group. */
+export const CustomGroupId = Schema.String.pipe(Schema.brand('CustomGroupId')).annotate({
+  identifier: 'CustomGroupId',
+});
+export type CustomGroupId = typeof CustomGroupId.Type;
+
+/** A named, user-ordered Custom group owned by a Project. */
+export const CustomGroup = Schema.Struct({
+  id: CustomGroupId,
+  name: Schema.String,
+}).annotate({ identifier: 'CustomGroup' });
+export type CustomGroup = typeof CustomGroup.Type;
 
 /** How much a Session may do without asking. */
 export const PermissionMode = Schema.Literals(['auto', 'ask']).annotate({
@@ -46,6 +60,8 @@ export const ProjectSettings = Schema.Struct({
   issueTracker: Schema.optionalKey(TrackerBinding),
   prMetaReview: Schema.optional(ProjectMetaReviewOverride),
   contextPolicy: Schema.optionalKey(ContextPolicy),
+  sidebarGrouping: Schema.optionalKey(SidebarGroupingMode),
+  customGroups: Schema.optionalKey(Schema.Array(CustomGroup)),
 }).annotate({ identifier: 'ProjectSettings' });
 export type ProjectSettings = typeof ProjectSettings.Type;
 
@@ -58,6 +74,7 @@ export const ProjectSettingsPatch = Schema.Struct({
   issueTracker: Schema.optionalKey(Schema.NullOr(TrackerBinding)),
   prMetaReview: Schema.optional(Schema.NullOr(ProjectMetaReviewOverride)),
   contextPolicy: Schema.optionalKey(Schema.NullOr(ContextPolicy)),
+  sidebarGrouping: Schema.optionalKey(Schema.NullOr(SidebarGroupingMode)),
 }).annotate({ identifier: 'ProjectSettingsPatch' });
 export type ProjectSettingsPatch = typeof ProjectSettingsPatch.Type;
 
@@ -88,6 +105,8 @@ export class ProjectsError extends Schema.TaggedError<ProjectsError>()('Projects
     'NotFound',
     'FolderMissing',
     'InvalidWorktreeFile',
+    'InvalidCustomGroupName',
+    'InvalidCustomGroupOrder',
   ]),
   detail: Schema.String,
 }) {}
@@ -122,6 +141,30 @@ export const ProjectsOnDeviceRpcs = RpcGroup.make(
   Rpc.make('Projects.check', { payload: ById, success: Project, error: ProjectsError }),
   Rpc.make('Projects.setSettings', {
     payload: { ...ById, patch: ProjectSettingsPatch },
+    success: Project,
+    error: ProjectsError,
+  }),
+  /** Creates a named Custom group at the end of the Project's list. */
+  Rpc.make('Projects.createCustomGroup', {
+    payload: { ...ById, name: Schema.String },
+    success: Schema.Struct({ project: Project, group: CustomGroup }),
+    error: ProjectsError,
+  }),
+  /** Renames an existing Custom group on the Project. */
+  Rpc.make('Projects.renameCustomGroup', {
+    payload: { ...ById, groupId: CustomGroupId, name: Schema.String },
+    success: Project,
+    error: ProjectsError,
+  }),
+  /** Deletes a Custom group and atomically unassigns its Sessions to Ungrouped. */
+  Rpc.make('Projects.deleteCustomGroup', {
+    payload: { ...ById, groupId: CustomGroupId },
+    success: Project,
+    error: ProjectsError,
+  }),
+  /** Reorders the Project's Custom groups to match `groupIds`. */
+  Rpc.make('Projects.reorderCustomGroups', {
+    payload: { ...ById, groupIds: Schema.Array(CustomGroupId) },
     success: Project,
     error: ProjectsError,
   }),

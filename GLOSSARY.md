@@ -175,6 +175,13 @@ The domain language of Spence. Add a term here before using it in code; see `doc
   over any title Spence or the Agent would set.
 - **Delete (a Session)**: Spence forgets the Session for good, Transcript included, and asks the Agent to forget its
   side too. Its handoff attempts and Worker descendants are removed; independent Forks survive. Not undoable.
+- **Sidebar grouping**: how a Project's Sessions are organized into sections in the sidebar (**Time**, **Flat**,
+  **Worktree**, **Agent**, **Status**, or **Custom**). Configured as a global default in **Settings** (`Time` by
+  default) with an optional per-Project override in **Project settings**.
+- **Custom group**: a named, user-ordered section owned by a Project for organizing Sessions in **Custom** sidebar
+  grouping. Each Session belongs to at most one Custom group (otherwise `Ungrouped`).
+- **Pin (a Session)**: marking a persisted Session to stay in a `Pinned` section near the top of the sidebar, exempt
+  from the 12-Session cap. Archiving a Session clears its pin.
 - **Attention**: a Session calling the user back, for one of two causes only: its Session status is **blocked** or
   **error**. Nothing else calls the user back; there is no "seen" or "unread".
 - **Notification**: a transient alert emitted when a Session not currently visible in the focused window transitions to

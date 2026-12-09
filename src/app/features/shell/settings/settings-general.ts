@@ -8,12 +8,14 @@ import { Schema } from 'effect';
 import {
   ChatBackgroundMode,
   ContextPolicyAction,
+  DEFAULT_SIDEBAR_GROUPING,
   DEFAULT_WALLPAPER_ID,
   FontPreset,
   Language,
   ProjectOrder,
   resolveContextPolicy,
   SendMode,
+  SidebarGroupingMode,
   Theme,
   type ContextPolicy,
   type CustomWallpaper,
@@ -33,6 +35,7 @@ const isChatBackgroundMode = Schema.is(ChatBackgroundMode);
 const isOrderBy = Schema.is(ProjectOrder.fields.by);
 const isOrderDirection = Schema.is(ProjectOrder.fields.direction);
 const isContextPolicyAction = Schema.is(ContextPolicyAction);
+const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
 
 const WALLPAPER_TYPES: ReadonlySet<string> = new Set([
   'image/png',
@@ -306,6 +309,44 @@ const createWallpaperId = (): string =>
       </app-settings-row>
 
       <app-settings-row
+        label="Sidebar grouping"
+        i18n-label
+        hint="Default grouping for Projects without their own override."
+        i18n-hint
+        labelId="settings-sidebar-grouping-label"
+      >
+        <div
+          hlmToggleGroup
+          variant="outline"
+          size="sm"
+          aria-labelledby="settings-sidebar-grouping-label"
+          data-testid="settings-sidebar-grouping"
+          [nullable]="false"
+          [value]="current.settings.sidebarGrouping ?? defaultSidebarGrouping"
+          (valueChange)="onSidebarGrouping($event)"
+        >
+          <button hlmToggleGroupItem value="time" data-testid="sidebar-grouping-time" i18n>
+            Time
+          </button>
+          <button hlmToggleGroupItem value="flat" data-testid="sidebar-grouping-flat" i18n>
+            Flat
+          </button>
+          <button hlmToggleGroupItem value="worktree" data-testid="sidebar-grouping-worktree" i18n>
+            Worktree
+          </button>
+          <button hlmToggleGroupItem value="agent" data-testid="sidebar-grouping-agent" i18n>
+            Agent
+          </button>
+          <button hlmToggleGroupItem value="status" data-testid="sidebar-grouping-status" i18n>
+            Status
+          </button>
+          <button hlmToggleGroupItem value="custom" data-testid="sidebar-grouping-custom" i18n>
+            Custom
+          </button>
+        </div>
+      </app-settings-row>
+
+      <app-settings-row
         label="Notify me about background Sessions"
         i18n-label
         controlId="settings-notifications"
@@ -472,6 +513,11 @@ export class SettingsGeneral {
   }
 
   protected readonly defaultFontPreset = DEFAULT_FONT_PRESET;
+  protected readonly defaultSidebarGrouping = DEFAULT_SIDEBAR_GROUPING;
+
+  protected onSidebarGrouping(value: unknown): void {
+    if (isSidebarGroupingMode(value)) void this.store.change({ sidebarGrouping: value });
+  }
 
   protected onFontPreset(value: unknown): void {
     if (isFontPreset(value)) void this.store.change({ fontPreset: value });

@@ -41,7 +41,12 @@ import { agentCopy } from '../i18n/agent-copy';
 import { resolveLocale, type Locale } from '../i18n/locale';
 import { sessionCopy } from '../i18n/session-copy';
 import { type AgentCapabilities, AgentId, Effort } from '../../src/shared/agents/agents.rpc';
-import { type Project, type ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
+import {
+  type CustomGroupId,
+  type Project,
+  type ProjectId,
+  Timestamp,
+} from '../../src/shared/projects/projects.rpc';
 import {
   buildStructuredTranscriptExtract,
   computeHandoffBudget,
@@ -377,6 +382,13 @@ export interface SessionsShape {
   readonly archive: (id: SessionId) => Effect.Effect<void, SessionError>;
   /** Clears `archivedAt` on a Session. */
   readonly unarchive: (id: SessionId) => Effect.Effect<void, SessionError>;
+  /** Moves one or more persisted Sessions to a Project Custom group, or to Ungrouped (`null`). */
+  readonly moveToGroup: (
+    sessionIds: ReadonlyArray<SessionId>,
+    customGroupId: CustomGroupId | null,
+  ) => Effect.Effect<void, SessionError>;
+  /** Pins or unpins a persisted non-archived Session (Workers cannot be pinned). */
+  readonly setPinned: (id: SessionId, pinned: boolean) => Effect.Effect<void, SessionError>;
   /** Permanently removes a Session from Spence and sends or queues ACP `session/delete`. */
   readonly remove: (id: SessionId) => Effect.Effect<void, SessionError>;
   /** How many Worker descendants `remove` would also delete (nested included), for the delete warning. */
@@ -6463,6 +6475,9 @@ export const layerSessions = Layer.effect(
             ...(options.model?.value === undefined ? {} : { model: options.model.value }),
             ...(options.effort === undefined ? {} : { effort: options.effort.value }),
             permissionMode: options.permissionMode,
+            ...(session.meta.customGroupId === undefined
+              ? {}
+              : { customGroupId: session.meta.customGroupId }),
             forkLineage,
           };
 
@@ -7208,7 +7223,7 @@ export const layerSessions = Layer.effect(
     const archive = Effect.fn('Sessions.archive')(function* (id: SessionId) {
       yield* store.get(id);
       const now = Timestamp.make(yield* Clock.currentTimeMillis);
-      yield* store.updateMeta(id, (meta) => ({ ...meta, archivedAt: now }));
+      yield* store.updateMeta(id, ({ pinned: _pinned, ...meta }) => ({ ...meta, archivedAt: now }));
       yield* store.flush(id).pipe(Effect.orDie);
       const existing = open.get(id);
       if (existing !== undefined) {
@@ -7223,6 +7238,66 @@ export const layerSessions = Layer.effect(
       yield* store.updateMeta(id, ({ archivedAt: _archivedAt, ...rest }) => rest);
       yield* store.flush(id).pipe(Effect.orDie);
       const existing = open.get(id);
+      if (existing !== undefined) yield* setState(existing, {});
+    });
+
+    const moveToGroup = Effect.fn('Sessions.moveToGroup')(function* (
+      sessionIds: ReadonlyArray<SessionId>,
+      customGroupId: CustomGroupId | null,
+    ) {
+      for (const id of sessionIds) {
+        const meta = yield* store.get(id);
+        if (meta.parentSessionId !== undefined) {
+          return yield* new SessionError({
+            reason: 'Unsupported',
+            detail: 'Workers cannot be assigned to a Custom group',
+          });
+        }
+        const kept = yield* store.list(meta.projectId);
+        if (!kept.some((summary) => summary.id === id)) {
+          return yield* new SessionError({
+            reason: 'Unsupported',
+            detail: 'Draft Sessions cannot be assigned to a Custom group',
+          });
+        }
+      }
+      for (const id of sessionIds) {
+        yield* store.updateMeta(id, (meta) => {
+          const { customGroupId: _cleared, ...rest } = meta;
+          return customGroupId === null ? rest : { ...rest, customGroupId };
+        });
+        yield* store.flush(id).pipe(Effect.orDie);
+        const existing = open.get(id);
+        if (existing !== undefined) {
+          const { customGroupId: _cleared, ...rest } = existing.meta;
+          existing.meta = customGroupId === null ? rest : { ...rest, customGroupId };
+          yield* setState(existing, {});
+        }
+      }
+    });
+
+    const setPinned = Effect.fn('Sessions.setPinned')(function* (id: SessionId, pinned: boolean) {
+      const existing = open.get(id);
+      if (existing !== undefined && !existing.prompted) {
+        return yield* Effect.fail(
+          new SessionError({ reason: 'Unsupported', detail: 'Draft Sessions cannot be pinned' }),
+        );
+      }
+      const meta = yield* store.get(id);
+      if (meta.parentSessionId !== undefined) {
+        return yield* Effect.fail(
+          new SessionError({ reason: 'Unsupported', detail: 'Workers cannot be pinned' }),
+        );
+      }
+      if (pinned && meta.archivedAt !== undefined) {
+        return yield* Effect.fail(
+          new SessionError({ reason: 'Unsupported', detail: 'Archived Sessions cannot be pinned' }),
+        );
+      }
+      yield* store.updateMeta(id, ({ pinned: _pinned, ...rest }) =>
+        pinned ? { ...rest, pinned: true } : rest,
+      );
+      yield* store.flush(id).pipe(Effect.orDie);
       if (existing !== undefined) yield* setState(existing, {});
     });
 
@@ -7793,6 +7868,7 @@ export const layerSessions = Layer.effect(
       startEmptyContext,
       archive,
       unarchive,
+      moveToGroup,
       remove,
       countWorkers,
       protectedFromAutoArchive,
@@ -7896,6 +7972,7 @@ export const layerSessions = Layer.effect(
       workersGraph,
       getStep,
       setTabs,
+      setPinned,
       restoreTabs,
       getComposer,
       setComposer,

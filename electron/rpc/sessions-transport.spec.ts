@@ -233,7 +233,9 @@ const layerHandlers = SessionsRpcs.toLayer({
   'Session.compact': die,
   'Session.startEmptyContext': die,
   'Session.archive': die,
+  'Session.moveToGroup': () => Effect.die('unused'),
   'Session.unarchive': die,
+  'Session.setPinned': () => Effect.void,
   'Session.countWorkers': die,
   'Session.delete': die,
   'Session.events': ({ sessionId: target, afterSeq }) => {

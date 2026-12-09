@@ -160,6 +160,10 @@ const renderShell = async (options?: {
         'Projects.addFolder': () => Effect.die('unused'),
         'Projects.locateFolder': () => Effect.die('unused'),
         'Projects.check': () => Effect.die('unused'),
+        'Projects.createCustomGroup': () => Effect.die('unused'),
+        'Projects.renameCustomGroup': () => Effect.die('unused'),
+        'Projects.deleteCustomGroup': () => Effect.die('unused'),
+        'Projects.reorderCustomGroups': () => Effect.die('unused'),
         'Projects.setSettings': () => Effect.die('unused'),
       }),
       TabsRpcs.toLayer({
@@ -267,7 +271,9 @@ const renderShell = async (options?: {
           Effect.sync(() => {
             options?.archived?.push(sessionId);
           }),
+        'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.void,
+        'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(0),
         'Session.delete': () => Effect.void,
       }),

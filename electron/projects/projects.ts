@@ -2,10 +2,12 @@ import { Clock, Context, Effect, Layer, Option, Schema, Semaphore } from 'effect
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
+  CustomGroupId,
   ProjectId,
   ProjectSettings,
   ProjectsError,
   Timestamp,
+  type CustomGroup,
   type Project,
   type ProjectMetaReviewOverride,
   type ProjectSettingsPatch,
@@ -66,6 +68,23 @@ export interface ProjectsShape {
     id: ProjectId,
     patch: ProjectSettingsPatch,
   ) => Effect.Effect<Project, ProjectsError>;
+  readonly createCustomGroup: (
+    id: ProjectId,
+    name: string,
+  ) => Effect.Effect<{ readonly project: Project; readonly group: CustomGroup }, ProjectsError>;
+  readonly renameCustomGroup: (
+    id: ProjectId,
+    groupId: CustomGroupId,
+    name: string,
+  ) => Effect.Effect<Project, ProjectsError>;
+  readonly deleteCustomGroup: (
+    id: ProjectId,
+    groupId: CustomGroupId,
+  ) => Effect.Effect<Project, ProjectsError>;
+  readonly reorderCustomGroups: (
+    id: ProjectId,
+    groupIds: ReadonlyArray<CustomGroupId>,
+  ) => Effect.Effect<Project, ProjectsError>;
   /** Marks the Project used now; Sessions call it when a Turn starts. An unknown id is ignored. */
   readonly touch: (id: ProjectId) => Effect.Effect<void>;
 }
@@ -81,6 +100,8 @@ const removedProjectFolder = (project: StoredProject) =>
 
 const folderMissing = (folder: string) =>
   new ProjectsError({ reason: 'FolderMissing', detail: folder });
+const invalidCustomGroupName = (name: string) =>
+  new ProjectsError({ reason: 'InvalidCustomGroupName', detail: name });
 
 const isActive = (project: StoredProject): boolean => project.removedAt === undefined;
 
@@ -125,6 +146,11 @@ const applyPatch = (settings: ProjectSettings, patch: ProjectSettingsPatch): Pro
   if (patch.contextPolicy !== undefined) {
     const { contextPolicy: _cleared, ...rest } = next;
     next = patch.contextPolicy === null ? rest : { ...rest, contextPolicy: patch.contextPolicy };
+  }
+  if (patch.sidebarGrouping !== undefined) {
+    const { sidebarGrouping: _cleared, ...rest } = next;
+    next =
+      patch.sidebarGrouping === null ? rest : { ...rest, sidebarGrouping: patch.sidebarGrouping };
   }
   return next;
 };
@@ -348,6 +374,110 @@ export const layerProjects = Layer.effect(
       return yield* toProject(next);
     });
 
+    const createCustomGroup = Effect.fn('Projects.createCustomGroup')(function* (
+      id: ProjectId,
+      name: string,
+    ) {
+      const trimmed = name.trim();
+      if (trimmed.length === 0) return yield* invalidCustomGroupName(name);
+      const group: CustomGroup = { id: CustomGroupId.make(randomUUID()), name: trimmed };
+      const next = yield* update(id, (project) => {
+        const existing = project.settings?.customGroups ?? [];
+        const settings: ProjectSettings = {
+          ...(project.settings ?? {}),
+          customGroups: [...existing, group],
+        };
+        return Effect.succeed({ ...project, settings });
+      });
+      return { project: yield* toProject(next), group };
+    });
+
+    const renameCustomGroup = Effect.fn('Projects.renameCustomGroup')(function* (
+      id: ProjectId,
+      groupId: CustomGroupId,
+      name: string,
+    ) {
+      const trimmed = name.trim();
+      if (trimmed.length === 0) return yield* invalidCustomGroupName(name);
+      const next = yield* update(id, (project) => {
+        const existing = project.settings?.customGroups ?? [];
+        if (!existing.some((g) => g.id === groupId)) return Effect.fail(notFound(id));
+        const customGroups = existing.map((g) => (g.id === groupId ? { ...g, name: trimmed } : g));
+        const settings: ProjectSettings = { ...(project.settings ?? {}), customGroups };
+        return Effect.succeed({ ...project, settings });
+      });
+      return yield* toProject(next);
+    });
+
+    const deleteCustomGroup = Effect.fn('Projects.deleteCustomGroup')(function* (
+      id: ProjectId,
+      groupId: CustomGroupId,
+    ) {
+      const next = yield* update(
+        id,
+        Effect.fnUntraced(function* (project) {
+          const existing = project.settings?.customGroups ?? [];
+          if (!existing.some((g) => g.id === groupId)) return yield* notFound(id);
+          const remaining = existing.filter((g) => g.id !== groupId);
+          const { customGroups: _cleared, ...restSettings } = project.settings ?? {};
+          const settings: ProjectSettings =
+            remaining.length === 0 ? restSettings : { ...restSettings, customGroups: remaining };
+          const { settings: _oldSettings, ...restProject } = project;
+          yield* sessions.clearCustomGroup(id, groupId);
+          return Object.keys(settings).length === 0 ? restProject : { ...restProject, settings };
+        }),
+      );
+      return yield* toProject(next);
+    });
+
+    const reorderCustomGroups = Effect.fn('Projects.reorderCustomGroups')(function* (
+      id: ProjectId,
+      groupIds: ReadonlyArray<CustomGroupId>,
+    ) {
+      const next = yield* update(id, (project) => {
+        const existing = project.settings?.customGroups ?? [];
+        if (groupIds.length !== existing.length) {
+          return Effect.fail(
+            new ProjectsError({
+              reason: 'InvalidCustomGroupOrder',
+              detail: 'Custom group order must include every group exactly once.',
+            }),
+          );
+        }
+        const byId = new Map(existing.map((g) => [g.id, g] as const));
+        const seen = new Set<CustomGroupId>();
+        const reordered: Array<CustomGroup> = [];
+        for (const groupId of groupIds) {
+          if (seen.has(groupId)) {
+            return Effect.fail(
+              new ProjectsError({
+                reason: 'InvalidCustomGroupOrder',
+                detail: 'Custom group order contains duplicate group IDs.',
+              }),
+            );
+          }
+          const group = byId.get(groupId);
+          if (group === undefined) {
+            return Effect.fail(
+              new ProjectsError({
+                reason: 'InvalidCustomGroupOrder',
+                detail: 'Custom group order contains an unknown group ID.',
+              }),
+            );
+          }
+          seen.add(groupId);
+          reordered.push(group);
+        }
+        if (reordered.length === 0) return Effect.succeed(project);
+        const settings: ProjectSettings = {
+          ...(project.settings ?? {}),
+          customGroups: reordered,
+        };
+        return Effect.succeed({ ...project, settings });
+      });
+      return yield* toProject(next);
+    });
+
     const touch = (id: ProjectId) =>
       update(id, (project, now) => Effect.succeed({ ...project, lastUsedAt: now })).pipe(
         Effect.asVoid,
@@ -366,6 +496,10 @@ export const layerProjects = Layer.effect(
       worktreeAnchor,
       rememberWorktreeAnchor,
       setSettings,
+      createCustomGroup,
+      renameCustomGroup,
+      deleteCustomGroup,
+      reorderCustomGroups,
       touch,
     };
   }),

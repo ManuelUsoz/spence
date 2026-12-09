@@ -200,6 +200,10 @@ const handlers = (
       'Projects.locateFolder': () => Effect.die('unused'),
       'Projects.check': () => Effect.die('unused'),
       'Projects.locate': () => Effect.die('unused'),
+      'Projects.createCustomGroup': () => Effect.die('unused'),
+      'Projects.renameCustomGroup': () => Effect.die('unused'),
+      'Projects.deleteCustomGroup': () => Effect.die('unused'),
+      'Projects.reorderCustomGroups': () => Effect.die('unused'),
       'Projects.setSettings': () => Effect.die('unused'),
     }),
     SettingsRpcs.toLayer({

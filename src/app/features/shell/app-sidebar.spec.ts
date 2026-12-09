@@ -6,10 +6,12 @@ import { Effect, Layer, PubSub, Stream } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentId, AgentsRpcs, type Agent } from '../../../shared/agents/agents.rpc';
 import {
+  CustomGroupId,
   PermissionMode,
   ProjectId,
   ProjectsRpcs,
   type Project,
+  type ProjectSettingsPatch,
 } from '../../../shared/projects/projects.rpc';
 import {
   SessionError,
@@ -28,6 +30,10 @@ import {
 } from '../../../shared/settings/settings.rpc';
 import { TabsRpcs } from '../../../shared/tabs/tabs.rpc';
 import { EMPTY_WORKSPACE } from '../../../shared/tabs/workspace-layout';
+import {
+  WorktreesRpcs,
+  type ProjectWorktreesResult,
+} from '../../../shared/worktrees/worktrees.rpc';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { KEYMAP_PLATFORM, Keymap, type KeymapPlatform } from '../../core/keymap';
@@ -36,6 +42,7 @@ import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
 import { SettingsState } from './settings-state';
+import { SessionsState } from './sessions-state';
 import { PanelHeader } from './panel-header';
 import { SessionConfirmDialog } from './session-confirm-dialog';
 
@@ -163,8 +170,31 @@ interface MountOptions {
   readonly projectRenamed?: Array<{ readonly id: ProjectId; readonly name: string }>;
   readonly archived?: Array<SessionId>;
   readonly onAddProject?: () => void;
+  readonly onProjectSettings?: (payload: {
+    readonly id: ProjectId;
+    readonly patch: ProjectSettingsPatch;
+  }) => void;
   readonly platform?: KeymapPlatform;
   readonly docsList?: ReadonlyArray<SessionSummary>;
+  readonly onCreateCustomGroup?: (payload: { readonly id: ProjectId; readonly name: string }) => {
+    readonly project: Project;
+    readonly group: { readonly id: CustomGroupId; readonly name: string };
+  };
+  readonly onRenameCustomGroup?: (payload: {
+    readonly id: ProjectId;
+    readonly groupId: CustomGroupId;
+    readonly name: string;
+  }) => Project;
+  readonly onDeleteCustomGroup?: (payload: {
+    readonly id: ProjectId;
+    readonly groupId: CustomGroupId;
+  }) => Project;
+  readonly onMoveToGroup?: (payload: {
+    readonly sessionIds: ReadonlyArray<SessionId>;
+    readonly customGroupId: CustomGroupId | null;
+  }) => void;
+  readonly agents?: ReadonlyArray<Agent>;
+  readonly worktreesByProject?: (projectId: ProjectId) => ProjectWorktreesResult;
 }
 
 const applyPatch = (base: Settings, patch: SettingsPatch): Settings => ({
@@ -221,7 +251,60 @@ const makeLayer = (options: MountOptions = {}) => {
     'Projects.addFolder': () => Effect.die('unused'),
     'Projects.locateFolder': () => Effect.die('unused'),
     'Projects.check': () => Effect.die('unused'),
-    'Projects.setSettings': () => Effect.die('unused'),
+    'Projects.setSettings': (payload) =>
+      Effect.sync(() => {
+        options.onProjectSettings?.(payload);
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        const nextSettings = { ...existing.settings };
+        if (payload.patch.sidebarGrouping !== undefined) {
+          if (payload.patch.sidebarGrouping === null) {
+            delete (nextSettings as Record<string, unknown>)['sidebarGrouping'];
+          } else {
+            (nextSettings as Record<string, unknown>)['sidebarGrouping'] =
+              payload.patch.sidebarGrouping;
+          }
+        }
+        return { ...existing, settings: nextSettings };
+      }),
+    'Projects.createCustomGroup': (payload) =>
+      Effect.sync(() => {
+        if (options.onCreateCustomGroup !== undefined) {
+          return options.onCreateCustomGroup(payload);
+        }
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        const group = { id: CustomGroupId.make(`g-${payload.name}`), name: payload.name };
+        return {
+          project: {
+            ...existing,
+            settings: {
+              ...existing.settings,
+              customGroups: [...(existing.settings.customGroups ?? []), group],
+            },
+          },
+          group,
+        };
+      }),
+    'Projects.renameCustomGroup': (payload) =>
+      Effect.sync(() => {
+        if (options.onRenameCustomGroup !== undefined) {
+          return options.onRenameCustomGroup(payload);
+        }
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        return existing;
+      }),
+    'Projects.deleteCustomGroup': (payload) =>
+      Effect.sync(() => {
+        if (options.onDeleteCustomGroup !== undefined) {
+          return options.onDeleteCustomGroup(payload);
+        }
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        return existing;
+      }),
+    'Projects.reorderCustomGroups': (payload) =>
+      Effect.sync(() => {
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        return existing;
+      }),
   });
   const sessionHandlers = SessionsRpcs.toLayer({
     'Session.changes': () => options.changes ?? Stream.empty,
@@ -237,6 +320,31 @@ const makeLayer = (options: MountOptions = {}) => {
     'Session.rename': (payload) =>
       Effect.sync(() => {
         renamed.push(payload);
+      }),
+    'Session.moveToGroup': (payload) =>
+      Effect.sync(() => {
+        options.onMoveToGroup?.(payload);
+      }),
+    'Session.setPinned': ({ sessionId, pinned }) =>
+      Effect.sync(() => {
+        const byProject = options.sessionsByProject;
+        if (byProject === undefined || byProject instanceof Map) return;
+        const record = byProject as Record<string, ReadonlyArray<SessionSummary>>;
+        for (const [pid, list] of Object.entries(record)) {
+          const index = list.findIndex((s) => s.id === sessionId);
+          if (index !== -1) {
+            const current = list[index];
+            if (current === undefined) continue;
+            const next = list.slice();
+            if (pinned) {
+              next[index] = { ...current, pinned: true };
+            } else {
+              const { pinned: _p, ...rest } = current;
+              next[index] = rest;
+            }
+            record[pid] = next;
+          }
+        }
       }),
     'Session.openAgentLog': () => Effect.void,
     'Session.retryAgent': () => Effect.void,
@@ -275,13 +383,31 @@ const makeLayer = (options: MountOptions = {}) => {
       'Tabs.activations': () => Stream.empty,
     }),
     AgentsRpcs.toLayer({
-      'Agents.list': () => Effect.succeed([agent]),
-      'Agents.rescan': () => Effect.succeed([agent]),
+      'Agents.list': () => Effect.succeed(options.agents ?? [agent]),
+      'Agents.rescan': () => Effect.succeed(options.agents ?? [agent]),
       'Agents.install': () => Stream.die('unused'),
       'Agents.cancelInstall': () => Effect.die('unused'),
       'Agents.installStatus': () => Effect.die('unused'),
       'Agents.openInstallLog': () => Effect.die('unused'),
     }),
+    ...(options.worktreesByProject === undefined
+      ? []
+      : [
+          (() => {
+            const getWorktrees = options.worktreesByProject;
+            return WorktreesRpcs.toLayer({
+              'Worktrees.reviewRemoval': () => Effect.die('unused'),
+              'Worktrees.remove': () => Effect.die('unused'),
+              'Worktrees.listProject': ({ projectId }) => Effect.succeed(getWorktrees(projectId)),
+              'Worktrees.prune': () => Effect.die('unused'),
+              'Worktrees.bindingMissing': () => Effect.die('unused'),
+              'Worktrees.openFolder': () => Effect.die('unused'),
+              'Worktrees.list': () => Effect.die('unused'),
+              'Worktrees.prepareDraft': () => Effect.die('unused'),
+              'Worktrees.prepareDraftStream': () => Stream.die('unused'),
+            });
+          })(),
+        ]),
   );
   if (options.projectOrder === undefined) {
     return base;
@@ -626,6 +752,10 @@ const mountShell = (): ShellControls => {
       'Projects.locateFolder': () => Effect.die('unused'),
       'Projects.check': () => Effect.die('unused'),
       'Projects.setSettings': () => Effect.die('unused'),
+      'Projects.createCustomGroup': () => Effect.die('unused'),
+      'Projects.renameCustomGroup': () => Effect.die('unused'),
+      'Projects.deleteCustomGroup': () => Effect.die('unused'),
+      'Projects.reorderCustomGroups': () => Effect.die('unused'),
     }),
     SessionsRpcs.toLayer({
       'Session.list': ({ projectId }) => Effect.succeed(store.get(projectId) ?? []),
@@ -640,6 +770,8 @@ const mountShell = (): ShellControls => {
         Effect.sync(() => {
           sessionRenamed.push({ id: payload.sessionId, title: payload.title });
         }),
+      'Session.moveToGroup': () => Effect.die('unused'),
+      'Session.setPinned': () => Effect.void,
       'Session.openAgentLog': () => Effect.void,
       'Session.retryAgent': () => Effect.void,
       'Session.loginAgent': () => Effect.void,
@@ -1941,5 +2073,711 @@ describe('Sidebar hints', () => {
       expect(deleted).toContain(SessionId.make('august'));
       expect(tabs.tabs()).toHaveLength(1);
     });
+  });
+
+  it('switches between Time and Flat via the grouping popover, hoists Needs you, and opens Settings', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const patched: Array<{ id: ProjectId; sidebarGrouping?: string | null }> = [];
+    const blockedSession: SessionSummary = {
+      ...session('blocked-1', 'Approve deploy', at(10, 12, 13)),
+      status: 'blocked',
+    };
+    const fixture = mount({
+      sessionsByProject: {
+        [app.id]: [blockedSession, ...appSessions],
+      },
+      onProjectSettings: ({ id, patch }) => {
+        patched.push({ id, sidebarGrouping: patch.sidebarGrouping });
+      },
+    });
+
+    const groupLabels = () =>
+      docAll(fixture, 'session-group').map((el) => el.textContent?.trim() ?? '');
+
+    // Default Time mode: Needs you hoisted, then Today, then Earlier.
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(groupLabels()).toEqual(['Needs you', 'Today', 'Earlier']);
+    });
+
+    // Open grouping switcher popover and switch to Flat.
+    docOne(fixture, 'sidebar-grouping-trigger').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'grouping-option-flat'));
+    docOne(fixture, 'grouping-option-flat').click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(patched).toEqual([{ id: app.id, sidebarGrouping: 'flat' }]);
+      // In Flat mode, Needs you stays hoisted and active rows have no section headers.
+      expect(groupLabels()).toEqual(['Needs you']);
+      expect(docAll(fixture, 'session-row')).toHaveLength(6);
+      expect(docAll(fixture, 'session-row')[0]?.textContent).toContain('Approve deploy');
+    });
+
+    // Open popover again and click Default in Settings link.
+    const settingsState = TestBed.inject(SettingsState);
+    expect(settingsState.open()).toBe(false);
+    docOne(fixture, 'sidebar-grouping-trigger').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'grouping-open-settings'));
+    docOne(fixture, 'grouping-open-settings').click();
+    fixture.detectChanges();
+    expect(settingsState.open()).toBe(true);
+  });
+
+  it('collapses group headers and remembers collapsed state per Project', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const fixture = mount();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Today',
+        'Earlier',
+      ]);
+    });
+    expect(docAll(fixture, 'session-row')).toHaveLength(5);
+
+    // Collapse Earlier on app project.
+    const earlierHeader = docAll(fixture, 'session-group')[1]!;
+    expect(earlierHeader.getAttribute('aria-expanded')).toBe('true');
+    earlierHeader.click();
+    fixture.detectChanges();
+    expect(earlierHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row')).toHaveLength(1);
+
+    // Switch to api project: its Today group is still expanded.
+    click(fixture, 'current-project');
+    click(fixture, 'project-option', 1);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-row')).toHaveLength(1);
+      expect(docAll(fixture, 'session-row')[0]?.textContent).toContain('Rate limits');
+    });
+
+    // Switch back to app project: Earlier is still collapsed.
+    click(fixture, 'current-project');
+    click(fixture, 'project-option', 0);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group')[1]?.getAttribute('aria-expanded')).toBe('false');
+      expect(docAll(fixture, 'session-row')).toHaveLength(1);
+    });
+  });
+
+  it('enforces the 12-Session cap in Flat mode with Needs you, open, and working Sessions exempt', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const many: SessionSummary[] = [
+      { ...session('blocked', 'Blocked one', at(10, 12, 14)), status: 'blocked' },
+      ...Array.from({ length: 14 }, (_, i) =>
+        session(`s-${i}`, `Session ${i}`, at(10, 12, 12) - i * 60_000),
+      ),
+      { ...session('working-late', 'Working late', at(10, 1, 10)), status: 'working' },
+    ];
+    const flatApp: Project = { ...app, settings: { sidebarGrouping: 'flat' } };
+    const fixture = mount({
+      projects: [flatApp],
+      sessionsByProject: { [flatApp.id]: many },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Needs you',
+      ]);
+    });
+    // 1 blocked (Needs you) + 12 capped + 1 working exempt = 14 visible, 2 hidden.
+    expect(docAll(fixture, 'session-row')).toHaveLength(14);
+    expect(docOne(fixture, 'show-more').textContent?.trim()).toBe('Show 2 more');
+  });
+
+  it('groups by Worktree (primary first, detached HEAD folder, missing marker, non-Git flat fallback)', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const gitApp: Project = { ...app, settings: { sidebarGrouping: 'worktree' } };
+    const plainApi: Project = { ...api, settings: { sidebarGrouping: 'worktree' } };
+    const gitSessions: SessionSummary[] = [
+      { ...session('s-det', 'Detached work', at(10, 12, 14)), cwd: '/work/app-detached' },
+      { ...session('s-gone', 'Removed work', at(10, 12, 13)), cwd: '/work/deleted-wt' },
+      { ...session('s-feat', 'Feature work', at(10, 12, 12)), cwd: '/work/app-feat' },
+      { ...session('s-main', 'Main work', at(10, 12, 10)), cwd: '/work/app' },
+    ];
+    const fixture = mount({
+      projects: [gitApp, plainApi],
+      sessionsByProject: {
+        [gitApp.id]: gitSessions,
+        [plainApi.id]: [
+          { ...session('s-plain', 'Plain session', at(10, 12, 11)), cwd: '/work/api' },
+        ],
+      },
+      worktreesByProject: (projectId) =>
+        projectId === gitApp.id
+          ? {
+              _tag: 'Available' as const,
+              entries: [
+                {
+                  path: '/work/app',
+                  folderName: 'app',
+                  branch: 'main',
+                  detached: false,
+                  isPrimary: true,
+                  missing: false,
+                  locked: false,
+                  status: null,
+                  createdFromBranch: null,
+                  sessions: [],
+                },
+                {
+                  path: '/work/app-feat',
+                  folderName: 'app-feat',
+                  branch: 'feat/auth',
+                  detached: false,
+                  isPrimary: false,
+                  missing: false,
+                  locked: false,
+                  status: null,
+                  createdFromBranch: 'main',
+                  sessions: [],
+                },
+                {
+                  path: '/work/app-detached',
+                  folderName: 'app-detached',
+                  branch: null,
+                  detached: true,
+                  isPrimary: false,
+                  missing: false,
+                  locked: false,
+                  status: null,
+                  createdFromBranch: null,
+                  sessions: [],
+                },
+              ],
+            }
+          : {
+              _tag: 'Unavailable' as const,
+              reason: 'NonGit' as const,
+              detail: 'not a git repository',
+            },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const headers = docAll(fixture, 'session-group').map((el) =>
+        (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+      expect(headers).toEqual(['main', 'app-detached', 'deleted-wt(missing)', 'feat/auth']);
+    });
+    expect(docOne(fixture, 'session-group-muted-suffix').textContent?.trim()).toBe('(missing)');
+
+    // Switch to non-Git project: falls back to flat list with no group headers.
+    click(fixture, 'current-project');
+    click(fixture, 'project-option', 1);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group')).toHaveLength(0);
+      expect(docAll(fixture, 'session-row')).toHaveLength(1);
+    });
+  });
+
+  it('groups by Agent using Catalog display names ordered by most recent activity', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const agentApp: Project = { ...app, settings: { sidebarGrouping: 'agent' } };
+    const agentSessions: SessionSummary[] = [
+      { ...session('s1', 'Codex task', at(10, 12, 14)), agentId: AgentId.make('codex') },
+      { ...session('s2', 'Claude task', at(10, 12, 12)), agentId: AgentId.make('claude') },
+      { ...session('s3', 'Older Codex', at(10, 11, 10)), agentId: AgentId.make('codex') },
+    ];
+    const fixture = mount({
+      projects: [agentApp],
+      sessionsByProject: { [agentApp.id]: agentSessions },
+      agents: [
+        { ...agent, id: AgentId.make('claude'), name: 'Claude Code' },
+        { ...agent, id: AgentId.make('codex'), name: 'Codex' },
+      ],
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const headers = docAll(fixture, 'session-group').map((el) => el.textContent?.trim());
+      expect(headers).toEqual(['Codex', 'Claude Code']);
+    });
+    expect(docAll(fixture, 'session-row')).toHaveLength(3);
+  });
+
+  it('groups by Status as Blocked -> Error -> Pinned -> Working -> Idle without a redundant Needs you header', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const statusApp: Project = { ...app, settings: { sidebarGrouping: 'status' } };
+    const statusSessions: SessionSummary[] = [
+      { ...session('s-idle', 'Idle task', at(10, 12, 14)), status: 'idle' },
+      { ...session('s-work', 'Working task', at(10, 12, 13)), status: 'working' },
+      { ...session('s-pin', 'Pinned task', at(10, 12, 12)), status: 'idle', pinned: true },
+      { ...session('s-err', 'Errored task', at(10, 12, 11)), status: 'error' },
+      { ...session('s-blk', 'Blocked task', at(10, 12, 10)), status: 'blocked' },
+    ];
+    const fixture = mount({
+      projects: [statusApp],
+      sessionsByProject: { [statusApp.id]: statusSessions },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const headers = docAll(fixture, 'session-group').map((el) => el.textContent?.trim());
+      expect(headers).toEqual(['Blocked', 'Error', 'Pinned', 'Working', 'Idle']);
+    });
+    expect(docAll(fixture, 'session-row')).toHaveLength(5);
+  });
+
+  it('pins and unpins a Session from the context menu and renders the collapsible Pinned section with single-row precedence and cap exemption', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const many: SessionSummary[] = [
+      {
+        ...session('blocked-pin', 'Blocked pinned', at(10, 12, 14)),
+        status: 'blocked',
+        pinned: true,
+      },
+      { ...session('pin-newer', 'Pinned newer', at(10, 12, 13)), pinned: true },
+      { ...session('pin-older', 'Pinned older', at(10, 1, 10)), pinned: true },
+      ...Array.from({ length: 14 }, (_, i) =>
+        session(`s-${i}`, `Session ${i}`, at(10, 12, 12) - i * 60_000),
+      ),
+      { ...session('arch', 'Archived one', at(10, 12, 1)), archivedAt: at(10, 12, 2) },
+    ];
+    const fixture = mount({
+      projects: [app],
+      sessionsByProject: { [app.id]: many },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Needs you',
+        'Pinned',
+        'Today',
+      ]);
+    });
+
+    // Strict single-row precedence:
+    // - blocked-pin is in Needs you only (not duplicated in Pinned or Today)
+    // - pin-newer and pin-older are in Pinned (sorted newest first, exempt from 12-cap)
+    // - 12 unpinned sessions visible in Today, 2 hidden
+    const rows = docAll(fixture, 'session-row');
+    expect(rows).toHaveLength(15);
+    expect(rows[0]?.getAttribute('data-session-id')).toBe('blocked-pin');
+    expect(rows[1]?.getAttribute('data-session-id')).toBe('pin-newer');
+    expect(rows[2]?.getAttribute('data-session-id')).toBe('pin-older');
+    expect(docOne(fixture, 'show-more').textContent?.trim()).toBe('Show 2 more');
+
+    // Pinned section is collapsible.
+    const pinnedHeader = docAll(fixture, 'session-group')[1]!;
+    expect(pinnedHeader.getAttribute('aria-expanded')).toBe('true');
+    pinnedHeader.click();
+    fixture.detectChanges();
+    expect(pinnedHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row')).toHaveLength(13);
+    pinnedHeader.click();
+    fixture.detectChanges();
+    expect(docAll(fixture, 'session-row')).toHaveLength(15);
+
+    // Unpin pin-newer from context menu.
+    docAll(fixture, 'session-row')[1]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'menu-unpin'));
+    docOne(fixture, 'menu-unpin').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      // Now only pin-older is in Pinned; pin-newer moved into Today.
+      const updated = docAll(fixture, 'session-row');
+      expect(updated[1]?.getAttribute('data-session-id')).toBe('pin-older');
+      expect(updated[2]?.getAttribute('data-session-id')).toBe('pin-newer');
+    });
+
+    // Pin s-0 from context menu.
+    docAll(fixture, 'session-row')[3]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'menu-pin'));
+    docOne(fixture, 'menu-pin').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const updated = docAll(fixture, 'session-row');
+      expect(updated[1]?.getAttribute('data-session-id')).toBe('s-0');
+      expect(updated[2]?.getAttribute('data-session-id')).toBe('pin-older');
+    });
+  });
+
+  it('renders Custom mode with empty groups visible, Ungrouped at bottom, Needs you hoisted, and + New group', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const g1 = CustomGroupId.make('g1');
+    const g2 = CustomGroupId.make('g2');
+    const customApp: Project = {
+      ...app,
+      settings: {
+        sidebarGrouping: 'custom',
+        customGroups: [
+          { id: g1, name: 'Frontend' },
+          { id: g2, name: 'Backend' },
+        ],
+      },
+    };
+    const list: SessionSummary[] = [
+      {
+        ...session('blocked', 'Needs approval', at(10, 12, 14)),
+        status: 'blocked',
+        customGroupId: g1,
+      },
+      { ...session('s1', 'API endpoint', at(10, 12, 12)), customGroupId: g2 },
+      session('s2', 'Loose task', at(10, 12, 10)),
+    ];
+    const fixture = mount({
+      projects: [customApp],
+      sessionsByProject: { [customApp.id]: list },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Needs you',
+        'Frontend',
+        'Backend',
+        'Ungrouped',
+      ]);
+    });
+    expect(docOne(fixture, 'new-custom-group').textContent).toContain('New group');
+  });
+
+  it('creates a Custom group via dialog, renames inline on double-click, and confirms deleting non-empty groups', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const g1 = CustomGroupId.make('g1');
+    const g2 = CustomGroupId.make('g2');
+    const g3 = CustomGroupId.make('g3');
+    let currentProject: Project = {
+      ...app,
+      settings: {
+        sidebarGrouping: 'custom',
+        customGroups: [
+          { id: g1, name: 'EmptyGroup' },
+          { id: g2, name: 'ActiveGroup' },
+        ],
+      },
+    };
+    let currentSessions: SessionSummary[] = [
+      { ...session('s1', 'In active', at(10, 12, 12)), customGroupId: g2 },
+      { ...session('s2', 'Also active', at(10, 12, 11)), customGroupId: g2 },
+    ];
+    const created: string[] = [];
+    const renamed: Array<{ groupId: CustomGroupId; name: string }> = [];
+    const deleted: CustomGroupId[] = [];
+    const moved: Array<{
+      sessionIds: ReadonlyArray<SessionId>;
+      customGroupId: CustomGroupId | null;
+    }> = [];
+
+    const fixture = mount({
+      projects: [currentProject],
+      sessionsByProject: { [currentProject.id]: currentSessions },
+      onCreateCustomGroup: ({ name }) => {
+        created.push(name);
+        const group = { id: g3, name };
+        currentProject = {
+          ...currentProject,
+          settings: {
+            ...currentProject.settings,
+            customGroups: [...(currentProject.settings.customGroups ?? []), group],
+          },
+        };
+        return { project: currentProject, group };
+      },
+      onRenameCustomGroup: ({ groupId, name }) => {
+        renamed.push({ groupId, name });
+        currentProject = {
+          ...currentProject,
+          settings: {
+            ...currentProject.settings,
+            customGroups: (currentProject.settings.customGroups ?? []).map((g) =>
+              g.id === groupId ? { ...g, name } : g,
+            ),
+          },
+        };
+        return currentProject;
+      },
+      onDeleteCustomGroup: ({ groupId }) => {
+        deleted.push(groupId);
+        currentProject = {
+          ...currentProject,
+          settings: {
+            ...currentProject.settings,
+            customGroups: (currentProject.settings.customGroups ?? []).filter(
+              (g) => g.id !== groupId,
+            ),
+          },
+        };
+        currentSessions = currentSessions.map((s) =>
+          s.customGroupId === groupId ? { ...s, customGroupId: undefined } : s,
+        );
+        return currentProject;
+      },
+      onMoveToGroup: ({ sessionIds, customGroupId }) => {
+        moved.push({ sessionIds, customGroupId });
+        currentSessions = currentSessions.map((s) =>
+          sessionIds.includes(s.id)
+            ? {
+                ...s,
+                ...(customGroupId === null ? { customGroupId: undefined } : { customGroupId }),
+              }
+            : s,
+        );
+      },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'EmptyGroup',
+        'ActiveGroup',
+      ]);
+    });
+
+    docOne(fixture, 'new-custom-group').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'create-custom-group-input'));
+    const createInput = docOne(fixture, 'create-custom-group-input') as HTMLInputElement;
+    createInput.value = 'Release';
+    createInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    docOne(fixture, 'create-custom-group-submit').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(created).toEqual(['Release']);
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'EmptyGroup',
+        'ActiveGroup',
+        'Release',
+      ]);
+    });
+
+    const firstHeader = docAll(fixture, 'session-group')[0]!;
+    firstHeader.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    const renameInput = docOne(fixture, 'custom-group-rename') as HTMLInputElement;
+    renameInput.value = 'RenamedEmpty';
+    renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(renamed).toEqual([{ groupId: g1, name: 'RenamedEmpty' }]);
+    });
+
+    const sessionsState = TestBed.inject(SessionsState);
+    docAll(fixture, 'session-group')[0]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'custom-group-menu-delete'));
+    docOne(fixture, 'custom-group-menu-delete').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(deleted).toEqual([g1]);
+    });
+    expect(sessionsState.confirm()).toBeNull();
+
+    docAll(fixture, 'session-group')[0]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'custom-group-menu-delete'));
+    docOne(fixture, 'custom-group-menu-delete').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(sessionsState.confirm()).not.toBeNull();
+    });
+    const prompt = sessionsState.confirm();
+    expect(prompt?.destructive).toBe(true);
+    expect(prompt?.description).toContain('2 Sessions will move to Ungrouped');
+    await sessionsState.runConfirm();
+    fixture.detectChanges();
+    expect(deleted).toEqual([g1, g2]);
+
+    const sidebar = fixture.debugElement.query((el) => el.componentInstance instanceof AppSidebar)
+      .componentInstance as unknown as {
+      moveFromRow(
+        row: { id: SessionId; selected: boolean },
+        groupId: CustomGroupId | null,
+      ): Promise<void>;
+    };
+    await sidebar.moveFromRow({ id: SessionId.make('s1'), selected: false }, g3);
+    expect(moved).toEqual([{ sessionIds: [SessionId.make('s1')], customGroupId: g3 }]);
+  });
+
+  it('filters within Custom mode, hides empty Custom groups during Search, matches Custom group names, and restores saved collapsed state when cleared', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const g1 = CustomGroupId.make('g1');
+    const g2 = CustomGroupId.make('g2');
+    const g3 = CustomGroupId.make('g3');
+    const customApp: Project = {
+      ...app,
+      settings: {
+        sidebarGrouping: 'custom',
+        customGroups: [
+          { id: g1, name: 'Frontend' },
+          { id: g2, name: 'Backend' },
+          { id: g3, name: 'EmptyGroup' },
+        ],
+      },
+    };
+    const list: SessionSummary[] = [
+      { ...session('s1', 'Fix button alignment', at(10, 12, 14)), customGroupId: g1 },
+      { ...session('s2', 'Add auth middleware', at(10, 12, 12)), customGroupId: g2 },
+      session('s3', 'Loose notes', at(10, 12, 10)),
+    ];
+    const fixture = mount({
+      projects: [customApp],
+      sessionsByProject: { [customApp.id]: list },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Frontend',
+        'Backend',
+        'EmptyGroup',
+        'Ungrouped',
+      ]);
+    });
+
+    // Collapse Frontend before searching.
+    const frontendHeader = docAll(fixture, 'session-group')[0]!;
+    frontendHeader.click();
+    fixture.detectChanges();
+    expect(frontendHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's2',
+      's3',
+    ]);
+    const savedBeforeSearch = globalThis.localStorage?.getItem('spence:sidebar-collapsed-groups');
+
+    const searchInput = docOne(fixture, 'session-search') as HTMLInputElement;
+    const setQuery = (value: string) => {
+      searchInput.value = value;
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    // Searching by Session title hides Backend, EmptyGroup, and Ungrouped, and temporarily expands Frontend.
+    setQuery('button');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'Frontend',
+    ]);
+    expect(docAll(fixture, 'session-group')[0]?.getAttribute('aria-expanded')).toBe('true');
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's1',
+    ]);
+
+    // Searching by Custom group name surfaces all Sessions in that group.
+    setQuery('backend');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'Backend',
+    ]);
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's2',
+    ]);
+
+    // Non-matching query hides all Custom groups (including empty ones) and shows empty state.
+    setQuery('nonexistent-xyz');
+    expect(docAll(fixture, 'session-group')).toHaveLength(0);
+    expect(docOne(fixture, 'sessions-empty').textContent?.trim()).toBe('No Sessions match.');
+
+    // Clearing Search restores all Custom groups and the saved collapsed state for Frontend.
+    setQuery('');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'Frontend',
+      'Backend',
+      'EmptyGroup',
+      'Ungrouped',
+    ]);
+    expect(docAll(fixture, 'session-group')[0]?.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's2',
+      's3',
+    ]);
+    expect(globalThis.localStorage?.getItem('spence:sidebar-collapsed-groups')).toBe(
+      savedBeforeSearch,
+    );
+  });
+
+  it('matches Worktree branch names (including primary worktree when cwd is omitted) and hides non-matching Worktree groups during Search', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const wtApp: Project = { ...app, settings: { sidebarGrouping: 'worktree' } };
+    const wtSessions: SessionSummary[] = [
+      { ...session('s-main', 'General cleanup', at(10, 12, 14)) },
+      {
+        ...session('s-feat', 'Implement sidebar', at(10, 12, 12)),
+        cwd: '/work/app-feature',
+      },
+    ];
+    const fixture = mount({
+      projects: [wtApp],
+      sessionsByProject: { [wtApp.id]: wtSessions },
+      worktreesByProject: () => ({
+        _tag: 'Available' as const,
+        entries: [
+          {
+            path: wtApp.path,
+            folderName: 'app',
+            branch: 'main',
+            detached: false,
+            isPrimary: true,
+            missing: false,
+            locked: false,
+            status: null,
+            createdFromBranch: null,
+            sessions: [],
+          },
+          {
+            path: '/work/app-feature',
+            folderName: 'app-feature',
+            branch: 'feat/grouping-369',
+            detached: false,
+            isPrimary: false,
+            missing: false,
+            locked: false,
+            status: null,
+            createdFromBranch: 'main',
+            sessions: [],
+          },
+        ],
+      }),
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'main',
+        'feat/grouping-369',
+      ]);
+    });
+
+    const searchInput = docOne(fixture, 'session-search') as HTMLInputElement;
+    const setQuery = (value: string) => {
+      searchInput.value = value;
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    // Searching a linked Worktree branch name surfaces its Sessions and hides other Worktree groups.
+    setQuery('grouping-369');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'feat/grouping-369',
+    ]);
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's-feat',
+    ]);
+
+    // Searching the primary Worktree branch name matches Sessions whose cwd defaults to project.path.
+    setQuery('main');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual(['main']);
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's-main',
+    ]);
   });
 });

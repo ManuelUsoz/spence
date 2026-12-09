@@ -34,6 +34,10 @@ const desktopLayer = () =>
         'Projects.addFolder': () => Effect.die('unused'),
         'Projects.locateFolder': () => Effect.die('unused'),
         'Projects.check': () => Effect.die('unused'),
+        'Projects.createCustomGroup': () => Effect.die('unused'),
+        'Projects.renameCustomGroup': () => Effect.die('unused'),
+        'Projects.deleteCustomGroup': () => Effect.die('unused'),
+        'Projects.reorderCustomGroups': () => Effect.die('unused'),
         'Projects.setSettings': () => Effect.die('unused'),
       }),
       SessionsRpcs.toLayer({
@@ -67,7 +71,9 @@ const desktopLayer = () =>
         'Session.loginAgent': () => Effect.die('unused'),
         'Session.openAgentLog': () => Effect.die('unused'),
         'Session.archive': () => Effect.die('unused'),
+        'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.die('unused'),
+        'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(3),
         'Session.delete': ({ sessionId }) =>
           Effect.sync(() => {

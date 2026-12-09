@@ -12,12 +12,15 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { phosphorCaretRight, phosphorPlus } from '@ng-icons/phosphor-icons/regular';
 import { ActivityMark, type ActivityMarkKind } from '@ui/activity-mark';
 import { HlmBadge } from '@ui/badge';
 import { HlmCollapsibleImports } from '@ui/collapsible';
 import { HlmContextMenuImports } from '@ui/context-menu';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmTooltipImports } from '@ui/tooltip';
+import type { CustomGroup, CustomGroupId } from '../../../shared/projects/projects.rpc';
 import type { LiveActivity, SessionId, SessionStatus } from '../../../shared/sessions/sessions.rpc';
 import { Keymap } from '../../core/keymap';
 import {
@@ -46,6 +49,7 @@ export interface SessionRow {
   readonly hasDraft?: boolean;
   readonly selected: boolean;
   readonly archived: boolean;
+  readonly pinned?: boolean;
   readonly canOpenInSplit?: boolean;
   readonly status: SessionStatus;
   readonly activity?: LiveActivity;
@@ -55,6 +59,8 @@ export interface SessionRow {
   readonly workerActive?: boolean;
   /** The workflow this Session orchestrates: shown with a badge so renaming never hides it. */
   readonly workflow?: 'coordinate' | 'divide-and-conquer';
+  /** The Project Custom group this Session belongs to; absent means Ungrouped. */
+  readonly customGroupId?: CustomGroupId;
 }
 
 export interface SidebarWorkerRow {
@@ -89,6 +95,7 @@ export interface RowClickEvent {
   selector: 'app-session-list',
   imports: [
     NgTemplateOutlet,
+    NgIcon,
     HlmBadge,
     HlmCollapsibleImports,
     HlmContextMenuImports,
@@ -98,18 +105,139 @@ export interface RowClickEvent {
     ActivityMark,
     ActivityTooltipContent,
   ],
+  providers: [provideIcons({ phosphorCaretRight, phosphorPlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex flex-col',
   },
   template: `
-    @for (group of groups(); track group.label) {
-      <div class="text-muted-foreground px-2 pt-3.5 pb-1 text-xs" data-testid="session-group">
-        {{ group.label }}
+    @for (group of groups(); track group.key ?? group.label) {
+      @let groupKey = group.key ?? group.label;
+      @let isCollapsed = group.label !== '' && collapsedGroups().has(groupKey);
+      @let isSessionDrop = isSessionDropTarget(groupKey);
+      <div
+        class="flex flex-col rounded-md transition-colors duration-150 ease-out"
+        [class.bg-sidebar-accent/70]="isSessionDrop"
+        [class.ring-1]="isSessionDrop"
+        [class.ring-inset]="isSessionDrop"
+        [class.ring-ring]="isSessionDrop"
+        data-testid="session-group-section"
+        [attr.data-group-key]="groupKey"
+        [attr.data-custom-group-id]="group.customGroupId ?? null"
+        [attr.data-drop-target]="isSessionDrop ? 'true' : null"
+        (dragover)="onGroupSectionDragOver($event, group)"
+        (dragleave)="onGroupSectionDragLeave($event, groupKey)"
+        (drop)="onGroupSectionDrop($event, group)"
+      >
+        @if (group.label !== '') {
+          @if (group.customGroupId !== undefined && editingGroupId() === group.customGroupId) {
+            <input
+              #groupEditor
+              data-testid="custom-group-rename"
+              class="bg-background mt-2 w-full rounded-md px-2 py-1 text-xs"
+              [value]="group.label"
+              aria-label="Custom group name"
+              i18n-aria-label
+              (keydown.enter)="
+                $event.preventDefault();
+                saveGroupRename(group.customGroupId, group.label, groupEditor.value)
+              "
+              (keydown.escape)="$event.preventDefault(); cancelGroupRename()"
+              (blur)="saveGroupRename(group.customGroupId, group.label, groupEditor.value)"
+            />
+          } @else if (group.customGroupId !== undefined) {
+            @let dropPos = groupDropPosition(group.customGroupId);
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+              [class.opacity-50]="draggedGroupId() === group.customGroupId"
+              [class.cursor-grab]="customDragEnabled()"
+              data-testid="session-group"
+              [attr.data-group-key]="groupKey"
+              [attr.data-custom-group-id]="group.customGroupId"
+              [attr.data-drop-position]="dropPos"
+              [attr.draggable]="customDragEnabled() ? 'true' : null"
+              [attr.aria-expanded]="!isCollapsed"
+              [hlmContextMenuTrigger]="customGroupMenu"
+              [hlmContextMenuTriggerData]="{
+                $implicit: { id: group.customGroupId, name: group.label },
+              }"
+              (click)="toggleGroup.emit(groupKey)"
+              (dblclick)="$event.stopPropagation(); startGroupRename(group.customGroupId)"
+              (dragstart)="onGroupDragStart($event, group.customGroupId)"
+              (dragover)="onCustomGroupHeaderDragOver($event, group.customGroupId)"
+              (dragleave)="onCustomGroupHeaderDragLeave($event, group.customGroupId)"
+              (drop)="onCustomGroupHeaderDrop($event, group.customGroupId)"
+              (dragend)="clearDragState()"
+            >
+              @if (dropPos === 'before') {
+                <span
+                  class="bg-primary pointer-events-none absolute inset-x-2 top-0.5 h-0.5 rounded-full"
+                  aria-hidden="true"
+                ></span>
+              }
+              <ng-icon
+                name="phosphorCaretRight"
+                class="shrink-0 text-[length:--spacing(3)] transition-transform duration-150 ease-out"
+                [class.rotate-90]="!isCollapsed"
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ group.label }}</span>
+              @if (dropPos === 'after') {
+                <span
+                  class="bg-primary pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full"
+                  aria-hidden="true"
+                ></span>
+              }
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+              data-testid="session-group"
+              [attr.data-group-key]="groupKey"
+              [attr.aria-expanded]="!isCollapsed"
+              (click)="toggleGroup.emit(groupKey)"
+            >
+              <ng-icon
+                name="phosphorCaretRight"
+                class="shrink-0 text-[length:--spacing(3)] transition-transform duration-150 ease-out"
+                [class.rotate-90]="!isCollapsed"
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ group.label }}</span>
+              @if (group.mutedSuffix) {
+                <span
+                  class="text-muted-foreground/70 shrink-0"
+                  data-testid="session-group-muted-suffix"
+                  >{{ group.mutedSuffix }}</span
+                >
+              }
+            </button>
+          }
+        }
+        @if (!isCollapsed) {
+          @for (row of group.items; track row.id) {
+            <ng-container *ngTemplateOutlet="sessionRow; context: { $implicit: row }" />
+          }
+        }
       </div>
-      @for (row of group.items; track row.id) {
-        <ng-container *ngTemplateOutlet="sessionRow; context: { $implicit: row }" />
-      }
+    }
+
+    @if (showNewGroupButton()) {
+      <button
+        type="button"
+        data-testid="new-custom-group"
+        class="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring mt-2 flex h-[30px] w-full items-center gap-1.5 rounded-md px-2 text-left text-xs transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+        (click)="createCustomGroup.emit()"
+      >
+        <ng-icon
+          name="phosphorPlus"
+          class="shrink-0 text-[length:--spacing(3.5)]"
+          aria-hidden="true"
+        />
+        <span i18n>New group</span>
+      </button>
     }
 
     @if (hiddenCount() > 0) {
@@ -199,7 +327,9 @@ export interface RowClickEvent {
           [attr.aria-current]="row.active && !row.workerActive ? 'page' : null"
           [attr.aria-selected]="row.selected"
           [attr.data-selected]="row.selected ? 'true' : null"
+          [attr.draggable]="canDragSession(row) ? 'true' : null"
           [class]="rowClasses(row)"
+          [class.opacity-50]="draggedSession()?.id === row.id"
           [hlmTooltip]="sessionTip"
           position="right"
           [hlmContextMenuTrigger]="sessionMenu"
@@ -208,6 +338,8 @@ export interface RowClickEvent {
           (keydown)="onRovingKeydown($event, row.id, row)"
           (click)="onRowClick(row.id, $event)"
           (dblclick)="startRename(row.id)"
+          (dragstart)="onSessionDragStart($event, row)"
+          (dragend)="clearDragState()"
         >
           <span class="flex w-full items-center gap-2">
             @if (!row.archived) {
@@ -358,19 +490,50 @@ export interface RowClickEvent {
       @if (rowById(rowId); as row) {
         <app-session-context-menu
           [archived]="row.archived"
+          [pinned]="row.pinned === true"
           [selected]="row.selected"
           [selectedCount]="selectedCount()"
           [selectedAllArchived]="selectedAllArchived()"
           [canOpenInSplit]="row.canOpenInSplit !== false"
+          [showMoveToGroup]="true"
+          [customGroups]="customGroups()"
+          [currentGroupId]="row.customGroupId"
           (open)="menuOpen.emit(row)"
           (openInNewTab)="menuOpenInNewTab.emit(row)"
           (openInSplit)="menuOpenInSplit.emit(row)"
           (rename)="startRename(row.id)"
+          (togglePin)="menuTogglePin.emit(row)"
           (archive)="menuArchive.emit(row)"
           (unarchive)="menuUnarchive.emit(row)"
           (delete)="menuDelete.emit(row)"
+          (moveToGroup)="menuMoveToGroup.emit({ row, customGroupId: $event })"
+          (createGroupAndMove)="menuCreateGroupAndMove.emit(row)"
         />
       }
+    </ng-template>
+
+    <ng-template #customGroupMenu let-group>
+      <hlm-dropdown-menu class="w-44" data-testid="custom-group-context-menu">
+        <button
+          type="button"
+          hlmDropdownMenuItem
+          data-testid="custom-group-menu-rename"
+          (triggered)="startGroupRename(group.id)"
+          i18n
+        >
+          Rename
+        </button>
+        <button
+          type="button"
+          hlmDropdownMenuItem
+          variant="destructive"
+          data-testid="custom-group-menu-delete"
+          (triggered)="deleteCustomGroup.emit(group.id)"
+          i18n
+        >
+          Delete
+        </button>
+      </hlm-dropdown-menu>
     </ng-template>
 
     <ng-template #archivedFoldMenu>
@@ -409,7 +572,26 @@ export class SessionList {
   readonly selectedCount = input(0);
   readonly selectedAllArchived = input(false);
 
+  readonly collapsedGroups = input<ReadonlySet<string>>(new Set());
+  readonly customGroups = input<ReadonlyArray<CustomGroup>>([]);
+  readonly showNewGroupButton = input(false);
+  readonly customDragEnabled = input(false);
+
   readonly rowClick = output<RowClickEvent>();
+  readonly toggleGroup = output<string>();
+  readonly createCustomGroup = output();
+  readonly renameCustomGroup = output<{ readonly groupId: CustomGroupId; readonly name: string }>();
+  readonly deleteCustomGroup = output<CustomGroupId>();
+  readonly reorderCustomGroups = output<ReadonlyArray<CustomGroupId>>();
+  readonly dropSessionOnGroup = output<{
+    readonly row: SessionRow;
+    readonly customGroupId: CustomGroupId | null;
+  }>();
+  readonly menuMoveToGroup = output<{
+    readonly row: SessionRow;
+    readonly customGroupId: CustomGroupId | null;
+  }>();
+  readonly menuCreateGroupAndMove = output<SessionRow>();
   readonly workerOpen = output<SidebarWorkerRow>();
   readonly workerOpenInSplit = output<SidebarWorkerRow>();
   readonly toggleSelect = output<SessionId>();
@@ -422,6 +604,7 @@ export class SessionList {
   readonly menuOpen = output<SessionRow>();
   readonly menuOpenInNewTab = output<SessionRow>();
   readonly menuOpenInSplit = output<SessionRow>();
+  readonly menuTogglePin = output<SessionRow>();
   readonly menuArchive = output<SessionRow>();
   readonly menuUnarchive = output<SessionRow>();
   readonly menuDelete = output<SessionRow>();
@@ -432,9 +615,18 @@ export class SessionList {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly now = secondTicker(this.destroyRef);
   protected readonly editing = signal<SessionId | null>(null);
+  protected readonly editingGroupId = signal<CustomGroupId | null>(null);
+  protected readonly draggedSession = signal<SessionRow | null>(null);
+  protected readonly draggedGroupId = signal<CustomGroupId | null>(null);
+  private readonly hoveredSessionDropGroupKey = signal<string | null>(null);
+  private readonly groupDropTarget = signal<{
+    readonly groupId: CustomGroupId;
+    readonly position: 'before' | 'after';
+  } | null>(null);
   private readonly openWorkers = signal<ReadonlySet<SessionId>>(new Set());
   private readonly pendingFocusId = signal<SessionId | null>(null);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
+  private readonly groupEditor = viewChild<ElementRef<HTMLInputElement>>('groupEditor');
   private readonly rowButtons = viewChildren<ElementRef<HTMLButtonElement>>('sessionRowBtn');
   private readonly rovingElements = viewChildren<ElementRef<HTMLButtonElement>>('rovingItem');
 
@@ -450,7 +642,10 @@ export class SessionList {
       items.push({ key: row.id, sessionId: row.id, active: row.active && !row.workerActive });
       if (this.workersOpen(row)) addWorkers(row.workers ?? []);
     };
+    const collapsed = this.collapsedGroups();
     for (const group of this.groups()) {
+      const groupKey = group.key ?? group.label;
+      if (group.label !== '' && collapsed.has(groupKey)) continue;
       for (const row of group.items) {
         addSession(row);
       }
@@ -476,11 +671,15 @@ export class SessionList {
   constructor() {
     this.keymap.registerEscape({
       layer: 'rename',
-      when: () => this.editing() !== null,
-      run: () => this.cancel(true),
+      when: () => this.editing() !== null || this.editingGroupId() !== null,
+      run: () => {
+        if (this.editingGroupId() !== null) this.cancelGroupRename();
+        else this.cancel(true);
+      },
       destroyRef: this.destroyRef,
     });
     wireEditorFocus(this.editor);
+    wireEditorFocus(this.groupEditor);
     wirePendingFocus({
       pendingId: this.pendingFocusId,
       isEditing: () => this.editing() !== null,
@@ -511,7 +710,27 @@ export class SessionList {
 
   /** Opens inline rename for the given Session row (double-click, F2, or context menu). */
   startRename(id: SessionId): void {
+    this.editingGroupId.set(null);
     this.editing.set(id);
+  }
+
+  /** Opens inline rename for the given Custom group header (double-click or context menu). */
+  startGroupRename(groupId: CustomGroupId): void {
+    this.editing.set(null);
+    this.editingGroupId.set(groupId);
+  }
+
+  protected saveGroupRename(groupId: CustomGroupId, initial: string, value: string): void {
+    if (this.editingGroupId() !== groupId) return;
+    this.editingGroupId.set(null);
+    const trimmed = value.trim();
+    if (trimmed.length > 0 && trimmed !== initial) {
+      this.renameCustomGroup.emit({ groupId, name: trimmed });
+    }
+  }
+
+  protected cancelGroupRename(): void {
+    this.editingGroupId.set(null);
   }
 
   protected save(row: SessionRow, title: string, restoreFocus: boolean): void {
@@ -615,5 +834,142 @@ export class SessionList {
     }
     if (row.active) return `${base} bg-sidebar-accent text-sidebar-accent-foreground font-medium`;
     return `${base} text-foreground/80 hover:bg-sidebar-accent`;
+  }
+
+  protected canDragSession(row: SessionRow): boolean {
+    return this.customDragEnabled() && !row.archived;
+  }
+
+  protected isSessionDropTarget(groupKey: string): boolean {
+    return this.draggedSession() !== null && this.hoveredSessionDropGroupKey() === groupKey;
+  }
+
+  protected groupDropPosition(groupId: CustomGroupId): 'before' | 'after' | null {
+    const target = this.groupDropTarget();
+    if (target === null || target.groupId !== groupId) return null;
+    return target.position;
+  }
+
+  protected onSessionDragStart(event: DragEvent, row: SessionRow): void {
+    if (!this.canDragSession(row)) {
+      event.preventDefault();
+      return;
+    }
+    this.draggedSession.set(row);
+    this.draggedGroupId.set(null);
+    this.groupDropTarget.set(null);
+    if (event.dataTransfer !== null) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('application/x-spence-session', row.id);
+      event.dataTransfer.setData('text/plain', row.id);
+    }
+  }
+
+  protected onGroupSectionDragOver(event: DragEvent, group: SessionGroup<SessionRow>): void {
+    if (!this.customDragEnabled() || this.draggedSession() === null) return;
+    const groupKey = group.key ?? group.label;
+    if (group.customGroupId === undefined && groupKey !== 'ungrouped') return;
+    event.preventDefault();
+    if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'move';
+    if (this.hoveredSessionDropGroupKey() !== groupKey) {
+      this.hoveredSessionDropGroupKey.set(groupKey);
+    }
+  }
+
+  protected onGroupSectionDragLeave(event: DragEvent, groupKey: string): void {
+    if (this.hoveredSessionDropGroupKey() !== groupKey) return;
+    if (!this.isLeavingElement(event)) return;
+    this.hoveredSessionDropGroupKey.set(null);
+  }
+
+  protected onGroupSectionDrop(event: DragEvent, group: SessionGroup<SessionRow>): void {
+    const row = this.draggedSession();
+    if (!this.customDragEnabled() || row === null) return;
+    const groupKey = group.key ?? group.label;
+    if (group.customGroupId === undefined && groupKey !== 'ungrouped') return;
+    event.preventDefault();
+    const targetGroupId = group.customGroupId ?? null;
+    this.clearDragState();
+    if ((row.customGroupId ?? null) === targetGroupId) return;
+    this.dropSessionOnGroup.emit({ row, customGroupId: targetGroupId });
+  }
+
+  protected onGroupDragStart(event: DragEvent, groupId: CustomGroupId): void {
+    if (!this.customDragEnabled()) {
+      event.preventDefault();
+      return;
+    }
+    this.draggedGroupId.set(groupId);
+    this.draggedSession.set(null);
+    this.hoveredSessionDropGroupKey.set(null);
+    if (event.dataTransfer !== null) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('application/x-spence-custom-group', groupId);
+      event.dataTransfer.setData('text/plain', groupId);
+    }
+  }
+
+  protected onCustomGroupHeaderDragOver(event: DragEvent, targetGroupId: CustomGroupId): void {
+    const sourceId = this.draggedGroupId();
+    if (!this.customDragEnabled() || sourceId === null || sourceId === targetGroupId) return;
+    event.preventDefault();
+    if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'move';
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLElement)) return;
+    const rect = target.getBoundingClientRect();
+    const position: 'before' | 'after' =
+      event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    const current = this.groupDropTarget();
+    if (current?.groupId !== targetGroupId || current.position !== position) {
+      this.groupDropTarget.set({ groupId: targetGroupId, position });
+    }
+  }
+
+  protected onCustomGroupHeaderDragLeave(event: DragEvent, targetGroupId: CustomGroupId): void {
+    if (this.groupDropTarget()?.groupId !== targetGroupId) return;
+    if (!this.isLeavingElement(event)) return;
+    this.groupDropTarget.set(null);
+  }
+
+  private isLeavingElement(event: DragEvent): boolean {
+    const currentTarget = event.currentTarget;
+    const related = event.relatedTarget;
+    return !(
+      currentTarget instanceof Node &&
+      related instanceof Node &&
+      currentTarget.contains(related)
+    );
+  }
+
+  protected onCustomGroupHeaderDrop(event: DragEvent, targetGroupId: CustomGroupId): void {
+    const sourceId = this.draggedGroupId();
+    if (!this.customDragEnabled() || sourceId === null || sourceId === targetGroupId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = event.currentTarget;
+    const rect = target instanceof HTMLElement ? target.getBoundingClientRect() : null;
+    const position: 'before' | 'after' =
+      this.groupDropTarget()?.groupId === targetGroupId
+        ? (this.groupDropTarget()?.position ?? 'before')
+        : rect !== null && event.clientY >= rect.top + rect.height / 2
+          ? 'after'
+          : 'before';
+    this.clearDragState();
+
+    const currentIds = this.customGroups().map((g) => g.id);
+    const remaining = currentIds.filter((id) => id !== sourceId);
+    const targetIndex = remaining.indexOf(targetGroupId);
+    if (targetIndex < 0) return;
+    const insertAt = position === 'before' ? targetIndex : targetIndex + 1;
+    const nextIds = [...remaining.slice(0, insertAt), sourceId, ...remaining.slice(insertAt)];
+    if (nextIds.every((id, index) => id === currentIds[index])) return;
+    this.reorderCustomGroups.emit(nextIds);
+  }
+
+  protected clearDragState(): void {
+    this.draggedSession.set(null);
+    this.draggedGroupId.set(null);
+    this.hoveredSessionDropGroupKey.set(null);
+    this.groupDropTarget.set(null);
   }
 }
