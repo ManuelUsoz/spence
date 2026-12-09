@@ -1,4 +1,9 @@
-import type { ContextUsage, TurnCost, TurnUsage } from '../../../shared/sessions/sessions.rpc';
+import type {
+  ContextUsage,
+  ContextUsageReading,
+  TurnCost,
+  TurnUsage,
+} from '../../../shared/sessions/sessions.rpc';
 
 export interface ContextNudgeState {
   readonly percent: number;
@@ -181,4 +186,15 @@ export const formatTurnUsageDetail = (
     parts.push(formatCost(usage.cost, locale));
   }
   return parts.length > 0 ? parts.join(' · ') : null;
+};
+
+/** Compact formatted Context usage reading for Turn Receipts (`10.0k / 200.0k (5%)` or `12.5k tok`). */
+export const formatContextUsageReading = (reading: ContextUsageReading, locale: string): string => {
+  const used = formatCompactTokens(reading.used, locale);
+  if (reading.capacity !== undefined && reading.capacity > 0) {
+    const capacity = formatCompactTokens(reading.capacity, locale);
+    const pct = Math.round((reading.used / reading.capacity) * 100);
+    return `${used} / ${capacity} (${pct}%)`;
+  }
+  return `${used} tok`;
 };

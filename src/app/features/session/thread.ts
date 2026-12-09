@@ -27,6 +27,7 @@ import type {
   PullRequestPart,
   QuotePart,
   StepId,
+  TurnContextUsage,
   TurnId,
   TurnOutcome,
   TurnUsage,
@@ -56,6 +57,8 @@ export interface TurnWork {
   readonly plan: Plan | null;
   /** Agent-reported usage and cost for the finished Turn, when available. */
   readonly usage?: TurnUsage;
+  /** Comparable Context usage readings before and during the finished Turn, when available. */
+  readonly contextUsage?: TurnContextUsage;
 }
 
 /** A Notice or Compaction, in the thread after the Message that came before it. */
@@ -251,6 +254,7 @@ const foldWork = (work: TurnWork, item: TranscriptItem, at: number): TurnWork =>
         ...stopThinking(work, at),
         endedAt: at,
         ...(item.usage === undefined ? {} : { usage: item.usage }),
+        ...(item.contextUsage === undefined ? {} : { contextUsage: item.contextUsage }),
       };
     case 'TurnStarted':
     case 'PermissionRequest':

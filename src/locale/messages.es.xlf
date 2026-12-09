@@ -2825,6 +2825,14 @@
         <source>rejected</source>
         <target>rechazado</target>
       </trans-unit>
+      <trans-unit id="239358480178578963" datatype="html">
+        <source>Before Turn</source>
+        <target>Antes del turno</target>
+      </trans-unit>
+      <trans-unit id="5284976269066453310" datatype="html">
+        <source>Last reported during Turn</source>
+        <target>Último reporte durante el turno</target>
+      </trans-unit>
       <trans-unit id="1806261059571161280" datatype="html">
         <source>Thought <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</source>
         <target>Razonamiento <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</target>
