@@ -557,11 +557,43 @@ interface LiveSession {
     string,
     { readonly output: string; readonly truncated: boolean; readonly exitCode?: number }
   >;
-  /** Latest cumulative session cost reported via ACP `usage_update`. */
-  lastReportedCost: TurnCost | undefined;
+  /** Latest cumulative session cost reported via ACP `usage_update`, scoped to its ACP session. */
+  lastReportedCost: { readonly cost: TurnCost; readonly scopeId: string } | undefined;
+  /** True when the current ACP session started fresh (cumulative cost baseline is 0). */
+  costBaselineKnown: boolean;
   /** Cumulative session cost snapshot when the active Turn started. */
-  turnStartCost: TurnCost | undefined;
+  turnStartCost: { readonly cost: TurnCost; readonly scopeId: string } | undefined;
+  /** Snapshot of `costBaselineKnown` when the active Turn started. */
+  turnStartCostBaselineKnown: boolean;
+  /** True once a `usage_update` with a valid cost arrived during the active Turn. */
+  turnSawCostUpdate: boolean;
 }
+
+const deriveTurnCost = (session: LiveSession): TurnCost | undefined => {
+  if (!session.turnSawCostUpdate) return undefined;
+  const last = session.lastReportedCost;
+  const currentScopeId = session.acp?.sessionId;
+  if (last === undefined || currentScopeId === undefined || last.scopeId !== currentScopeId) {
+    return undefined;
+  }
+  const start = session.turnStartCost;
+  if (start === undefined) {
+    if (!session.turnStartCostBaselineKnown) return undefined;
+    return {
+      amount: Math.round(last.cost.amount * 1e6) / 1e6,
+      currency: last.cost.currency,
+    };
+  }
+  if (start.scopeId !== last.scopeId || start.cost.currency !== last.cost.currency) {
+    return undefined;
+  }
+  const delta = last.cost.amount - start.cost.amount;
+  if (delta < 0) return undefined;
+  return {
+    amount: Math.round(delta * 1e6) / 1e6,
+    currency: last.cost.currency,
+  };
+};
 
 const deriveLiveStatus = (
   session: LiveSession | undefined,
@@ -1137,7 +1169,10 @@ export const layerSessions = Layer.effect(
         liveActivityStepId: undefined,
         terminalBuffers: new Map(),
         lastReportedCost: undefined,
+        costBaselineKnown: false,
         turnStartCost: undefined,
+        turnStartCostBaselineKnown: false,
+        turnSawCostUpdate: false,
       };
       yield* browserService.setSessionDevice(meta.id, meta.deviceId);
       return session;
@@ -1710,6 +1745,8 @@ export const layerSessions = Layer.effect(
     const startTurnFold = (session: LiveSession, turnId: TurnId, cwd: string): TurnFold => {
       session.terminalBuffers.clear();
       session.turnStartCost = session.lastReportedCost;
+      session.turnStartCostBaselineKnown = session.costBaselineKnown;
+      session.turnSawCostUpdate = false;
       const fold = openTurn(turnId, cwd);
       session.running = fold;
       return fold;
@@ -2212,7 +2249,11 @@ export const layerSessions = Layer.effect(
           }
           if (event.update.sessionUpdate === 'usage_update') {
             const cost = toTurnCost(event.update.cost);
-            if (cost !== undefined) session.lastReportedCost = cost;
+            const scopeId = session.acp?.sessionId;
+            if (cost !== undefined && scopeId !== undefined) {
+              session.lastReportedCost = { cost, scopeId };
+              if (session.running !== undefined) session.turnSawCostUpdate = true;
+            }
             const mapped = toContextUsage(event.update);
             if (mapped === undefined) return;
             session.compactionReported = true;
@@ -2375,22 +2416,7 @@ export const layerSessions = Layer.effect(
               });
             }
             const promptUsage = Exit.isSuccess(event.result) ? event.result.value.usage : undefined;
-            const lastCost = session.lastReportedCost;
-            const startCost = session.turnStartCost;
-            let turnCost: TurnCost | undefined;
-            if (lastCost !== undefined) {
-              if (startCost === undefined) {
-                if (lastCost.amount > 0) turnCost = lastCost;
-              } else if (startCost.currency === lastCost.currency) {
-                const delta = lastCost.amount - startCost.amount;
-                if (delta > 0) {
-                  turnCost = {
-                    amount: Math.round(delta * 1e6) / 1e6,
-                    currency: lastCost.currency,
-                  };
-                }
-              }
-            }
+            const turnCost = deriveTurnCost(session);
             const usage = toTurnUsage(promptUsage, turnCost);
             return yield* endTurn(session, outcome, undefined, Effect.void, usage);
           }
@@ -2463,7 +2489,10 @@ export const layerSessions = Layer.effect(
       if (session.acp !== acp) return;
       session.acp = undefined;
       session.lastReportedCost = undefined;
+      session.costBaselineKnown = false;
       session.turnStartCost = undefined;
+      session.turnStartCostBaselineKnown = false;
+      session.turnSawCostUpdate = false;
       session.terminalBuffers.clear();
       const binding = delegationBindings.get(session.meta.id);
       if (binding?.acp === acp) {
@@ -2624,6 +2653,13 @@ export const layerSessions = Layer.effect(
       session.config = opened.session.configOptions;
       yield* applyPermissionMode(session, opened.session);
       session.acp = opened.session;
+      session.lastReportedCost = undefined;
+      session.turnStartCost = undefined;
+      session.turnSawCostUpdate = false;
+      // A fresh ACP session starts at cumulative cost 0; a resumed session has an unknown prior baseline
+      // until an explicit `usage_update` with cost brackets a Turn.
+      session.costBaselineKnown = !session.prompted || reason !== undefined;
+      session.turnStartCostBaselineKnown = session.costBaselineKnown;
       session.steeringSupported =
         session.agent.nativeSteering === true || opened.manager.steeringSupported;
       yield* Effect.forkIn(read(session, opened.session), scope);
@@ -5965,7 +6001,10 @@ export const layerSessions = Layer.effect(
       }
       yield* browserService.setSessionDevice(id, sessionDeviceId(session));
       session.lastReportedCost = undefined;
+      session.costBaselineKnown = false;
       session.turnStartCost = undefined;
+      session.turnStartCostBaselineKnown = false;
+      session.turnSawCostUpdate = false;
       yield* setState(session, { contextUsage: { _tag: 'unavailable' }, memoryLost: false });
       yield* lifetime.replace(id, openAcp(session, 'cleared')).pipe(
         Effect.mapError((error) => unavailable(error).error),
@@ -7803,7 +7842,10 @@ export const layerSessions = Layer.effect(
         session.meta = yield* store.get(id).pipe(Effect.orDie);
         session.prompted = truncated.events.length > 0;
         session.lastReportedCost = undefined;
+        session.costBaselineKnown = false;
         session.turnStartCost = undefined;
+        session.turnStartCostBaselineKnown = false;
+        session.turnSawCostUpdate = false;
 
         const fold = yield* store.statusFold(id).pipe(Effect.orDie);
         const { lastTurn: _dropLastTurn, ...restState } = session.state;

@@ -459,4 +459,152 @@ describe('SessionView context management & chat polish', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-testid="thread-find-bar"]')).toBeNull();
   });
+
+  it('shows Receipt elapsed time (including Permission waits), verified zeroes, partial failed/cancelled Usage, and legacy Turns', async () => {
+    const t0 = now;
+    const t15 = Timestamp.make(t0 + 15_000);
+    const t20 = Timestamp.make(t0 + 20_000);
+    const t25 = Timestamp.make(t0 + 25_000);
+    const turn3 = TurnId.make('turn-ctx-3');
+
+    const fixture = mount({
+      events: [
+        // Turn 1: includes a Permission wait (t0 -> t15 = 15s) and verified zero Usage fields
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: t0,
+            item: { _tag: 'TurnStarted', turnId: turn1, permissionMode: 'ask' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: t0,
+            item: {
+              _tag: 'Message',
+              id: msg1,
+              turnId: turn1,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'Run check' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 4,
+            at: t15,
+            item: {
+              _tag: 'Message',
+              id: msg2,
+              turnId: turn1,
+              role: 'agent',
+              parts: [{ _tag: 'text', text: 'Done' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 5,
+            at: t15,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn1,
+              outcome: { _tag: 'done' },
+              usage: {
+                inputTokens: 0,
+                outputTokens: 0,
+                cachedTokens: 0,
+                totalTokens: 0,
+                cost: { amount: 0, currency: 'USD' },
+              },
+            },
+          },
+        },
+        // Turn 2: failed Turn with partial cost-only Usage
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 6,
+            at: t20,
+            item: { _tag: 'TurnStarted', turnId: turn2, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 7,
+            at: t20,
+            item: {
+              _tag: 'Message',
+              id: msg3,
+              turnId: turn2,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'Retry' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 8,
+            at: t25,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn2,
+              outcome: { _tag: 'failed', reason: 'agentError', detail: 'boom' },
+              usage: { cost: { amount: 0.02, currency: 'USD' } },
+            },
+          },
+        },
+        // Turn 3: legacy Turn without usage
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 9,
+            at: t25,
+            item: { _tag: 'TurnStarted', turnId: turn3, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 10,
+            at: Timestamp.make(t25 + 3_000),
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn3,
+              outcome: { _tag: 'done' },
+            },
+          },
+        },
+      ],
+    });
+    await flush(fixture);
+
+    const summaries = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('[data-testid="receipt-summary"]'),
+    );
+    expect(summaries).toHaveLength(3);
+    expect(summaries[0]?.textContent).toContain('00:15');
+    expect(summaries[0]?.textContent).toContain('0 tok');
+    expect(summaries[0]?.textContent).toContain('$0.00');
+
+    expect(summaries[1]?.textContent).toContain('00:05');
+    expect(summaries[1]?.textContent).toContain('$0.02');
+
+    expect(summaries[2]?.textContent).toContain('00:03');
+    expect(summaries[2]?.textContent).not.toContain('tok');
+    expect(summaries[2]?.textContent).not.toContain('$');
+
+    // Expanding Turn 1 receipt shows verified zeroes in detail
+    summaries[0]?.click();
+    fixture.detectChanges();
+    const details = fixture.nativeElement.querySelectorAll('[data-testid="receipt-usage-detail"]');
+    expect(details[0]?.textContent?.trim()).toBe('0 in · 0 out · 0 cached · $0.00');
+  });
 });

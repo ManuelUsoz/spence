@@ -96,5 +96,37 @@ describe('context-budget', () => {
       '1,200 in · 300 out · 400 cached · 150 thought · $0.0045',
     );
     expect(formatTurnUsageSummary(undefined, 'en-US')).toBeNull();
+    expect(formatTurnUsageDetail(undefined, 'en-US')).toBeNull();
+  });
+
+  it('shows verified zeroes and independent partial TurnUsage fields', () => {
+    const zeros = {
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedTokens: 0,
+      thoughtTokens: 0,
+      totalTokens: 0,
+      cost: { amount: 0, currency: 'USD' },
+    };
+    expect(formatTurnUsageSummary(zeros, 'en-US')).toBe('0 tok · $0.00');
+    expect(formatTurnUsageDetail(zeros, 'en-US')).toBe(
+      '0 in · 0 out · 0 cached · 0 thought · $0.00',
+    );
+
+    expect(formatTurnUsageSummary({ cachedTokens: 400 }, 'en-US')).toBe('400 cached');
+    expect(formatTurnUsageDetail({ cachedTokens: 400 }, 'en-US')).toBe('400 cached');
+
+    expect(formatTurnUsageSummary({ cost: { amount: 0.02, currency: 'USD' } }, 'en-US')).toBe(
+      '$0.02',
+    );
+    expect(formatTurnUsageDetail({ cost: { amount: 0.02, currency: 'USD' } }, 'en-US')).toBe(
+      '$0.02',
+    );
+
+    expect(formatTurnUsageSummary({ inputTokens: 500 }, 'en-US')).toBe('500 tok');
+    expect(formatTurnUsageDetail({ inputTokens: 500 }, 'en-US')).toBe('500 in');
+
+    expect(formatTurnUsageSummary({}, 'en-US')).toBeNull();
+    expect(formatTurnUsageDetail({}, 'en-US')).toBeNull();
   });
 });
