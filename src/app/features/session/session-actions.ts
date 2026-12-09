@@ -81,6 +81,13 @@ export const sessionActions = (input: SessionActionsInput): ReadonlyArray<Sessio
       disabled: busy !== null || status === undefined,
       ...(busy === null ? {} : { reason: busy }),
     },
+    {
+      id: 'handoff-project',
+      operation: 'Hand off to Project',
+      label: $localize`Hand off to another Project…`,
+      disabled: busy !== null || status === undefined,
+      ...(busy === null ? {} : { reason: busy }),
+    },
   ];
 };
 

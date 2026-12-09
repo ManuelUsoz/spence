@@ -13,6 +13,7 @@ import { HlmButtonImports } from '@ui/button';
 import { HlmSelectImports } from '@ui/select';
 import { HlmTextareaImports } from '@ui/textarea';
 import type { AgentId } from '../../../shared/agents/agents.rpc';
+import type { Project, ProjectId } from '../../../shared/projects/projects.rpc';
 import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import type {
   CancelGrace,
@@ -23,8 +24,10 @@ import type {
   HandoffSourceEndpoint,
   SessionId,
 } from '../../../shared/sessions/sessions.rpc';
+import type { ProjectWorktreeEntry } from '../../../shared/worktrees/worktrees.rpc';
 import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
+import { Keymap } from '../../core/keymap';
 
 export type HandoffPhase = 'preparing' | 'review' | 'starting' | 'failed' | 'success';
 
@@ -55,12 +58,24 @@ const revalidateHandoff = Effect.fnUntraced(function* (input: {
   return yield* api['Session.revalidateHandoff'](input);
 });
 
+const listProjects = Effect.fnUntraced(function* () {
+  const api = yield* DesktopApi;
+  return yield* api['Projects.list']();
+});
+
+const listProjectWorktrees = Effect.fnUntraced(function* (projectId: ProjectId) {
+  const api = yield* DesktopApi;
+  return yield* api['Worktrees.listProject']({ projectId });
+});
+
 const executeHandoff = Effect.fnUntraced(function* (input: {
   readonly sessionId: SessionId;
   readonly kind: HandoffKind;
   readonly endpoint: HandoffSourceEndpoint;
   readonly targetAgentId: AgentId;
   readonly targetModel?: string;
+  readonly targetProjectId?: ProjectId;
+  readonly targetCwd?: string;
   readonly summary: string;
   readonly selectedImageIds: ReadonlyArray<string>;
   readonly allowEndpointAdvance?: boolean;
@@ -113,15 +128,26 @@ const stopHandoffAgent = Effect.fnUntraced(function* (sessionId: SessionId, forc
                   <span i18n>Prepare summary handoff</span>
                 }
                 @case ('fork') {
-                  <span i18n>Fork Session</span>
+                  @if (isCrossProject()) {
+                    <span i18n>Hand off to Project</span>
+                  } @else {
+                    <span i18n>Fork Session</span>
+                  }
                 }
               }
             </h2>
             <p class="text-muted-foreground mt-1 text-sm">
               @if (kind() === 'fork') {
-                <span i18n
-                  >Start a linked Session in the same Project from a reviewed summary.</span
-                >
+                @if (isCrossProject()) {
+                  <span i18n
+                    >Start a linked Session in {{ selectedProjectName() }} from a reviewed
+                    summary.</span
+                  >
+                } @else {
+                  <span i18n
+                    >Start a linked Session in the same Project from a reviewed summary.</span
+                  >
+                }
               } @else {
                 <span i18n
                   >Keep this Session and Transcript. Give the incoming context a reviewed
@@ -160,6 +186,60 @@ const stopHandoffAgent = Effect.fnUntraced(function* (sessionId: SessionId, forc
             <button hlmBtn type="button" (click)="loadPreparation()" i18n>Try again</button>
           </div>
         } @else if (preparation(); as prep) {
+          @if (kind() === 'fork' && projects().length > 0) {
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="flex min-w-0 flex-col gap-1 text-sm">
+                <label for="handoff-project" class="font-medium" i18n>Destination Project</label>
+                <hlm-select
+                  data-testid="handoff-project-select"
+                  [value]="selectedProjectId() ?? ''"
+                  [disabled]="phase() === 'starting'"
+                  (valueChange)="onProjectChange($event)"
+                >
+                  <hlm-select-trigger buttonId="handoff-project" class="w-full min-w-0">
+                    <span class="truncate" [attr.title]="selectedProjectName()">{{
+                      selectedProjectName()
+                    }}</span>
+                  </hlm-select-trigger>
+                  <hlm-select-content *hlmSelectPortal>
+                    @for (project of projects(); track project.id) {
+                      <hlm-select-item [value]="project.id" [attr.data-value]="project.id">
+                        <span class="truncate">{{ project.name }}</span>
+                      </hlm-select-item>
+                    }
+                  </hlm-select-content>
+                </hlm-select>
+              </div>
+
+              @if (projectWorktrees().length > 1) {
+                <div class="flex min-w-0 flex-col gap-1 text-sm">
+                  <label for="handoff-worktree" class="font-medium" i18n>Worktree</label>
+                  <hlm-select
+                    data-testid="handoff-worktree-select"
+                    [value]="selectedWorktreeCwd() ?? ''"
+                    [disabled]="phase() === 'starting'"
+                    (valueChange)="onWorktreeChange($event)"
+                  >
+                    <hlm-select-trigger buttonId="handoff-worktree" class="w-full min-w-0">
+                      <span
+                        class="truncate font-mono text-xs"
+                        [attr.title]="selectedWorktreeLabel()"
+                        >{{ selectedWorktreeLabel() }}</span
+                      >
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      @for (wt of projectWorktrees(); track wt.path) {
+                        <hlm-select-item [value]="wt.path" [attr.data-value]="wt.path">
+                          <span class="truncate font-mono text-xs">{{ worktreeLabel(wt) }}</span>
+                        </hlm-select-item>
+                      }
+                    </hlm-select-content>
+                  </hlm-select>
+                </div>
+              }
+            </div>
+          }
+
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="flex flex-col gap-1 text-sm">
               <label for="handoff-agent" class="font-medium" i18n>Destination Agent</label>
@@ -502,7 +582,11 @@ const stopHandoffAgent = Effect.fnUntraced(function* (sessionId: SessionId, forc
               @if (phase() === 'failed') {
                 <span i18n>Retry handoff</span>
               } @else if (kind() === 'fork') {
-                <span i18n>Create Fork</span>
+                @if (isCrossProject()) {
+                  <span i18n>Hand off</span>
+                } @else {
+                  <span i18n>Create Fork</span>
+                }
               } @else {
                 <span i18n>Confirm handoff</span>
               }
@@ -515,22 +599,34 @@ const stopHandoffAgent = Effect.fnUntraced(function* (sessionId: SessionId, forc
 })
 export class HandoffDialog {
   private readonly runtime = inject(EffectRuntime);
+  private readonly keymap = inject(Keymap);
 
   readonly sessionId = input.required<SessionId>();
   readonly kind = input.required<HandoffKind>();
   readonly targetAgentId = input<AgentId | undefined>(undefined);
   readonly targetModel = input<string | undefined>(undefined);
+  readonly currentProjectId = input<ProjectId | null>(null);
+  readonly preferOtherProject = input(false);
   readonly cancelGrace = input<CancelGrace | undefined>(undefined);
   readonly attempts = input<ReadonlyArray<HandoffAttempt>>([]);
 
   readonly closed = output<void>();
-  readonly committed = output<{ readonly contextId: string; readonly forkSessionId?: SessionId }>();
+  readonly committed = output<{
+    readonly contextId: string;
+    readonly forkSessionId?: SessionId;
+    readonly forkProjectId?: ProjectId;
+  }>();
   readonly attemptRecorded = output<HandoffAttempt>();
 
   protected readonly phase = signal<HandoffPhase>('preparing');
   protected readonly preparation = signal<HandoffPreparation | null>(null);
   protected readonly prepareError = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
+
+  protected readonly projects = signal<ReadonlyArray<Project>>([]);
+  protected readonly selectedProjectId = signal<ProjectId | null>(null);
+  protected readonly projectWorktrees = signal<ReadonlyArray<ProjectWorktreeEntry>>([]);
+  protected readonly selectedWorktreeCwd = signal<string | undefined>(undefined);
 
   protected readonly selectedAgentId = signal<AgentId | undefined>(undefined);
   protected readonly selectedModel = signal<string | undefined>(undefined);
@@ -572,7 +668,34 @@ export class HandoffDialog {
     return true;
   });
 
+  protected readonly isCrossProject = computed(() => {
+    const selected = this.selectedProjectId();
+    const current = this.currentProjectId();
+    return this.kind() === 'fork' && selected !== null && current !== null && selected !== current;
+  });
+
+  protected readonly selectedProjectName = computed(() => {
+    const id = this.selectedProjectId();
+    return this.projects().find((p) => p.id === id)?.name ?? '';
+  });
+
+  protected readonly selectedWorktreeLabel = computed(() => {
+    const cwd = this.selectedWorktreeCwd();
+    const found = this.projectWorktrees().find((wt) => wt.path === cwd);
+    if (found !== undefined) return this.worktreeLabel(found);
+    const primary = this.projectWorktrees().find((wt) => wt.isPrimary);
+    return primary !== undefined ? this.worktreeLabel(primary) : '';
+  });
+
   constructor() {
+    effect((onCleanup) => {
+      const release = this.keymap.pushModal({
+        onEscape: () => {
+          if (this.phase() !== 'starting') this.closed.emit();
+        },
+      });
+      onCleanup(release);
+    });
     effect(() => {
       this.sessionId();
       this.kind();
@@ -580,6 +703,73 @@ export class HandoffDialog {
       this.targetModel();
       void this.loadPreparation();
     });
+    effect(() => {
+      if (this.kind() === 'fork') {
+        void this.loadProjects();
+      } else {
+        this.projects.set([]);
+        this.selectedProjectId.set(null);
+        this.projectWorktrees.set([]);
+        this.selectedWorktreeCwd.set(undefined);
+      }
+    });
+    effect(() => {
+      const projectId = this.selectedProjectId();
+      if (this.kind() === 'fork' && projectId !== null) {
+        void this.loadWorktrees(projectId);
+      } else {
+        this.projectWorktrees.set([]);
+        this.selectedWorktreeCwd.set(undefined);
+      }
+    });
+  }
+
+  private async loadProjects(): Promise<void> {
+    const exit = await this.runtime.run(listProjects());
+    if (Exit.isFailure(exit)) return;
+    const list = exit.value;
+    this.projects.set(list);
+    const current = this.currentProjectId();
+    if (this.preferOtherProject()) {
+      const other = list.find((p) => p.id !== current);
+      if (other !== undefined) {
+        this.selectedProjectId.set(other.id);
+        return;
+      }
+    }
+    const matching = current !== null ? list.find((p) => p.id === current) : undefined;
+    this.selectedProjectId.set(matching?.id ?? list[0]?.id ?? null);
+  }
+
+  private async loadWorktrees(projectId: ProjectId): Promise<void> {
+    const exit = await this.runtime.run(listProjectWorktrees(projectId));
+    if (Exit.isFailure(exit) || exit.value._tag !== 'Available') {
+      this.projectWorktrees.set([]);
+      this.selectedWorktreeCwd.set(undefined);
+      return;
+    }
+    const entries = exit.value.entries.filter((e) => !e.missing);
+    this.projectWorktrees.set(entries);
+    const primary = entries.find((e) => e.isPrimary) ?? entries[0];
+    this.selectedWorktreeCwd.set(primary?.path);
+  }
+
+  protected worktreeLabel(wt: ProjectWorktreeEntry): string {
+    const label = wt.branch ?? wt.folderName;
+    return wt.isPrimary ? `${label} (main)` : label;
+  }
+
+  protected onProjectChange(value: unknown): void {
+    if (typeof value !== 'string' || value === '') return;
+    const found = this.projects().find((p) => p.id === value);
+    if (found === undefined) return;
+    this.selectedProjectId.set(found.id);
+    this.selectedWorktreeCwd.set(undefined);
+  }
+
+  protected onWorktreeChange(value: unknown): void {
+    if (typeof value !== 'string') return;
+    this.selectedWorktreeCwd.set(value === '' ? undefined : value);
   }
 
   protected async loadPreparation(): Promise<void> {
@@ -693,6 +883,9 @@ export class HandoffDialog {
     }
 
     this.phase.set('starting');
+    const targetProjectId =
+      this.kind() === 'fork' ? (this.selectedProjectId() ?? undefined) : undefined;
+    const targetCwd = this.kind() === 'fork' ? this.selectedWorktreeCwd() : undefined;
     const execExit = await this.runtime.run(
       executeHandoff({
         sessionId: this.sessionId(),
@@ -700,6 +893,8 @@ export class HandoffDialog {
         endpoint: reval.currentEndpoint,
         targetAgentId,
         ...(this.selectedModel() === undefined ? {} : { targetModel: this.selectedModel() }),
+        ...(targetProjectId === undefined ? {} : { targetProjectId }),
+        ...(targetCwd === undefined ? {} : { targetCwd }),
         summary: this.summary(),
         selectedImageIds: this.selectedImageIds(),
         allowEndpointAdvance: this.endpointAccepted() || reval.endpointAdvanced,
@@ -716,6 +911,7 @@ export class HandoffDialog {
       this.committed.emit({
         contextId: result.contextId,
         ...(result.forkSessionId === undefined ? {} : { forkSessionId: result.forkSessionId }),
+        ...(result.forkProjectId === undefined ? {} : { forkProjectId: result.forkProjectId }),
       });
       return;
     }

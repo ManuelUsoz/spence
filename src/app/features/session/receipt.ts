@@ -1,4 +1,4 @@
-import { DiffPatch, type DiffHunk } from '@ui/diff';
+import { DiffPatch, type DiffHunk, type DiffLineAnchor } from '@ui/diff';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,6 +13,11 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { HlmButtonImports } from '@ui/button';
 import { HlmTraceImports } from '@ui/trace';
 import { formatTurnUsageDetail, formatTurnUsageSummary } from './context-budget';
+import {
+  commentsForFile,
+  type InlineReviewComment,
+  type InlineReviewCommentDraft,
+} from './diff-review';
 import { StepDetails } from './step-details';
 import {
   changedFiles,
@@ -104,14 +109,53 @@ type StepItem = TurnWork['steps'][number];
               <span class="tabular-nums text-muted-foreground">
                 +{{ file.stats.added }} −{{ file.stats.removed }}
               </span>
+              @if (commentCountFor(file.path) > 0) {
+                <span
+                  class="bg-primary/15 text-primary shrink-0 rounded-full px-1.5 font-sans text-[11px] whitespace-nowrap tabular-nums"
+                  data-testid="receipt-file-comment-count"
+                >
+                  {{ commentCountFor(file.path) }}
+                </span>
+              }
             </button>
           }
         </div>
       }
 
       @if (selectedFile(); as path) {
-        <div data-testid="file-diff">
-          <app-diff-patch [hunks]="diffFor(path)" />
+        <div class="flex flex-col gap-2" data-testid="file-diff">
+          <app-diff-patch
+            [hunks]="diffFor(path)"
+            [commentable]="true"
+            [comments]="commentsForSelectedFile()"
+            (commentAdded)="onDiffCommentAdded(path, $event)"
+            (commentRemoved)="reviewCommentRemoved.emit($event)"
+          />
+          @if (receiptCommentCount() > 0) {
+            <div
+              class="border-border/60 bg-tray/70 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+              data-testid="receipt-review-bar"
+            >
+              <span class="text-muted-foreground tabular-nums" i18n>
+                {receiptCommentCount(), plural,
+                  =1 {1 review comment}
+                  other {{{ receiptCommentCount() }} review comments}
+                }
+              </span>
+              <button
+                hlmBtn
+                type="button"
+                variant="secondary"
+                size="sm"
+                class="h-6 px-2.5 text-xs font-normal"
+                data-testid="receipt-send-review"
+                (click)="insertReviewComments.emit()"
+                i18n
+              >
+                Add to Composer
+              </button>
+            </div>
+          }
         </div>
       }
 
@@ -220,7 +264,11 @@ type StepItem = TurnWork['steps'][number];
 export class Receipt {
   readonly work = input.required<TurnWork>();
   readonly permissions = input.required<ReadonlyArray<ThreadPermission>>();
+  readonly reviewComments = input<ReadonlyArray<InlineReviewComment>>([]);
   readonly openFlow = output<void>();
+  readonly reviewCommentAdded = output<InlineReviewCommentDraft>();
+  readonly reviewCommentRemoved = output<string>();
+  readonly insertReviewComments = output<void>();
   private readonly locale = inject(LOCALE_ID);
   protected readonly expanded = signal(false);
 
@@ -258,6 +306,34 @@ export class Receipt {
       return { path: file.path, name, stats: diffStats(file.diff.before, file.diff.after) };
     }),
   );
+
+  protected readonly commentsForSelectedFile = computed(() => {
+    const path = this.selectedFile();
+    return path === null ? [] : commentsForFile(this.reviewComments(), path);
+  });
+
+  protected readonly receiptCommentCount = computed(() => {
+    const paths = new Set(this.files().map((file) => file.path));
+    return this.reviewComments().filter((comment) => paths.has(comment.path)).length;
+  });
+
+  protected commentCountFor(path: string): number {
+    return this.reviewComments().filter((comment) => comment.path === path).length;
+  }
+
+  protected onDiffCommentAdded(
+    path: string,
+    event: { readonly anchor: DiffLineAnchor; readonly body: string },
+  ): void {
+    this.reviewCommentAdded.emit({
+      path,
+      side: event.anchor.side,
+      line: event.anchor.line,
+      lineKind: event.anchor.kind,
+      lineText: event.anchor.text,
+      body: event.body,
+    });
+  }
 
   protected readonly totalTime = computed(() => {
     const work = this.work();

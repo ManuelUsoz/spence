@@ -22,6 +22,7 @@ describe('sessionActions', () => {
       'coordinate',
       'divide-and-conquer',
       'switch-agent',
+      'handoff-project',
     ]);
     expect(actions.every((action) => !action.disabled)).toBe(true);
     expect(actions.map((action) => action.command)).toEqual([
@@ -29,6 +30,7 @@ describe('sessionActions', () => {
       '/clear',
       '/coordinate',
       '/divide-and-conquer',
+      undefined,
       undefined,
     ]);
   });

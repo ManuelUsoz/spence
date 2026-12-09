@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
-import { DiffPatch } from '@ui/diff';
+import { DiffPatch, type DiffLineAnchor } from '@ui/diff';
+import {
+  commentsForFile,
+  type InlineReviewComment,
+  type InlineReviewCommentDraft,
+} from './diff-review';
 import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from './thread';
 
 /**
@@ -34,6 +39,20 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
           }
         </div>
         <div class="flex shrink-0 items-center gap-1">
+          @if (reviewComments().length > 0) {
+            <button
+              hlmBtn
+              type="button"
+              variant="secondary"
+              size="sm"
+              class="h-6 px-2 text-xs font-normal tabular-nums"
+              data-testid="live-diff-send-review"
+              (click)="insertReviewComments.emit()"
+              i18n
+            >
+              Add review ({{ reviewComments().length }})
+            </button>
+          }
           <button
             hlmBtn
             type="button"
@@ -114,13 +133,27 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
                 +{{ stats.added }} −{{ stats.removed }}
               </span>
             }
+            @if (commentCountFor(file.path) > 0) {
+              <span
+                class="bg-primary/15 text-primary shrink-0 rounded-full px-1.5 font-sans text-[11px] whitespace-nowrap tabular-nums"
+                data-testid="live-diff-file-comment-count"
+              >
+                {{ commentCountFor(file.path) }}
+              </span>
+            }
           </button>
         }
       </div>
 
       @if (activeHunks(); as hunks) {
         <div class="max-h-72 overflow-auto p-2" data-testid="live-diff-patch">
-          <app-diff-patch [hunks]="hunks" />
+          <app-diff-patch
+            [hunks]="hunks"
+            [commentable]="true"
+            [comments]="commentsForActiveFile()"
+            (commentAdded)="onDiffCommentAdded($event)"
+            (commentRemoved)="reviewCommentRemoved.emit($event)"
+          />
         </div>
       }
     </section>
@@ -130,8 +163,12 @@ export class LiveDiffPanel {
   readonly work = input.required<TurnWork>();
   readonly running = input<boolean>(true);
   readonly steeringSupported = input<boolean>(false);
+  readonly reviewComments = input<ReadonlyArray<InlineReviewComment>>([]);
   readonly closed = output<void>();
   readonly steer = output<void>();
+  readonly reviewCommentAdded = output<InlineReviewCommentDraft>();
+  readonly reviewCommentRemoved = output<string>();
+  readonly insertReviewComments = output<void>();
 
   protected readonly autoFollow = signal(true);
   private readonly manualFilePath = signal<string | null>(null);
@@ -171,6 +208,31 @@ export class LiveDiffPanel {
     const entry = this.files().find((file) => file.path === path);
     return entry?.diff ? hunksForDiff(entry.diff) : null;
   });
+
+  protected readonly commentsForActiveFile = computed(() => {
+    const path = this.activeFilePath();
+    return path === null ? [] : commentsForFile(this.reviewComments(), path);
+  });
+
+  protected commentCountFor(path: string): number {
+    return this.reviewComments().filter((comment) => comment.path === path).length;
+  }
+
+  protected onDiffCommentAdded(event: {
+    readonly anchor: DiffLineAnchor;
+    readonly body: string;
+  }): void {
+    const path = this.activeFilePath();
+    if (path === null) return;
+    this.reviewCommentAdded.emit({
+      path,
+      side: event.anchor.side,
+      line: event.anchor.line,
+      lineKind: event.anchor.kind,
+      lineText: event.anchor.text,
+      body: event.body,
+    });
+  }
 
   protected selectFile(path: string): void {
     this.manualFilePath.set(path);
