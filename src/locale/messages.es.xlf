@@ -3846,6 +3846,10 @@
         <source>Flat</source>
         <target state="translated">Plana</target>
       </trans-unit>
+      <trans-unit id="5611592591303869712" datatype="html">
+        <source>Status</source>
+        <target state="translated">Estado</target>
+      </trans-unit>
       <trans-unit id="9034228173385934220" datatype="html">
         <source>Default in Settings…</source>
         <target state="translated">Valor predeterminado en Ajustes…</target>
@@ -4417,6 +4421,21 @@
         <source>Earlier</source>
         <target>Anteriores</target>
       </trans-unit>
+      <trans-unit id="9081463435738465430" datatype="html">
+        <source>Blocked</source>
+        <target state="translated">Bloqueadas</target>
+        <note priority="1" from="description">sidebar status group</note>
+      </trans-unit>
+      <trans-unit id="1519954996184640001" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+        <note priority="1" from="description">sidebar status group</note>
+      </trans-unit>
+      <trans-unit id="7172821451196469931" datatype="html">
+        <source>(missing)</source>
+        <target state="translated">(faltante)</target>
+        <note priority="1" from="description">missing worktree marker</note>
+      </trans-unit>
       <trans-unit id="6052766076365105714" datatype="html">
         <source>now</source>
         <target>un momento</target>
@@ -4976,6 +4995,18 @@
       <trans-unit id="8369118534205601283" datatype="html">
         <source> Flat </source>
         <target state="translated"> Plana </target>
+      </trans-unit>
+      <trans-unit id="7598140067120478725" datatype="html">
+        <source> Worktree </source>
+        <target state="translated"> Worktree </target>
+      </trans-unit>
+      <trans-unit id="3921936630482954781" datatype="html">
+        <source> Agent </source>
+        <target state="translated"> Agente </target>
+      </trans-unit>
+      <trans-unit id="4282587102956396340" datatype="html">
+        <source> Status </source>
+        <target state="translated"> Estado </target>
       </trans-unit>
       <trans-unit id="4638444845398798751" datatype="html">
         <source>Notify me about background Sessions</source>
@@ -5589,10 +5620,6 @@
         <source> Auto-run on open </source>
         <target state="translated"> Ejecutar automáticamente al abrir </target>
       </trans-unit>
-      <trans-unit id="3921936630482954781" datatype="html">
-        <source> Agent </source>
-        <target state="translated"> Agente </target>
-      </trans-unit>
       <trans-unit id="2623200237597663006" datatype="html">
         <source> Effort </source>
         <target state="translated"> Esfuerzo </target>
@@ -6048,10 +6075,6 @@
       <trans-unit id="191385435298290716" datatype="html">
         <source>No subscription quota</source>
         <target state="translated">Sin cuota de suscripción</target>
-      </trans-unit>
-      <trans-unit id="1519954996184640001" datatype="html">
-        <source>Error</source>
-        <target>Error</target>
       </trans-unit>
       <trans-unit id="3888367889753042684" datatype="html">
         <source>No Agents available</source>

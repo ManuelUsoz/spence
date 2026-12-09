@@ -212,6 +212,15 @@ const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
                     @case ('flat') {
                       <span i18n>Flat</span>
                     }
+                    @case ('worktree') {
+                      <span i18n>Worktree</span>
+                    }
+                    @case ('agent') {
+                      <span i18n>Agent</span>
+                    }
+                    @case ('status') {
+                      <span i18n>Status</span>
+                    }
                     @default {
                       <span>{{ inheritedGroupingLabel() }}</span>
                     }
@@ -226,6 +235,15 @@ const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
                   >
                   <hlm-select-item value="flat" data-testid="project-grouping-flat" i18n
                     >Flat</hlm-select-item
+                  >
+                  <hlm-select-item value="worktree" data-testid="project-grouping-worktree" i18n
+                    >Worktree</hlm-select-item
+                  >
+                  <hlm-select-item value="agent" data-testid="project-grouping-agent" i18n
+                    >Agent</hlm-select-item
+                  >
+                  <hlm-select-item value="status" data-testid="project-grouping-status" i18n
+                    >Status</hlm-select-item
                   >
                 </hlm-select-content>
               </hlm-select>
@@ -926,7 +944,22 @@ export class SettingsProjects {
 
   protected inheritedGroupingLabel(): string {
     const mode = this.store?.loaded()?.settings.sidebarGrouping ?? DEFAULT_SIDEBAR_GROUPING;
-    const label = mode === 'flat' ? $localize`Flat` : $localize`Time`;
+    const label = (() => {
+      switch (mode) {
+        case 'time':
+          return $localize`Time`;
+        case 'flat':
+          return $localize`Flat`;
+        case 'worktree':
+          return $localize`Worktree`;
+        case 'agent':
+          return $localize`Agent`;
+        case 'status':
+          return $localize`Status`;
+        case 'custom':
+          return $localize`Custom`;
+      }
+    })();
     return $localize`Default (${label}:mode:)`;
   }
 
