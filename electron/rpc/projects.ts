@@ -40,6 +40,8 @@ export const layerProjectsHandlersWith = ProjectsOnDeviceRpcs.toLayer({
     Projects.use((projects) => projects.renameCustomGroup(id, groupId, name)),
   'Projects.deleteCustomGroup': ({ id, groupId }) =>
     Projects.use((projects) => projects.deleteCustomGroup(id, groupId)),
+  'Projects.reorderCustomGroups': ({ id, groupIds }) =>
+    Projects.use((projects) => projects.reorderCustomGroups(id, groupIds)),
 });
 
 export const layerProjectsHandlers = layerProjectsHandlersWith.pipe(

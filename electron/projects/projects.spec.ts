@@ -4,7 +4,7 @@ import { TestClock } from 'effect/testing';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { CustomGroupId, ProjectId } from '../../src/shared/projects/projects.rpc';
 import { layerStore } from '../store/store';
 import { FolderPicker, Folders } from './folders';
 import { layerProjects, Projects } from './projects';
@@ -484,6 +484,50 @@ describe('Projects', () => {
           p.deleteCustomGroup(added.id, second.group.id),
         );
         expect(afterDeleteAll.settings.customGroups).toBeUndefined();
+      }),
+    ),
+  );
+
+  it.effect('reorders custom groups, persists order, and validates the permutation', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const added = yield* addFolder(world, '/work/app');
+        if (added === null) return expect.unreachable();
+
+        const first = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Alpha'));
+        const second = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Beta'));
+        const third = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Gamma'));
+
+        const reordered = yield* Projects.use((p) =>
+          p.reorderCustomGroups(added.id, [third.group.id, first.group.id, second.group.id]),
+        );
+        expect(reordered.settings.customGroups).toEqual([third.group, first.group, second.group]);
+
+        const [listed] = yield* Projects.use((p) => p.list);
+        expect(listed?.settings.customGroups).toEqual([third.group, first.group, second.group]);
+
+        const missing = yield* Effect.flip(
+          Projects.use((p) => p.reorderCustomGroups(added.id, [third.group.id, first.group.id])),
+        );
+        expect(missing.reason).toBe('InvalidCustomGroupOrder');
+
+        const duplicate = yield* Effect.flip(
+          Projects.use((p) =>
+            p.reorderCustomGroups(added.id, [third.group.id, third.group.id, second.group.id]),
+          ),
+        );
+        expect(duplicate.reason).toBe('InvalidCustomGroupOrder');
+
+        const unknown = yield* Effect.flip(
+          Projects.use((p) =>
+            p.reorderCustomGroups(added.id, [
+              third.group.id,
+              first.group.id,
+              CustomGroupId.make('missing-id'),
+            ]),
+          ),
+        );
+        expect(unknown.reason).toBe('InvalidCustomGroupOrder');
       }),
     ),
   );

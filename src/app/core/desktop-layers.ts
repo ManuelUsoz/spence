@@ -74,6 +74,8 @@ export const layerProjectsUnused = ProjectsRpcs.toLayer({
     Effect.die('Projects.renameCustomGroup is not served in this test'),
   'Projects.deleteCustomGroup': () =>
     Effect.die('Projects.deleteCustomGroup is not served in this test'),
+  'Projects.reorderCustomGroups': () =>
+    Effect.die('Projects.reorderCustomGroups is not served in this test'),
 });
 
 /** Sessions handlers that die: lets tests of other domains build `DesktopRpcs`. */

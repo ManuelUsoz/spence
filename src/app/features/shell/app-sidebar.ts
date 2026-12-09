@@ -148,6 +148,15 @@ const deleteProjectCustomGroup = (
     onDevice(device),
   );
 
+const reorderProjectCustomGroups = (
+  id: ProjectId,
+  groupIds: ReadonlyArray<CustomGroupId>,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.reorderCustomGroups']({ id, groupIds })).pipe(
+    onDevice(device),
+  );
+
 const moveSessionsToGroup = (
   sessionIds: ReadonlyArray<SessionId>,
   customGroupId: CustomGroupId | null,
@@ -503,6 +512,7 @@ const displayTitle = (
                 [collapsedGroups]="collapsedGroups()"
                 [customGroups]="customGroups()"
                 [showNewGroupButton]="activeGroupingMode() === 'custom'"
+                [customDragEnabled]="activeGroupingMode() === 'custom'"
                 [hiddenCount]="hiddenCount()"
                 [archived]="archivedRows()"
                 [archivedOpen]="archivedOpen()"
@@ -512,6 +522,8 @@ const displayTitle = (
                 (createCustomGroup)="openCreateGroupDialog()"
                 (renameCustomGroup)="renameCustomGroup($event.groupId, $event.name)"
                 (deleteCustomGroup)="deleteCustomGroup($event)"
+                (reorderCustomGroups)="reorderCustomGroups($event)"
+                (dropSessionOnGroup)="moveFromRow($event.row, $event.customGroupId)"
                 (menuMoveToGroup)="moveFromRow($event.row, $event.customGroupId)"
                 (menuCreateGroupAndMove)="createGroupAndMoveFromRow($event)"
                 (rowClick)="onRowClick($event)"
@@ -1017,6 +1029,16 @@ export class AppSidebar {
     );
     if (exit._tag === 'Success') this.projects.changed(exit.value);
     else toast.error($localize`Could not rename the Custom group.`);
+  }
+
+  protected async reorderCustomGroups(groupIds: ReadonlyArray<CustomGroupId>): Promise<void> {
+    const project = this.current();
+    if (project === null) return;
+    const exit = await this.runtime.run(
+      reorderProjectCustomGroups(project.id, groupIds, project.device),
+    );
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not reorder Custom groups.`);
   }
 
   protected async deleteCustomGroup(groupId: CustomGroupId): Promise<void> {

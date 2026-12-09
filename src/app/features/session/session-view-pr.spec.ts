@@ -153,6 +153,7 @@ describe('SessionView PR attachments & @ picker', () => {
           'Projects.createCustomGroup': () => Effect.die('unused'),
           'Projects.renameCustomGroup': () => Effect.die('unused'),
           'Projects.deleteCustomGroup': () => Effect.die('unused'),
+          'Projects.reorderCustomGroups': () => Effect.die('unused'),
           'Projects.setSettings': () => Effect.die('unused'),
         }),
         LinksRpcs.toLayer({

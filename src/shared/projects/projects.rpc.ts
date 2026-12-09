@@ -106,6 +106,7 @@ export class ProjectsError extends Schema.TaggedError<ProjectsError>()('Projects
     'FolderMissing',
     'InvalidWorktreeFile',
     'InvalidCustomGroupName',
+    'InvalidCustomGroupOrder',
   ]),
   detail: Schema.String,
 }) {}
@@ -158,6 +159,12 @@ export const ProjectsOnDeviceRpcs = RpcGroup.make(
   /** Deletes a Custom group and atomically unassigns its Sessions to Ungrouped. */
   Rpc.make('Projects.deleteCustomGroup', {
     payload: { ...ById, groupId: CustomGroupId },
+    success: Project,
+    error: ProjectsError,
+  }),
+  /** Reorders the Project's Custom groups to match `groupIds`. */
+  Rpc.make('Projects.reorderCustomGroups', {
+    payload: { ...ById, groupIds: Schema.Array(CustomGroupId) },
     success: Project,
     error: ProjectsError,
   }),
