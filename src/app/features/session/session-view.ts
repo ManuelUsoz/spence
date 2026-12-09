@@ -133,6 +133,11 @@ import { MessageTrace } from './message-trace';
 import { FlowPaneState } from '../../core/flow-pane';
 import { ThreadAsideComponent } from './thread-aside';
 import {
+  buildThreadOutline,
+  ThreadOutlineComponent,
+  type ThreadOutlineTarget,
+} from './thread-outline';
+import {
   emptyThread,
   foldThreadBatch,
   runningWork,
@@ -493,6 +498,7 @@ function greetingFor(hour: number): string {
     MessageTrace,
     Receipt,
     ThreadAsideComponent,
+    ThreadOutlineComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -576,6 +582,7 @@ function greetingFor(hour: number): string {
         </button>
       </div>
     }
+    <app-thread-outline [entries]="outlineEntries()" (jump)="jumpToOutline($event)" />
     <div
       #threadScroller
       class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
@@ -621,6 +628,7 @@ function greetingFor(hour: number): string {
                 <div
                   class="text-muted-foreground flex items-center gap-3 text-xs"
                   data-testid="context-divider"
+                  [attr.data-divider-index]="divider.beforeIndex"
                 >
                   <span class="bg-border h-px flex-1"></span>
                   @switch (divider.reason) {
@@ -1497,6 +1505,32 @@ function greetingFor(hour: number): string {
                           >
                         }
                         <div class="flex shrink-0 items-center gap-0.5">
+                          @if (editingQueued() !== item.id && running()) {
+                            <button
+                              type="button"
+                              class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-[opacity,color,transform] duration-150 ease-out active:scale-[0.97] group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none motion-reduce:active:scale-100"
+                              data-testid="queue-steer"
+                              [disabled]="sending()"
+                              (click)="promoteQueuedToSteer(item)"
+                              aria-label="Steer now"
+                              i18n-aria-label
+                              title="Cancel running Turn and send now"
+                              i18n-title
+                            >
+                              <svg
+                                aria-hidden="true"
+                                class="size-3.5"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+                              </svg>
+                            </button>
+                          }
                           @if (editingQueued() !== item.id) {
                             <button
                               type="button"
@@ -1541,6 +1575,29 @@ function greetingFor(hour: number): string {
                             >
                               <path d="M12 19V5" />
                               <path d="m5 12 7-7 7 7" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="bg-muted/80 hover:bg-muted text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-[opacity,background-color,transform] duration-150 ease-out active:scale-[0.97] group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none motion-reduce:active:scale-100"
+                            data-testid="queue-down"
+                            [disabled]="i === queue().length - 1"
+                            (click)="moveQueued(item.id, 1)"
+                            aria-label="Move down"
+                            i18n-aria-label
+                          >
+                            <svg
+                              aria-hidden="true"
+                              class="size-3.5"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M12 5v14" />
+                              <path d="m19 12-7 7-7-7" />
                             </svg>
                           </button>
                           <button
@@ -2575,6 +2632,9 @@ export class SessionView implements OnInit {
   protected readonly checkpoints = signal<ReadonlyArray<RewindCheckpointSummary>>([]);
   protected readonly checkpointByTurn = computed(
     () => new Map(this.checkpoints().map((checkpoint) => [checkpoint.turnId, checkpoint])),
+  );
+  protected readonly outlineEntries = computed(() =>
+    buildThreadOutline(this.thread(), this.checkpointByTurn()),
   );
   protected readonly rewindReview = signal<RewindReview | null>(null);
   protected readonly rewindBusy = signal(false);
@@ -6093,6 +6153,49 @@ export class SessionView implements OnInit {
 
   protected removeQueued(id: MessageId): void {
     void this.saveQueue(this.queue().filter((item) => item.id !== id));
+  }
+
+  protected jumpToOutline(target: ThreadOutlineTarget): void {
+    const selector =
+      target.kind === 'message'
+        ? `[data-message-id="${target.messageId}"]`
+        : `[data-divider-index="${target.beforeIndex}"]`;
+    const el = this.host.nativeElement.querySelector<HTMLElement>(selector);
+    if (el === null) return;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+    const highlight = ['ring-2', 'ring-ring/60', 'transition-shadow'];
+    el.classList.add(...highlight);
+    setTimeout(() => {
+      el.classList.remove(...highlight);
+    }, 1200);
+  }
+
+  /** Promotes a queued Message to Steer: removes it from the Queue, cancels the running Turn, and sends it now. */
+  protected async promoteQueuedToSteer(item: QueuedMessage): Promise<void> {
+    if (!this.running() || this.sending()) return;
+    this.sending.set(true);
+    const remaining = this.queue().filter((queued) => queued.id !== item.id);
+    await this.saveQueue(remaining);
+    await this.runtime.run(cancelTurn(this.sessionId()), { signal: this.aborts.signal });
+    for (let waited = 0; this.running() && waited < 15_000; waited += 25) {
+      if (this.aborts.signal.aborted) return;
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    }
+    const sent = await this.runtime.run(sendPrompt(this.sessionId(), item.parts), {
+      signal: this.aborts.signal,
+    });
+    this.sending.set(false);
+    if (Exit.isSuccess(sent)) {
+      this.sentTurn = sent.value;
+      this.messageSent.emit(this.sessionId());
+      return;
+    }
+    if (this.aborts.signal.aborted) return;
+    await this.saveQueue([item, ...this.queue().filter((queued) => queued.id !== item.id)]);
+    toast.error($localize`Could not steer the Turn.`);
   }
 
   protected clearQueued(): void {

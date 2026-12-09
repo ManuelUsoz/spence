@@ -43,6 +43,7 @@ export interface SessionRow {
   readonly age: string;
   readonly active: boolean;
   readonly untitled?: boolean;
+  readonly hasDraft?: boolean;
   readonly selected: boolean;
   readonly archived: boolean;
   readonly canOpenInSplit?: boolean;
@@ -216,6 +217,8 @@ export interface RowClickEvent {
               <span
                 class="truncate"
                 [class.text-muted-foreground]="row.archived || row.untitled"
+                [class.italic]="row.hasDraft"
+                [attr.data-has-draft]="row.hasDraft ? 'true' : null"
                 data-testid="session-title"
                 >{{ row.title }}</span
               >

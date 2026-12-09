@@ -630,12 +630,14 @@ export class AppSidebar {
         ? (live?.blockedTarget ?? session.blockedTarget)
         : undefined;
       const errorSummary = status === 'error' ? live?.cantStartDetail : undefined;
+      const hasDraft = live !== undefined ? live.hasDraft === true : session.hasDraft === true;
       const row: DatedRow = {
         id: session.id,
         title: resolved.title,
         age: shortAge(session.lastActivityAt, now, this.locale),
         active: session.id === active || workerActive,
         untitled: resolved.untitled,
+        ...(hasDraft ? { hasDraft: true } : {}),
         selected: selected.has(session.id),
         archived: isArchived,
         canOpenInSplit: canSplitActive || this.tabs.isOpen(session.id),
@@ -984,7 +986,12 @@ export class AppSidebar {
         change.state.runningTurn !== undefined &&
         existing.status !== 'working' &&
         change.state.status === 'working';
-      const { activity: _prevActivity, blockedTarget: _prevBlockedTarget, ...base } = existing;
+      const {
+        activity: _prevActivity,
+        blockedTarget: _prevBlockedTarget,
+        hasDraft: _prevHasDraft,
+        ...base
+      } = existing;
       return {
         ...base,
         title: change.state.title,
@@ -993,6 +1000,7 @@ export class AppSidebar {
         ...(change.state.blockedTarget === undefined
           ? {}
           : { blockedTarget: change.state.blockedTarget }),
+        ...(change.state.hasDraft === true ? { hasDraft: true } : {}),
         ...(startedTurn ? { lastActivityAt: Math.max(existing.lastActivityAt, Date.now()) } : {}),
       };
     });

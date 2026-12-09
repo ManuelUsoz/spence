@@ -516,6 +516,26 @@ describe('AppSidebar', () => {
     fixture.detectChanges();
     expect(renamed).toHaveLength(1);
   });
+
+  it('renders Sessions with an unsent Composer draft in italics without muting their title', async () => {
+    const [first, second] = appSessions;
+    if (first === undefined || second === undefined) {
+      throw new Error('Expected at least two fixture sessions');
+    }
+    const withDraft: SessionSummary[] = [{ ...first, hasDraft: true }, second];
+    const fixture = mount({
+      sessionsByProject: new Map([[app.id, withDraft]]),
+    });
+    await vi.waitFor(() => expect(titles(fixture)).toHaveLength(2));
+    const titleEls = all(fixture, 'session-title');
+    const firstTitle = titleEls[0];
+    const secondTitle = titleEls[1];
+    expect(firstTitle?.classList.contains('italic')).toBe(true);
+    expect(firstTitle?.getAttribute('data-has-draft')).toBe('true');
+    expect(firstTitle?.classList.contains('text-muted-foreground')).toBe(false);
+    expect(secondTitle?.classList.contains('italic')).toBe(false);
+    expect(secondTitle?.getAttribute('data-has-draft')).toBeNull();
+  });
 });
 
 @Component({

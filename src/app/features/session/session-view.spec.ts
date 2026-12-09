@@ -1,6 +1,6 @@
 import { Component, inject, input, output } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Deferred, Effect, Layer, Queue, Stream } from 'effect';
+import { Deferred, Effect, Layer, PubSub, Queue, Stream } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentId, AgentsRpcs, type Agent } from '../../../shared/agents/agents.rpc';
 import { DeviceId } from '../../../shared/devices/devices.rpc';
@@ -4744,6 +4744,11 @@ describe('SessionView', () => {
       expect(served.queueChanges[0]?.map((item) => item.id)).toEqual([second.id, first.id]),
     );
 
+    rows[0]?.querySelector<HTMLElement>('[data-testid="queue-down"]')?.click();
+    await vi.waitFor(() =>
+      expect(served.queueChanges[1]?.map((item) => item.id)).toEqual([second.id, first.id]),
+    );
+
     rows[0]?.querySelector<HTMLElement>('[data-testid="queue-edit"]')?.click();
     fixture.detectChanges();
     const edit = byTestId(fixture, 'queue-edit-input') as HTMLInputElement;
@@ -4752,16 +4757,57 @@ describe('SessionView', () => {
     fixture.detectChanges();
     await vi.waitFor(() =>
       expect(
-        served.queueChanges[1]?.map((item) =>
+        served.queueChanges[2]?.map((item) =>
           item.parts.map((part) => (part._tag === 'text' ? part.text : '')).join(''),
         ),
       ).toEqual(['edited', 'second']),
     );
 
     rows[1]?.querySelector<HTMLElement>('[data-testid="queue-remove"]')?.click();
-    await vi.waitFor(() => expect(served.queueChanges[2]).toHaveLength(1));
+    await vi.waitFor(() => expect(served.queueChanges[3]).toHaveLength(1));
     byTestId(fixture, 'clear-queue').click();
     await vi.waitFor(() => expect(served.queueClears).toBe(1));
+  });
+
+  it('promotes a queued Message to Steer: removes it, cancels the running Turn, and sends it', async () => {
+    const first = {
+      id: MessageId.make('q-steer-1'),
+      parts: [{ _tag: 'text', text: 'urgent fix' }] as const,
+    };
+    const second = {
+      id: MessageId.make('q-steer-2'),
+      parts: [{ _tag: 'text', text: 'later' }] as const,
+    };
+    const hub = await Effect.runPromise(PubSub.unbounded<SessionStreamItem>());
+    const served = serve([
+      Stream.make(liveWith({ runningTurn: turnId, queue: [first, second] }), started()).pipe(
+        Stream.concat(Stream.fromPubSub(hub)),
+      ),
+    ]);
+    const fixture = mount(served);
+    const host = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelectorAll('[data-testid="queued-message"]')).toHaveLength(2);
+    });
+
+    const steerBtn = host.querySelector<HTMLElement>(
+      '[data-testid="queued-message"] [data-testid="queue-steer"]',
+    );
+    expect(steerBtn).not.toBeNull();
+    steerBtn?.click();
+
+    await vi.waitFor(() => expect(served.cancels).toBe(1));
+    expect(served.queueChanges[0]?.map((item) => item.id)).toEqual([second.id]);
+
+    // Settle the cancelled Turn so promoteQueuedToSteer sends the promoted Message.
+    await Effect.runPromise(
+      PubSub.publish(hub, event({ _tag: 'TurnEnded', turnId, outcome: { _tag: 'cancelled' } })),
+    );
+    await Effect.runPromise(PubSub.publish(hub, liveWith({ queue: [second] })));
+    await vi.waitFor(() =>
+      expect(served.prompts).toEqual([[{ _tag: 'text', text: 'urgent fix' }]]),
+    );
   });
 
   it('attributes a Message from another Session to its sender, not to the user', async () => {

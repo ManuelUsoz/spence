@@ -1290,6 +1290,7 @@ export const layerSessions = Layer.effect(
         ...(session.meta.forks === undefined ? {} : { forks: session.meta.forks }),
         ...(meta.cwd === '' ? {} : { cwd: meta.cwd }),
         ...(archivedAt === undefined ? {} : { archived: true }),
+        ...(composers.has(session.meta.id) ? { hasDraft: true } : {}),
       };
     });
 
@@ -1329,7 +1330,11 @@ export const layerSessions = Layer.effect(
               ...(blockedTarget === undefined ? {} : { blockedTarget }),
             };
           });
-          const listed = workers === undefined ? summary : { ...summary, workers };
+          const listed = {
+            ...summary,
+            ...(workers === undefined ? {} : { workers }),
+            ...(composers.has(summary.id) ? { hasDraft: true } : {}),
+          };
           if (summary.archivedAt !== undefined) return { ...listed, status: 'idle' as const };
           const { status, activity, blockedTarget } = yield* summaryState(summary.id);
           return {
@@ -6920,7 +6925,9 @@ export const layerSessions = Layer.effect(
       tabs = { open: nextOpen, visible: nextVisible };
       for (const id of before.open) {
         if (!nextOpen.has(id)) {
-          composers.delete(id);
+          if (!(yield* store.isKept(id))) {
+            composers.delete(id);
+          }
           const closing = open.get(id);
           if (closing !== undefined)
             closing.queue = closing.queue.filter((item) => item.from?.exchangeId !== undefined);
@@ -7370,44 +7377,55 @@ export const layerSessions = Layer.effect(
       return ids;
     });
 
+    const isDraftEmpty = (draft: ComposerDraft): boolean =>
+      draft.text === '' &&
+      draft.images.length === 0 &&
+      (draft.pullRequests ?? []).length === 0 &&
+      (draft.issues ?? []).length === 0 &&
+      (draft.quotes ?? []).length === 0;
+
+    const notifyDraftChanged = Effect.fnUntraced(function* (id: SessionId) {
+      const live = open.get(id);
+      if (live !== undefined && !live.deleted) {
+        yield* publishState(live, yield* snapshot(live));
+      }
+    });
+
     const getComposer = (id: SessionId): Effect.Effect<ComposerDraft> =>
       Effect.sync(() => composers.get(id) ?? { text: '', images: [] });
 
-    const setComposer = (id: SessionId, draft: ComposerDraft): Effect.Effect<void> =>
-      Effect.sync(() => {
-        const seenPrs = new Set<string>();
-        const pullRequests = (draft.pullRequests ?? [])
-          .filter((attachment) => {
-            const key = composerPullRequestAttachmentKey(attachment);
-            if (seenPrs.has(key)) return false;
-            seenPrs.add(key);
-            return true;
-          })
-          .slice(0, MAX_COMPOSER_PULL_REQUESTS);
-        const seenIssues = new Set<string>();
-        const issues = (draft.issues ?? [])
-          .filter((issue) => {
-            const key = JSON.stringify([issue.projectId, issue.key]);
-            if (seenIssues.has(key)) return false;
-            seenIssues.add(key);
-            return true;
-          })
-          .slice(0, MAX_COMPOSER_PULL_REQUESTS - pullRequests.length);
-        const bounded = {
-          ...draft,
-          ...(draft.pullRequests === undefined ? {} : { pullRequests }),
-          ...(draft.issues === undefined ? {} : { issues }),
-        };
-        if (
-          draft.text === '' &&
-          draft.images.length === 0 &&
-          pullRequests.length === 0 &&
-          issues.length === 0 &&
-          (draft.quotes ?? []).length === 0
-        )
-          composers.delete(id);
-        else composers.set(id, bounded);
-      });
+    const setComposer = Effect.fnUntraced(function* (id: SessionId, draft: ComposerDraft) {
+      const hadDraft = composers.has(id);
+      const seenPrs = new Set<string>();
+      const pullRequests = (draft.pullRequests ?? [])
+        .filter((attachment) => {
+          const key = composerPullRequestAttachmentKey(attachment);
+          if (seenPrs.has(key)) return false;
+          seenPrs.add(key);
+          return true;
+        })
+        .slice(0, MAX_COMPOSER_PULL_REQUESTS);
+      const seenIssues = new Set<string>();
+      const issues = (draft.issues ?? [])
+        .filter((issue) => {
+          const key = JSON.stringify([issue.projectId, issue.key]);
+          if (seenIssues.has(key)) return false;
+          seenIssues.add(key);
+          return true;
+        })
+        .slice(0, MAX_COMPOSER_PULL_REQUESTS - pullRequests.length);
+      const bounded: ComposerDraft = {
+        ...draft,
+        ...(draft.pullRequests === undefined ? {} : { pullRequests }),
+        ...(draft.issues === undefined ? {} : { issues }),
+      };
+      if (isDraftEmpty(bounded)) composers.delete(id);
+      else composers.set(id, bounded);
+      yield* store.saveComposerDraft(id, composers.get(id));
+      if (hadDraft !== composers.has(id)) {
+        yield* notifyDraftChanged(id);
+      }
+    });
     const getBindingImpact = (id: ProjectId) =>
       Effect.sync(() => {
         let drafts = 0;
@@ -7419,16 +7437,31 @@ export const layerSessions = Layer.effect(
         }
         return { drafts, attachments };
       });
-    const clearIssueAttachments = (id: ProjectId) =>
-      Effect.sync(() => {
-        for (const [sessionId, draft] of composers) {
-          if (draft.issues?.some((issue) => issue.projectId === id))
-            composers.set(sessionId, {
-              ...draft,
-              issues: draft.issues.filter((issue) => issue.projectId !== id),
-            });
+    const clearIssueAttachments = Effect.fnUntraced(function* (id: ProjectId) {
+      const affected: Array<SessionId> = [];
+      const flipped: Array<SessionId> = [];
+      for (const [sessionId, draft] of [...composers.entries()]) {
+        if (draft.issues?.some((issue) => issue.projectId === id)) {
+          const next: ComposerDraft = {
+            ...draft,
+            issues: draft.issues.filter((issue) => issue.projectId !== id),
+          };
+          if (isDraftEmpty(next)) {
+            composers.delete(sessionId);
+            flipped.push(sessionId);
+          } else {
+            composers.set(sessionId, next);
+          }
+          affected.push(sessionId);
         }
-      });
+      }
+      for (const sessionId of affected) {
+        yield* store.saveComposerDraft(sessionId, composers.get(sessionId));
+      }
+      for (const sessionId of flipped) {
+        yield* notifyDraftChanged(sessionId);
+      }
+    });
     const issueDraftRefs = Effect.sync(() =>
       [...composers.values()].flatMap((draft) => draft.issues ?? []),
     );
@@ -7438,6 +7471,12 @@ export const layerSessions = Layer.effect(
       requestPermission: ({ sessionId, origin }) =>
         requestBrowserOriginPermission({ sessionId, origin }),
     });
+    const savedDrafts = yield* store.loadComposerDrafts.pipe(
+      Effect.orElseSucceed(() => new Map<SessionId, ComposerDraft>()),
+    );
+    for (const [id, draft] of savedDrafts) {
+      composers.set(id, draft);
+    }
     yield* store.listAll.pipe(
       Effect.flatMap(
         Effect.forEach(

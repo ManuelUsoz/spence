@@ -882,6 +882,8 @@ export const LiveState = Schema.Struct({
   activity: Schema.optionalKey(LiveActivity),
   /** Target (command, file path, or prompt title) of a pending Permission request. */
   blockedTarget: Schema.optionalKey(Schema.String),
+  /** True when the Session has an unsent Composer draft (text, images, attachments, or quotes). */
+  hasDraft: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: 'LiveState' });
 export type LiveState = typeof LiveState.Type;
 
@@ -945,6 +947,8 @@ export const SessionSummary = Schema.Struct({
   workers: Schema.optionalKey(Schema.Array(SessionWorkerSummary)),
   /** The workflow this Session orchestrates (its latest run), so its title is never what identifies it. */
   workflow: Schema.optionalKey(Schema.Literals(['coordinate', 'divide-and-conquer'])),
+  /** True when the Session has an unsent Composer draft persisted for it. */
+  hasDraft: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: 'SessionSummary' });
 export type SessionSummary = typeof SessionSummary.Type;
 

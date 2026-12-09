@@ -3173,6 +3173,14 @@
         <source>sends after this turn</source>
         <target state="translated">se envía después de este turno</target>
       </trans-unit>
+      <trans-unit id="7807112961743541438" datatype="html">
+        <source>Steer now</source>
+        <target>Redirigir ahora</target>
+      </trans-unit>
+      <trans-unit id="4611993724282356468" datatype="html">
+        <source>Cancel running Turn and send now</source>
+        <target>Cancelar el turno en curso y enviar ahora</target>
+      </trans-unit>
       <trans-unit id="7585826646011739428" datatype="html">
         <source>Edit</source>
         <target>Editar</target>
@@ -3180,6 +3188,10 @@
       <trans-unit id="8502065112576581103" datatype="html">
         <source>Move up</source>
         <target>Subir</target>
+      </trans-unit>
+      <trans-unit id="2207764482815871800" datatype="html">
+        <source>Move down</source>
+        <target>Bajar</target>
       </trans-unit>
       <trans-unit id="4814285799071780083" datatype="html">
         <source>Remove</source>
@@ -3588,6 +3600,30 @@
       <trans-unit id="7512097092369324094" datatype="html">
         <source>Inspect summary</source>
         <target>Inspeccionar resumen</target>
+      </trans-unit>
+      <trans-unit id="6750058174402929867" datatype="html">
+        <source>Pull request</source>
+        <target>Pull request</target>
+      </trans-unit>
+      <trans-unit id="5833626790712999947" datatype="html">
+        <source>Issue</source>
+        <target>Issue</target>
+      </trans-unit>
+      <trans-unit id="4350376968391518604" datatype="html">
+        <source>Thread outline</source>
+        <target>Esquema del hilo</target>
+      </trans-unit>
+      <trans-unit id="8321786050007900441" datatype="html">
+        <source> Outline (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </source>
+        <target> Esquema (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
+      </trans-unit>
+      <trans-unit id="3877446800244620374" datatype="html">
+        <source>Close outline</source>
+        <target>Cerrar esquema</target>
+      </trans-unit>
+      <trans-unit id="8338076743575146792" datatype="html">
+        <source>Rewind checkpoint</source>
+        <target>Punto de rebobinado</target>
       </trans-unit>
       <trans-unit id="2573189243383820496" datatype="html">
         <source>Reading</source>
