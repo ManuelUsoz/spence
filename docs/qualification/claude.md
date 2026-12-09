@@ -57,3 +57,8 @@ Record observed pass/fail/limitation details for each probe before promoting `cl
 
 See [rich-chat-composer.md](./rich-chat-composer.md). Automated acceptance passed with the fake ACP Agent; live
 Claude Skill/Command advertisement and structured image output remain **unproven** for this feature.
+
+## Turn Usage accounting (#302)
+
+- **Mapping & scope**: Per-Turn token fields (`inputTokens`, `outputTokens`, `cachedReadTokens` + `cachedWriteTokens` -> `cachedTokens`, `thoughtTokens`, `totalTokens`) are read directly from ACP `PromptResponse.usage` when reported as non-negative finite numbers. Cumulative session `cost` from ACP `usage_update` is converted to a per-Turn delta only when verified samples bracket the Turn within the same ACP session scope and currency with no counter reset (`delta >= 0`); unbracketed, reset, or missing fields stay absent.
+- **Live qualification status**: Consecutive-Turn field presence, cache breakdown, and cumulative cost reset behavior in a live Claude Session remain **unproven** (automated Session-boundary and Receipt tests pass with the fake ACP Agent).

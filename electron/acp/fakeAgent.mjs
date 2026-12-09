@@ -1323,6 +1323,31 @@ const timer = setInterval(() => {
         await client.notify('session/update', chunk(sessionId, 'usage reported'));
         return { stopReason: 'end_turn' };
       }
+      if (text.startsWith('turn-usage:')) {
+        const spec = JSON.parse(text.slice('turn-usage:'.length));
+        if (spec.cost !== undefined || spec.used !== undefined) {
+          await client.notify(
+            'session/update',
+            update(sessionId, {
+              sessionUpdate: 'usage_update',
+              used: spec.used ?? 1000,
+              size: spec.size ?? 200_000,
+              ...(spec.cost === undefined ? {} : { cost: spec.cost }),
+            }),
+          );
+        }
+        if (spec.fail) {
+          throw acp.RequestError.internalError(
+            undefined,
+            typeof spec.fail === 'string' ? spec.fail : 'turn-usage-failed',
+          );
+        }
+        await client.notify('session/update', chunk(sessionId, 'turn-usage-ok'));
+        return {
+          stopReason: spec.stopReason ?? 'end_turn',
+          ...(spec.usage === undefined ? {} : { usage: spec.usage }),
+        };
+      }
       if (text === 'compact-ok' || text.startsWith('compact-ok:')) {
         const cid = 'compact-1';
         await client.notify(

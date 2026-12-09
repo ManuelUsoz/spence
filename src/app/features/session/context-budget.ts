@@ -227,6 +227,10 @@ export const formatTurnUsageSummary = (
       : undefined);
   if (total !== undefined) {
     parts.push(`${formatCompactTokens(total, locale)} tok`);
+  } else if (usage.cachedTokens !== undefined) {
+    parts.push(`${formatCompactTokens(usage.cachedTokens, locale)} cached`);
+  } else if (usage.thoughtTokens !== undefined) {
+    parts.push(`${formatCompactTokens(usage.thoughtTokens, locale)} thought`);
   }
   if (usage.cost !== undefined) {
     parts.push(formatCost(usage.cost, locale));
@@ -248,10 +252,10 @@ export const formatTurnUsageDetail = (
   if (usage.outputTokens !== undefined) {
     parts.push(`${fmt.format(usage.outputTokens)} out`);
   }
-  if (usage.cachedTokens !== undefined && usage.cachedTokens > 0) {
+  if (usage.cachedTokens !== undefined) {
     parts.push(`${fmt.format(usage.cachedTokens)} cached`);
   }
-  if (usage.thoughtTokens !== undefined && usage.thoughtTokens > 0) {
+  if (usage.thoughtTokens !== undefined) {
     parts.push(`${fmt.format(usage.thoughtTokens)} thought`);
   }
   if (usage.cost !== undefined) {

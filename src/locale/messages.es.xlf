@@ -3437,6 +3437,10 @@
         <source><x id="PH" equiv-text="count"/>/<x id="PH_1" equiv-text="limits.maxPerMessage"/> images · max <x id="PH_2" equiv-text="maxSize"/> base64 · <x id="PH_3" equiv-text="maxDim"/> px</source>
         <target state="translated"><x id="PH" equiv-text="count"/>/<x id="PH_1" equiv-text="limits.maxPerMessage"/> imágenes · máx. <x id="PH_2" equiv-text="maxSize"/> base64 · <x id="PH_3" equiv-text="maxDim"/> px</target>
       </trans-unit>
+      <trans-unit id="7968838048240045023" datatype="html">
+        <source><x id="PH" equiv-text="count"/>/<x id="PH_1" equiv-text="max"/> references</source>
+        <target state="translated"><x id="PH" equiv-text="count"/>/<x id="PH_1" equiv-text="max"/> referencias</target>
+      </trans-unit>
       <trans-unit id="6387879863897234206" datatype="html">
         <source>Skill</source>
         <target state="translated">Habilidad</target>
