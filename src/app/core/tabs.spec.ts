@@ -102,6 +102,7 @@ const tabsLayer = (options?: {
         'Session.openAgentLog': () => Effect.die('unused'),
         'Session.archive': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.die('unused'),
+      'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.die('unused'),
         'Session.delete': () => Effect.die('unused'),
       }),

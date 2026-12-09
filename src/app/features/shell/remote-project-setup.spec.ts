@@ -177,6 +177,7 @@ const layer = (served: Served) =>
         'Session.startEmptyContext': die,
         'Session.archive': die,
         'Session.unarchive': die,
+      'Session.setPinned': () => Effect.void,
         'Session.delete': die,
         'Session.countWorkers': die,
         'Session.events': () => Stream.die('unused'),

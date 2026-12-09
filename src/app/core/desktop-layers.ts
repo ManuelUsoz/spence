@@ -87,6 +87,7 @@ export const layerSessionsUnused = SessionsRpcs.toLayer({
   'Session.cancel': () => Effect.die('Session.cancel is not served in this test'),
   'Session.stopAgent': () => Effect.die('Session.stopAgent is not served in this test'),
   'Session.rename': () => Effect.die('Session.rename is not served in this test'),
+  'Session.setPinned': () => Effect.die('Session.setPinned is not served in this test'),
   'Session.setOption': () => Effect.die('Session.setOption is not served in this test'),
   'Session.clearContext': () => Effect.die('Session.clearContext is not served in this test'),
   'Session.compact': () => Effect.die('Session.compact is not served in this test'),

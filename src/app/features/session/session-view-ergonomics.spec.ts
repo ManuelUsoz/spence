@@ -96,6 +96,7 @@ describe('SessionView Chat & Composer ergonomics', () => {
           'Session.startEmptyContext': () => Effect.void,
           'Session.archive': () => Effect.void,
           'Session.unarchive': () => Effect.void,
+      'Session.setPinned': () => Effect.void,
           'Session.countWorkers': () => Effect.succeed(0),
           'Session.delete': () => Effect.void,
           'Session.prepareHandoff': () => Effect.die('unused'),
