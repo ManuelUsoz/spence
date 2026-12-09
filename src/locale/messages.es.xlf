@@ -3914,6 +3914,10 @@
         <source>Could not rename the Custom group.</source>
         <target state="translated">No se pudo renombrar el grupo personalizado.</target>
       </trans-unit>
+      <trans-unit id="4574196868008107153" datatype="html">
+        <source>Could not reorder Custom groups.</source>
+        <target state="translated">No se pudieron reordenar los grupos personalizados.</target>
+      </trans-unit>
       <trans-unit id="6960304025753574002" datatype="html">
         <source>Could not delete the Custom group.</source>
         <target state="translated">No se pudo eliminar el grupo personalizado.</target>

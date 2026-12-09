@@ -150,6 +150,7 @@ const layer = (served: Served) =>
         'Projects.createCustomGroup': () => Effect.die('unused'),
         'Projects.renameCustomGroup': () => Effect.die('unused'),
         'Projects.deleteCustomGroup': () => Effect.die('unused'),
+        'Projects.reorderCustomGroups': () => Effect.die('unused'),
         'Projects.setSettings': ({ id, patch }, { headers }) =>
           Effect.sync(() => {
             served.calls.push([deviceOf(headers), `setSettings ${id}`]);

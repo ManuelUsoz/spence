@@ -81,6 +81,10 @@ export interface ProjectsShape {
     id: ProjectId,
     groupId: CustomGroupId,
   ) => Effect.Effect<Project, ProjectsError>;
+  readonly reorderCustomGroups: (
+    id: ProjectId,
+    groupIds: ReadonlyArray<CustomGroupId>,
+  ) => Effect.Effect<Project, ProjectsError>;
   /** Marks the Project used now; Sessions call it when a Turn starts. An unknown id is ignored. */
   readonly touch: (id: ProjectId) => Effect.Effect<void>;
 }
@@ -426,6 +430,54 @@ export const layerProjects = Layer.effect(
       return yield* toProject(next);
     });
 
+    const reorderCustomGroups = Effect.fn('Projects.reorderCustomGroups')(function* (
+      id: ProjectId,
+      groupIds: ReadonlyArray<CustomGroupId>,
+    ) {
+      const next = yield* update(id, (project) => {
+        const existing = project.settings?.customGroups ?? [];
+        if (groupIds.length !== existing.length) {
+          return Effect.fail(
+            new ProjectsError({
+              reason: 'InvalidCustomGroupOrder',
+              detail: 'Custom group order must include every group exactly once.',
+            }),
+          );
+        }
+        const byId = new Map(existing.map((g) => [g.id, g] as const));
+        const seen = new Set<CustomGroupId>();
+        const reordered: Array<CustomGroup> = [];
+        for (const groupId of groupIds) {
+          if (seen.has(groupId)) {
+            return Effect.fail(
+              new ProjectsError({
+                reason: 'InvalidCustomGroupOrder',
+                detail: 'Custom group order contains duplicate group IDs.',
+              }),
+            );
+          }
+          const group = byId.get(groupId);
+          if (group === undefined) {
+            return Effect.fail(
+              new ProjectsError({
+                reason: 'InvalidCustomGroupOrder',
+                detail: 'Custom group order contains an unknown group ID.',
+              }),
+            );
+          }
+          seen.add(groupId);
+          reordered.push(group);
+        }
+        if (reordered.length === 0) return Effect.succeed(project);
+        const settings: ProjectSettings = {
+          ...(project.settings ?? {}),
+          customGroups: reordered,
+        };
+        return Effect.succeed({ ...project, settings });
+      });
+      return yield* toProject(next);
+    });
+
     const touch = (id: ProjectId) =>
       update(id, (project, now) => Effect.succeed({ ...project, lastUsedAt: now })).pipe(
         Effect.asVoid,
@@ -447,6 +499,7 @@ export const layerProjects = Layer.effect(
       createCustomGroup,
       renameCustomGroup,
       deleteCustomGroup,
+      reorderCustomGroups,
       touch,
     };
   }),

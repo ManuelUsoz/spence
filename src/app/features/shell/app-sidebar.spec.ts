@@ -300,6 +300,11 @@ const makeLayer = (options: MountOptions = {}) => {
         const existing = projectList.find((p) => p.id === payload.id) ?? app;
         return existing;
       }),
+    'Projects.reorderCustomGroups': (payload) =>
+      Effect.sync(() => {
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        return existing;
+      }),
   });
   const sessionHandlers = SessionsRpcs.toLayer({
     'Session.changes': () => options.changes ?? Stream.empty,
@@ -750,6 +755,7 @@ const mountShell = (): ShellControls => {
       'Projects.createCustomGroup': () => Effect.die('unused'),
       'Projects.renameCustomGroup': () => Effect.die('unused'),
       'Projects.deleteCustomGroup': () => Effect.die('unused'),
+      'Projects.reorderCustomGroups': () => Effect.die('unused'),
     }),
     SessionsRpcs.toLayer({
       'Session.list': ({ projectId }) => Effect.succeed(store.get(projectId) ?? []),

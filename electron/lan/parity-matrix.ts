@@ -550,6 +550,15 @@ const customGroups: ParityCase = Effect.fnUntraced(function* (side) {
   const created = yield* side.call((api) =>
     api['Projects.createCustomGroup']({ id: projectId, name: 'Workstream' }),
   );
+  const second = yield* side.call((api) =>
+    api['Projects.createCustomGroup']({ id: projectId, name: 'Backlog' }),
+  );
+  const reordered = yield* side.call((api) =>
+    api['Projects.reorderCustomGroups']({
+      id: projectId,
+      groupIds: [second.group.id, created.group.id],
+    }),
+  );
   const renamed = yield* side.call((api) =>
     api['Projects.renameCustomGroup']({
       id: projectId,
@@ -568,6 +577,7 @@ const customGroups: ParityCase = Effect.fnUntraced(function* (side) {
   return {
     outcome: {
       createdName: created.group.name,
+      reorderedNames: reordered.settings.customGroups?.map((g) => g.name) ?? [],
       renamedNames: renamed.settings.customGroups?.map((g) => g.name) ?? [],
       assigned: assigned.some((s) => s.id === sessionId && s.customGroupId === created.group.id),
       remainingGroups: afterDelete.settings.customGroups?.length ?? 0,
@@ -1100,6 +1110,7 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
       'Projects.createCustomGroup',
       'Projects.renameCustomGroup',
       'Projects.deleteCustomGroup',
+      'Projects.reorderCustomGroups',
       'Session.moveToGroup',
     ),
     parity: { _tag: 'Same' },
