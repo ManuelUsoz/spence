@@ -1,14 +1,25 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { StepId, TurnId, type Step } from '../../../shared/sessions/sessions.rpc';
-import { LiveDiffPanel } from './live-diff-panel';
-import type { TurnWork } from './thread';
+import {
+  StepId,
+  TurnId,
+  type ComposerDiffComment,
+  type Step,
+} from '../../../shared/sessions/sessions.rpc';
+import { LiveDiffPanel, type DiffCommentAddedEvent } from './live-diff-panel';
+import type { SessionDiffTurn, TurnWork } from './thread';
 
-const makeEditStep = (id: string, path: string, before: string, after: string): Step => ({
+const makeEditStep = (
+  id: string,
+  path: string,
+  before: string,
+  after: string,
+  turnId = TurnId.make('turn-1'),
+): Step => ({
   _tag: 'Step',
   id: StepId.make(id),
-  turnId: TurnId.make('turn-1'),
+  turnId,
   title: `Edit ${path}`,
   kind: 'edit',
   status: 'done',
@@ -33,22 +44,32 @@ const makeWork = (steps: ReadonlyArray<Step>): TurnWork => ({
   imports: [LiveDiffPanel],
   template: `
     <app-live-diff-panel
+      [turns]="turns()"
       [work]="work()"
       [running]="running()"
       [steeringSupported]="steeringSupported()"
+      [comments]="comments()"
+      [canSendComments]="canSendComments()"
       (closed)="closedCount = closedCount + 1"
       (steer)="steerCount = steerCount + 1"
+      (addComment)="addedComments.push($event)"
+      (sendComments)="sendCount = sendCount + 1"
     />
   `,
 })
 class Host {
-  readonly work = signal<TurnWork>(
+  readonly turns = signal<ReadonlyArray<SessionDiffTurn>>([]);
+  readonly work = signal<TurnWork | null>(
     makeWork([makeEditStep('s1', 'src/a.ts', 'const a = 1;\n', 'const a = 2;\n')]),
   );
   readonly running = signal(true);
   readonly steeringSupported = signal(true);
+  readonly comments = signal<ReadonlyArray<ComposerDiffComment>>([]);
+  readonly canSendComments = signal(true);
+  readonly addedComments: Array<DiffCommentAddedEvent> = [];
   closedCount = 0;
   steerCount = 0;
+  sendCount = 0;
 }
 
 describe('LiveDiffPanel', () => {
@@ -101,6 +122,111 @@ describe('LiveDiffPanel', () => {
     followBtn.click();
     fixture.detectChanges();
     expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('switches between per-Turn stepping and cumulative Session total diff', () => {
+    const t1 = TurnId.make('t1');
+    const t2 = TurnId.make('t2');
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.work.set(null);
+    fixture.componentInstance.running.set(false);
+    fixture.componentInstance.turns.set([
+      {
+        turnId: t1,
+        turnNumber: 1,
+        running: false,
+        work: makeWork([makeEditStep('s1', 'src/a.ts', 'v1\n', 'v2\n', t1)]),
+      },
+      {
+        turnId: t2,
+        turnNumber: 2,
+        running: false,
+        work: makeWork([
+          makeEditStep('s2', 'src/a.ts', 'v2\n', 'v3\n', t2),
+          makeEditStep('s3', 'src/b.ts', '', 'new file\n', t2),
+        ]),
+      },
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="live-diff-turn-stepper"]')?.textContent).toContain(
+      'Turn 2',
+    );
+    expect(el.querySelectorAll('[data-testid="live-diff-file-tab"]')).toHaveLength(2);
+
+    // Step back to Turn 1: only a.ts
+    el.querySelector<HTMLButtonElement>('[data-testid="live-diff-prev-turn"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="live-diff-turn-stepper"]')?.textContent).toContain(
+      'Turn 1',
+    );
+    expect(el.querySelectorAll('[data-testid="live-diff-file-tab"]')).toHaveLength(1);
+
+    // Switch to Session total: both a.ts (v1 -> v3) and b.ts
+    el.querySelector<HTMLButtonElement>('[data-testid="live-diff-scope-session"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="live-diff-turn-stepper"]')).toBeNull();
+    expect(el.querySelectorAll('[data-testid="live-diff-file-tab"]')).toHaveLength(2);
+  });
+
+  it('anchors inline comments, shows file comment count badge, and emits sendComments', () => {
+    const t1 = TurnId.make('t1');
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.work.set(null);
+    fixture.componentInstance.turns.set([
+      {
+        turnId: t1,
+        turnNumber: 1,
+        running: false,
+        work: makeWork([makeEditStep('s1', 'src/a.ts', 'const a = 1;\n', 'const a = 2;\n', t1)]),
+      },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Trigger inline comment on added line
+    const triggers = el.querySelectorAll<HTMLButtonElement>('[data-testid="diff-comment-trigger"]');
+    triggers[1]?.click();
+    fixture.detectChanges();
+
+    const input = el.querySelector<HTMLTextAreaElement>('[data-testid="diff-comment-input"]');
+    if (input !== null) {
+      input.value = 'Use a named constant';
+      input.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="diff-comment-submit"]')?.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.addedComments).toHaveLength(1);
+    expect(fixture.componentInstance.addedComments[0]?.path).toBe('src/a.ts');
+    expect(fixture.componentInstance.addedComments[0]?.turnId).toBe(t1);
+    expect(fixture.componentInstance.addedComments[0]?.submit.body).toBe('Use a named constant');
+
+    // Reflect saved comment back into inputs
+    fixture.componentInstance.comments.set([
+      {
+        id: 'c-1',
+        path: 'src/a.ts',
+        side: 'new',
+        startLine: 1,
+        endLine: 1,
+        snippet: 'const a = 2;',
+        body: 'Use a named constant',
+        turnId: t1,
+      },
+    ]);
+    fixture.detectChanges();
+
+    expect(
+      el.querySelector('[data-testid="live-diff-file-comment-count"]')?.textContent?.trim(),
+    ).toBe('1');
+    const sendBtn = el.querySelector<HTMLButtonElement>('[data-testid="live-diff-send-comments"]');
+    expect(sendBtn?.textContent).toContain('Send 1 comment');
+    sendBtn?.click();
+    expect(fixture.componentInstance.sendCount).toBe(1);
   });
 
   it('emits steer and closed events from header controls', () => {

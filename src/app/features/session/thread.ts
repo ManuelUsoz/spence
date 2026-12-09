@@ -1099,6 +1099,66 @@ export const latestEditedFilePath = (work: TurnWork): string | null => {
   return latest;
 };
 
+/** One Turn that produced file diffs, numbered by its position in the Session's work map. */
+export interface SessionDiffTurn {
+  readonly turnId: TurnId;
+  readonly turnNumber: number;
+  readonly work: TurnWork;
+  readonly running: boolean;
+}
+
+/** Ordered list of Turns in the Session that have at least one file diff. */
+export const sessionDiffTurns = (thread: Thread): ReadonlyArray<SessionDiffTurn> => {
+  const result: Array<SessionDiffTurn> = [];
+  let turnNumber = 0;
+  for (const [turnId, work] of thread.work) {
+    turnNumber++;
+    if (work.steps.some((step) => step.diffs.length > 0)) {
+      result.push({
+        turnId,
+        turnNumber,
+        work,
+        running: thread.running === turnId,
+      });
+    }
+  }
+  return result;
+};
+
+/**
+ * Cumulative net diff across all Turns in `turns`: keeps the earliest `before` and latest `after`
+ * per file path, excluding files whose net diff returned to the original content.
+ */
+export const sessionTotalFiles = (
+  turns: ReadonlyArray<SessionDiffTurn>,
+): ReadonlyArray<TouchedFile> => {
+  const files = new Map<string, { before?: string; after: string }>();
+  for (const turn of turns) {
+    for (const step of turn.work.steps) {
+      for (const diff of step.diffs) {
+        const previous = files.get(diff.path);
+        files.set(
+          diff.path,
+          previous === undefined
+            ? { ...(diff.before === undefined ? {} : { before: diff.before }), after: diff.after }
+            : { ...previous, after: diff.after },
+        );
+      }
+    }
+  }
+  const result: Array<TouchedFile> = [];
+  for (const [path, diff] of files) {
+    if (diff.before !== undefined && diff.before === diff.after) continue;
+    result.push({
+      path,
+      name: path.split(/[\\/]/).at(-1) ?? path,
+      diff,
+      stats: diffStats(diff.before, diff.after),
+    });
+  }
+  return result;
+};
+
 /** `true` when the Step target represents a command or file path rendered in monospace. */
 export const isMachineStepTarget = (step: Step): boolean =>
   step.kind === 'execute' ||

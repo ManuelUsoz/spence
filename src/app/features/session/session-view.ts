@@ -45,6 +45,7 @@ import {
   type WorkflowKind,
 } from '../../../shared/settings/settings.rpc';
 import {
+  MAX_COMPOSER_DIFF_COMMENTS,
   MAX_COMPOSER_PULL_REQUESTS,
   MAX_COMPOSER_QUOTES,
   STOP_AGENT_INTERRUPTED_DETAIL,
@@ -52,6 +53,7 @@ import {
   composerQuoteKey,
   type ActionOwner,
   type Command,
+  type ComposerDiffComment,
   type ComposerDraft,
   type ComposerPullRequestAttachment,
   type ComposerQuote,
@@ -120,7 +122,15 @@ import { isPullRequestUrl } from '../../../shared/pull-requests/pr-url';
 import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import { Receipt } from './receipt';
 import { Ticker } from './ticker';
-import { LiveDiffPanel } from './live-diff-panel';
+import { LiveDiffPanel, type DiffCommentAddedEvent } from './live-diff-panel';
+import type { DiffPatchCommentEdit } from '@ui/diff';
+import {
+  addDiffComment,
+  buildPromptTextWithDiffComments,
+  formatDiffLineLocation,
+  removeDiffComment,
+  updateDiffComment,
+} from './diff-comments';
 import { MessageTrace } from './message-trace';
 import { FlowPaneState } from '../../core/flow-pane';
 import { ThreadAsideComponent } from './thread-aside';
@@ -133,6 +143,7 @@ import {
   emptyThread,
   foldThreadBatch,
   runningWork,
+  sessionDiffTurns,
   threadRows,
   turnWork,
   type Thread,
@@ -1045,8 +1056,14 @@ function greetingFor(hour: number): string {
                 <app-receipt
                   [work]="work"
                   [permissions]="thread().permissions"
+                  [turnId]="row.turnId"
+                  [comments]="attachedDiffComments()"
                   [attr.data-turn-id]="row.turnId"
                   (openFlow)="openTurnInFlow(row.turnId, false)"
+                  (openDiff)="openDiffForTurn(row.turnId)"
+                  (addComment)="onAddDiffComment($event)"
+                  (editComment)="onEditDiffComment($event)"
+                  (removeComment)="onRemoveDiffComment($event)"
                 >
                   @if (workersForTurn(row.turnId); as turnWorkers) {
                     @if (turnWorkers.length > 0) {
@@ -1240,13 +1257,21 @@ function greetingFor(hour: number): string {
             (startEmptyContext)="onStartEmptyContext()"
           />
         }
-        @if (liveDiffOpen() && liveDiffWork(); as diffWork) {
+        @if (liveDiffOpen() && sessionDiffTurns().length > 0) {
           <app-live-diff-panel
-            [work]="diffWork"
+            [turns]="sessionDiffTurns()"
+            [selectedTurnId]="liveDiffTurnId()"
             [running]="running()"
             [steeringSupported]="live()?.steeringSupported === true"
+            [comments]="attachedDiffComments()"
+            [canSendComments]="canSubmit()"
             (closed)="closeLiveDiff()"
             (steer)="focusComposerForSteer()"
+            (selectedTurnChange)="onSelectLiveDiffTurn($event)"
+            (addComment)="onAddDiffComment($event)"
+            (editComment)="onEditDiffComment($event)"
+            (removeComment)="onRemoveDiffComment($event)"
+            (sendComments)="send()"
           />
         }
         <app-dock
@@ -1706,6 +1731,74 @@ function greetingFor(hour: number): string {
                       data-testid="composer-quote-remove"
                       (click)="removeQuote(quote)"
                       aria-label="Remove quote"
+                      i18n-aria-label
+                    >
+                      ×
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+            @if (attachedDiffComments().length > 0) {
+              <div class="flex flex-col gap-1.5" data-testid="composer-diff-comments">
+                <div class="flex items-center justify-between gap-2 px-0.5 text-xs">
+                  <span
+                    class="text-muted-foreground font-medium tabular-nums"
+                    data-testid="composer-diff-comments-count"
+                    i18n
+                  >
+                    {attachedDiffComments().length, plural,
+                      =1 {1 diff comment}
+                      other {{{ attachedDiffComments().length }} diff comments}
+                    }
+                  </span>
+                  @if (attachedDiffComments().length > 1) {
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground cursor-pointer text-xs transition-colors"
+                      data-testid="composer-diff-comments-clear"
+                      (click)="clearDiffComments()"
+                      i18n
+                    >
+                      Clear
+                    </button>
+                  }
+                </div>
+                @for (comment of attachedDiffComments(); track comment.id) {
+                  <div
+                    class="bg-muted/70 border-border/70 border-s-primary/60 flex items-start gap-2 rounded-lg border border-s-2 py-1.5 ps-2.5 pe-1.5 text-xs"
+                    data-testid="composer-diff-comment-chip"
+                  >
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none focus-visible:ring-2"
+                      data-testid="composer-diff-comment-toggle"
+                      [attr.aria-expanded]="isDiffCommentExpanded(comment.id)"
+                      (click)="toggleDiffCommentExpanded(comment.id)"
+                    >
+                      <span class="block truncate font-mono text-[11px] tabular-nums">
+                        {{ comment.path }} ·
+                        {{
+                          formatDiffLineLocation(comment.side, comment.startLine, comment.endLine)
+                        }}
+                      </span>
+                      <span
+                        class="text-foreground mt-0.5 block break-words whitespace-pre-wrap font-sans text-xs"
+                        [class.line-clamp-2]="!isDiffCommentExpanded(comment.id)"
+                        >{{ comment.body }}</span
+                      >
+                      @if (isDiffCommentExpanded(comment.id) && comment.snippet !== '') {
+                        <pre
+                          class="bg-background/80 border-border/60 text-muted-foreground mt-1.5 max-h-32 overflow-auto rounded border px-2 py-1 font-mono text-[11px] whitespace-pre"
+                          >{{ comment.snippet }}</pre>
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                      data-testid="composer-diff-comment-remove"
+                      (click)="onRemoveDiffComment(comment.id)"
+                      aria-label="Remove diff comment"
                       i18n-aria-label
                     >
                       ×
@@ -2607,14 +2700,12 @@ export class SessionView implements OnInit {
   protected readonly handoffAttempts = signal<ReadonlyArray<HandoffAttempt>>([]);
   protected readonly stoppingAgent = signal(false);
   protected readonly liveDiffOpen = signal(false);
-  private readonly liveDiffTurnId = signal<TurnId | null>(null);
-  protected readonly liveDiffWork = computed(() => {
-    const turnId = this.thread().running ?? this.liveDiffTurnId();
-    if (turnId === null) return null;
-    const work = this.thread().work.get(turnId) ?? null;
-    if (work === null || !work.steps.some((step) => step.diffs.length > 0)) return null;
-    return work;
-  });
+  protected readonly liveDiffTurnId = signal<TurnId | null>(null);
+  protected readonly sessionDiffTurns = computed(() => sessionDiffTurns(this.thread()));
+  protected readonly attachedDiffComments = signal<ReadonlyArray<ComposerDiffComment>>([]);
+  private readonly expandedDiffComments = signal<ReadonlySet<string>>(new Set());
+  private diffCommentSeq = 0;
+  protected readonly formatDiffLineLocation = formatDiffLineLocation;
   protected readonly stopAgentConfirm = signal<{
     readonly agentName: string;
     readonly otherWorkingCount: number;
@@ -3207,6 +3298,7 @@ export class SessionView implements OnInit {
       this.draft().trim() !== '' ||
       this.images().length > 0 ||
       this.attachedPastes().length > 0 ||
+      this.attachedDiffComments().length > 0 ||
       this.attachedIssues().length > 0 ||
       this.attachedPullRequests().length > 0
     );
@@ -3215,6 +3307,10 @@ export class SessionView implements OnInit {
     const imageBytes = this.images().reduce((sum, img) => sum + img.data.length * 0.75, 0);
     const quoteChars = this.attachedQuotes().reduce((sum, q) => sum + q.text.length, 0);
     const pasteChars = this.attachedPastes().reduce((sum, p) => sum + p.chars, 0);
+    const diffCommentChars = this.attachedDiffComments().reduce(
+      (sum, c) => sum + c.body.length + c.snippet.length + c.path.length,
+      0,
+    );
     return composerAttachmentBudget({
       imageCount: this.images().length,
       maxImages: this.live()?.imageLimits?.maxPerMessage ?? null,
@@ -3227,6 +3323,9 @@ export class SessionView implements OnInit {
       pasteCount: this.attachedPastes().length,
       maxPastes: MAX_COMPOSER_PASTES,
       pasteChars,
+      diffCommentCount: this.attachedDiffComments().length,
+      maxDiffComments: MAX_COMPOSER_DIFF_COMMENTS,
+      diffCommentChars,
     });
   });
   protected readonly findMatches = computed(() =>
@@ -3909,12 +4008,14 @@ export class SessionView implements OnInit {
     if (!this.composerLoaded()) return;
     const prs = this.attachedPullRequests();
     const quotes = this.attachedQuotes();
+    const diffComments = this.attachedDiffComments();
     const draft: ComposerDraft = {
       text: this.draft(),
       images: this.images(),
       ...(prs.length > 0 ? { pullRequests: prs } : {}),
       ...(this.attachedIssues().length > 0 ? { issues: this.attachedIssues() } : {}),
       ...(quotes.length > 0 ? { quotes } : {}),
+      ...(diffComments.length > 0 ? { diffComments } : {}),
     };
     if (
       this.lastSaved !== null &&
@@ -3930,7 +4031,8 @@ export class SessionView implements OnInit {
       (draft.quotes ?? []).length === (this.lastSaved.quotes ?? []).length &&
       (draft.quotes ?? []).every(
         (q, i) => composerQuoteKey(q) === composerQuoteKey(this.lastSaved?.quotes?.[i] ?? q),
-      )
+      ) &&
+      JSON.stringify(draft.diffComments ?? []) === JSON.stringify(this.lastSaved.diffComments ?? [])
     ) {
       return;
     }
@@ -3965,6 +4067,7 @@ export class SessionView implements OnInit {
       this.images.set(pending.images);
       this.attachedQuotes.set(pending.quotes);
       this.attachedPastes.set(pending.pastes);
+      this.attachedDiffComments.set(pending.diffComments ?? []);
       this.attachedPullRequests.set(pending.pullRequests);
       this.attachedIssues.set(pending.issues);
       this.composerLoaded.set(true);
@@ -3981,7 +4084,8 @@ export class SessionView implements OnInit {
         this.images().length === 0 &&
         this.attachedPullRequests().length === 0 &&
         this.attachedIssues().length === 0 &&
-        this.attachedQuotes().length === 0
+        this.attachedQuotes().length === 0 &&
+        this.attachedDiffComments().length === 0
       ) {
         this.attachedIssues.set(exit.value.issues ?? []);
         if (exit.value.text !== '') this.draft.set(exit.value.text);
@@ -3991,6 +4095,9 @@ export class SessionView implements OnInit {
         }
         if (exit.value.quotes !== undefined && exit.value.quotes.length > 0) {
           this.attachedQuotes.set(exit.value.quotes);
+        }
+        if (exit.value.diffComments !== undefined && exit.value.diffComments.length > 0) {
+          this.attachedDiffComments.set(exit.value.diffComments);
         }
       }
     }
@@ -4312,6 +4419,7 @@ export class SessionView implements OnInit {
       pullRequests: this.attachedPullRequests(),
       issues: this.attachedIssues(),
       quotes: this.attachedQuotes(),
+      diffComments: this.attachedDiffComments(),
     };
     void this.runtime.run(
       setComposer(this.sessionId(), draft).pipe(
@@ -5543,10 +5651,15 @@ export class SessionView implements OnInit {
     this.fileMentionOpen.set(false);
     this.prMentionOpen.set(false);
     const workflow = this.workflowArmed();
-    const { text, images, quotes, pastes, trimmed, parts } = this.composeParts(
+    const { text, images, quotes, pastes, diffComments, trimmed, parts } = this.composeParts(
       this.workflowPrefix()?.[0].length ?? 0,
     );
-    if (images.length === 0 && quotes.length === 0 && pastes.length === 0) {
+    if (
+      images.length === 0 &&
+      quotes.length === 0 &&
+      pastes.length === 0 &&
+      diffComments.length === 0
+    ) {
       if (workflow === undefined && trimmed === '/clear') {
         this.commandsOpen.set(false);
         void this.onClear();
@@ -5575,6 +5688,7 @@ export class SessionView implements OnInit {
       images,
       quotes,
       pastes,
+      diffComments,
       parts,
       workflow,
       pullRequests,
@@ -5595,8 +5709,18 @@ export class SessionView implements OnInit {
     const sessionId = this.sessionId();
     const preparation = this.worktreePreparation;
     if (this.sending() || preparation.isActive(sessionId)) return;
-    const { text, trimmed, images, quotes, pastes, parts, workflow, pullRequests, issues } =
-      submission;
+    const {
+      text,
+      trimmed,
+      images,
+      quotes,
+      pastes,
+      diffComments,
+      parts,
+      workflow,
+      pullRequests,
+      issues,
+    } = submission;
     const status = this.composerStatus();
     if (recovery !== undefined && status === undefined) return;
 
@@ -5619,7 +5743,7 @@ export class SessionView implements OnInit {
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments);
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
         this.restoreFailedTurn(exit.value);
@@ -5648,12 +5772,13 @@ export class SessionView implements OnInit {
     }
   }
 
-  /** The Composer as Message parts: Images first, then Quotes, then its text (including folded pastes). */
+  /** The Composer as Message parts: Images first, then Quotes, then its text (including folded pastes and diff comments). */
   private composeParts(prefixLength = 0): {
     readonly text: string;
     readonly images: ReadonlyArray<Attached>;
     readonly quotes: ReadonlyArray<ComposerQuote>;
     readonly pastes: ReadonlyArray<ComposerPaste>;
+    readonly diffComments: ReadonlyArray<ComposerDiffComment>;
     readonly trimmed: string;
     readonly parts: ReadonlyArray<MessagePart>;
   } {
@@ -5661,11 +5786,13 @@ export class SessionView implements OnInit {
     const images = this.images();
     const quotes = this.attachedQuotes();
     const pastes = this.attachedPastes();
-    const combinedText = buildPromptTextWithPastes(text.slice(prefixLength), pastes);
+    const diffComments = this.attachedDiffComments();
+    const withPastes = buildPromptTextWithPastes(text.slice(prefixLength), pastes);
+    const combinedText = buildPromptTextWithDiffComments(withPastes, diffComments);
     const trimmed = combinedText.trim();
     const parts: Array<MessagePart> = [...imageParts(images), ...quoteParts(quotes)];
     if (trimmed !== '') parts.push({ _tag: 'text', text: combinedText });
-    return { text, images, quotes, pastes, trimmed, parts };
+    return { text, images, quotes, pastes, diffComments, trimmed, parts };
   }
 
   /** Clears the Composer only if the user did not change it meanwhile. */
@@ -5676,6 +5803,7 @@ export class SessionView implements OnInit {
     issues?: ReadonlyArray<IssueRef>,
     quotes?: ReadonlyArray<ComposerQuote>,
     pastes?: ReadonlyArray<ComposerPaste>,
+    diffComments?: ReadonlyArray<ComposerDiffComment>,
   ): void {
     if (
       this.draft() === text &&
@@ -5683,7 +5811,8 @@ export class SessionView implements OnInit {
       (pullRequests === undefined || this.attachedPullRequests() === pullRequests) &&
       (issues === undefined || this.attachedIssues() === issues) &&
       (quotes === undefined || this.attachedQuotes() === quotes) &&
-      (pastes === undefined || this.attachedPastes() === pastes)
+      (pastes === undefined || this.attachedPastes() === pastes) &&
+      (diffComments === undefined || this.attachedDiffComments() === diffComments)
     ) {
       this.draft.set('');
       this.images.set([]);
@@ -5693,6 +5822,8 @@ export class SessionView implements OnInit {
       this.expandedQuotes.set(new Set());
       this.attachedPastes.set([]);
       this.expandedPastes.set(new Set());
+      this.attachedDiffComments.set([]);
+      this.expandedDiffComments.set(new Set());
       this.historyIndex = null;
       this.historyStash = '';
       this.carets.clear(this.sessionId());
@@ -5924,7 +6055,7 @@ export class SessionView implements OnInit {
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
     this.fileMentionOpen.set(false);
-    const { text, images, quotes, pastes, parts } = this.composeParts();
+    const { text, images, quotes, pastes, diffComments, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
     this.sending.set(true);
@@ -5936,7 +6067,7 @@ export class SessionView implements OnInit {
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments);
       return;
     }
     if (!this.aborts.signal.aborted) {
@@ -5959,7 +6090,7 @@ export class SessionView implements OnInit {
     this.commandsOpen.set(false);
     this.prMentionOpen.set(false);
     this.fileMentionOpen.set(false);
-    const { text, images, quotes, pastes, parts } = this.composeParts();
+    const { text, images, quotes, pastes, diffComments, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
     this.sending.set(true);
@@ -5975,7 +6106,7 @@ export class SessionView implements OnInit {
     this.sending.set(false);
     if (Exit.isSuccess(sent)) {
       this.sentTurn = sent.value;
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments);
       this.messageSent.emit(this.sessionId());
       return;
     }
@@ -6112,8 +6243,72 @@ export class SessionView implements OnInit {
     this.liveDiffOpen.update((open) => !open);
   }
 
+  protected openDiffForTurn(turnId: TurnId): void {
+    this.liveDiffTurnId.set(turnId);
+    this.liveDiffOpen.set(true);
+  }
+
+  protected onSelectLiveDiffTurn(turnId: TurnId): void {
+    this.liveDiffTurnId.set(turnId);
+  }
+
   protected closeLiveDiff(): void {
     this.liveDiffOpen.set(false);
+  }
+
+  protected onAddDiffComment(event: DiffCommentAddedEvent): void {
+    const id = `dc-${Date.now()}-${++this.diffCommentSeq}`;
+    const res = addDiffComment(this.attachedDiffComments(), {
+      id,
+      path: event.path,
+      side: event.submit.anchor.side,
+      startLine: event.submit.anchor.startLine,
+      endLine: event.submit.anchor.endLine,
+      snippet: event.submit.anchor.snippet,
+      body: event.submit.body,
+      ...(event.turnId === undefined ? {} : { turnId: event.turnId }),
+    });
+    if (res.status === 'limit') {
+      toast.error(
+        $localize`You can attach up to ${MAX_COMPOSER_DIFF_COMMENTS} diff comments per Message.`,
+      );
+      return;
+    }
+    if (res.status === 'added') {
+      this.attachedDiffComments.set(res.comments);
+    }
+  }
+
+  protected onEditDiffComment(event: DiffPatchCommentEdit): void {
+    this.attachedDiffComments.update((list) => updateDiffComment(list, event.id, event.body));
+  }
+
+  protected onRemoveDiffComment(id: string): void {
+    this.attachedDiffComments.update((list) => removeDiffComment(list, id));
+    this.expandedDiffComments.update((set) => {
+      if (!set.has(id)) return set;
+      const next = new Set(set);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  protected clearDiffComments(): void {
+    this.attachedDiffComments.set([]);
+    this.expandedDiffComments.set(new Set());
+  }
+
+  protected isDiffCommentExpanded(id: string): boolean {
+    return this.expandedDiffComments().has(id);
+  }
+
+  protected toggleDiffCommentExpanded(id: string): void {
+    this.expandedDiffComments.update((set) => {
+      const next = new Set(set);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   protected focusComposerForSteer(): void {

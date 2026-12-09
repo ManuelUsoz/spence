@@ -1040,7 +1040,27 @@ export type ComposerQuote = typeof ComposerQuote.Type;
 export const composerQuoteKey = (quote: ComposerQuote): string =>
   `${quote.messageId ?? ''}:${quote.text}`;
 
-/** Unsent Composer text, attached images, attached Pull request targets, and quoted excerpts for one open Session. */
+export const MAX_COMPOSER_DIFF_COMMENTS = 30;
+
+export const DiffCommentSide = Schema.Literals(['old', 'new']).annotate({
+  identifier: 'DiffCommentSide',
+});
+export type DiffCommentSide = typeof DiffCommentSide.Type;
+
+/** An inline review comment anchored to line(s) of a Turn's Receipt or Live diff. */
+export const ComposerDiffComment = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  side: DiffCommentSide,
+  startLine: Schema.Number,
+  endLine: Schema.Number,
+  snippet: Schema.String,
+  body: Schema.String,
+  turnId: Schema.optionalKey(TurnId),
+}).annotate({ identifier: 'ComposerDiffComment' });
+export type ComposerDiffComment = typeof ComposerDiffComment.Type;
+
+/** Unsent Composer text, attached images, attached Pull request targets, quoted excerpts, and diff review comments for one open Session. */
 export const ComposerDraft = Schema.Struct({
   text: Schema.String,
   images: Schema.Array(ComposerImage),
@@ -1049,6 +1069,7 @@ export const ComposerDraft = Schema.Struct({
     Schema.Array(Schema.Struct({ projectId: ProjectId, key: IssueKey, title: Schema.String })),
   ),
   quotes: Schema.optionalKey(Schema.Array(ComposerQuote)),
+  diffComments: Schema.optionalKey(Schema.Array(ComposerDiffComment)),
 }).annotate({ identifier: 'ComposerDraft' });
 export type ComposerDraft = typeof ComposerDraft.Type;
 
