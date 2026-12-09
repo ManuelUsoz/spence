@@ -1,5 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Effect, Layer, Stream } from 'effect';
+import { Effect, Layer, Queue, Stream } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentId } from '../../../shared/agents/agents.rpc';
 import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
@@ -48,6 +48,8 @@ const liveState = (
   overrides: {
     readonly contextUsage?: ContextUsage;
     readonly supportsCompaction?: boolean;
+    readonly activeContextId?: string;
+    readonly model?: string;
   } = {},
 ): SessionStreamItem => ({
   _tag: 'Live',
@@ -56,7 +58,17 @@ const liveState = (
     agentStatus: 'ready',
     status: 'idle',
     title: { autoIsPlaceholder: false },
-    options: { permissionMode: 'auto' },
+    options: {
+      permissionMode: 'auto',
+      ...(overrides.model === undefined
+        ? {}
+        : {
+            model: {
+              value: overrides.model,
+              choices: [{ id: overrides.model, name: overrides.model }],
+            },
+          }),
+    },
     commands: [],
     commandsLoaded: true,
     queue: [],
@@ -76,6 +88,9 @@ const liveState = (
     imageLimits: { maxBase64Bytes: 100_000, maxDimensionPx: 1000, maxPerMessage: 4 },
     agentName: 'Claude',
     ...(overrides.contextUsage === undefined ? {} : { contextUsage: overrides.contextUsage }),
+    ...(overrides.activeContextId === undefined
+      ? {}
+      : { activeContextId: overrides.activeContextId }),
   },
 });
 
@@ -96,16 +111,23 @@ describe('SessionView context management & chat polish', () => {
   const fixtures: Array<ComponentFixture<SessionView>> = [];
 
   afterEach(() => {
+    globalThis.localStorage?.removeItem('spence:context-nudge-dismissals');
     vi.restoreAllMocks();
     for (const f of fixtures.splice(0)) f.destroy();
   });
 
   const mount = (options: {
     readonly contextUsage?: ContextUsage;
+    readonly supportsCompaction?: boolean;
+    readonly activeContextId?: string;
+    readonly model?: string;
     readonly threshold?: number | null;
     readonly events?: ReadonlyArray<SessionStreamItem>;
+    readonly eventStream?: Stream.Stream<SessionStreamItem>;
     readonly onCompact?: () => void;
     readonly onPrompt?: (parts: ReadonlyArray<MessagePart>) => void;
+    readonly onForkPrepare?: () => void;
+    readonly onForkExecute?: () => void;
   }) => {
     const settings: Settings = {
       ...baseSettings,
@@ -119,11 +141,19 @@ describe('SessionView context management & chat polish', () => {
         }),
         SessionsRpcs.toLayer({
           'Session.events': () =>
+            options.eventStream ??
             Stream.fromIterable([
               liveState({
                 ...(options.contextUsage === undefined
                   ? {}
                   : { contextUsage: options.contextUsage }),
+                ...(options.supportsCompaction === undefined
+                  ? {}
+                  : { supportsCompaction: options.supportsCompaction }),
+                ...(options.activeContextId === undefined
+                  ? {}
+                  : { activeContextId: options.activeContextId }),
+                ...(options.model === undefined ? {} : { model: options.model }),
               }),
               ...(options.events ?? []),
             ]),
@@ -161,9 +191,50 @@ describe('SessionView context management & chat polish', () => {
           'Session.setPinned': () => Effect.void,
           'Session.countWorkers': () => Effect.succeed(0),
           'Session.delete': () => Effect.void,
-          'Session.prepareHandoff': () => Effect.die('unused'),
+          'Session.prepareHandoff': ({ kind }) => {
+            options.onForkPrepare?.();
+            return Effect.succeed({
+              kind,
+              endpoint: { sessionId, turnId: turn1, turnNumber: 1, seq: 3, messageCount: 1 },
+              summary: 'Fork summary',
+              draftSource: 'transcriptExtract' as const,
+              images: [],
+              destinations: [
+                {
+                  agentId: AgentId.make('claude'),
+                  agentName: 'Claude',
+                  installed: true,
+                  canRun: true,
+                  capabilities: {
+                    models: true,
+                    effort: true,
+                    images: true,
+                    askMode: true,
+                    resume: true,
+                    contextUsage: true,
+                    supportsCompaction: false,
+                    supportsIsolatedSummary: true,
+                    modelChangePreservesContext: true,
+                    crossDeviceTools: true,
+                  },
+                  imageLimits: { maxBase64Bytes: 100_000, maxDimensionPx: 1000, maxPerMessage: 4 },
+                  availableModels: [],
+                  resolvedPermissionMode: 'auto' as const,
+                  blockedImages: [],
+                },
+              ],
+              defaultDestinationAgentId: AgentId.make('claude'),
+            });
+          },
           'Session.revalidateHandoff': () => Effect.die('unused'),
-          'Session.executeHandoff': () => Effect.die('unused'),
+          'Session.executeHandoff': () => {
+            options.onForkExecute?.();
+            return Effect.succeed({
+              _tag: 'committed' as const,
+              contextId: 'ctx-fork',
+              forkSessionId: SessionId.make('session-fork-1'),
+            });
+          },
           'Session.listHandoffAttempts': () => Effect.succeed([]),
           'Session.workersGraph': () => Stream.empty,
           'Session.getStep': () => Effect.die('Session.getStep unused'),
@@ -292,6 +363,247 @@ describe('SessionView context management & chat polish', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).toBeNull();
+  });
+
+  it('respects threshold boundaries, Off setting, and ignores historical/waiting/unavailable/countOnly readings', async () => {
+    const cases: ReadonlyArray<{
+      readonly usage: ContextUsage;
+      readonly threshold: number | null;
+      readonly expected: boolean;
+    }> = [
+      {
+        usage: { _tag: 'reported', used: 79_000, capacity: 100_000 },
+        threshold: 80,
+        expected: false,
+      },
+      {
+        usage: { _tag: 'reported', used: 80_000, capacity: 100_000 },
+        threshold: 80,
+        expected: true,
+      },
+      {
+        usage: { _tag: 'reported', used: 95_000, capacity: 100_000 },
+        threshold: null,
+        expected: false,
+      },
+      {
+        usage: { _tag: 'historical', used: 90_000, capacity: 100_000 },
+        threshold: 80,
+        expected: false,
+      },
+      { usage: { _tag: 'waiting' }, threshold: 80, expected: false },
+      { usage: { _tag: 'unavailable' }, threshold: 80, expected: false },
+      { usage: { _tag: 'countOnly', used: 90_000 }, threshold: 80, expected: false },
+    ];
+
+    for (const c of cases) {
+      TestBed.resetTestingModule();
+      const fixture = mount({ contextUsage: c.usage, threshold: c.threshold });
+      await flush(fixture);
+      const nudge = fixture.nativeElement.querySelector('[data-testid="context-nudge"]');
+      expect(nudge !== null).toBe(c.expected);
+      fixture.destroy();
+    }
+  });
+
+  it('triggers on first fresh report after reopen, remembers dismissal across reopen and higher reports, and re-arms on below-threshold or scope change', async () => {
+    const q = Effect.runSync(Queue.unbounded<SessionStreamItem>());
+    Effect.runSync(
+      Queue.offer(
+        q,
+        liveState({
+          contextUsage: { _tag: 'historical', used: 85_000, capacity: 100_000 },
+          activeContextId: 'ctx-1',
+          model: 'claude-sonnet',
+        }),
+      ),
+    );
+
+    const fixture = mount({ eventStream: Stream.fromQueue(q), threshold: 80 });
+    await flush(fixture);
+    // Historical reading on reopen does not trigger
+    expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).toBeNull();
+
+    // First fresh report at threshold triggers the nudge
+    Effect.runSync(
+      Queue.offer(
+        q,
+        liveState({
+          contextUsage: { _tag: 'reported', used: 82_000, capacity: 100_000 },
+          activeContextId: 'ctx-1',
+          model: 'claude-sonnet',
+        }),
+      ),
+    );
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).not.toBeNull();
+    });
+
+    // Dismiss the nudge
+    const dismissBtn = fixture.nativeElement.querySelector('[data-testid="context-nudge-dismiss"]');
+    if (!(dismissBtn instanceof HTMLButtonElement)) throw new Error('Expected dismiss button');
+    dismissBtn.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).toBeNull();
+
+    // A higher report does NOT undo dismissal
+    Effect.runSync(
+      Queue.offer(
+        q,
+        liveState({
+          contextUsage: { _tag: 'reported', used: 92_000, capacity: 100_000 },
+          activeContextId: 'ctx-1',
+          model: 'claude-sonnet',
+        }),
+      ),
+    );
+    await flush(fixture);
+    expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).toBeNull();
+
+    // Reopen (remount) with same Session, Agent context, Model, and threshold: stays dismissed
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    const reopened = mount({
+      contextUsage: { _tag: 'reported', used: 92_000, capacity: 100_000 },
+      activeContextId: 'ctx-1',
+      model: 'claude-sonnet',
+      threshold: 80,
+    });
+    await flush(reopened);
+    expect(reopened.nativeElement.querySelector('[data-testid="context-nudge"]')).toBeNull();
+
+    // Re-arms when Agent context changes
+    reopened.destroy();
+    TestBed.resetTestingModule();
+    const newContext = mount({
+      contextUsage: { _tag: 'reported', used: 85_000, capacity: 100_000 },
+      activeContextId: 'ctx-2',
+      model: 'claude-sonnet',
+      threshold: 80,
+    });
+    await flush(newContext);
+    expect(newContext.nativeElement.querySelector('[data-testid="context-nudge"]')).not.toBeNull();
+
+    // Re-arms when Model changes
+    newContext.destroy();
+    TestBed.resetTestingModule();
+    const newModel = mount({
+      contextUsage: { _tag: 'reported', used: 85_000, capacity: 100_000 },
+      activeContextId: 'ctx-1',
+      model: 'claude-opus',
+      threshold: 80,
+    });
+    await flush(newModel);
+    expect(newModel.nativeElement.querySelector('[data-testid="context-nudge"]')).not.toBeNull();
+
+    // Re-arms when threshold changes
+    newModel.destroy();
+    TestBed.resetTestingModule();
+    const newThreshold = mount({
+      contextUsage: { _tag: 'reported', used: 85_000, capacity: 100_000 },
+      activeContextId: 'ctx-1',
+      model: 'claude-sonnet',
+      threshold: 85,
+    });
+    await flush(newThreshold);
+    expect(
+      newThreshold.nativeElement.querySelector('[data-testid="context-nudge"]'),
+    ).not.toBeNull();
+
+    // Re-arms after a fresh below-threshold report
+    newThreshold.destroy();
+    TestBed.resetTestingModule();
+    const q2 = Effect.runSync(Queue.unbounded<SessionStreamItem>());
+    Effect.runSync(
+      Queue.offer(
+        q2,
+        liveState({
+          contextUsage: { _tag: 'reported', used: 60_000, capacity: 100_000 },
+          activeContextId: 'ctx-1',
+          model: 'claude-sonnet',
+        }),
+      ),
+    );
+    const rearmed = mount({ eventStream: Stream.fromQueue(q2), threshold: 80 });
+    await flush(rearmed);
+    Effect.runSync(
+      Queue.offer(
+        q2,
+        liveState({
+          contextUsage: { _tag: 'reported', used: 84_000, capacity: 100_000 },
+          activeContextId: 'ctx-1',
+          model: 'claude-sonnet',
+        }),
+      ),
+    );
+    await vi.waitFor(() => {
+      rearmed.detectChanges();
+      expect(rearmed.nativeElement.querySelector('[data-testid="context-nudge"]')).not.toBeNull();
+    });
+  });
+
+  it('hides Compact when unsupported, invokes direct Fork from Fork with summary, and keeps Context ring accessible', async () => {
+    let prepared = 0;
+    let executed = 0;
+    const fixture = mount({
+      contextUsage: { _tag: 'reported', used: 85_000, capacity: 100_000 },
+      supportsCompaction: false,
+      threshold: 80,
+      events: [
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: now,
+            item: { _tag: 'TurnStarted', turnId: turn1, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: now,
+            item: {
+              _tag: 'Message',
+              id: msg1,
+              turnId: turn1,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'hello' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 3,
+            at: now,
+            item: { _tag: 'TurnEnded', turnId: turn1, outcome: { _tag: 'done' } },
+          },
+        },
+      ],
+      onForkPrepare: () => {
+        prepared += 1;
+      },
+      onForkExecute: () => {
+        executed += 1;
+      },
+    });
+    await flush(fixture);
+
+    expect(fixture.nativeElement.querySelector('[data-testid="context-nudge"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="context-nudge-compact"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="context-ring"]')).not.toBeNull();
+
+    const forkBtn = fixture.nativeElement.querySelector('[data-testid="context-nudge-fork"]');
+    if (!(forkBtn instanceof HTMLButtonElement))
+      throw new Error('Expected Fork with summary button');
+    expect(forkBtn.textContent).toContain('Fork with summary');
+    forkBtn.click();
+    await flush(fixture);
+
+    expect(prepared).toBe(1);
+    expect(executed).toBe(1);
   });
 
   it('folds large pastes into Composer chips, shows attachment budget, and toggles long user messages', async () => {
@@ -458,5 +770,153 @@ describe('SessionView context management & chat polish', () => {
     findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-testid="thread-find-bar"]')).toBeNull();
+  });
+
+  it('shows Receipt elapsed time (including Permission waits), verified zeroes, partial failed/cancelled Usage, and legacy Turns', async () => {
+    const t0 = now;
+    const t15 = Timestamp.make(t0 + 15_000);
+    const t20 = Timestamp.make(t0 + 20_000);
+    const t25 = Timestamp.make(t0 + 25_000);
+    const turn3 = TurnId.make('turn-ctx-3');
+
+    const fixture = mount({
+      events: [
+        // Turn 1: includes a Permission wait (t0 -> t15 = 15s) and verified zero Usage fields
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: t0,
+            item: { _tag: 'TurnStarted', turnId: turn1, permissionMode: 'ask' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: t0,
+            item: {
+              _tag: 'Message',
+              id: msg1,
+              turnId: turn1,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'Run check' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 4,
+            at: t15,
+            item: {
+              _tag: 'Message',
+              id: msg2,
+              turnId: turn1,
+              role: 'agent',
+              parts: [{ _tag: 'text', text: 'Done' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 5,
+            at: t15,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn1,
+              outcome: { _tag: 'done' },
+              usage: {
+                inputTokens: 0,
+                outputTokens: 0,
+                cachedTokens: 0,
+                totalTokens: 0,
+                cost: { amount: 0, currency: 'USD' },
+              },
+            },
+          },
+        },
+        // Turn 2: failed Turn with partial cost-only Usage
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 6,
+            at: t20,
+            item: { _tag: 'TurnStarted', turnId: turn2, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 7,
+            at: t20,
+            item: {
+              _tag: 'Message',
+              id: msg3,
+              turnId: turn2,
+              role: 'user',
+              parts: [{ _tag: 'text', text: 'Retry' }],
+            },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 8,
+            at: t25,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn2,
+              outcome: { _tag: 'failed', reason: 'agentError', detail: 'boom' },
+              usage: { cost: { amount: 0.02, currency: 'USD' } },
+            },
+          },
+        },
+        // Turn 3: legacy Turn without usage
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 9,
+            at: t25,
+            item: { _tag: 'TurnStarted', turnId: turn3, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 10,
+            at: Timestamp.make(t25 + 3_000),
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn3,
+              outcome: { _tag: 'done' },
+            },
+          },
+        },
+      ],
+    });
+    await flush(fixture);
+
+    const summaries = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('[data-testid="receipt-summary"]'),
+    );
+    expect(summaries).toHaveLength(3);
+    expect(summaries[0]?.textContent).toContain('00:15');
+    expect(summaries[0]?.textContent).toContain('0 tok');
+    expect(summaries[0]?.textContent).toContain('$0.00');
+
+    expect(summaries[1]?.textContent).toContain('00:05');
+    expect(summaries[1]?.textContent).toContain('$0.02');
+
+    expect(summaries[2]?.textContent).toContain('00:03');
+    expect(summaries[2]?.textContent).not.toContain('tok');
+    expect(summaries[2]?.textContent).not.toContain('$');
+
+    // Expanding Turn 1 receipt shows verified zeroes in detail
+    summaries[0]?.click();
+    fixture.detectChanges();
+    const details = fixture.nativeElement.querySelectorAll('[data-testid="receipt-usage-detail"]');
+    expect(details[0]?.textContent?.trim()).toBe('0 in · 0 out · 0 cached · $0.00');
   });
 });

@@ -57,3 +57,8 @@ Record observed pass/fail/limitation details for each probe before promoting `co
 
 See [rich-chat-composer.md](./rich-chat-composer.md). Automated acceptance passed with the fake ACP Agent; live Codex
 `$name` invocation routing, Skill classification and structured image output remain **unproven** for this feature.
+
+## Turn Usage accounting (#302)
+
+- **Mapping & scope**: Per-Turn token fields (`inputTokens`, `outputTokens`, `cachedReadTokens` + `cachedWriteTokens` -> `cachedTokens`, `thoughtTokens`, `totalTokens`) are read directly from ACP `PromptResponse.usage` when reported as non-negative finite numbers. Cumulative session `cost` from ACP `usage_update` is converted to a per-Turn delta only when verified samples bracket the Turn within the same ACP session scope and currency with no counter reset (`delta >= 0`); unbracketed, reset, or missing fields stay absent.
+- **Live qualification status**: Earlier Codex benchmarks observed a token total and no cost, and did not establish counter behavior across consecutive Turns in one Session. Consecutive-Turn field presence and reset behavior in a live Codex Session remain **unproven**; missing or unqualified fields stay absent.

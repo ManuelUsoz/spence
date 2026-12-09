@@ -175,7 +175,14 @@ import {
   MAX_COMPOSER_PASTES,
   type ComposerPaste,
 } from './composer-pastes';
-import { composerAttachmentBudget, contextNudgeState } from './context-budget';
+import {
+  clearContextNudgeDismissal,
+  composerAttachmentBudget,
+  contextNudgeState,
+  dismissContextNudge as persistContextNudgeDismissal,
+  isContextNudgeDismissed,
+  type ContextNudgeScope,
+} from './context-budget';
 import { findThreadMatches } from './thread-find';
 import {
   addComposerQuote,
@@ -198,6 +205,7 @@ import {
   imageHeaderSize,
   imageParts,
   readCandidate,
+  formatImageLimitBytes,
   type Attached,
   type Candidate,
   type Refusal,
@@ -1311,23 +1319,29 @@ function greetingFor(hour: number): string {
                   Compact
                 </button>
               }
-              <button
-                hlmBtn
-                type="button"
-                variant="outline"
-                size="sm"
-                class="h-7 px-2.5 text-xs"
-                data-testid="context-nudge-handoff"
-                (click)="onNudgeHandoff()"
-                i18n
-              >
-                Summary handoff
-              </button>
+              @if (canFork()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-7 px-2.5 text-xs"
+                  data-testid="context-nudge-fork"
+                  [disabled]="forking()"
+                  (click)="forkSession()"
+                >
+                  @if (forking()) {
+                    <span i18n>Forking…</span>
+                  } @else {
+                    <span i18n>Fork with summary</span>
+                  }
+                </button>
+              }
               <button
                 type="button"
                 class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-full"
                 data-testid="context-nudge-dismiss"
-                (click)="dismissContextNudge(nudge.used)"
+                (click)="dismissContextNudge()"
                 aria-label="Dismiss context nudge"
                 i18n-aria-label
               >
@@ -1658,6 +1672,26 @@ function greetingFor(hour: number): string {
             @if (imagesBlocked()) {
               <p class="text-destructive text-xs" data-testid="images-blocked" i18n>
                 {{ agentName() }} can't take images. Remove them to send.
+              </p>
+            }
+            @if (imageLimitsSummary(); as summary) {
+              <p
+                class="text-xs tabular-nums"
+                [class.text-muted-foreground]="!summary.atCap"
+                [class.text-[var(--attention)]]="summary.atCap"
+                data-testid="composer-image-limits"
+              >
+                {{ summary.label }}
+              </p>
+            }
+            @if (referenceLimitsSummary(); as summary) {
+              <p
+                class="text-xs tabular-nums"
+                [class.text-muted-foreground]="!summary.atCap"
+                [class.text-[var(--attention)]]="summary.atCap"
+                data-testid="composer-reference-limits"
+              >
+                {{ summary.label }}
               </p>
             }
             @if (attachedPullRequests().length > 0) {
@@ -2691,6 +2725,21 @@ export class SessionView implements OnInit {
     () => this.projectContextPolicy() ?? this.globalContextPolicy(),
   );
   private readonly dismissedNudgeAtUsed = signal<number | null>(null);
+  private readonly nudgeDismissalVersion = signal(0);
+  private readonly contextNudgeThreshold = signal<number | null>(
+    DEFAULT_CONTEXT_POLICY.thresholdPercent,
+  );
+  private readonly contextNudgeScope = computed<ContextNudgeScope | null>(() => {
+    const threshold = this.contextNudgeThreshold();
+    if (threshold === null) return null;
+    const live = this.live();
+    return {
+      sessionId: this.sessionId(),
+      agentContextId: live?.activeContextId ?? live?.agentId ?? '',
+      model: this.model()?.value ?? '',
+      threshold,
+    };
+  });
   private readonly composerLoaded = signal(false);
   private lastSaved: ComposerDraft | null = null;
   protected readonly dragging = signal(false);
@@ -3290,6 +3339,27 @@ export class SessionView implements OnInit {
       !live.canAttachImages
     );
   });
+  protected readonly imageLimitsSummary = computed(() => {
+    if (this.attachDisabled()) return null;
+    const limits = this.live()?.imageLimits;
+    if (limits === undefined) return null;
+    const count = this.images().length;
+    const maxSize = formatImageLimitBytes(limits.maxBase64Bytes);
+    const maxDim = limits.maxDimensionPx;
+    return {
+      label: $localize`${count}/${limits.maxPerMessage} images · max ${maxSize} base64 · ${maxDim} px`,
+      atCap: count >= limits.maxPerMessage,
+    };
+  });
+  protected readonly referenceLimitsSummary = computed(() => {
+    const count = this.attachedPullRequests().length + this.attachedIssues().length;
+    if (count === 0) return null;
+    const max = MAX_COMPOSER_PULL_REQUESTS;
+    return {
+      label: $localize`${count}/${max} references`,
+      atCap: count >= max,
+    };
+  });
   protected readonly memoryLost = computed(() => this.live()?.memoryLost === true);
   protected readonly queue = computed(() => this.live()?.queue ?? []);
   /** The Composer holds something the Agent can take, and nothing blocks sending it. */
@@ -3363,12 +3433,12 @@ export class SessionView implements OnInit {
     ) {
       return null;
     }
-    const policy = this.effectiveContextPolicy();
-    if (policy.action === 'off' || policy.action === 'promptHandoff') return null;
-    if (policy.action === 'autoCompact' && this.supportsCompaction()) return null;
-    const nudge = contextNudgeState(this.contextUsage(), policy.thresholdPercent);
+    const threshold = this.contextNudgeThreshold();
+    const nudge = contextNudgeState(this.contextUsage(), threshold);
     if (nudge === null) return null;
-    if (this.dismissedNudgeAtUsed() === nudge.used) return null;
+    this.nudgeDismissalVersion();
+    const scope = this.contextNudgeScope();
+    if (scope !== null && isContextNudgeDismissed(scope)) return null;
     return nudge;
   });
   protected readonly showHandoffPrompt = computed(() => {
@@ -3507,8 +3577,30 @@ export class SessionView implements OnInit {
     void this.runtime.run(DesktopApi.use((api) => api['Settings.get']())).then((exit) => {
       if (Exit.isSuccess(exit)) {
         this.defaultSendMode.set(exit.value.sendMode);
-        this.globalContextPolicy.set(resolveContextPolicy(exit.value));
+        const policy = resolveContextPolicy(exit.value);
+        this.globalContextPolicy.set(policy);
+        this.contextNudgeThreshold.set(
+          exit.value.contextNudgeThreshold !== undefined
+            ? exit.value.contextNudgeThreshold
+            : policy.action === 'off'
+              ? null
+              : policy.thresholdPercent,
+        );
       }
+    });
+    effect(() => {
+      const usage = this.contextUsage();
+      const threshold = this.contextNudgeThreshold();
+      if (
+        threshold === null ||
+        usage._tag !== 'reported' ||
+        usage.capacity <= 0 ||
+        (usage.used / usage.capacity) * 100 >= threshold
+      ) {
+        return;
+      }
+      clearContextNudgeDismissal(this.sessionId());
+      this.nudgeDismissalVersion.update((v) => v + 1);
     });
     effect(() => {
       const projectId = this.projectId();
@@ -4416,7 +4508,10 @@ export class SessionView implements OnInit {
     if (
       !this.attachedIssues().some((item) => item.projectId === projectId && item.key === issue.key)
     ) {
-      if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
+      if (
+        this.attachedIssues().length + this.attachedPullRequests().length >=
+        MAX_COMPOSER_PULL_REQUESTS
+      ) {
         toast.info('You can attach up to 5 references per Message.');
         return;
       }
@@ -4493,7 +4588,10 @@ export class SessionView implements OnInit {
   }
 
   protected attachPrItem(attachment: ComposerPullRequestAttachment): void {
-    if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
+    if (
+      this.attachedIssues().length + this.attachedPullRequests().length >=
+      MAX_COMPOSER_PULL_REQUESTS
+    ) {
       toast.info('You can attach up to 5 references per Message.');
       return;
     }
@@ -5045,6 +5143,10 @@ export class SessionView implements OnInit {
         toast.error($localize`Could not fork the Session.`);
         return;
       }
+      if (compat.modelMismatchNote !== undefined) {
+        toast.error(compat.modelMismatchNote);
+        return;
+      }
       const targetModel = prep.requestedModel ?? compat.resolvedModel;
       const blocked = new Set(compat.blockedImages.map((b) => b.imageId));
       const selectedImageIds = prep.images
@@ -5330,8 +5432,12 @@ export class SessionView implements OnInit {
     }, 1500);
   }
 
-  protected dismissContextNudge(used: number): void {
-    this.dismissedNudgeAtUsed.set(used);
+  protected dismissContextNudge(): void {
+    const scope = this.contextNudgeScope();
+    if (scope !== null) {
+      persistContextNudgeDismissal(scope);
+      this.nudgeDismissalVersion.update((v) => v + 1);
+    }
   }
 
   protected dismissHandoffPrompt(): void {
