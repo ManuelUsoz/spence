@@ -7,7 +7,6 @@ import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { Schema } from 'effect';
 import {
   ChatBackgroundMode,
-  ContextPolicyAction,
   DEFAULT_SIDEBAR_GROUPING,
   DEFAULT_WALLPAPER_ID,
   FontPreset,
@@ -17,7 +16,6 @@ import {
   SendMode,
   SidebarGroupingMode,
   Theme,
-  type ContextPolicy,
   type CustomWallpaper,
   type Settings,
 } from '../../../../shared/settings/settings.rpc';
@@ -34,7 +32,6 @@ const isFontPreset = Schema.is(FontPreset);
 const isChatBackgroundMode = Schema.is(ChatBackgroundMode);
 const isOrderBy = Schema.is(ProjectOrder.fields.by);
 const isOrderDirection = Schema.is(ProjectOrder.fields.direction);
-const isContextPolicyAction = Schema.is(ContextPolicyAction);
 const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
 
 const WALLPAPER_TYPES: ReadonlySet<string> = new Set([
@@ -389,67 +386,34 @@ const createWallpaperId = (): string =>
       </app-settings-row>
 
       <app-settings-row
-        label="Context usage policy"
+        label="Context usage nudge"
         i18n-label
-        hint="What Spence does when Context usage reaches the threshold. Projects can override this."
+        hint="Show a quiet Composer nudge when fresh Context usage reaches this threshold."
         i18n-hint
-        controlId="settings-context-policy-action"
+        controlId="settings-context-nudge"
       >
-        @let policy = contextPolicyOf(current.settings);
-        <div class="flex flex-wrap items-center gap-2">
-          <hlm-select
-            data-testid="settings-context-policy-action"
-            [value]="policy.action"
-            (valueChange)="onContextPolicyAction(current.settings, $event)"
-          >
-            <hlm-select-trigger buttonId="settings-context-policy-action">
-              @switch (policy.action) {
-                @case ('off') {
-                  <span i18n>Off</span>
-                }
-                @case ('nudge') {
-                  <span i18n>Nudge near Composer</span>
-                }
-                @case ('autoCompact') {
-                  <span i18n>Auto-compact</span>
-                }
-                @case ('promptHandoff') {
-                  <span i18n>Prompt Summary handoff</span>
-                }
-              }
-            </hlm-select-trigger>
-            <hlm-select-content *hlmSelectPortal>
-              <hlm-select-item value="off" data-value="off" i18n>Off</hlm-select-item>
-              <hlm-select-item value="nudge" data-value="nudge" i18n>
-                Nudge near Composer
-              </hlm-select-item>
-              <hlm-select-item value="autoCompact" data-value="autoCompact" i18n>
-                Auto-compact
-              </hlm-select-item>
-              <hlm-select-item value="promptHandoff" data-value="promptHandoff" i18n>
-                Prompt Summary handoff
-              </hlm-select-item>
-            </hlm-select-content>
-          </hlm-select>
-          @if (policy.action !== 'off') {
-            <hlm-select
-              data-testid="settings-context-nudge"
-              [value]="'' + policy.thresholdPercent"
-              (valueChange)="onContextPolicyThreshold(current.settings, $event)"
-            >
-              <hlm-select-trigger buttonId="settings-context-nudge">
-                <span>{{ policy.thresholdPercent }}%</span>
-              </hlm-select-trigger>
-              <hlm-select-content *hlmSelectPortal>
-                <hlm-select-item value="70" data-value="70">70%</hlm-select-item>
-                <hlm-select-item value="75" data-value="75">75%</hlm-select-item>
-                <hlm-select-item value="80" data-value="80">80%</hlm-select-item>
-                <hlm-select-item value="85" data-value="85">85%</hlm-select-item>
-                <hlm-select-item value="90" data-value="90">90%</hlm-select-item>
-              </hlm-select-content>
-            </hlm-select>
-          }
-        </div>
+        @let threshold = contextNudgeThresholdOf(current.settings);
+        <hlm-select
+          data-testid="settings-context-nudge"
+          [value]="threshold === null ? 'off' : '' + threshold"
+          (valueChange)="onContextNudgeThreshold($event)"
+        >
+          <hlm-select-trigger buttonId="settings-context-nudge">
+            @if (threshold === null) {
+              <span i18n>Off</span>
+            } @else {
+              <span>{{ threshold }}%</span>
+            }
+          </hlm-select-trigger>
+          <hlm-select-content *hlmSelectPortal>
+            <hlm-select-item value="off" data-value="off" i18n>Off</hlm-select-item>
+            <hlm-select-item value="70" data-value="70">70%</hlm-select-item>
+            <hlm-select-item value="75" data-value="75">75%</hlm-select-item>
+            <hlm-select-item value="80" data-value="80">80%</hlm-select-item>
+            <hlm-select-item value="85" data-value="85">85%</hlm-select-item>
+            <hlm-select-item value="90" data-value="90">90%</hlm-select-item>
+          </hlm-select-content>
+        </hlm-select>
       </app-settings-row>
     }
   `,
@@ -482,29 +446,26 @@ export class SettingsGeneral {
     if (isSendMode(value)) void this.store.change({ sendMode: value });
   }
 
-  protected contextPolicyOf(settings: Settings): ContextPolicy {
-    return resolveContextPolicy(settings);
+  protected contextNudgeThresholdOf(settings: Settings): number | null {
+    if (settings.contextNudgeThreshold !== undefined) return settings.contextNudgeThreshold;
+    const policy = resolveContextPolicy(settings);
+    return policy.action === 'off' ? null : policy.thresholdPercent;
   }
 
-  protected onContextPolicyAction(settings: Settings, value: unknown): void {
-    if (!isContextPolicyAction(value)) return;
-    const current = resolveContextPolicy(settings);
-    const next: ContextPolicy = { action: value, thresholdPercent: current.thresholdPercent };
-    void this.store.change({
-      contextPolicy: next,
-      contextNudgeThreshold: value === 'off' ? null : next.thresholdPercent,
-    });
-  }
-
-  protected onContextPolicyThreshold(settings: Settings, value: unknown): void {
+  protected onContextNudgeThreshold(value: unknown): void {
+    if (value === 'off') {
+      void this.store.change({
+        contextNudgeThreshold: null,
+        contextPolicy: { action: 'off', thresholdPercent: 80 },
+      });
+      return;
+    }
     if (typeof value !== 'string') return;
     const parsed = Number.parseInt(value, 10);
     if (!Number.isInteger(parsed) || parsed < 50 || parsed > 95) return;
-    const current = resolveContextPolicy(settings);
-    const next: ContextPolicy = { action: current.action, thresholdPercent: parsed };
     void this.store.change({
-      contextPolicy: next,
-      contextNudgeThreshold: current.action === 'off' ? null : parsed,
+      contextNudgeThreshold: parsed,
+      contextPolicy: { action: 'nudge', thresholdPercent: parsed },
     });
   }
 
