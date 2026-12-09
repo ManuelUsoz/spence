@@ -1148,7 +1148,8 @@ export class AppSidebar {
     const now = Date.now();
     const rows = this.toRows(this.activeSummaries(), false, now);
     const mode = this.activeGroupingMode();
-    const expanded = this.showAll() || this.query().trim() !== '';
+    const searching = this.query().trim() !== '';
+    const expanded = this.showAll() || searching;
 
     if (mode === 'status') {
       const capped = capSessions(rows, {
@@ -1203,13 +1204,16 @@ export class AppSidebar {
           return groupTodayEarlier(capped.visible, (row) => row.at, now);
       }
     })();
+    const visibleBodyGroups = searching
+      ? bodyGroups.filter((group) => group.items.length > 0)
+      : bodyGroups;
     return {
       groups: [
         ...(needsYou.length > 0
           ? [{ key: 'needs-you', label: $localize`Needs you`, items: needsYou }]
           : []),
         ...(pinned.length > 0 ? [{ key: 'pinned', label: $localize`Pinned`, items: pinned }] : []),
-        ...bodyGroups,
+        ...visibleBodyGroups,
       ],
       hiddenCount: capped.hiddenCount,
     };
@@ -1248,14 +1252,18 @@ export class AppSidebar {
     const selected = this.selectedIds();
     const activeTab = this.tabs.activeTab();
     const canSplitActive = activeTab === null || this.tabs.paneCount(activeTab) < MAX_PANES_PER_TAB;
-    const projectId = this.current()?.id;
-    const worktrees = this.activeGroupingMode() === 'worktree' ? this.currentWorktrees() : null;
+    const project = this.current();
+    const projectId = project?.id;
+    const worktrees = this.currentWorktrees();
+    const customGroupNames = new Map(this.customGroups().map((group) => [group.id, group.name]));
     const worktreeLabelOf = (cwd: string | undefined): string | null => {
-      if (worktrees === null || cwd === undefined) return null;
-      const norm = normalizeWorktreePath(cwd);
+      if (worktrees === null) return null;
+      const effectiveCwd = cwd ?? project?.path;
+      if (effectiveCwd === undefined) return null;
+      const norm = normalizeWorktreePath(effectiveCwd);
       const entry = worktrees.find((w) => normalizeWorktreePath(w.path) === norm);
       if (entry !== undefined) return entry.branch ?? entry.folderName;
-      return folderNameOf(cwd);
+      return folderNameOf(effectiveCwd);
     };
     return summaries.flatMap((session): DatedRow[] => {
       const live = this.tabs.liveState(session.id);
@@ -1264,11 +1272,14 @@ export class AppSidebar {
       const matches = (title: string): boolean =>
         title.toLocaleLowerCase(this.locale).includes(query);
       const wtLabel = worktreeLabelOf(session.cwd);
+      const customGroupName =
+        session.customGroupId === undefined ? undefined : customGroupNames.get(session.customGroupId);
       if (
         query !== '' &&
         !matches(resolved.title) &&
         !someWorker(workers, (worker) => matches(worker.title)) &&
-        !(wtLabel !== null && matches(wtLabel))
+        !(wtLabel !== null && matches(wtLabel)) &&
+        !(customGroupName !== undefined && matches(customGroupName))
       )
         return [];
       const workerActive = someWorker(workers, (worker) => worker.active);
