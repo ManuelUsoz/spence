@@ -221,6 +221,9 @@ const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
                     @case ('status') {
                       <span i18n>Status</span>
                     }
+                    @case ('custom') {
+                      <span i18n>Custom</span>
+                    }
                     @default {
                       <span>{{ inheritedGroupingLabel() }}</span>
                     }
@@ -244,6 +247,9 @@ const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
                   >
                   <hlm-select-item value="status" data-testid="project-grouping-status" i18n
                     >Status</hlm-select-item
+                  >
+                  <hlm-select-item value="custom" data-testid="project-grouping-custom" i18n
+                    >Custom</hlm-select-item
                   >
                 </hlm-select-content>
               </hlm-select>
@@ -968,14 +974,9 @@ export class SettingsProjects {
     device: DeviceId | undefined,
     value: unknown,
   ): Promise<void> {
-    if (value === 'inherit') {
-      const exit = await this.runtime.run(setSidebarGrouping(id, null, device));
-      if (exit._tag === 'Success') this.projects.changed(exit.value);
-      else toast.error($localize`Could not change the Project settings.`);
-      return;
-    }
-    if (!isSidebarGroupingMode(value)) return;
-    const exit = await this.runtime.run(setSidebarGrouping(id, value, device));
+    if (value !== 'inherit' && !isSidebarGroupingMode(value)) return;
+    const sidebarGrouping = value === 'inherit' ? null : value;
+    const exit = await this.runtime.run(setSidebarGrouping(id, sidebarGrouping, device));
     if (exit._tag === 'Success') this.projects.changed(exit.value);
     else toast.error($localize`Could not change the Project settings.`);
   }

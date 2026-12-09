@@ -225,7 +225,7 @@ const makeHarness = (options: {
     createCustomGroup: () => Effect.die('unused'),
     renameCustomGroup: () => Effect.die('unused'),
     deleteCustomGroup: () => Effect.die('unused'),
-reorderCustomGroups: () => Effect.die('unused'),
+    reorderCustomGroups: () => Effect.die('unused'),
     setSettings: () => Effect.die('unused'),
     touch: () => Effect.void,
   });
@@ -607,7 +607,7 @@ describe('PullRequestsService polling & lifecycle', () => {
               createCustomGroup: () => Effect.die('unused'),
               renameCustomGroup: () => Effect.die('unused'),
               deleteCustomGroup: () => Effect.die('unused'),
-reorderCustomGroups: () => Effect.die('unused'),
+              reorderCustomGroups: () => Effect.die('unused'),
               setSettings: () => Effect.die('unused'),
               touch: () => Effect.void,
             }),

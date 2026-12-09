@@ -123,7 +123,7 @@ const layer = (served: Served) =>
         'Session.archive': () => Effect.die('unused'),
         'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.die('unused'),
-      'Session.setPinned': () => Effect.void,
+        'Session.setPinned': () => Effect.void,
         'Session.delete': () => Effect.die('unused'),
         'Session.countWorkers': () => Effect.die('unused'),
         'Session.events': (_payload, { headers }) => {
@@ -356,7 +356,7 @@ describe('A Remote Session', () => {
           'Session.archive': () => Effect.die('unused'),
           'Session.moveToGroup': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.die('unused'),
-      'Session.setPinned': () => Effect.void,
+          'Session.setPinned': () => Effect.void,
           'Session.delete': () => Effect.die('unused'),
           'Session.countWorkers': () => Effect.die('unused'),
           'Session.events': (_payload, { headers }) => {

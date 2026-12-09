@@ -138,7 +138,10 @@ export interface RowClickEvent {
               [value]="group.label"
               aria-label="Custom group name"
               i18n-aria-label
-              (keydown.enter)="$event.preventDefault(); saveGroupRename(group.customGroupId, group.label, groupEditor.value)"
+              (keydown.enter)="
+                $event.preventDefault();
+                saveGroupRename(group.customGroupId, group.label, groupEditor.value)
+              "
               (keydown.escape)="$event.preventDefault(); cancelGroupRename()"
               (blur)="saveGroupRename(group.customGroupId, group.label, groupEditor.value)"
             />
@@ -146,7 +149,7 @@ export interface RowClickEvent {
             @let dropPos = groupDropPosition(group.customGroupId);
             <button
               type="button"
-              class="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+              class="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
               [class.opacity-50]="draggedGroupId() === group.customGroupId"
               [class.cursor-grab]="customDragEnabled()"
               data-testid="session-group"
@@ -156,7 +159,9 @@ export interface RowClickEvent {
               [attr.draggable]="customDragEnabled() ? 'true' : null"
               [attr.aria-expanded]="!isCollapsed"
               [hlmContextMenuTrigger]="customGroupMenu"
-              [hlmContextMenuTriggerData]="{ $implicit: { id: group.customGroupId, name: group.label } }"
+              [hlmContextMenuTriggerData]="{
+                $implicit: { id: group.customGroupId, name: group.label },
+              }"
               (click)="toggleGroup.emit(groupKey)"
               (dblclick)="$event.stopPropagation(); startGroupRename(group.customGroupId)"
               (dragstart)="onGroupDragStart($event, group.customGroupId)"
@@ -188,7 +193,7 @@ export interface RowClickEvent {
           } @else {
             <button
               type="button"
-              class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+              class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
               data-testid="session-group"
               [attr.data-group-key]="groupKey"
               [attr.aria-expanded]="!isCollapsed"
@@ -223,10 +228,14 @@ export interface RowClickEvent {
       <button
         type="button"
         data-testid="new-custom-group"
-        class="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring mt-2 flex h-[30px] w-full items-center gap-1.5 rounded-md px-2 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+        class="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring mt-2 flex h-[30px] w-full items-center gap-1.5 rounded-md px-2 text-left text-xs transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
         (click)="createCustomGroup.emit()"
       >
-        <ng-icon name="phosphorPlus" class="shrink-0 text-[length:--spacing(3.5)]" aria-hidden="true" />
+        <ng-icon
+          name="phosphorPlus"
+          class="shrink-0 text-[length:--spacing(3.5)]"
+          aria-hidden="true"
+        />
         <span i18n>New group</span>
       </button>
     }
@@ -869,11 +878,7 @@ export class SessionList {
 
   protected onGroupSectionDragLeave(event: DragEvent, groupKey: string): void {
     if (this.hoveredSessionDropGroupKey() !== groupKey) return;
-    const currentTarget = event.currentTarget;
-    const related = event.relatedTarget;
-    if (currentTarget instanceof Node && related instanceof Node && currentTarget.contains(related)) {
-      return;
-    }
+    if (!this.isLeavingElement(event)) return;
     this.hoveredSessionDropGroupKey.set(null);
   }
 
@@ -912,7 +917,8 @@ export class SessionList {
     const target = event.currentTarget;
     if (!(target instanceof HTMLElement)) return;
     const rect = target.getBoundingClientRect();
-    const position: 'before' | 'after' = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    const position: 'before' | 'after' =
+      event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
     const current = this.groupDropTarget();
     if (current?.groupId !== targetGroupId || current.position !== position) {
       this.groupDropTarget.set({ groupId: targetGroupId, position });
@@ -921,12 +927,18 @@ export class SessionList {
 
   protected onCustomGroupHeaderDragLeave(event: DragEvent, targetGroupId: CustomGroupId): void {
     if (this.groupDropTarget()?.groupId !== targetGroupId) return;
+    if (!this.isLeavingElement(event)) return;
+    this.groupDropTarget.set(null);
+  }
+
+  private isLeavingElement(event: DragEvent): boolean {
     const currentTarget = event.currentTarget;
     const related = event.relatedTarget;
-    if (currentTarget instanceof Node && related instanceof Node && currentTarget.contains(related)) {
-      return;
-    }
-    this.groupDropTarget.set(null);
+    return !(
+      currentTarget instanceof Node &&
+      related instanceof Node &&
+      currentTarget.contains(related)
+    );
   }
 
   protected onCustomGroupHeaderDrop(event: DragEvent, targetGroupId: CustomGroupId): void {

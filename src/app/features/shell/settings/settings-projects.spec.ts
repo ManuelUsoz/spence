@@ -74,6 +74,11 @@ const apply = (project: Project, patch: ProjectSettingsPatch): Project => {
     const { prMetaReview: _cleared, ...rest } = settings;
     settings = patch.prMetaReview === null ? rest : { ...rest, prMetaReview: patch.prMetaReview };
   }
+  if (patch.sidebarGrouping !== undefined) {
+    const { sidebarGrouping: _cleared, ...rest } = settings;
+    settings =
+      patch.sidebarGrouping === null ? rest : { ...rest, sidebarGrouping: patch.sidebarGrouping };
+  }
   return { ...project, settings };
 };
 
@@ -267,6 +272,40 @@ describe('SettingsProjects', () => {
         { prMetaReview: null },
       ]);
       expect(projects.ordered()[0]?.settings.prMetaReview).toBeUndefined();
+    });
+  });
+
+  it('selects Custom sidebar grouping for a Project and resets to inherit', async () => {
+    const fixture = mount(demo);
+    const groupingTrigger = () => {
+      const btn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="project-sidebar-grouping"] button',
+      );
+      if (btn === null) throw new Error('Missing sidebar grouping trigger');
+      return btn;
+    };
+    await settle(fixture, () =>
+      expect(groupingTrigger().textContent?.trim()).toBe('Default (Time)'),
+    );
+
+    groupingTrigger().click();
+    await settle(fixture, () =>
+      expect(document.querySelector('[data-testid="project-grouping-custom"]')).not.toBeNull(),
+    );
+    document.querySelector<HTMLElement>('[data-testid="project-grouping-custom"]')?.click();
+    await settle(fixture, () => {
+      expect(patches).toEqual([{ sidebarGrouping: 'custom' }]);
+      expect(groupingTrigger().textContent?.trim()).toBe('Custom');
+    });
+
+    groupingTrigger().click();
+    await settle(fixture, () =>
+      expect(document.querySelector('[data-testid="project-grouping-inherit"]')).not.toBeNull(),
+    );
+    document.querySelector<HTMLElement>('[data-testid="project-grouping-inherit"]')?.click();
+    await settle(fixture, () => {
+      expect(patches).toEqual([{ sidebarGrouping: 'custom' }, { sidebarGrouping: null }]);
+      expect(groupingTrigger().textContent?.trim()).toBe('Default (Time)');
     });
   });
 });

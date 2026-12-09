@@ -106,10 +106,7 @@ test('switches grouping modes, pins a Session, manages/reorders Custom groups, m
     .filter({ hasText: 'echo:Beta task' })
     .click({ button: 'right' });
   await page.getByTestId('menu-move-to-group').hover();
-  await page
-    .getByTestId('move-to-group-submenu')
-    .locator('button', { hasText: 'Backend' })
-    .click();
+  await page.getByTestId('move-to-group-submenu').locator('button', { hasText: 'Backend' }).click();
   const backendSection = page
     .getByTestId('session-group-section')
     .filter({ has: page.getByTestId('session-group').filter({ hasText: 'Backend' }) });
@@ -173,7 +170,9 @@ test('switches grouping modes, pins a Session, manages/reorders Custom groups, m
       'Backend',
       ungroupedLabel,
     ]);
-    const reloadedBackend = restartedPage.getByTestId('session-group').filter({ hasText: 'Backend' });
+    const reloadedBackend = restartedPage
+      .getByTestId('session-group')
+      .filter({ hasText: 'Backend' });
     await expect(reloadedBackend).toHaveAttribute('aria-expanded', 'false');
     await reloadedBackend.click();
     await expect(reloadedBackend).toHaveAttribute('aria-expanded', 'true');

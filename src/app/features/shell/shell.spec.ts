@@ -588,7 +588,7 @@ const desktopLayer = (options: DesktopFixtureOptions = {}) => {
         'Session.archive': () => Effect.die('unused'),
         'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.die('unused'),
-      'Session.setPinned': () => Effect.void,
+        'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(0),
         'Session.delete': () => Effect.void,
       }),

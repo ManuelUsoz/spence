@@ -191,9 +191,7 @@ describe('groupByWorktree', () => {
       (i) => i.at,
       worktrees,
     );
-    expect(
-      groups.map((g) => [g.label, g.mutedSuffix ?? null, g.items.map((i) => i.id)]),
-    ).toEqual([
+    expect(groups.map((g) => [g.label, g.mutedSuffix ?? null, g.items.map((i) => i.id)])).toEqual([
       ['main', null, ['s-main']],
       ['repo-detached', null, ['s-det']],
       ['removed-wt', '(missing)', ['s-unreg']],

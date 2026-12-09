@@ -141,7 +141,7 @@ const runAutoArchive = <A, E, R>(options: {
           }),
         moveToGroup: () => Effect.void,
         unarchive: () => Effect.die('unused'),
-      setPinned: () => Effect.void,
+        setPinned: () => Effect.void,
         countWorkers: () => Effect.die('unused'),
         remove: (id) =>
           Effect.sync(() => {

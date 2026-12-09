@@ -273,7 +273,7 @@ const renderShell = async (options?: {
           }),
         'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.void,
-      'Session.setPinned': () => Effect.void,
+        'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(0),
         'Session.delete': () => Effect.void,
       }),

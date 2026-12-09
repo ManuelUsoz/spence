@@ -2205,7 +2205,9 @@ describe('Sidebar hints', () => {
       projects: [gitApp, plainApi],
       sessionsByProject: {
         [gitApp.id]: gitSessions,
-        [plainApi.id]: [{ ...session('s-plain', 'Plain session', at(10, 12, 11)), cwd: '/work/api' }],
+        [plainApi.id]: [
+          { ...session('s-plain', 'Plain session', at(10, 12, 11)), cwd: '/work/api' },
+        ],
       },
       worktreesByProject: (projectId) =>
         projectId === gitApp.id
@@ -2327,7 +2329,11 @@ describe('Sidebar hints', () => {
   it('pins and unpins a Session from the context menu and renders the collapsible Pinned section with single-row precedence and cap exemption', async () => {
     globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
     const many: SessionSummary[] = [
-      { ...session('blocked-pin', 'Blocked pinned', at(10, 12, 14)), status: 'blocked', pinned: true },
+      {
+        ...session('blocked-pin', 'Blocked pinned', at(10, 12, 14)),
+        status: 'blocked',
+        pinned: true,
+      },
       { ...session('pin-newer', 'Pinned newer', at(10, 12, 13)), pinned: true },
       { ...session('pin-older', 'Pinned older', at(10, 1, 10)), pinned: true },
       ...Array.from({ length: 14 }, (_, i) =>
@@ -2416,7 +2422,11 @@ describe('Sidebar hints', () => {
       },
     };
     const list: SessionSummary[] = [
-      { ...session('blocked', 'Needs approval', at(10, 12, 14)), status: 'blocked', customGroupId: g1 },
+      {
+        ...session('blocked', 'Needs approval', at(10, 12, 14)),
+        status: 'blocked',
+        customGroupId: g1,
+      },
       { ...session('s1', 'API endpoint', at(10, 12, 12)), customGroupId: g2 },
       session('s2', 'Loose task', at(10, 12, 10)),
     ];
@@ -2459,7 +2469,10 @@ describe('Sidebar hints', () => {
     const created: string[] = [];
     const renamed: Array<{ groupId: CustomGroupId; name: string }> = [];
     const deleted: CustomGroupId[] = [];
-    const moved: Array<{ sessionIds: ReadonlyArray<SessionId>; customGroupId: CustomGroupId | null }> = [];
+    const moved: Array<{
+      sessionIds: ReadonlyArray<SessionId>;
+      customGroupId: CustomGroupId | null;
+    }> = [];
 
     const fixture = mount({
       projects: [currentProject],
@@ -2509,7 +2522,10 @@ describe('Sidebar hints', () => {
         moved.push({ sessionIds, customGroupId });
         currentSessions = currentSessions.map((s) =>
           sessionIds.includes(s.id)
-            ? { ...s, ...(customGroupId === null ? { customGroupId: undefined } : { customGroupId }) }
+            ? {
+                ...s,
+                ...(customGroupId === null ? { customGroupId: undefined } : { customGroupId }),
+              }
             : s,
         );
       },
@@ -2582,9 +2598,8 @@ describe('Sidebar hints', () => {
     fixture.detectChanges();
     expect(deleted).toEqual([g1, g2]);
 
-    const sidebar = fixture.debugElement.query(
-      (el) => el.componentInstance instanceof AppSidebar,
-    ).componentInstance as unknown as {
+    const sidebar = fixture.debugElement.query((el) => el.componentInstance instanceof AppSidebar)
+      .componentInstance as unknown as {
       moveFromRow(
         row: { id: SessionId; selected: boolean },
         groupId: CustomGroupId | null,

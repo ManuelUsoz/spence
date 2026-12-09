@@ -26,6 +26,7 @@ import { HlmButtonImports } from '@ui/button';
 import { HlmDialogImports } from '@ui/dialog';
 import { HlmInput } from '@ui/input';
 import { HlmKbdImports } from '@ui/kbd';
+import { HlmLabel } from '@ui/label';
 import { HlmPopoverImports } from '@ui/popover';
 import { HlmSeparator } from '@ui/separator';
 import { HlmSidebarImports } from '@ui/sidebar';
@@ -33,11 +34,7 @@ import { toast } from '@ui/toast';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Effect, Schedule, Stream } from 'effect';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
-import type {
-  CustomGroup,
-  CustomGroupId,
-  ProjectId,
-} from '../../../shared/projects/projects.rpc';
+import type { CustomGroup, CustomGroupId, ProjectId } from '../../../shared/projects/projects.rpc';
 import {
   isAttentionStatus,
   type LiveState,
@@ -281,6 +278,7 @@ const displayTitle = (
     HlmButtonImports,
     HlmDialogImports,
     HlmInput,
+    HlmLabel,
     HlmPopoverImports,
     HlmSeparator,
     HlmSidebarImports,
@@ -337,12 +335,16 @@ const displayTitle = (
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                class="text-muted-foreground hover:text-foreground shrink-0 active:scale-[0.97]"
+                class="text-muted-foreground hover:text-foreground shrink-0 transition-transform duration-150 active:scale-[0.97]"
                 data-testid="sidebar-grouping-trigger"
                 aria-label="Sidebar grouping"
                 i18n-aria-label
               >
-                <ng-icon name="phosphorRows" class="text-[length:--spacing(4)]" aria-hidden="true" />
+                <ng-icon
+                  name="phosphorRows"
+                  class="text-[length:--spacing(4)]"
+                  aria-hidden="true"
+                />
               </button>
               <div
                 hlmPopoverContent
@@ -360,7 +362,11 @@ const displayTitle = (
                 >
                   <span i18n>Time</span>
                   @if (activeGroupingMode() === 'time') {
-                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorCheck"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
                 <button
@@ -372,7 +378,11 @@ const displayTitle = (
                 >
                   <span i18n>Flat</span>
                   @if (activeGroupingMode() === 'flat') {
-                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorCheck"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
                 <button
@@ -384,7 +394,11 @@ const displayTitle = (
                 >
                   <span i18n>Worktree</span>
                   @if (activeGroupingMode() === 'worktree') {
-                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorCheck"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
                 <button
@@ -396,7 +410,11 @@ const displayTitle = (
                 >
                   <span i18n>Agent</span>
                   @if (activeGroupingMode() === 'agent') {
-                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorCheck"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
                 <button
@@ -408,7 +426,11 @@ const displayTitle = (
                 >
                   <span i18n>Status</span>
                   @if (activeGroupingMode() === 'status') {
-                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorCheck"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
                 <button
@@ -420,7 +442,11 @@ const displayTitle = (
                 >
                   <span i18n>Custom</span>
                   @if (activeGroupingMode() === 'custom') {
-                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorCheck"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
                 @if (activeGroupingMode() === 'custom') {
@@ -431,7 +457,11 @@ const displayTitle = (
                     data-testid="grouping-new-group"
                     (click)="openCreateGroupDialog(undefined, ctx.close)"
                   >
-                    <ng-icon name="phosphorPlus" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <ng-icon
+                      name="phosphorPlus"
+                      class="text-[length:--spacing(3.5)]"
+                      aria-hidden="true"
+                    />
                     <span i18n>New group…</span>
                   </button>
                 }
@@ -442,7 +472,11 @@ const displayTitle = (
                   data-testid="grouping-open-settings"
                   (click)="openGroupingSettings(ctx.close)"
                 >
-                  <ng-icon name="phosphorGearSix" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  <ng-icon
+                    name="phosphorGearSix"
+                    class="text-[length:--spacing(3.5)]"
+                    aria-hidden="true"
+                  />
                   <span i18n>Default in Settings…</span>
                 </button>
               </div>
@@ -581,22 +615,24 @@ const displayTitle = (
         data-testid="create-custom-group-dialog"
       >
         <hlm-dialog-header>
-          <h2 hlmDialogTitle class="font-display text-xl font-normal" i18n>New group</h2>
+          <h2 hlmDialogTitle i18n>New group</h2>
           <p hlmDialogDescription i18n>Create a custom group for this Project.</p>
         </hlm-dialog-header>
         <form class="flex flex-col gap-4" (submit)="submitCreateGroup($event)">
-          <input
-            #createGroupInput
-            hlmInput
-            type="text"
-            data-testid="create-custom-group-input"
-            placeholder="Group name"
-            i18n-placeholder
-            aria-label="Group name"
-            i18n-aria-label
-            [value]="createGroupName()"
-            (input)="createGroupName.set($any($event.target).value)"
-          />
+          <div class="flex flex-col gap-1.5">
+            <label hlmLabel for="create-custom-group-name" i18n>Group name</label>
+            <input
+              #createGroupInput
+              hlmInput
+              id="create-custom-group-name"
+              type="text"
+              data-testid="create-custom-group-input"
+              placeholder="Group name"
+              i18n-placeholder
+              [value]="createGroupName()"
+              (input)="createGroupName.set($any($event.target).value)"
+            />
+          </div>
           <hlm-dialog-footer>
             <button
               hlmBtn
@@ -643,9 +679,8 @@ export class AppSidebar {
   protected readonly devices = inject(RemoteDevices);
   private readonly injector = inject(Injector);
   private readonly globalSidebarGrouping = signal<SidebarGroupingMode>(DEFAULT_SIDEBAR_GROUPING);
-  private readonly collapsedByProject = signal<ReadonlyMap<string, ReadonlySet<string>>>(
-    loadCollapsedGroups(),
-  );
+  private readonly collapsedByProject =
+    signal<ReadonlyMap<string, ReadonlySet<string>>>(loadCollapsedGroups());
 
   private readonly sessionSearchInput =
     viewChild<ElementRef<HTMLInputElement>>('sessionSearchInput');
@@ -959,15 +994,14 @@ export class AppSidebar {
     saveCollapsedGroups(next);
   }
 
-  protected async setProjectGrouping(
-    mode: SidebarGroupingMode,
-    close: () => void,
-  ): Promise<void> {
+  protected async setProjectGrouping(mode: SidebarGroupingMode, close: () => void): Promise<void> {
     close();
     const project = this.current();
     if (project === null) return;
     if (project.settings.sidebarGrouping === mode) return;
-    const exit = await this.runtime.run(setProjectSidebarGrouping(project.id, mode, project.device));
+    const exit = await this.runtime.run(
+      setProjectSidebarGrouping(project.id, mode, project.device),
+    );
     if (exit._tag === 'Success') this.projects.changed(exit.value);
     else toast.error($localize`Could not change the Project settings.`);
   }
@@ -1273,7 +1307,9 @@ export class AppSidebar {
         title.toLocaleLowerCase(this.locale).includes(query);
       const wtLabel = worktreeLabelOf(session.cwd);
       const customGroupName =
-        session.customGroupId === undefined ? undefined : customGroupNames.get(session.customGroupId);
+        session.customGroupId === undefined
+          ? undefined
+          : customGroupNames.get(session.customGroupId);
       if (
         query !== '' &&
         !matches(resolved.title) &&

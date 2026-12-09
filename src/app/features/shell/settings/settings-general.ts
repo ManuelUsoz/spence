@@ -340,6 +340,9 @@ const createWallpaperId = (): string =>
           <button hlmToggleGroupItem value="status" data-testid="sidebar-grouping-status" i18n>
             Status
           </button>
+          <button hlmToggleGroupItem value="custom" data-testid="sidebar-grouping-custom" i18n>
+            Custom
+          </button>
         </div>
       </app-settings-row>
 

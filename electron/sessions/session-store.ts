@@ -227,10 +227,7 @@ export interface SessionStoreShape {
    */
   readonly relocate: (isOldFolder: (cwd: string) => boolean, to: string) => Effect.Effect<void>;
   /** Clears `customGroupId` on every Session in `projectId` currently assigned to `groupId`. */
-  readonly clearCustomGroup: (
-    projectId: ProjectId,
-    groupId: CustomGroupId,
-  ) => Effect.Effect<void>;
+  readonly clearCustomGroup: (projectId: ProjectId, groupId: CustomGroupId) => Effect.Effect<void>;
   /** Changes what is kept about a Session (`session.json`), written with the next batch. */
   readonly updateMeta: (
     id: SessionId,

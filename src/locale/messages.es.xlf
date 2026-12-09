@@ -5080,6 +5080,10 @@
         <source> Status </source>
         <target state="translated"> Estado </target>
       </trans-unit>
+      <trans-unit id="3243505317143754724" datatype="html">
+        <source> Custom </source>
+        <target state="translated"> Personalizado </target>
+      </trans-unit>
       <trans-unit id="4638444845398798751" datatype="html">
         <source>Notify me about background Sessions</source>
         <target>Notificarme sobre Sesiones en segundo plano</target>

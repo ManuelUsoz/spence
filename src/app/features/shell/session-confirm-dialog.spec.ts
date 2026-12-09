@@ -73,7 +73,7 @@ const desktopLayer = () =>
         'Session.archive': () => Effect.die('unused'),
         'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.die('unused'),
-      'Session.setPinned': () => Effect.void,
+        'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(3),
         'Session.delete': ({ sessionId }) =>
           Effect.sync(() => {

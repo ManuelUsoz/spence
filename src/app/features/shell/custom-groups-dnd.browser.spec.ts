@@ -57,7 +57,10 @@ const session = (
   ...overrides,
 });
 
-function createDragEvent(type: string, init: { clientY?: number; dataTransfer?: DataTransfer } = {}): DragEvent {
+function createDragEvent(
+  type: string,
+  init: { clientY?: number; dataTransfer?: DataTransfer } = {},
+): DragEvent {
   const dataTransfer = init.dataTransfer ?? new DataTransfer();
   const event = new DragEvent(type, {
     bubbles: true,
@@ -133,7 +136,12 @@ describe('Custom groups drag-and-drop (browser)', () => {
     );
 
     const reorderCustomGroups = vi.fn(
-      ({ groupIds }: { readonly id: ProjectId; readonly groupIds: ReadonlyArray<CustomGroupId> }) => {
+      ({
+        groupIds,
+      }: {
+        readonly id: ProjectId;
+        readonly groupIds: ReadonlyArray<CustomGroupId>;
+      }) => {
         const byId = new Map(customGroups.map((g) => [g.id, g] as const));
         customGroups = groupIds
           .map((id) => byId.get(id))

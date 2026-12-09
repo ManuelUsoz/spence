@@ -99,17 +99,19 @@ const readJson = (root: string, file: string) =>
   );
 
 describe('Settings', () => {
-  it.effect('defaults sidebarGrouping to time, persists updates, and falls back on invalid value', () =>
-    withSettings(({ root }) =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-        expect((yield* settings.get).sidebarGrouping).toBe('time');
-        yield* settings.update({ sidebarGrouping: 'flat' });
-        expect((yield* settings.get).sidebarGrouping).toBe('flat');
-        yield* put(root, 'settings.json', { version: 1, sidebarGrouping: 'invalid-mode' });
-        expect((yield* settings.get).sidebarGrouping).toBe('time');
-      }),
-    ),
+  it.effect(
+    'defaults sidebarGrouping to time, persists updates, and falls back on invalid value',
+    () =>
+      withSettings(({ root }) =>
+        Effect.gen(function* () {
+          const settings = yield* Settings;
+          expect((yield* settings.get).sidebarGrouping).toBe('time');
+          yield* settings.update({ sidebarGrouping: 'flat' });
+          expect((yield* settings.get).sidebarGrouping).toBe('flat');
+          yield* put(root, 'settings.json', { version: 1, sidebarGrouping: 'invalid-mode' });
+          expect((yield* settings.get).sidebarGrouping).toBe('time');
+        }),
+      ),
   );
 
   it.effect('defaults subagents to Spence Workers and keeps a stored choice', () =>
