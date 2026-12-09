@@ -47,13 +47,13 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 #### 6. Chat, Composer & Session workflows
 
 - **Custom Workflows**: generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
-- **Persistent Composer drafts**: preserve unsent Composer text, Quotes, and attachments per Session across Tab/Project switches and app restarts.
+- ~~**Persistent Composer drafts**~~ — **DONE**: preserve unsent Composer text, Quotes, and attachments per Session across Tab/Project switches and app restarts, with italic sidebar indicator.
 - **Richer context mentions**: extend Composer mentions beyond files, `@` PRs, and `!` Issues to reference Git commits/branch diffs, another Session's summary, or a pinned Terminal buffer.
-- **Thread outline**: quiet, collapsible Turn jump rail along long Threads showing user Messages, Clear/Compaction marks, and **Rewind checkpoints** for quick navigation.
+- ~~**Thread outline**~~ — **DONE**: quiet, collapsible Turn jump rail along long Threads showing user Messages, Clear/Compaction marks, and **Rewind checkpoints** for quick navigation.
 - **Inline diff review**: anchor comments on specific lines of a Turn's **Receipt** or **Live diff** and send them together as a structured follow-up Message.
 - **Fork from any earlier Turn**: allow starting a **Fork** from any earlier settled Turn (not only the latest), optionally into a fresh **Worktree** from that Turn's **Rewind checkpoint**.
 - **Configurable sidebar grouping & labels**: let users configure how Sessions are grouped in the sidebar (e.g., flat, by **Worktree**/branch, or by label), with lightweight Session labels and pinning.
-- **Queue editing & reordering**: edit, reorder, cancel, or promote-to-**Steer** queued follow-up Messages inline while a Turn is running.
+- ~~**Queue editing & reordering**~~ — **DONE**: edit, reorder, cancel, or promote-to-**Steer** queued follow-up Messages inline while a Turn is running.
 - **Session-to-Session handoff across Projects**: start a linked Session in another **Project** (or **Worktree**) seeded with a **Summary handoff** from the current Session.
 
 ---
