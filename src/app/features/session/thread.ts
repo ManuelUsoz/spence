@@ -1295,8 +1295,16 @@ export const threadRows = (
     }
   }
 
+  const hiddenTurnIds = new Set<TurnId>();
   const asidesByAfterMessage = new Map<MessageId | null, ThreadAside[]>();
   for (const aside of thread.asides) {
+    if (
+      aside.item._tag === 'HandoffBoundary' &&
+      aside.item.kind === 'fork' &&
+      aside.item.ackTurnId !== undefined
+    ) {
+      hiddenTurnIds.add(aside.item.ackTurnId);
+    }
     const list = asidesByAfterMessage.get(aside.afterMessage);
     if (list === undefined) {
       asidesByAfterMessage.set(aside.afterMessage, [aside]);
@@ -1346,6 +1354,10 @@ export const threadRows = (
   for (let i = 0; i < thread.messages.length; i++) {
     let message = thread.messages[i];
     if (message === undefined) continue;
+    if (hiddenTurnIds.has(message.turnId)) {
+      emittedTurns.add(message.turnId);
+      continue;
+    }
     const turnOfMessage = message.turnId;
     // Long Turns fold their older updates one by one instead, so they stay separate rows.
     if (message.role === 'agent' && (agentCountByTurn.get(turnOfMessage) ?? 0) <= 5) {
@@ -1393,7 +1405,7 @@ export const threadRows = (
     }
   }
   for (const turnId of thread.outcomes.keys()) {
-    if (!emittedTurns.has(turnId)) {
+    if (!emittedTurns.has(turnId) && !hiddenTurnIds.has(turnId)) {
       emittedTurns.add(turnId);
       appendTurnEndRows(rows, thread, turnId, retryByTurn, workersByTurn, forksByTurn);
     }
