@@ -3846,6 +3846,14 @@
         <source>Flat</source>
         <target state="translated">Plana</target>
       </trans-unit>
+      <trans-unit id="7590013429208346303" datatype="html">
+        <source>Custom</source>
+        <target state="translated">Personalizado</target>
+      </trans-unit>
+      <trans-unit id="4820661291338025329" datatype="html">
+        <source>New group…</source>
+        <target state="translated">Nuevo grupo…</target>
+      </trans-unit>
       <trans-unit id="9034228173385934220" datatype="html">
         <source>Default in Settings…</source>
         <target state="translated">Valor predeterminado en Ajustes…</target>
@@ -3874,9 +3882,53 @@
         <source> No Sessions match. </source>
         <target> Ninguna Sesión coincide. </target>
       </trans-unit>
+      <trans-unit id="4296542518018293988" datatype="html">
+        <source>New group</source>
+        <target state="translated">Nuevo grupo</target>
+      </trans-unit>
+      <trans-unit id="7652887289032829540" datatype="html">
+        <source>Create a custom group for this Project.</source>
+        <target state="translated">Crea un grupo personalizado para este Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="2041629809382689328" datatype="html">
+        <source>Group name</source>
+        <target state="translated">Nombre del grupo</target>
+      </trans-unit>
+      <trans-unit id="7941428823403788384" datatype="html">
+        <source> Create </source>
+        <target state="translated"> Crear </target>
+      </trans-unit>
       <trans-unit id="1672348802630090844" datatype="html">
         <source>Could not change the Project settings.</source>
         <target>No se pudieron cambiar los ajustes del Proyecto.</target>
+      </trans-unit>
+      <trans-unit id="7812132974286254394" datatype="html">
+        <source>Could not create the Custom group.</source>
+        <target state="translated">No se pudo crear el grupo personalizado.</target>
+      </trans-unit>
+      <trans-unit id="340016275760967600" datatype="html">
+        <source>Could not rename the Custom group.</source>
+        <target state="translated">No se pudo renombrar el grupo personalizado.</target>
+      </trans-unit>
+      <trans-unit id="6960304025753574002" datatype="html">
+        <source>Could not delete the Custom group.</source>
+        <target state="translated">No se pudo eliminar el grupo personalizado.</target>
+      </trans-unit>
+      <trans-unit id="8805390698421928028" datatype="html">
+        <source>Delete group “<x id="groupName" equiv-text="group.name"/>”?</source>
+        <target state="translated">¿Eliminar el grupo «<x id="groupName" equiv-text="group.name"/>»?</target>
+      </trans-unit>
+      <trans-unit id="1627310184782863202" datatype="html">
+        <source>1 Session will move to Ungrouped.</source>
+        <target state="translated">1 Sesión se moverá a Sin grupo.</target>
+      </trans-unit>
+      <trans-unit id="8364141287898378382" datatype="html">
+        <source><x id="count" equiv-text="affectedCount"/> Sessions will move to Ungrouped.</source>
+        <target state="translated"><x id="count" equiv-text="affectedCount"/> Sesiones se moverán a Sin grupo.</target>
+      </trans-unit>
+      <trans-unit id="964872918749243145" datatype="html">
+        <source>Could not move the Session to that group.</source>
+        <target state="translated">No se pudo mover la Sesión a ese grupo.</target>
       </trans-unit>
       <trans-unit id="4739192041642658545" datatype="html">
         <source>Needs you</source>
@@ -4376,6 +4428,10 @@
         <source>The Message could not be sent. Nothing was sent.</source>
         <target state="translated">No se pudo enviar el Mensaje. No se envió nada.</target>
       </trans-unit>
+      <trans-unit id="2080795702464659362" datatype="html">
+        <source>Move to group</source>
+        <target state="translated">Mover al grupo</target>
+      </trans-unit>
       <trans-unit id="7219589066937463566" datatype="html">
         <source> Unarchive <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ selectedCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
         <target> Desarchivar <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ selectedCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></target>
@@ -4405,6 +4461,14 @@
         <source>Archive</source>
         <target>Archivar</target>
       </trans-unit>
+      <trans-unit id="2001707694707596139" datatype="html">
+        <source>Ungrouped</source>
+        <target state="translated">Sin grupo</target>
+      </trans-unit>
+      <trans-unit id="3435381389198791401" datatype="html">
+        <source> New group… </source>
+        <target state="translated"> Nuevo grupo… </target>
+      </trans-unit>
       <trans-unit id="6048892649018070225" datatype="html">
         <source>Today</source>
         <target>Hoy</target>
@@ -4432,6 +4496,10 @@
         <source><x id="count" equiv-text="days"/>d</source>
         <target><x id="count" equiv-text="days"/> d</target>
         <note priority="1" from="description">time since, in days</note>
+      </trans-unit>
+      <trans-unit id="3403181698540524437" datatype="html">
+        <source>Custom group name</source>
+        <target state="translated">Nombre del grupo personalizado</target>
       </trans-unit>
       <trans-unit id="7140593376232854321" datatype="html">
         <source> Show <x id="INTERPOLATION" equiv-text="{{ hiddenCount() }}"/> more </source>
@@ -5040,10 +5108,6 @@
       <trans-unit id="3349676468612051329" datatype="html">
         <source>Image is too large (max 10 MB).</source>
         <target state="translated">La imagen es demasiado grande (máx. 10 MB).</target>
-      </trans-unit>
-      <trans-unit id="7590013429208346303" datatype="html">
-        <source>Custom</source>
-        <target state="translated">Personalizado</target>
       </trans-unit>
       <trans-unit id="1464134678151157152" datatype="html">
         <source>OAuth Device Flow</source>

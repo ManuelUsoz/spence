@@ -147,6 +147,9 @@ const layer = (served: Served) =>
           Effect.sync(() => served.remote[0] ?? localApp).pipe(
             Effect.tap(() => Effect.sync(() => served.calls.push([deviceOf(headers), 'check']))),
           ),
+        'Projects.createCustomGroup': () => Effect.die('unused'),
+        'Projects.renameCustomGroup': () => Effect.die('unused'),
+        'Projects.deleteCustomGroup': () => Effect.die('unused'),
         'Projects.setSettings': ({ id, patch }, { headers }) =>
           Effect.sync(() => {
             served.calls.push([deviceOf(headers), `setSettings ${id}`]);
@@ -176,6 +179,7 @@ const layer = (served: Served) =>
         'Session.compact': die,
         'Session.startEmptyContext': die,
         'Session.archive': die,
+        'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': die,
         'Session.delete': die,
         'Session.countWorkers': die,

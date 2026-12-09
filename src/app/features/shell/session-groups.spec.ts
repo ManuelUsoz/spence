@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { capSessions, groupFlat, groupTodayEarlier } from './session-groups';
+import { CustomGroupId } from '../../../shared/projects/projects.rpc';
+import { capSessions, groupCustom, groupFlat, groupTodayEarlier } from './session-groups';
 
 const at = (month: number, day: number, hour: number): number =>
   new Date(2026, month, day, hour, 0).getTime();
@@ -42,5 +43,34 @@ describe('groupFlat', () => {
   it('wraps non-empty items in a single unlabelled group and returns empty for empty input', () => {
     expect(groupFlat([1, 2, 3])).toEqual([{ key: 'flat', label: '', items: [1, 2, 3] }]);
     expect(groupFlat([])).toEqual([]);
+  });
+});
+
+describe('groupCustom', () => {
+  const g1 = CustomGroupId.make('g1');
+  const g2 = CustomGroupId.make('g2');
+  const groups = [
+    { id: g1, name: 'Frontend' },
+    { id: g2, name: 'Backend' },
+  ];
+
+  it('preserves user-defined group order, keeps empty Custom groups visible, and puts Ungrouped at the bottom', () => {
+    const items = [
+      { id: 'a', group: g2 },
+      { id: 'b', group: undefined },
+      { id: 'c', group: g2 },
+    ];
+    const result = groupCustom(items, groups, (item) => item.group);
+    expect(result.map((g) => [g.key, g.label, g.customGroupId, g.items.map((i) => i.id)])).toEqual([
+      ['custom:g1', 'Frontend', g1, []],
+      ['custom:g2', 'Backend', g2, ['a', 'c']],
+      ['ungrouped', 'Ungrouped', undefined, ['b']],
+    ]);
+  });
+
+  it('hides Ungrouped when every item belongs to a Custom group', () => {
+    const items = [{ id: 'a', group: g1 }];
+    const result = groupCustom(items, groups, (item) => item.group);
+    expect(result.map((g) => g.label)).toEqual(['Frontend', 'Backend']);
   });
 });

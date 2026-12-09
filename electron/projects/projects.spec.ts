@@ -443,4 +443,48 @@ describe('Projects', () => {
       }),
     ),
   );
+
+  it.effect('creates, renames, and deletes custom groups in order', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const added = yield* addFolder(world, '/work/app');
+        if (added === null) return expect.unreachable();
+
+        const first = yield* Projects.use((p) => p.createCustomGroup(added.id, '  Frontend  '));
+        expect(first.group.name).toBe('Frontend');
+        expect(first.project.settings.customGroups).toEqual([first.group]);
+
+        const second = yield* Projects.use((p) => p.createCustomGroup(added.id, 'Backend'));
+        expect(second.project.settings.customGroups).toEqual([first.group, second.group]);
+
+        const renamed = yield* Projects.use((p) =>
+          p.renameCustomGroup(added.id, first.group.id, 'UI'),
+        );
+        expect(renamed.settings.customGroups).toEqual([
+          { id: first.group.id, name: 'UI' },
+          second.group,
+        ]);
+
+        const blankCreate = yield* Effect.flip(
+          Projects.use((p) => p.createCustomGroup(added.id, '   ')),
+        );
+        expect(blankCreate.reason).toBe('InvalidCustomGroupName');
+
+        const blankRename = yield* Effect.flip(
+          Projects.use((p) => p.renameCustomGroup(added.id, first.group.id, '')),
+        );
+        expect(blankRename.reason).toBe('InvalidCustomGroupName');
+
+        const afterDelete = yield* Projects.use((p) =>
+          p.deleteCustomGroup(added.id, first.group.id),
+        );
+        expect(afterDelete.settings.customGroups).toEqual([second.group]);
+
+        const afterDeleteAll = yield* Projects.use((p) =>
+          p.deleteCustomGroup(added.id, second.group.id),
+        );
+        expect(afterDeleteAll.settings.customGroups).toBeUndefined();
+      }),
+    ),
+  );
 });

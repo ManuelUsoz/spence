@@ -122,6 +122,7 @@ describe('SessionView response quoting', () => {
           'Session.compact': () => Effect.void,
           'Session.startEmptyContext': () => Effect.void,
           'Session.archive': () => Effect.void,
+          'Session.moveToGroup': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.void,
           'Session.countWorkers': () => Effect.succeed(0),
           'Session.delete': () => Effect.void,

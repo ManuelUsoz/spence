@@ -68,6 +68,12 @@ export const layerProjectsUnused = ProjectsRpcs.toLayer({
   'Projects.locateFolder': () => Effect.die('Projects.locateFolder is not served in this test'),
   'Projects.check': () => Effect.die('Projects.check is not served in this test'),
   'Projects.setSettings': () => Effect.die('Projects.setSettings is not served in this test'),
+  'Projects.createCustomGroup': () =>
+    Effect.die('Projects.createCustomGroup is not served in this test'),
+  'Projects.renameCustomGroup': () =>
+    Effect.die('Projects.renameCustomGroup is not served in this test'),
+  'Projects.deleteCustomGroup': () =>
+    Effect.die('Projects.deleteCustomGroup is not served in this test'),
 });
 
 /** Sessions handlers that die: lets tests of other domains build `DesktopRpcs`. */
@@ -87,6 +93,7 @@ export const layerSessionsUnused = SessionsRpcs.toLayer({
   'Session.cancel': () => Effect.die('Session.cancel is not served in this test'),
   'Session.stopAgent': () => Effect.die('Session.stopAgent is not served in this test'),
   'Session.rename': () => Effect.die('Session.rename is not served in this test'),
+  'Session.moveToGroup': () => Effect.die('Session.moveToGroup is not served in this test'),
   'Session.setOption': () => Effect.die('Session.setOption is not served in this test'),
   'Session.clearContext': () => Effect.die('Session.clearContext is not served in this test'),
   'Session.compact': () => Effect.die('Session.compact is not served in this test'),

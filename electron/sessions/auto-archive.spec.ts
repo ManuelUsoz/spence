@@ -84,6 +84,7 @@ const runAutoArchive = <A, E, R>(options: {
         setMemoryLost: () => Effect.die('unused'),
         list: () => Effect.die('unused'),
         listAll: Effect.succeed(metas),
+        clearCustomGroup: () => Effect.void,
         relocate: () => Effect.die('unused'),
         updateMeta: () => Effect.die('unused'),
         remove: () => Effect.die('unused'),
@@ -138,6 +139,7 @@ const runAutoArchive = <A, E, R>(options: {
               metas[idx] = { ...found, archivedAt: Timestamp.make(Date.now()) };
             }
           }),
+        moveToGroup: () => Effect.void,
         unarchive: () => Effect.die('unused'),
         countWorkers: () => Effect.die('unused'),
         remove: (id) =>

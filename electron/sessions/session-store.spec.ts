@@ -15,7 +15,7 @@ import {
   TurnId,
   type TranscriptItem,
 } from '../../src/shared/sessions/sessions.rpc';
-import { ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
+import { CustomGroupId, ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
 import { AcpSessionId } from '../acp/acpSession';
 import { layerStore, Store } from '../store/store';
 import {
@@ -394,6 +394,56 @@ describe('SessionStore', () => {
           expect(yield* Effect.promise(() => readFile(sessionFile(root, 'future'), 'utf8'))).toBe(
             newer,
           );
+        }),
+      ),
+    );
+  });
+
+  describe('clearCustomGroup', () => {
+    it.effect('unassigns Sessions in the matching Project and Custom group without deleting them', () =>
+      withRoot((root) =>
+        Effect.gen(function* () {
+          const g1 = CustomGroupId.make('group-1');
+          const g2 = CustomGroupId.make('group-2');
+          yield* run(
+            root,
+            Effect.gen(function* () {
+              const store = yield* SessionStore;
+              yield* store.createDraft({ ...meta('s1'), customGroupId: g1 });
+              yield* store.append(SessionId.make('s1'), [say('one')]);
+              yield* store.flush(SessionId.make('s1'));
+
+              yield* store.createDraft({ ...meta('s2'), customGroupId: g2 });
+              yield* store.append(SessionId.make('s2'), [say('two')]);
+              yield* store.flush(SessionId.make('s2'));
+
+              yield* store.createDraft({
+                ...meta('s3', { projectId: ProjectId.make('other-project') }),
+                customGroupId: g1,
+              });
+              yield* store.append(SessionId.make('s3'), [say('three')]);
+              yield* store.flush(SessionId.make('s3'));
+            }),
+          );
+
+          const projectId = meta('s1').projectId;
+          yield* run(
+            root,
+            SessionStore.use((store) => store.clearCustomGroup(projectId, g1)),
+          );
+
+          const p1Listed = yield* run(
+            root,
+            SessionStore.use((store) => store.list(projectId)),
+          );
+          expect(p1Listed.find((s) => s.id === 's1')?.customGroupId).toBeUndefined();
+          expect(p1Listed.find((s) => s.id === 's2')?.customGroupId).toBe(g2);
+
+          const otherListed = yield* run(
+            root,
+            SessionStore.use((store) => store.list(ProjectId.make('other-project'))),
+          );
+          expect(otherListed.find((s) => s.id === 's3')?.customGroupId).toBe(g1);
         }),
       ),
     );

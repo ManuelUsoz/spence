@@ -19,7 +19,12 @@ import {
   type TranscriptItem,
 } from '../../src/shared/sessions/sessions.rpc';
 import { WorkflowKind, WorkflowTarget } from '../../src/shared/settings/settings.rpc';
-import { PermissionMode, ProjectId, Timestamp } from '../../src/shared/projects/projects.rpc';
+import {
+  CustomGroupId,
+  PermissionMode,
+  ProjectId,
+  Timestamp,
+} from '../../src/shared/projects/projects.rpc';
 import { layerStoreUserData, Store, type VersionedFile } from '../store/store';
 import { FeedbackEntry } from '../feedback/feedback';
 import { capOutputTail } from '../../src/shared/sessions/output-tail';
@@ -118,6 +123,8 @@ export const SessionMeta = Schema.Struct({
   deviceId: Schema.optionalKey(Schema.String),
   /** Incremented whenever a Session rewind replaces the Transcript with an earlier prefix. */
   transcriptGeneration: Schema.optionalKey(Schema.Number),
+  /** Optional per-Project Custom group id; absent means Ungrouped. */
+  customGroupId: Schema.optionalKey(CustomGroupId),
 });
 export type SessionMeta = typeof SessionMeta.Type;
 
@@ -217,6 +224,11 @@ export interface SessionStoreShape {
    * cannot be read, or one from a newer Spence, is left untouched.
    */
   readonly relocate: (isOldFolder: (cwd: string) => boolean, to: string) => Effect.Effect<void>;
+  /** Clears `customGroupId` on every Session in `projectId` currently assigned to `groupId`. */
+  readonly clearCustomGroup: (
+    projectId: ProjectId,
+    groupId: CustomGroupId,
+  ) => Effect.Effect<void>;
   /** Changes what is kept about a Session (`session.json`), written with the next batch. */
   readonly updateMeta: (
     id: SessionId,
@@ -435,6 +447,7 @@ const toSummary = (
   lastActivityAt: meta.lastActivityAt,
   status: 'idle',
   ...(meta.archivedAt === undefined ? {} : { archivedAt: meta.archivedAt }),
+  ...(meta.customGroupId === undefined ? {} : { customGroupId: meta.customGroupId }),
   ...(workers.length === 0 ? {} : { workerCount: workers.length, workers }),
   ...workflowOf(meta),
 });
@@ -856,6 +869,39 @@ export const layerSessionStore = Layer.effect(
         ),
       );
 
+    const clearCustomGroupOne = Effect.fnUntraced(function* (
+      id: SessionId,
+      projectId: ProjectId,
+      groupId: CustomGroupId,
+    ) {
+      const entry = entries.get(id);
+      if (entry !== undefined) {
+        if (entry.meta.projectId !== projectId || entry.meta.customGroupId !== groupId) return;
+        const { customGroupId: _cleared, ...rest } = entry.meta;
+        entry.meta = rest;
+        if (!isKept(entry)) return;
+        entry.metaDirty = true;
+        return yield* write(id, entry);
+      }
+      const meta = yield* readMeta(id, 'custom group is not cleared');
+      if (meta === undefined || meta.projectId !== projectId || meta.customGroupId !== groupId) {
+        return;
+      }
+      const { customGroupId: _cleared, ...rest } = meta;
+      yield* store.writeVersioned(metaFile(id), rest);
+    });
+
+    const clearCustomGroup = (projectId: ProjectId, groupId: CustomGroupId) =>
+      lock(
+        allIds.pipe(
+          Effect.flatMap((ids) =>
+            Effect.forEach(ids, (id) => clearCustomGroupOne(id, projectId, groupId), {
+              discard: true,
+            }),
+          ),
+        ),
+      );
+
     const updateMeta = (id: SessionId, change: (meta: SessionMeta) => SessionMeta) =>
       lock(
         Effect.gen(function* () {
@@ -990,6 +1036,7 @@ export const layerSessionStore = Layer.effect(
       list,
       listAll,
       relocate,
+      clearCustomGroup,
       updateMeta,
       remove,
       meta,

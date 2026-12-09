@@ -13,13 +13,14 @@ import {
   viewChildren,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorCaretRight } from '@ng-icons/phosphor-icons/regular';
+import { phosphorCaretRight, phosphorPlus } from '@ng-icons/phosphor-icons/regular';
 import { ActivityMark, type ActivityMarkKind } from '@ui/activity-mark';
 import { HlmBadge } from '@ui/badge';
 import { HlmCollapsibleImports } from '@ui/collapsible';
 import { HlmContextMenuImports } from '@ui/context-menu';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmTooltipImports } from '@ui/tooltip';
+import type { CustomGroup, CustomGroupId } from '../../../shared/projects/projects.rpc';
 import type { LiveActivity, SessionId, SessionStatus } from '../../../shared/sessions/sessions.rpc';
 import { Keymap } from '../../core/keymap';
 import {
@@ -57,6 +58,8 @@ export interface SessionRow {
   readonly workerActive?: boolean;
   /** The workflow this Session orchestrates: shown with a badge so renaming never hides it. */
   readonly workflow?: 'coordinate' | 'divide-and-conquer';
+  /** The Project Custom group this Session belongs to; absent means Ungrouped. */
+  readonly customGroupId?: CustomGroupId;
 }
 
 export interface SidebarWorkerRow {
@@ -101,7 +104,7 @@ export interface RowClickEvent {
     ActivityMark,
     ActivityTooltipContent,
   ],
-  providers: [provideIcons({ phosphorCaretRight })],
+  providers: [provideIcons({ phosphorCaretRight, phosphorPlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex flex-col',
@@ -111,28 +114,75 @@ export interface RowClickEvent {
       @let groupKey = group.key ?? group.label;
       @let isCollapsed = group.label !== '' && collapsedGroups().has(groupKey);
       @if (group.label !== '') {
-        <button
-          type="button"
-          class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
-          data-testid="session-group"
-          [attr.data-group-key]="groupKey"
-          [attr.aria-expanded]="!isCollapsed"
-          (click)="toggleGroup.emit(groupKey)"
-        >
-          <ng-icon
-            name="phosphorCaretRight"
-            class="shrink-0 text-[length:--spacing(3)] transition-transform duration-150 ease-out"
-            [class.rotate-90]="!isCollapsed"
-            aria-hidden="true"
+        @if (group.customGroupId !== undefined && editingGroupId() === group.customGroupId) {
+          <input
+            #groupEditor
+            data-testid="custom-group-rename"
+            class="bg-background mt-2 w-full rounded-md px-2 py-1 text-xs"
+            [value]="group.label"
+            aria-label="Custom group name"
+            i18n-aria-label
+            (keydown.enter)="$event.preventDefault(); saveGroupRename(group.customGroupId, group.label, groupEditor.value)"
+            (keydown.escape)="$event.preventDefault(); cancelGroupRename()"
+            (blur)="saveGroupRename(group.customGroupId, group.label, groupEditor.value)"
           />
-          <span class="truncate">{{ group.label }}</span>
-        </button>
+        } @else if (group.customGroupId !== undefined) {
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+            data-testid="session-group"
+            [attr.data-group-key]="groupKey"
+            [attr.data-custom-group-id]="group.customGroupId"
+            [attr.aria-expanded]="!isCollapsed"
+            [hlmContextMenuTrigger]="customGroupMenu"
+            [hlmContextMenuTriggerData]="{ $implicit: { id: group.customGroupId, name: group.label } }"
+            (click)="toggleGroup.emit(groupKey)"
+            (dblclick)="$event.stopPropagation(); startGroupRename(group.customGroupId)"
+          >
+            <ng-icon
+              name="phosphorCaretRight"
+              class="shrink-0 text-[length:--spacing(3)] transition-transform duration-150 ease-out"
+              [class.rotate-90]="!isCollapsed"
+              aria-hidden="true"
+            />
+            <span class="truncate">{{ group.label }}</span>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+            data-testid="session-group"
+            [attr.data-group-key]="groupKey"
+            [attr.aria-expanded]="!isCollapsed"
+            (click)="toggleGroup.emit(groupKey)"
+          >
+            <ng-icon
+              name="phosphorCaretRight"
+              class="shrink-0 text-[length:--spacing(3)] transition-transform duration-150 ease-out"
+              [class.rotate-90]="!isCollapsed"
+              aria-hidden="true"
+            />
+            <span class="truncate">{{ group.label }}</span>
+          </button>
+        }
       }
       @if (!isCollapsed) {
         @for (row of group.items; track row.id) {
           <ng-container *ngTemplateOutlet="sessionRow; context: { $implicit: row }" />
         }
       }
+    }
+
+    @if (showNewGroupButton()) {
+      <button
+        type="button"
+        data-testid="new-custom-group"
+        class="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring mt-2 flex h-[30px] w-full items-center gap-1.5 rounded-md px-2 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+        (click)="createCustomGroup.emit()"
+      >
+        <ng-icon name="phosphorPlus" class="shrink-0 text-[length:--spacing(3.5)]" aria-hidden="true" />
+        <span i18n>New group</span>
+      </button>
     }
 
     @if (hiddenCount() > 0) {
@@ -385,6 +435,9 @@ export interface RowClickEvent {
           [selectedCount]="selectedCount()"
           [selectedAllArchived]="selectedAllArchived()"
           [canOpenInSplit]="row.canOpenInSplit !== false"
+          [showMoveToGroup]="true"
+          [customGroups]="customGroups()"
+          [currentGroupId]="row.customGroupId"
           (open)="menuOpen.emit(row)"
           (openInNewTab)="menuOpenInNewTab.emit(row)"
           (openInSplit)="menuOpenInSplit.emit(row)"
@@ -392,8 +445,34 @@ export interface RowClickEvent {
           (archive)="menuArchive.emit(row)"
           (unarchive)="menuUnarchive.emit(row)"
           (delete)="menuDelete.emit(row)"
+          (moveToGroup)="menuMoveToGroup.emit({ row, customGroupId: $event })"
+          (createGroupAndMove)="menuCreateGroupAndMove.emit(row)"
         />
       }
+    </ng-template>
+
+    <ng-template #customGroupMenu let-group>
+      <hlm-dropdown-menu class="w-44" data-testid="custom-group-context-menu">
+        <button
+          type="button"
+          hlmDropdownMenuItem
+          data-testid="custom-group-menu-rename"
+          (triggered)="startGroupRename(group.id)"
+          i18n
+        >
+          Rename
+        </button>
+        <button
+          type="button"
+          hlmDropdownMenuItem
+          variant="destructive"
+          data-testid="custom-group-menu-delete"
+          (triggered)="deleteCustomGroup.emit(group.id)"
+          i18n
+        >
+          Delete
+        </button>
+      </hlm-dropdown-menu>
     </ng-template>
 
     <ng-template #archivedFoldMenu>
@@ -433,9 +512,19 @@ export class SessionList {
   readonly selectedAllArchived = input(false);
 
   readonly collapsedGroups = input<ReadonlySet<string>>(new Set());
+  readonly customGroups = input<ReadonlyArray<CustomGroup>>([]);
+  readonly showNewGroupButton = input(false);
 
   readonly rowClick = output<RowClickEvent>();
   readonly toggleGroup = output<string>();
+  readonly createCustomGroup = output();
+  readonly renameCustomGroup = output<{ readonly groupId: CustomGroupId; readonly name: string }>();
+  readonly deleteCustomGroup = output<CustomGroupId>();
+  readonly menuMoveToGroup = output<{
+    readonly row: SessionRow;
+    readonly customGroupId: CustomGroupId | null;
+  }>();
+  readonly menuCreateGroupAndMove = output<SessionRow>();
   readonly workerOpen = output<SidebarWorkerRow>();
   readonly workerOpenInSplit = output<SidebarWorkerRow>();
   readonly toggleSelect = output<SessionId>();
@@ -458,9 +547,11 @@ export class SessionList {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly now = secondTicker(this.destroyRef);
   protected readonly editing = signal<SessionId | null>(null);
+  protected readonly editingGroupId = signal<CustomGroupId | null>(null);
   private readonly openWorkers = signal<ReadonlySet<SessionId>>(new Set());
   private readonly pendingFocusId = signal<SessionId | null>(null);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
+  private readonly groupEditor = viewChild<ElementRef<HTMLInputElement>>('groupEditor');
   private readonly rowButtons = viewChildren<ElementRef<HTMLButtonElement>>('sessionRowBtn');
   private readonly rovingElements = viewChildren<ElementRef<HTMLButtonElement>>('rovingItem');
 
@@ -505,11 +596,15 @@ export class SessionList {
   constructor() {
     this.keymap.registerEscape({
       layer: 'rename',
-      when: () => this.editing() !== null,
-      run: () => this.cancel(true),
+      when: () => this.editing() !== null || this.editingGroupId() !== null,
+      run: () => {
+        if (this.editingGroupId() !== null) this.cancelGroupRename();
+        else this.cancel(true);
+      },
       destroyRef: this.destroyRef,
     });
     wireEditorFocus(this.editor);
+    wireEditorFocus(this.groupEditor);
     wirePendingFocus({
       pendingId: this.pendingFocusId,
       isEditing: () => this.editing() !== null,
@@ -540,7 +635,27 @@ export class SessionList {
 
   /** Opens inline rename for the given Session row (double-click, F2, or context menu). */
   startRename(id: SessionId): void {
+    this.editingGroupId.set(null);
     this.editing.set(id);
+  }
+
+  /** Opens inline rename for the given Custom group header (double-click or context menu). */
+  startGroupRename(groupId: CustomGroupId): void {
+    this.editing.set(null);
+    this.editingGroupId.set(groupId);
+  }
+
+  protected saveGroupRename(groupId: CustomGroupId, initial: string, value: string): void {
+    if (this.editingGroupId() !== groupId) return;
+    this.editingGroupId.set(null);
+    const trimmed = value.trim();
+    if (trimmed.length > 0 && trimmed !== initial) {
+      this.renameCustomGroup.emit({ groupId, name: trimmed });
+    }
+  }
+
+  protected cancelGroupRename(): void {
+    this.editingGroupId.set(null);
   }
 
   protected save(row: SessionRow, title: string, restoreFocus: boolean): void {

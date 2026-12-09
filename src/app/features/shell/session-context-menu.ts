@@ -1,16 +1,32 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { phosphorCheck } from '@ng-icons/phosphor-icons/regular';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmKbdImports } from '@ui/kbd';
+import type { CustomGroup, CustomGroupId } from '../../../shared/projects/projects.rpc';
 import { Keymap } from '../../core/keymap';
 
 /** Context menu shared by One Project (`SessionList`) and All Projects (`AllProjectsList`) Session rows. */
 @Component({
   selector: 'app-session-context-menu',
-  imports: [HlmDropdownMenuImports, HlmKbdImports],
+  imports: [NgIcon, HlmDropdownMenuImports, HlmKbdImports],
+  providers: [provideIcons({ phosphorCheck })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <hlm-dropdown-menu class="block w-52" data-testid="session-context-menu">
       @if (selectedCount() > 1 && selected()) {
+        @if (showMoveToGroup()) {
+          <button
+            type="button"
+            hlmDropdownMenuItem
+            [hlmDropdownMenuSubTrigger]="moveToGroupSub"
+            data-testid="menu-move-to-group-bulk"
+          >
+            <span i18n>Move to group</span>
+            <hlm-dropdown-menu-item-sub-indicator />
+          </button>
+          <hlm-dropdown-menu-separator />
+        }
         @if (selectedAllArchived()) {
           <button
             type="button"
@@ -89,6 +105,17 @@ import { Keymap } from '../../core/keymap';
           <span i18n>Rename</span>
           <kbd hlmKbd class="ml-auto font-mono font-normal">{{ keymap.format({ key: 'F2' }) }}</kbd>
         </button>
+        @if (showMoveToGroup()) {
+          <button
+            type="button"
+            hlmDropdownMenuItem
+            [hlmDropdownMenuSubTrigger]="moveToGroupSub"
+            data-testid="menu-move-to-group"
+          >
+            <span i18n>Move to group</span>
+            <hlm-dropdown-menu-item-sub-indicator />
+          </button>
+        }
         <hlm-dropdown-menu-separator />
         @if (archived()) {
           <button
@@ -125,6 +152,53 @@ import { Keymap } from '../../core/keymap';
         </button>
       }
     </hlm-dropdown-menu>
+
+    <ng-template #moveToGroupSub>
+      <hlm-dropdown-menu-sub class="w-48" data-testid="move-to-group-submenu">
+        @for (group of customGroups(); track group.id) {
+          <button
+            type="button"
+            hlmDropdownMenuItem
+            [attr.data-testid]="'move-to-group-option-' + group.id"
+            (triggered)="moveToGroup.emit(group.id)"
+          >
+            <span class="truncate">{{ group.name }}</span>
+            @if (selectedCount() <= 1 && currentGroupId() === group.id) {
+              <ng-icon
+                name="phosphorCheck"
+                class="ml-auto shrink-0 text-[length:--spacing(3.5)]"
+                aria-hidden="true"
+              />
+            }
+          </button>
+        }
+        <button
+          type="button"
+          hlmDropdownMenuItem
+          data-testid="move-to-group-ungrouped"
+          (triggered)="moveToGroup.emit(null)"
+        >
+          <span i18n>Ungrouped</span>
+          @if (selectedCount() <= 1 && currentGroupId() === undefined) {
+            <ng-icon
+              name="phosphorCheck"
+              class="ml-auto shrink-0 text-[length:--spacing(3.5)]"
+              aria-hidden="true"
+            />
+          }
+        </button>
+        <hlm-dropdown-menu-separator />
+        <button
+          type="button"
+          hlmDropdownMenuItem
+          data-testid="move-to-group-new"
+          (triggered)="createGroupAndMove.emit()"
+          i18n
+        >
+          New group…
+        </button>
+      </hlm-dropdown-menu-sub>
+    </ng-template>
   `,
 })
 export class SessionContextMenu {
@@ -135,6 +209,9 @@ export class SessionContextMenu {
   readonly selectedCount = input(0);
   readonly selectedAllArchived = input(false);
   readonly canOpenInSplit = input(true);
+  readonly showMoveToGroup = input(false);
+  readonly customGroups = input<ReadonlyArray<CustomGroup>>([]);
+  readonly currentGroupId = input<CustomGroupId | undefined>(undefined);
 
   readonly open = output();
   readonly openInNewTab = output();
@@ -143,4 +220,6 @@ export class SessionContextMenu {
   readonly archive = output();
   readonly unarchive = output();
   readonly delete = output();
+  readonly moveToGroup = output<CustomGroupId | null>();
+  readonly createGroupAndMove = output();
 }

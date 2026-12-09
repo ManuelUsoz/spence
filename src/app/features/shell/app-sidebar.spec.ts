@@ -6,6 +6,7 @@ import { Effect, Layer, PubSub, Stream } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentId, AgentsRpcs, type Agent } from '../../../shared/agents/agents.rpc';
 import {
+  CustomGroupId,
   PermissionMode,
   ProjectId,
   ProjectsRpcs,
@@ -37,6 +38,7 @@ import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
 import { SettingsState } from './settings-state';
+import { SessionsState } from './sessions-state';
 import { PanelHeader } from './panel-header';
 import { SessionConfirmDialog } from './session-confirm-dialog';
 
@@ -170,6 +172,23 @@ interface MountOptions {
   }) => void;
   readonly platform?: KeymapPlatform;
   readonly docsList?: ReadonlyArray<SessionSummary>;
+  readonly onCreateCustomGroup?: (payload: { readonly id: ProjectId; readonly name: string }) => {
+    readonly project: Project;
+    readonly group: { readonly id: CustomGroupId; readonly name: string };
+  };
+  readonly onRenameCustomGroup?: (payload: {
+    readonly id: ProjectId;
+    readonly groupId: CustomGroupId;
+    readonly name: string;
+  }) => Project;
+  readonly onDeleteCustomGroup?: (payload: {
+    readonly id: ProjectId;
+    readonly groupId: CustomGroupId;
+  }) => Project;
+  readonly onMoveToGroup?: (payload: {
+    readonly sessionIds: ReadonlyArray<SessionId>;
+    readonly customGroupId: CustomGroupId | null;
+  }) => void;
 }
 
 const applyPatch = (base: Settings, patch: SettingsPatch): Settings => ({
@@ -241,6 +260,40 @@ const makeLayer = (options: MountOptions = {}) => {
         }
         return { ...existing, settings: nextSettings };
       }),
+    'Projects.createCustomGroup': (payload) =>
+      Effect.sync(() => {
+        if (options.onCreateCustomGroup !== undefined) {
+          return options.onCreateCustomGroup(payload);
+        }
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        const group = { id: CustomGroupId.make(`g-${payload.name}`), name: payload.name };
+        return {
+          project: {
+            ...existing,
+            settings: {
+              ...existing.settings,
+              customGroups: [...(existing.settings.customGroups ?? []), group],
+            },
+          },
+          group,
+        };
+      }),
+    'Projects.renameCustomGroup': (payload) =>
+      Effect.sync(() => {
+        if (options.onRenameCustomGroup !== undefined) {
+          return options.onRenameCustomGroup(payload);
+        }
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        return existing;
+      }),
+    'Projects.deleteCustomGroup': (payload) =>
+      Effect.sync(() => {
+        if (options.onDeleteCustomGroup !== undefined) {
+          return options.onDeleteCustomGroup(payload);
+        }
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        return existing;
+      }),
   });
   const sessionHandlers = SessionsRpcs.toLayer({
     'Session.changes': () => options.changes ?? Stream.empty,
@@ -256,6 +309,10 @@ const makeLayer = (options: MountOptions = {}) => {
     'Session.rename': (payload) =>
       Effect.sync(() => {
         renamed.push(payload);
+      }),
+    'Session.moveToGroup': (payload) =>
+      Effect.sync(() => {
+        options.onMoveToGroup?.(payload);
       }),
     'Session.openAgentLog': () => Effect.void,
     'Session.retryAgent': () => Effect.void,
@@ -645,6 +702,9 @@ const mountShell = (): ShellControls => {
       'Projects.locateFolder': () => Effect.die('unused'),
       'Projects.check': () => Effect.die('unused'),
       'Projects.setSettings': () => Effect.die('unused'),
+      'Projects.createCustomGroup': () => Effect.die('unused'),
+      'Projects.renameCustomGroup': () => Effect.die('unused'),
+      'Projects.deleteCustomGroup': () => Effect.die('unused'),
     }),
     SessionsRpcs.toLayer({
       'Session.list': ({ projectId }) => Effect.succeed(store.get(projectId) ?? []),
@@ -659,6 +719,7 @@ const mountShell = (): ShellControls => {
         Effect.sync(() => {
           sessionRenamed.push({ id: payload.sessionId, title: payload.title });
         }),
+      'Session.moveToGroup': () => Effect.die('unused'),
       'Session.openAgentLog': () => Effect.void,
       'Session.retryAgent': () => Effect.void,
       'Session.loginAgent': () => Effect.void,
@@ -2076,5 +2137,203 @@ describe('Sidebar hints', () => {
     // 1 blocked (Needs you) + 12 capped + 1 working exempt = 14 visible, 2 hidden.
     expect(docAll(fixture, 'session-row')).toHaveLength(14);
     expect(docOne(fixture, 'show-more').textContent?.trim()).toBe('Show 2 more');
+  });
+
+  it('renders Custom mode with empty groups visible, Ungrouped at bottom, Needs you hoisted, and + New group', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const g1 = CustomGroupId.make('g1');
+    const g2 = CustomGroupId.make('g2');
+    const customApp: Project = {
+      ...app,
+      settings: {
+        sidebarGrouping: 'custom',
+        customGroups: [
+          { id: g1, name: 'Frontend' },
+          { id: g2, name: 'Backend' },
+        ],
+      },
+    };
+    const list: SessionSummary[] = [
+      { ...session('blocked', 'Needs approval', at(10, 12, 14)), status: 'blocked', customGroupId: g1 },
+      { ...session('s1', 'API endpoint', at(10, 12, 12)), customGroupId: g2 },
+      session('s2', 'Loose task', at(10, 12, 10)),
+    ];
+    const fixture = mount({
+      projects: [customApp],
+      sessionsByProject: { [customApp.id]: list },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Needs you',
+        'Frontend',
+        'Backend',
+        'Ungrouped',
+      ]);
+    });
+    expect(docOne(fixture, 'new-custom-group').textContent).toContain('New group');
+  });
+
+  it('creates a Custom group via dialog, renames inline on double-click, and confirms deleting non-empty groups', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const g1 = CustomGroupId.make('g1');
+    const g2 = CustomGroupId.make('g2');
+    const g3 = CustomGroupId.make('g3');
+    let currentProject: Project = {
+      ...app,
+      settings: {
+        sidebarGrouping: 'custom',
+        customGroups: [
+          { id: g1, name: 'EmptyGroup' },
+          { id: g2, name: 'ActiveGroup' },
+        ],
+      },
+    };
+    let currentSessions: SessionSummary[] = [
+      { ...session('s1', 'In active', at(10, 12, 12)), customGroupId: g2 },
+      { ...session('s2', 'Also active', at(10, 12, 11)), customGroupId: g2 },
+    ];
+    const created: string[] = [];
+    const renamed: Array<{ groupId: CustomGroupId; name: string }> = [];
+    const deleted: CustomGroupId[] = [];
+    const moved: Array<{ sessionIds: ReadonlyArray<SessionId>; customGroupId: CustomGroupId | null }> = [];
+
+    const fixture = mount({
+      projects: [currentProject],
+      sessionsByProject: { [currentProject.id]: currentSessions },
+      onCreateCustomGroup: ({ name }) => {
+        created.push(name);
+        const group = { id: g3, name };
+        currentProject = {
+          ...currentProject,
+          settings: {
+            ...currentProject.settings,
+            customGroups: [...(currentProject.settings.customGroups ?? []), group],
+          },
+        };
+        return { project: currentProject, group };
+      },
+      onRenameCustomGroup: ({ groupId, name }) => {
+        renamed.push({ groupId, name });
+        currentProject = {
+          ...currentProject,
+          settings: {
+            ...currentProject.settings,
+            customGroups: (currentProject.settings.customGroups ?? []).map((g) =>
+              g.id === groupId ? { ...g, name } : g,
+            ),
+          },
+        };
+        return currentProject;
+      },
+      onDeleteCustomGroup: ({ groupId }) => {
+        deleted.push(groupId);
+        currentProject = {
+          ...currentProject,
+          settings: {
+            ...currentProject.settings,
+            customGroups: (currentProject.settings.customGroups ?? []).filter(
+              (g) => g.id !== groupId,
+            ),
+          },
+        };
+        currentSessions = currentSessions.map((s) =>
+          s.customGroupId === groupId ? { ...s, customGroupId: undefined } : s,
+        );
+        return currentProject;
+      },
+      onMoveToGroup: ({ sessionIds, customGroupId }) => {
+        moved.push({ sessionIds, customGroupId });
+        currentSessions = currentSessions.map((s) =>
+          sessionIds.includes(s.id)
+            ? { ...s, ...(customGroupId === null ? { customGroupId: undefined } : { customGroupId }) }
+            : s,
+        );
+      },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'EmptyGroup',
+        'ActiveGroup',
+      ]);
+    });
+
+    // Create via + New group modal.
+    docOne(fixture, 'new-custom-group').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'create-custom-group-input'));
+    const createInput = docOne(fixture, 'create-custom-group-input') as HTMLInputElement;
+    createInput.value = 'Release';
+    createInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    docOne(fixture, 'create-custom-group-submit').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(created).toEqual(['Release']);
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'EmptyGroup',
+        'ActiveGroup',
+        'Release',
+      ]);
+    });
+
+    // Inline rename on double-click.
+    const firstHeader = docAll(fixture, 'session-group')[0]!;
+    firstHeader.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    const renameInput = docOne(fixture, 'custom-group-rename') as HTMLInputElement;
+    renameInput.value = 'RenamedEmpty';
+    renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(renamed).toEqual([{ groupId: g1, name: 'RenamedEmpty' }]);
+    });
+
+    // Deleting an empty Custom group via context menu executes immediately without confirmation.
+    const sessionsState = TestBed.inject(SessionsState);
+    docAll(fixture, 'session-group')[0]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'custom-group-menu-delete'));
+    docOne(fixture, 'custom-group-menu-delete').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(deleted).toEqual([g1]);
+    });
+    expect(sessionsState.confirm()).toBeNull();
+
+    // Deleting a non-empty Custom group via context menu asks confirmation naming the affected Session count.
+    docAll(fixture, 'session-group')[0]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'custom-group-menu-delete'));
+    docOne(fixture, 'custom-group-menu-delete').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(sessionsState.confirm()).not.toBeNull();
+    });
+    const prompt = sessionsState.confirm();
+    expect(prompt?.destructive).toBe(true);
+    expect(prompt?.description).toContain('2 Sessions will move to Ungrouped');
+    await sessionsState.runConfirm();
+    fixture.detectChanges();
+    expect(deleted).toEqual([g1, g2]);
+
+    // Moving a Session calls Session.moveToGroup.
+    const sidebar = fixture.debugElement.query(
+      (el) => el.componentInstance instanceof AppSidebar,
+    ).componentInstance as unknown as {
+      moveFromRow(
+        row: { id: SessionId; selected: boolean },
+        groupId: CustomGroupId | null,
+      ): Promise<void>;
+    };
+    await sidebar.moveFromRow({ id: SessionId.make('s1'), selected: false }, g3);
+    expect(moved).toEqual([{ sessionIds: [SessionId.make('s1')], customGroupId: g3 }]);
   });
 });

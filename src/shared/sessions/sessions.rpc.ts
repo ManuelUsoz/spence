@@ -12,7 +12,13 @@ import {
 import { AssetRef } from '../assets/assets.rpc';
 import { DeviceId } from '../devices/devices.rpc';
 import { IssueKey } from '../issue-trackers/issue-key';
-import { PermissionMode, ProjectId, Timestamp, TrackerBinding } from '../projects/projects.rpc';
+import {
+  CustomGroupId,
+  PermissionMode,
+  ProjectId,
+  Timestamp,
+  TrackerBinding,
+} from '../projects/projects.rpc';
 import {
   CheckRunId,
   PullRequestRef,
@@ -945,6 +951,8 @@ export const SessionSummary = Schema.Struct({
   workflow: Schema.optionalKey(Schema.Literals(['coordinate', 'divide-and-conquer'])),
   /** True when the Session has an unsent Composer draft persisted for it. */
   hasDraft: Schema.optionalKey(Schema.Boolean),
+  /** The Project Custom group this Session belongs to; absent means Ungrouped. */
+  customGroupId: Schema.optionalKey(CustomGroupId),
 }).annotate({ identifier: 'SessionSummary' });
 export type SessionSummary = typeof SessionSummary.Type;
 
@@ -1324,6 +1332,14 @@ export const SessionsRpcs = RpcGroup.make(
   }),
   Rpc.make('Session.rename', {
     payload: { sessionId: SessionId, title: Schema.String },
+    error: SessionError,
+  }),
+  /** Moves one or more persisted Sessions to a Project Custom group, or to Ungrouped (`null`). */
+  Rpc.make('Session.moveToGroup', {
+    payload: {
+      sessionIds: Schema.Array(SessionId),
+      customGroupId: Schema.NullOr(CustomGroupId),
+    },
     error: SessionError,
   }),
   Rpc.make('Session.retryAgent', {

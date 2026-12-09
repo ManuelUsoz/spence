@@ -96,6 +96,9 @@ const handlers = Layer.mergeAll(
     'Projects.addFolder': () => Effect.die('unused'),
     'Projects.locateFolder': () => Effect.die('unused'),
     'Projects.check': () => Effect.die('not served'),
+    'Projects.createCustomGroup': () => Effect.die('unused'),
+    'Projects.renameCustomGroup': () => Effect.die('unused'),
+    'Projects.deleteCustomGroup': () => Effect.die('unused'),
     'Projects.setSettings': ({ patch }) =>
       saveFail
         ? Effect.die('Could not save')
