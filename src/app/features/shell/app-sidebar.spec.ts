@@ -2593,4 +2593,176 @@ describe('Sidebar hints', () => {
     await sidebar.moveFromRow({ id: SessionId.make('s1'), selected: false }, g3);
     expect(moved).toEqual([{ sessionIds: [SessionId.make('s1')], customGroupId: g3 }]);
   });
+
+  it('filters within Custom mode, hides empty Custom groups during Search, matches Custom group names, and restores saved collapsed state when cleared', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const g1 = CustomGroupId.make('g1');
+    const g2 = CustomGroupId.make('g2');
+    const g3 = CustomGroupId.make('g3');
+    const customApp: Project = {
+      ...app,
+      settings: {
+        sidebarGrouping: 'custom',
+        customGroups: [
+          { id: g1, name: 'Frontend' },
+          { id: g2, name: 'Backend' },
+          { id: g3, name: 'EmptyGroup' },
+        ],
+      },
+    };
+    const list: SessionSummary[] = [
+      { ...session('s1', 'Fix button alignment', at(10, 12, 14)), customGroupId: g1 },
+      { ...session('s2', 'Add auth middleware', at(10, 12, 12)), customGroupId: g2 },
+      session('s3', 'Loose notes', at(10, 12, 10)),
+    ];
+    const fixture = mount({
+      projects: [customApp],
+      sessionsByProject: { [customApp.id]: list },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Frontend',
+        'Backend',
+        'EmptyGroup',
+        'Ungrouped',
+      ]);
+    });
+
+    // Collapse Frontend before searching.
+    const frontendHeader = docAll(fixture, 'session-group')[0]!;
+    frontendHeader.click();
+    fixture.detectChanges();
+    expect(frontendHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's2',
+      's3',
+    ]);
+    const savedBeforeSearch = globalThis.localStorage?.getItem('spence:sidebar-collapsed-groups');
+
+    const searchInput = docOne(fixture, 'session-search') as HTMLInputElement;
+    const setQuery = (value: string) => {
+      searchInput.value = value;
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    // Searching by Session title hides Backend, EmptyGroup, and Ungrouped, and temporarily expands Frontend.
+    setQuery('button');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'Frontend',
+    ]);
+    expect(docAll(fixture, 'session-group')[0]?.getAttribute('aria-expanded')).toBe('true');
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's1',
+    ]);
+
+    // Searching by Custom group name surfaces all Sessions in that group.
+    setQuery('backend');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'Backend',
+    ]);
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's2',
+    ]);
+
+    // Non-matching query hides all Custom groups (including empty ones) and shows empty state.
+    setQuery('nonexistent-xyz');
+    expect(docAll(fixture, 'session-group')).toHaveLength(0);
+    expect(docOne(fixture, 'sessions-empty').textContent?.trim()).toBe('No Sessions match.');
+
+    // Clearing Search restores all Custom groups and the saved collapsed state for Frontend.
+    setQuery('');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'Frontend',
+      'Backend',
+      'EmptyGroup',
+      'Ungrouped',
+    ]);
+    expect(docAll(fixture, 'session-group')[0]?.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's2',
+      's3',
+    ]);
+    expect(globalThis.localStorage?.getItem('spence:sidebar-collapsed-groups')).toBe(
+      savedBeforeSearch,
+    );
+  });
+
+  it('matches Worktree branch names (including primary worktree when cwd is omitted) and hides non-matching Worktree groups during Search', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const wtApp: Project = { ...app, settings: { sidebarGrouping: 'worktree' } };
+    const wtSessions: SessionSummary[] = [
+      { ...session('s-main', 'General cleanup', at(10, 12, 14)) },
+      {
+        ...session('s-feat', 'Implement sidebar', at(10, 12, 12)),
+        cwd: '/work/app-feature',
+      },
+    ];
+    const fixture = mount({
+      projects: [wtApp],
+      sessionsByProject: { [wtApp.id]: wtSessions },
+      worktreesByProject: () => ({
+        _tag: 'Available' as const,
+        entries: [
+          {
+            path: wtApp.path,
+            folderName: 'app',
+            branch: 'main',
+            detached: false,
+            isPrimary: true,
+            missing: false,
+            locked: false,
+            status: null,
+            createdFromBranch: null,
+            sessions: [],
+          },
+          {
+            path: '/work/app-feature',
+            folderName: 'app-feature',
+            branch: 'feat/grouping-369',
+            detached: false,
+            isPrimary: false,
+            missing: false,
+            locked: false,
+            status: null,
+            createdFromBranch: 'main',
+            sessions: [],
+          },
+        ],
+      }),
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'main',
+        'feat/grouping-369',
+      ]);
+    });
+
+    const searchInput = docOne(fixture, 'session-search') as HTMLInputElement;
+    const setQuery = (value: string) => {
+      searchInput.value = value;
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    // Searching a linked Worktree branch name surfaces its Sessions and hides other Worktree groups.
+    setQuery('grouping-369');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+      'feat/grouping-369',
+    ]);
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's-feat',
+    ]);
+
+    // Searching the primary Worktree branch name matches Sessions whose cwd defaults to project.path.
+    setQuery('main');
+    expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual(['main']);
+    expect(docAll(fixture, 'session-row').map((r) => r.getAttribute('data-session-id'))).toEqual([
+      's-main',
+    ]);
+  });
 });
