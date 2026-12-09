@@ -1103,6 +1103,7 @@ export const layerSessions = Layer.effect(
           imageLimits: agent.imageLimits,
           ...agentLiveFields(agent, locale),
           contextUsage: initialContextUsage,
+          ...(meta.activeContextId === undefined ? {} : { activeContextId: meta.activeContextId }),
           ...(meta.memoryLost === true ? { memoryLost: true } : {}),
           ...(meta.deviceId === undefined ? {} : { deviceId: meta.deviceId }),
         },
@@ -1446,7 +1447,13 @@ export const layerSessions = Layer.effect(
     const setState = (session: LiveSession, patch: Partial<LiveState>) =>
       Effect.suspend(() => {
         if (session.deleted) return Effect.void;
-        const merged: LiveState = { ...session.state, ...patch };
+        const merged: LiveState = {
+          ...session.state,
+          ...patch,
+          ...(session.meta.activeContextId === undefined
+            ? {}
+            : { activeContextId: session.meta.activeContextId }),
+        };
         const withoutLimitation =
           'modelsLimitation' in patch && patch.modelsLimitation === undefined
             ? (() => {

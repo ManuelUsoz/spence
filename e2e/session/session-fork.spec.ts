@@ -124,3 +124,69 @@ test('creates Session Fork, navigates Forked from / Forked to, and preserves ind
     rmSync(userData, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
   }
 });
+
+test('Composer context-threshold nudge invokes direct Fork with summary', async () => {
+  const locale = test.info().project.name === 'es' ? 'es' : 'en';
+  const userData = mkdtempSync(path.join(tmpdir(), 'spence-e2e-nudge-fork-'));
+  const pickFolder = path.join(userData, 'folders', 'nudge-fork-project');
+  const agentBin = path.join(userData, 'bin');
+  mkdirSync(pickFolder, { recursive: true });
+  mkdirSync(path.join(userData, 'spence'), { recursive: true });
+  writeFileSync(
+    path.join(userData, 'spence', 'settings.json'),
+    JSON.stringify({ version: 1, theme: 'dark' }),
+  );
+
+  writeShim(agentBin, 'claude-agent-acp', '--version=0.105.0');
+  writeNpmPackageJson(agentBin, '@agentclientprotocol/claude-agent-acp', '0.105.0');
+  writeShim(agentBin, 'codex-acp', '--version=2.6.0');
+  writeNpmPackageJson(agentBin, '@agentclientprotocol/codex-acp', '2.6.0');
+
+  const app = await electron.launch({
+    executablePath: electronPath,
+    args: [root, ...sandboxArgs],
+    colorScheme: null,
+    env: {
+      ...process.env,
+      PATH: `${agentBin}${path.delimiter}${process.env['PATH'] ?? ''}`,
+      SPENCE_E2E: '1',
+      SPENCE_E2E_CATALOG: '1',
+      SPENCE_USER_DATA: userData,
+      SPENCE_LOCALE: locale,
+      SPENCE_E2E_PICK_FOLDER: pickFolder,
+      SPENCE_E2E_AGENT_BIN: agentBin,
+    },
+  });
+
+  try {
+    const page = await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+
+    await page.getByTestId('add-project').click();
+    await expect(page.getByTestId('current-project')).toContainText('nudge-fork-project');
+    await page.getByTestId('new-session').click();
+
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('usage:170000/200000');
+    await expect(page.getByTestId('send')).toBeEnabled();
+    await composer.press('Enter');
+    await expect(page.getByTestId('message-agent')).toContainText('usage reported');
+
+    // Context usage is 85% (>= 80% default threshold) -> quiet Composer nudge appears
+    await expect(page.getByTestId('context-nudge')).toBeVisible();
+    await expect(page.getByTestId('context-nudge')).toContainText('85%');
+    await expect(page.getByTestId('context-ring')).toBeVisible();
+
+    // Fork with summary invokes the direct Fork path without opening the handoff modal
+    await page.getByTestId('context-nudge-fork').click();
+
+    await expect(page.getByTestId('handoff-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('session-row')).toHaveCount(2);
+    await expect(page.getByTestId('fork-source-link')).toBeVisible();
+    await expect(page.getByTestId('message-user')).toHaveCount(0);
+    await expect(page.getByTestId('message-agent')).toHaveCount(0);
+  } finally {
+    await app.close();
+    rmSync(userData, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
+  }
+});

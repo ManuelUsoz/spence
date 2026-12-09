@@ -3169,9 +3169,9 @@
         <source> Compact </source>
         <target state="translated"> Compactar </target>
       </trans-unit>
-      <trans-unit id="2237409103370245672" datatype="html">
-        <source> Summary handoff </source>
-        <target state="translated"> Traspaso con resumen </target>
+      <trans-unit id="1203268208721009512" datatype="html">
+        <source>Fork with summary</source>
+        <target>Bifurcar con resumen</target>
       </trans-unit>
       <trans-unit id="9142944116202311057" datatype="html">
         <source>Dismiss context nudge</source>
@@ -5175,41 +5175,17 @@
         <source>Steer</source>
         <target>Dirigir</target>
       </trans-unit>
-      <trans-unit id="4606966957004461404" datatype="html">
-        <source>Context usage policy</source>
-        <target state="translated">Política de uso de contexto</target>
+      <trans-unit id="9170486113142724394" datatype="html">
+        <source>Context usage nudge</source>
+        <target>Aviso de uso de contexto</target>
       </trans-unit>
-      <trans-unit id="8523544939710864359" datatype="html">
-        <source>What Spence does when Context usage reaches the threshold. Projects can override this.</source>
-        <target state="translated">Qué hace Spence cuando el uso de contexto alcanza el umbral. Los proyectos pueden sobrescribirlo.</target>
+      <trans-unit id="313190786928452933" datatype="html">
+        <source>Show a quiet Composer nudge when fresh Context usage reaches this threshold.</source>
+        <target>Muestra un aviso discreto en el Composer cuando el uso reciente de contexto alcanza este umbral.</target>
       </trans-unit>
       <trans-unit id="3500458863157551898" datatype="html">
         <source>Off</source>
         <target state="translated">Desactivado</target>
-      </trans-unit>
-      <trans-unit id="1409517515206235036" datatype="html">
-        <source>Nudge near Composer</source>
-        <target state="translated">Aviso junto al redactor</target>
-      </trans-unit>
-      <trans-unit id="247913736000534732" datatype="html">
-        <source>Auto-compact</source>
-        <target state="translated">Compactar automáticamente</target>
-      </trans-unit>
-      <trans-unit id="672432378820717233" datatype="html">
-        <source>Prompt Summary handoff</source>
-        <target state="translated">Sugerir traspaso con resumen</target>
-      </trans-unit>
-      <trans-unit id="4553847180149490134" datatype="html">
-        <source> Nudge near Composer </source>
-        <target state="translated"> Aviso junto al redactor </target>
-      </trans-unit>
-      <trans-unit id="3439818747118912167" datatype="html">
-        <source> Auto-compact </source>
-        <target state="translated"> Compactar automáticamente </target>
-      </trans-unit>
-      <trans-unit id="511994744127227740" datatype="html">
-        <source> Prompt Summary handoff </source>
-        <target state="translated"> Sugerir traspaso con resumen </target>
       </trans-unit>
       <trans-unit id="1973752153206542220" datatype="html">
         <source>Each new Session gets a different image from the gallery. You can swap one in Session actions.</source>
@@ -5779,9 +5755,33 @@
         <source> Context usage policy </source>
         <target state="translated"> Política de uso de contexto </target>
       </trans-unit>
+      <trans-unit id="1409517515206235036" datatype="html">
+        <source>Nudge near Composer</source>
+        <target state="translated">Aviso junto al redactor</target>
+      </trans-unit>
+      <trans-unit id="247913736000534732" datatype="html">
+        <source>Auto-compact</source>
+        <target state="translated">Compactar automáticamente</target>
+      </trans-unit>
+      <trans-unit id="672432378820717233" datatype="html">
+        <source>Prompt Summary handoff</source>
+        <target state="translated">Sugerir traspaso con resumen</target>
+      </trans-unit>
       <trans-unit id="4947456939833819536" datatype="html">
         <source> Inherit from global </source>
         <target state="translated"> Heredar de global </target>
+      </trans-unit>
+      <trans-unit id="4553847180149490134" datatype="html">
+        <source> Nudge near Composer </source>
+        <target state="translated"> Aviso junto al redactor </target>
+      </trans-unit>
+      <trans-unit id="3439818747118912167" datatype="html">
+        <source> Auto-compact </source>
+        <target state="translated"> Compactar automáticamente </target>
+      </trans-unit>
+      <trans-unit id="511994744127227740" datatype="html">
+        <source> Prompt Summary handoff </source>
+        <target state="translated"> Sugerir traspaso con resumen </target>
       </trans-unit>
       <trans-unit id="8810139481158892708" datatype="html">
         <source>Could not load Projects.</source>

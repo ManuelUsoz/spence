@@ -872,6 +872,8 @@ export const LiveState = Schema.Struct({
   unconfirmedExit: Schema.optionalKey(UnconfirmedExit),
   /** Reported-only Context usage for the current Agent context and Model. */
   contextUsage: Schema.optionalKey(ContextUsage),
+  /** Active Agent context identifier for scoping Composer nudge dismissals. */
+  activeContextId: Schema.optionalKey(Schema.String),
   /** True when reopening failed to restore the active Agent context, until resolved by the user. */
   memoryLost: Schema.optionalKey(Schema.Boolean),
   /** True while a Summary handoff acknowledgement Turn is starting on a destination Agent. */

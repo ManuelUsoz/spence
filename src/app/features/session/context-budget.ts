@@ -5,6 +5,87 @@ export interface ContextNudgeState {
   readonly used: number;
 }
 
+export interface ContextNudgeScope {
+  readonly sessionId: string;
+  readonly agentContextId: string;
+  readonly model: string;
+  readonly threshold: number;
+}
+
+const CONTEXT_NUDGE_DISMISSALS_KEY = 'spence:context-nudge-dismissals';
+
+interface StoredNudgeDismissal {
+  readonly agentContextId: string;
+  readonly model: string;
+  readonly threshold: number;
+}
+
+const readDismissals = (): Record<string, StoredNudgeDismissal> => {
+  try {
+    const raw = globalThis.localStorage?.getItem(CONTEXT_NUDGE_DISMISSALS_KEY);
+    if (raw === null || raw === undefined || raw === '') return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const result: Record<string, StoredNudgeDismissal> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (
+        typeof value === 'object' &&
+        value !== null &&
+        typeof (value as Record<string, unknown>)['agentContextId'] === 'string' &&
+        typeof (value as Record<string, unknown>)['model'] === 'string' &&
+        typeof (value as Record<string, unknown>)['threshold'] === 'number'
+      ) {
+        result[key] = {
+          agentContextId: (value as Record<string, unknown>)['agentContextId'] as string,
+          model: (value as Record<string, unknown>)['model'] as string,
+          threshold: (value as Record<string, unknown>)['threshold'] as number,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+};
+
+const writeDismissals = (map: Record<string, StoredNudgeDismissal>): void => {
+  try {
+    globalThis.localStorage?.setItem(CONTEXT_NUDGE_DISMISSALS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or unavailable storage in restricted environments.
+  }
+};
+
+/** Returns true when the Composer context nudge has been dismissed for this exact scope. */
+export const isContextNudgeDismissed = (scope: ContextNudgeScope): boolean => {
+  const stored = readDismissals()[scope.sessionId];
+  if (stored === undefined) return false;
+  return (
+    stored.agentContextId === scope.agentContextId &&
+    stored.model === scope.model &&
+    stored.threshold === scope.threshold
+  );
+};
+
+/** Persists dismissal of the Composer context nudge for the current Session, Agent context, Model, and threshold. */
+export const dismissContextNudge = (scope: ContextNudgeScope): void => {
+  const map = readDismissals();
+  map[scope.sessionId] = {
+    agentContextId: scope.agentContextId,
+    model: scope.model,
+    threshold: scope.threshold,
+  };
+  writeDismissals(map);
+};
+
+/** Clears any persisted nudge dismissal for the given Session so future crossings re-arm. */
+export const clearContextNudgeDismissal = (sessionId: string): void => {
+  const map = readDismissals();
+  if (!(sessionId in map)) return;
+  delete map[sessionId];
+  writeDismissals(map);
+};
+
 export interface AttachmentBudgetSummary {
   readonly label: string;
   readonly nearCap: boolean;
