@@ -1516,6 +1516,7 @@ describe('SessionView', () => {
       'coordinate',
       'divide-and-conquer',
       'switch-agent',
+      'handoff-project',
     ]);
     expect(entry?.actions().every((action) => !action.disabled)).toBe(true);
 

@@ -515,6 +515,8 @@ export type HandoffBoundary = typeof HandoffBoundary.Type;
 /** Durable lineage recorded on a Fork Session pointing back to its source Session and Turn (spec 2.6). */
 export const ForkLineage = Schema.Struct({
   sourceSessionId: SessionId,
+  sourceProjectId: Schema.optionalKey(ProjectId),
+  sourceProjectName: Schema.optionalKey(Schema.String),
   sourceTurnId: Schema.optionalKey(TurnId),
   sourceTurnNumber: Schema.Number,
   sourceTitle: Schema.String,
@@ -525,6 +527,8 @@ export type ForkLineage = typeof ForkLineage.Type;
 /** Reciprocal fork link recorded on a source Session pointing to a surviving Fork (spec 2.6). */
 export const ForkTarget = Schema.Struct({
   forkSessionId: SessionId,
+  forkProjectId: Schema.optionalKey(ProjectId),
+  forkProjectName: Schema.optionalKey(Schema.String),
   sourceTurnId: TurnId,
   forkTitle: Schema.String,
 }).annotate({ identifier: 'ForkTarget' });
@@ -1194,6 +1198,7 @@ export const HandoffResult = Schema.Union([
   Schema.TaggedStruct('committed', {
     contextId: Schema.String,
     forkSessionId: Schema.optionalKey(SessionId),
+    forkProjectId: Schema.optionalKey(ProjectId),
   }),
   Schema.TaggedStruct('failed', { attempt: HandoffAttempt }),
 ]).annotate({ identifier: 'HandoffResult' });
@@ -1459,6 +1464,8 @@ export const SessionsRpcs = RpcGroup.make(
       endpoint: HandoffSourceEndpoint,
       targetAgentId: AgentId,
       targetModel: Schema.optionalKey(Schema.String),
+      targetProjectId: Schema.optionalKey(ProjectId),
+      targetCwd: Schema.optionalKey(Schema.String),
       summary: Schema.String,
       selectedImageIds: Schema.Array(Schema.String),
       allowEndpointAdvance: Schema.optionalKey(Schema.Boolean),

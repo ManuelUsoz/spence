@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
+import { HlmTextareaImports } from '@ui/textarea';
 import type {
   DiffCommentAnchor,
   DiffHunk,
@@ -40,14 +41,14 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
 
 @Component({
   selector: 'app-diff-patch',
-  imports: [HlmButtonImports],
+  imports: [HlmButtonImports, HlmTextareaImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
     <div class="border-border/60 bg-card overflow-hidden rounded-xl border">
       @if (commentable() && unanchoredComments().length > 0) {
         <div
-          class="border-border/60 bg-muted/30 space-y-1.5 border-b px-3 py-2"
+          class="border-border/60 bg-muted/30 flex flex-col gap-1.5 border-b px-3 py-2"
           data-testid="diff-unanchored-comments"
         >
           <p class="text-muted-foreground text-[11px] font-medium" i18n>
@@ -60,9 +61,10 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
               [attr.data-comment-id]="comment.id"
             >
               @if (editingId() === comment.id) {
-                <div class="space-y-2">
+                <div class="flex flex-col gap-2">
                   <textarea
-                    class="border-border bg-background text-foreground focus-visible:ring-ring w-full resize-none rounded-md border px-2.5 py-1.5 font-sans text-xs outline-none focus-visible:ring-2"
+                    hlmTextarea
+                    class="min-h-14 rounded-lg px-2.5 py-1.5 font-sans text-xs"
                     rows="2"
                     [value]="editDraft()"
                     data-testid="diff-comment-edit-input"
@@ -75,7 +77,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                       type="button"
                       variant="ghost"
                       size="sm"
-                      class="h-6 px-2 text-xs transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                      class="h-6 px-2 text-xs transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                       (click)="cancelEdit()"
                       i18n
                     >
@@ -85,7 +87,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                       hlmBtn
                       type="button"
                       size="sm"
-                      class="h-6 px-2 text-xs transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                      class="h-6 px-2 text-xs transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                       [disabled]="editDraft().trim() === ''"
                       data-testid="diff-comment-edit-save"
                       (click)="commitEdit(comment.id)"
@@ -97,11 +99,11 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                 </div>
               } @else {
                 <div class="flex items-start justify-between gap-2">
-                  <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span class="text-muted-foreground font-mono text-[11px] tabular-nums">
                       {{ formatRange(comment.side, comment.startLine, comment.endLine) }}
                     </span>
-                    <p class="text-foreground whitespace-pre-wrap break-words font-sans text-xs">
+                    <p class="text-foreground whitespace-pre-wrap wrap-anywhere font-sans text-xs">
                       {{ comment.body }}
                     </p>
                   </div>
@@ -111,7 +113,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                       type="button"
                       variant="ghost"
                       size="sm"
-                      class="text-muted-foreground hover:text-foreground h-6 px-1.5 text-[11px] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                      class="text-muted-foreground hover:text-foreground h-6 px-1.5 text-[11px] transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                       data-testid="diff-comment-edit"
                       (click)="startEdit(comment)"
                       i18n
@@ -123,7 +125,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      class="text-muted-foreground hover:text-foreground size-6 transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                      class="text-muted-foreground hover:text-foreground size-6 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                       aria-label="Remove comment"
                       i18n-aria-label
                       data-testid="diff-comment-remove"
@@ -145,7 +147,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
         >
           {{ hunk.header }}
         </div>
-        <div class="overflow-x-auto py-1 font-mono text-xs leading-5">
+        <div class="@container overflow-x-auto py-1 font-mono text-xs leading-5">
           @if (mode() === 'split') {
             <div class="grid min-w-max grid-cols-2">
               @for (row of splitRows(hunk); track $index) {
@@ -204,7 +206,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                     @if (hasAnchor(line)) {
                       <button
                         type="button"
-                        class="order-first text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring w-6 shrink-0 text-center opacity-0 transition-[opacity,colors,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none select-none group-hover/diff-line:opacity-100 focus-visible:opacity-100 focus-visible:ring-1 active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+                        class="order-first text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring w-6 shrink-0 text-center opacity-0 transition-[opacity,color,background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none select-none group-hover/diff-line:opacity-100 focus-visible:opacity-100 focus-visible:ring-1 active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100 [@media(hover:none)]:opacity-60"
                         [class.opacity-100]="selected"
                         title="Comment on line (Shift+click for range)"
                         i18n-title
@@ -228,14 +230,15 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                 @if (commentable()) {
                   @for (comment of commentsAfterLine(line); track comment.id) {
                     <div
-                      class="border-border/60 bg-muted/35 my-1 border-y px-3 py-2 font-sans whitespace-normal"
+                      class="border-border/60 bg-muted/35 sticky left-0 my-1 w-[100cqi] border-y px-3 py-2 font-sans whitespace-normal"
                       data-testid="diff-inline-comment"
                       [attr.data-comment-id]="comment.id"
                     >
                       @if (editingId() === comment.id) {
-                        <div class="space-y-2">
+                        <div class="flex flex-col gap-2">
                           <textarea
-                            class="border-border bg-background text-foreground focus-visible:ring-ring w-full resize-none rounded-md border px-2.5 py-1.5 font-sans text-xs outline-none focus-visible:ring-2"
+                            hlmTextarea
+                            class="min-h-14 rounded-lg px-2.5 py-1.5 font-sans text-xs"
                             rows="2"
                             [value]="editDraft()"
                             data-testid="diff-comment-edit-input"
@@ -248,7 +251,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                               type="button"
                               variant="ghost"
                               size="sm"
-                              class="h-6 px-2 text-xs transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                              class="h-6 px-2 text-xs transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                               (click)="cancelEdit()"
                               i18n
                             >
@@ -258,7 +261,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                               hlmBtn
                               type="button"
                               size="sm"
-                              class="h-6 px-2 text-xs transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                              class="h-6 px-2 text-xs transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                               [disabled]="editDraft().trim() === ''"
                               data-testid="diff-comment-edit-save"
                               (click)="commitEdit(comment.id)"
@@ -270,12 +273,12 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                         </div>
                       } @else {
                         <div class="flex items-start justify-between gap-2">
-                          <div class="min-w-0 flex-1 space-y-0.5">
+                          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span class="text-muted-foreground font-mono text-[11px] tabular-nums">
                               {{ formatRange(comment.side, comment.startLine, comment.endLine) }}
                             </span>
                             <p
-                              class="text-foreground whitespace-pre-wrap break-words font-sans text-xs"
+                              class="text-foreground whitespace-pre-wrap wrap-anywhere font-sans text-xs"
                             >
                               {{ comment.body }}
                             </p>
@@ -286,7 +289,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                               type="button"
                               variant="ghost"
                               size="sm"
-                              class="text-muted-foreground hover:text-foreground h-6 px-1.5 text-[11px] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                              class="text-muted-foreground hover:text-foreground h-6 px-1.5 text-[11px] transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                               data-testid="diff-comment-edit"
                               (click)="startEdit(comment)"
                               i18n
@@ -298,7 +301,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                               type="button"
                               variant="ghost"
                               size="icon-sm"
-                              class="text-muted-foreground hover:text-foreground size-6 transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                              class="text-muted-foreground hover:text-foreground size-6 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                               aria-label="Remove comment"
                               i18n-aria-label
                               data-testid="diff-comment-remove"
@@ -315,7 +318,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                   @if (isSelectionEnd(hunkIdx, line)) {
                     @if (selection(); as sel) {
                       <div
-                        class="border-border/70 bg-muted/40 my-1 space-y-2 border-y px-3 py-2.5 font-sans whitespace-normal"
+                        class="border-border/70 bg-muted/40 sticky left-0 my-1 flex w-[100cqi] flex-col gap-2 border-y px-3 py-2.5 font-sans whitespace-normal"
                         data-testid="diff-inline-composer"
                       >
                         <div class="flex items-center justify-between gap-2 text-xs">
@@ -328,7 +331,8 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                         </div>
                         <textarea
                           #commentInput
-                          class="border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring w-full resize-none rounded-md border px-2.5 py-1.5 font-sans text-sm outline-none focus-visible:ring-2"
+                          hlmTextarea
+                          class="min-h-14 rounded-lg px-2.5 py-1.5 font-sans text-sm"
                           rows="2"
                           placeholder="Add a review comment…"
                           i18n-placeholder
@@ -343,7 +347,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                             type="button"
                             variant="ghost"
                             size="sm"
-                            class="h-7 px-2.5 text-xs transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                            class="h-7 px-2.5 text-xs transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                             data-testid="diff-comment-cancel"
                             (click)="cancelSelection()"
                             i18n
@@ -354,7 +358,7 @@ const lineAnchor = (line: DiffLine): { readonly side: DiffLineSide; readonly lin
                             hlmBtn
                             type="button"
                             size="sm"
-                            class="h-7 px-2.5 text-xs transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                            class="h-7 px-2.5 text-xs transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                             [disabled]="draftBody().trim() === ''"
                             data-testid="diff-comment-submit"
                             (click)="submitSelection()"

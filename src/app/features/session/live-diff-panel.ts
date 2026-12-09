@@ -87,7 +87,7 @@ export interface DiffCommentAddedEvent {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                class="text-muted-foreground size-5 transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+                class="text-muted-foreground size-5 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
                 [disabled]="activeTurnIndex() <= 0"
                 aria-label="Previous Turn"
                 i18n-aria-label
@@ -104,7 +104,7 @@ export interface DiffCommentAddedEvent {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                class="text-muted-foreground size-5 transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+                class="text-muted-foreground size-5 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
                 [disabled]="activeTurnIndex() >= turns().length - 1"
                 aria-label="Next Turn"
                 i18n-aria-label
@@ -136,7 +136,7 @@ export interface DiffCommentAddedEvent {
               hlmBtn
               type="button"
               size="sm"
-              class="h-6 px-2 text-xs font-medium tabular-nums transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              class="h-6 px-2 text-xs font-medium tabular-nums transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
               [disabled]="!canSendComments()"
               data-testid="live-diff-send-comments"
               (click)="sendComments.emit()"
@@ -154,7 +154,7 @@ export interface DiffCommentAddedEvent {
               type="button"
               [variant]="autoFollow() ? 'secondary' : 'ghost'"
               size="sm"
-              class="h-6 px-2 text-xs font-normal transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              class="h-6 px-2 text-xs font-normal transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
               [attr.aria-pressed]="autoFollow()"
               data-testid="live-diff-follow-toggle"
               (click)="toggleAutoFollow()"
@@ -169,7 +169,7 @@ export interface DiffCommentAddedEvent {
               type="button"
               variant="outline"
               size="sm"
-              class="h-6 px-2 text-xs font-normal transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              class="h-6 px-2 text-xs font-normal transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
               data-testid="live-diff-steer"
               (click)="steer.emit()"
               i18n
@@ -182,7 +182,7 @@ export interface DiffCommentAddedEvent {
             type="button"
             variant="ghost"
             size="icon-sm"
-            class="text-muted-foreground size-6 transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+            class="text-muted-foreground size-6 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
             aria-label="Close live diff"
             i18n-aria-label
             data-testid="live-diff-close"
@@ -225,7 +225,7 @@ export interface DiffCommentAddedEvent {
             data-testid="live-diff-file-tab"
             (click)="selectFile(file.path)"
           >
-            <span>{{ file.name }}</span>
+            <span class="max-w-44 truncate">{{ file.name }}</span>
             @if (file.stats; as stats) {
               <span class="text-muted-foreground tabular-nums text-[11px]">
                 +{{ stats.added }} −{{ stats.removed }}

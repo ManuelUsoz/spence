@@ -67,7 +67,7 @@ type StepItem = TurnWork['steps'][number];
           type="button"
           variant="ghost"
           size="icon-sm"
-          class="text-muted-foreground hover:text-foreground size-6 shrink-0 transition-[transform,colors] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+          class="text-muted-foreground hover:text-foreground size-6 shrink-0 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
           aria-label="Review Turn diff"
           i18n-aria-label
           title="Review Turn diff"

@@ -2398,9 +2398,17 @@
         <source>Prepare summary handoff</source>
         <target>Preparar resumen de transferencia</target>
       </trans-unit>
+      <trans-unit id="5034695478197065813" datatype="html">
+        <source>Hand off to Project</source>
+        <target state="translated">Traspasar a Proyecto</target>
+      </trans-unit>
       <trans-unit id="6643174447850617512" datatype="html">
         <source>Fork Session</source>
         <target>Bifurcar Sesión</target>
+      </trans-unit>
+      <trans-unit id="7073713241888950381" datatype="html">
+        <source>Start a linked Session in <x id="INTERPOLATION" equiv-text="{{ selectedProjectName() }}"/> from a reviewed summary.</source>
+        <target state="translated">Iniciar una Sesión vinculada en <x id="INTERPOLATION" equiv-text="{{ selectedProjectName() }}"/> a partir de un resumen revisado.</target>
       </trans-unit>
       <trans-unit id="5651551060594873025" datatype="html">
         <source>Start a linked Session in the same Project from a reviewed summary.</source>
@@ -2425,6 +2433,10 @@
       <trans-unit id="6650633628037596693" datatype="html">
         <source>Try again</source>
         <target>Intentar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="8856078299862618632" datatype="html">
+        <source>Destination Project</source>
+        <target state="translated">Proyecto de destino</target>
       </trans-unit>
       <trans-unit id="203270367747442490" datatype="html">
         <source>Destination Agent</source>
@@ -2530,6 +2542,10 @@
         <source>Retry handoff</source>
         <target>Reintentar transferencia</target>
       </trans-unit>
+      <trans-unit id="3368245274580490527" datatype="html">
+        <source>Hand off</source>
+        <target state="translated">Traspasar</target>
+      </trans-unit>
       <trans-unit id="9007300216085508688" datatype="html">
         <source>Create Fork</source>
         <target>Crear bifurcación</target>
@@ -2599,7 +2615,10 @@
         <target state="translated">· Turno finalizado</target>
       </trans-unit>
       <trans-unit id="8856905278208146821" datatype="html">
-        <source> <x id="ICU" equiv-text="{comments().length, plural, =1 {Send 1 comment} other {Send {{ comments().length }} comments}}" xid="8958028394737159361"/> </source>
+        <source> <x id="ICU" equiv-text="{comments().length, plural,
+                =1 {Send 1 comment}
+                other {Send {{ comments().length }} comments}
+              }" xid="8958028394737159361"/> </source>
         <target> <x id="ICU" equiv-text="{work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}" xid="2378118788920150984"/> </target>
       </trans-unit>
       <trans-unit id="1344474019321286911" datatype="html">
@@ -2946,6 +2965,10 @@
         <source>Switch Agent or Model…</source>
         <target>Cambiar de Agente o Modelo…</target>
       </trans-unit>
+      <trans-unit id="7334439380402470704" datatype="html">
+        <source>Hand off to another Project…</source>
+        <target state="translated">Traspasar a otro Proyecto…</target>
+      </trans-unit>
       <trans-unit id="7721558890815728627" datatype="html">
         <source><x id="used" equiv-text="used"/> used</source>
         <target><x id="used" equiv-text="used"/> usados</target>
@@ -3086,9 +3109,17 @@
         <source> Verify again </source>
         <target state="translated"> Volver a verificar </target>
       </trans-unit>
-      <trans-unit id="5148349622756360486" datatype="html">
-        <source> Forked to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> </source>
-        <target> Bifurcada en <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> </target>
+      <trans-unit id="332207092628692294" datatype="html">
+        <source><x id="START_BLOCK_IF" equiv-text="@if (
+                    row.fork.forkProjectName !== undefined &amp;&amp;
+                    row.fork.forkProjectId !== undefined &amp;&amp;
+                    row.fork.forkProjectId !== projectId()
+                  ) {"/> Handed off to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ row.fork.forkProjectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> Forked to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
+        <target state="translated"><x id="START_BLOCK_IF" equiv-text="@if (
+                    row.fork.forkProjectName !== undefined &amp;&amp;
+                    row.fork.forkProjectId !== undefined &amp;&amp;
+                    row.fork.forkProjectId !== projectId()
+                  ) {"/> Traspasado a <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ row.fork.forkProjectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> Bifurcado a <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></target>
       </trans-unit>
       <trans-unit id="1306385506151788589" datatype="html">
         <source>Turn actions</source>
@@ -3446,6 +3477,10 @@
         <source>Fork created.</source>
         <target>Bifurcación creada.</target>
       </trans-unit>
+      <trans-unit id="1026457094392972359" datatype="html">
+        <source>Handed off to new Session.</source>
+        <target state="translated">Traspasado a una nueva Sesión.</target>
+      </trans-unit>
       <trans-unit id="7778331464592383846" datatype="html">
         <source>Could not change the Agent.</source>
         <target>No se pudo cambiar el Agente.</target>
@@ -3554,13 +3589,13 @@
         <source>Source deleted</source>
         <target>Origen eliminado</target>
       </trans-unit>
-      <trans-unit id="2593827977513257088" datatype="html">
-        <source>(was <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turn <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/>)</source>
-        <target>(era <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turno <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/>)</target>
+      <trans-unit id="2850767761628947560" datatype="html">
+        <source>(was <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turn <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/> <x id="START_BLOCK_IF" equiv-text="@if (lineage.sourceProjectName; as projectName) {"/> · <x id="INTERPOLATION_2" equiv-text="{{ projectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/> )</source>
+        <target state="translated">(era <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turno <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/> <x id="START_BLOCK_IF" equiv-text="@if (lineage.sourceProjectName; as projectName) {"/> · <x id="INTERPOLATION_2" equiv-text="{{ projectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/> )</target>
       </trans-unit>
-      <trans-unit id="1500915654410930356" datatype="html">
-        <source> Forked from <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turn <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/> </source>
-        <target> Bifurcada de <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turno <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/> </target>
+      <trans-unit id="2435384583614518570" datatype="html">
+        <source> Forked from <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turn <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/> <x id="START_BLOCK_IF" equiv-text="@if (lineage.sourceProjectName; as projectName) {"/> · <x id="INTERPOLATION_2" equiv-text="{{ projectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/></source>
+        <target state="translated"> Bifurcado de <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turno <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/> <x id="START_BLOCK_IF" equiv-text="@if (lineage.sourceProjectName; as projectName) {"/> · <x id="INTERPOLATION_2" equiv-text="{{ projectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/></target>
       </trans-unit>
       <trans-unit id="8278087708309748835" datatype="html">
         <source>Forked session</source>
@@ -6279,7 +6314,7 @@
       </trans-unit>
       <trans-unit id="7855014974806058996" datatype="html">
         <source>Remove comment</source>
-        <target state="translated">Quitar comentario</target>
+        <target state="translated">Eliminar comentario</target>
       </trans-unit>
       <trans-unit id="8185065468145195073" datatype="html">
         <source>Comment on line</source>

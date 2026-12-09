@@ -1081,16 +1081,24 @@ function greetingFor(hour: number): string {
               }
             }
             @case ('fork') {
-              <div class="text-muted-foreground flex items-center gap-2 text-xs">
+              <div class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
                 <button
                   type="button"
-                  class="hover:text-foreground hover:underline"
+                  class="hover:text-foreground min-w-0 text-left [overflow-wrap:anywhere] hover:underline"
                   data-testid="fork-target-link"
                   [attr.data-fork-id]="row.fork.forkSessionId"
                   (click)="onOpenForkTarget(row.fork)"
                   i18n
                 >
-                  Forked to {{ row.fork.forkTitle }}
+                  @if (
+                    row.fork.forkProjectName !== undefined &&
+                    row.fork.forkProjectId !== undefined &&
+                    row.fork.forkProjectId !== projectId()
+                  ) {
+                    Handed off to {{ row.fork.forkTitle }} · {{ row.fork.forkProjectName }}
+                  } @else {
+                    Forked to {{ row.fork.forkTitle }}
+                  }
                 </button>
               </div>
             }
@@ -1764,47 +1772,52 @@ function greetingFor(hour: number): string {
                     </button>
                   }
                 </div>
-                @for (comment of attachedDiffComments(); track comment.id) {
-                  <div
-                    class="bg-muted/70 border-border/70 border-s-primary/60 flex items-start gap-2 rounded-lg border border-s-2 py-1.5 ps-2.5 pe-1.5 text-xs"
-                    data-testid="composer-diff-comment-chip"
-                  >
-                    <button
-                      type="button"
-                      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none focus-visible:ring-2"
-                      data-testid="composer-diff-comment-toggle"
-                      [attr.aria-expanded]="isDiffCommentExpanded(comment.id)"
-                      (click)="toggleDiffCommentExpanded(comment.id)"
+                <div class="flex max-h-44 flex-col gap-1.5 overflow-y-auto">
+                  @for (comment of attachedDiffComments(); track comment.id) {
+                    <div
+                      class="bg-muted/70 border-border/70 border-s-primary/60 flex items-start gap-2 rounded-lg border border-s-2 py-1.5 ps-2.5 pe-1.5 text-xs"
+                      data-testid="composer-diff-comment-chip"
                     >
-                      <span class="block truncate font-mono text-[11px] tabular-nums">
-                        {{ comment.path }} ·
-                        {{
-                          formatDiffLineLocation(comment.side, comment.startLine, comment.endLine)
-                        }}
-                      </span>
-                      <span
-                        class="text-foreground mt-0.5 block break-words whitespace-pre-wrap font-sans text-xs"
-                        [class.line-clamp-2]="!isDiffCommentExpanded(comment.id)"
-                        >{{ comment.body }}</span
+                      <button
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring min-w-0 flex-1 rounded text-left outline-none focus-visible:ring-2"
+                        data-testid="composer-diff-comment-toggle"
+                        [attr.aria-expanded]="isDiffCommentExpanded(comment.id)"
+                        (click)="toggleDiffCommentExpanded(comment.id)"
                       >
-                      @if (isDiffCommentExpanded(comment.id) && comment.snippet !== '') {
-                        <pre
-                          class="bg-background/80 border-border/60 text-muted-foreground mt-1.5 max-h-32 overflow-auto rounded border px-2 py-1 font-mono text-[11px] whitespace-pre"
-                          >{{ comment.snippet }}</pre>
-                      }
-                    </button>
-                    <button
-                      type="button"
-                      class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-                      data-testid="composer-diff-comment-remove"
-                      (click)="onRemoveDiffComment(comment.id)"
-                      aria-label="Remove diff comment"
-                      i18n-aria-label
-                    >
-                      ×
-                    </button>
-                  </div>
-                }
+                        <span
+                          class="block truncate font-mono text-[11px] tabular-nums"
+                          [title]="comment.path"
+                        >
+                          {{ comment.path }} ·
+                          {{
+                            formatDiffLineLocation(comment.side, comment.startLine, comment.endLine)
+                          }}
+                        </span>
+                        <span
+                          class="text-foreground mt-0.5 block wrap-anywhere whitespace-pre-wrap font-sans text-xs"
+                          [class.line-clamp-2]="!isDiffCommentExpanded(comment.id)"
+                          >{{ comment.body }}</span
+                        >
+                        @if (isDiffCommentExpanded(comment.id) && comment.snippet !== '') {
+                          <pre
+                            class="bg-background/80 border-border/60 text-muted-foreground mt-1.5 max-h-32 overflow-auto rounded border px-2 py-1 font-mono text-[11px] whitespace-pre"
+                            >{{ comment.snippet }}</pre>
+                        }
+                      </button>
+                      <button
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                        data-testid="composer-diff-comment-remove"
+                        (click)="onRemoveDiffComment(comment.id)"
+                        aria-label="Remove diff comment"
+                        i18n-aria-label
+                      >
+                        ×
+                      </button>
+                    </div>
+                  }
+                </div>
               </div>
             }
             @if (attachedPastes().length > 0) {
@@ -2488,6 +2501,8 @@ function greetingFor(hour: number): string {
         [kind]="dialog.kind"
         [targetAgentId]="dialog.targetAgentId"
         [targetModel]="dialog.targetModel"
+        [currentProjectId]="projectId()"
+        [preferOtherProject]="dialog.preferOtherProject === true"
         [cancelGrace]="live()?.cancelGrace"
         [attempts]="handoffAttempts()"
         (closed)="handoffDialog.set(null)"
@@ -2696,6 +2711,7 @@ export class SessionView implements OnInit {
     readonly kind: HandoffKind;
     readonly targetAgentId?: AgentId;
     readonly targetModel?: string;
+    readonly preferOtherProject?: boolean;
   } | null>(null);
   protected readonly handoffAttempts = signal<ReadonlyArray<HandoffAttempt>>([]);
   protected readonly stoppingAgent = signal(false);
@@ -3441,6 +3457,10 @@ export class SessionView implements OnInit {
   protected readonly sortedOptions = computed(() => this.pendingPermission()?.options ?? []);
 
   constructor() {
+    effect(() => {
+      this.sessionId();
+      this.clearDiffComments();
+    });
     effect(() => {
       const req = this.flowPane.permissionJumpRequest();
       if (req === null || req.sessionId !== this.sessionId()) return;
@@ -4986,13 +5006,21 @@ export class SessionView implements OnInit {
       case 'Switch Agent':
         this.openHandoff('switch');
         return;
+      case 'Hand off to Project':
+        this.openHandoff('fork', undefined, undefined, true);
+        return;
     }
   }
 
-  protected openHandoff(kind: HandoffKind, targetAgentId?: AgentId, targetModel?: string): void {
+  protected openHandoff(
+    kind: HandoffKind,
+    targetAgentId?: AgentId,
+    targetModel?: string,
+    preferOtherProject = false,
+  ): void {
     if (this.running() || this.compacting() || this.clearing()) return;
     this.commandsOpen.set(false);
-    this.handoffDialog.set({ kind, targetAgentId, targetModel });
+    this.handoffDialog.set({ kind, targetAgentId, targetModel, preferOtherProject });
     void this.loadHandoffAttempts();
   }
 
@@ -5070,11 +5098,27 @@ export class SessionView implements OnInit {
   protected onHandoffCommitted(result: {
     readonly contextId: string;
     readonly forkSessionId?: SessionId;
+    readonly forkProjectId?: ProjectId;
   }): void {
     this.handoffDialog.set(null);
     if (result.forkSessionId !== undefined) {
       this.tabs.markSessionsChanged();
-      toast.success($localize`Fork created.`);
+      const currentProjectId = this.projectId();
+      const targetProjectId = result.forkProjectId ?? currentProjectId;
+      if (targetProjectId !== null) {
+        const title = this.live()?.title;
+        const currentTitle = title?.user ?? title?.auto;
+        const forkTitle =
+          currentTitle !== undefined && currentTitle.length > 0 ? `Fork of ${currentTitle}` : null;
+        this.tabs.open({ id: result.forkSessionId, projectId: targetProjectId, title: forkTitle });
+      }
+      const isCrossProject =
+        result.forkProjectId !== undefined &&
+        currentProjectId !== null &&
+        result.forkProjectId !== currentProjectId;
+      toast.success(
+        isCrossProject ? $localize`Handed off to new Session.` : $localize`Fork created.`,
+      );
     }
     this.composerInput()?.nativeElement.focus({ preventScroll: true });
   }
@@ -5111,7 +5155,7 @@ export class SessionView implements OnInit {
   }
 
   protected onOpenForkSource(lineage: ForkLineage): void {
-    const projectId = this.projectId();
+    const projectId = lineage.sourceProjectId ?? this.projectId();
     if (lineage.sourceDeleted || projectId === null) return;
     this.tabs.open({
       id: lineage.sourceSessionId,
@@ -5124,7 +5168,7 @@ export class SessionView implements OnInit {
   }
 
   protected onOpenForkTarget(fork: ForkTarget): void {
-    const projectId = this.projectId();
+    const projectId = fork.forkProjectId ?? this.projectId();
     if (projectId === null) return;
     this.tabs.open({
       id: fork.forkSessionId,

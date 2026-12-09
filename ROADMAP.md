@@ -54,7 +54,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 - **Fork from any earlier Turn**: allow starting a **Fork** from any earlier settled Turn (not only the latest), optionally into a fresh **Worktree** from that Turn's **Rewind checkpoint**.
 - **Configurable sidebar grouping & labels**: let users configure how Sessions are grouped in the sidebar (e.g., flat, by **Worktree**/branch, or by label), with lightweight Session labels and pinning.
 - ~~**Queue editing & reordering**~~ — **DONE**: edit, reorder, cancel, or promote-to-**Steer** queued follow-up Messages inline while a Turn is running.
-- **Session-to-Session handoff across Projects**: start a linked Session in another **Project** (or **Worktree**) seeded with a **Summary handoff** from the current Session.
+- ~~**Session-to-Session handoff across Projects**~~ — **DONE**: start a linked Session in another **Project** (or **Worktree**) seeded with a **Summary handoff** from the current Session.
 
 ---
 
@@ -96,6 +96,10 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
   - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.
 - ~~**Session rewind & Rewind checkpoints**~~ — **DONE**
   - Snapshot Worktree state at Turn boundaries so users can **Edit & rewind** to any earlier Turn, with a confirmation modal listing the exact files and commits affected.
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/main
 - ~~**Context & token management v2**~~ — **DONE**
   - **Auto-compact / handoff policy**: optional per-Settings or per-Project rule to trigger **Compaction** or prompt for a **Summary handoff** at a chosen context percentage.
   - **Compact idle threads automatically**
