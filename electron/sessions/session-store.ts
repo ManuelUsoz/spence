@@ -426,6 +426,7 @@ const toSummary = (
 ): SessionSummary => ({
   id: meta.id,
   agentId: meta.agentId,
+  cwd: meta.cwd,
   title: {
     ...(meta.userTitle === undefined ? {} : { user: meta.userTitle }),
     ...(meta.autoTitle === undefined ? {} : { auto: meta.autoTitle }),

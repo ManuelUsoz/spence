@@ -51,13 +51,19 @@ import { type DeviceProject, ProjectsState } from './projects-state';
 import {
   archived,
   capSessions,
+  folderNameOf,
+  groupByAgent,
+  groupByStatus,
+  groupByWorktree,
   groupFlat,
   groupTodayEarlier,
   listed,
+  normalizeWorktreePath,
   SESSION_CAP,
   sessionTitle,
   shortAge,
   type SessionGroup,
+  type WorktreeInfo,
 } from './session-groups';
 import {
   type RowClickEvent,
@@ -108,6 +114,11 @@ const setProjectSidebarGrouping = (
     onDevice(device),
   );
 
+const listAgents = DesktopApi.use((api) => api['Agents.list']());
+
+const listProjectWorktrees = (projectId: ProjectId, device: DeviceId | undefined) =>
+  DesktopApi.use((api) => api['Worktrees.listProject']({ projectId })).pipe(onDevice(device));
+
 const COLLAPSED_GROUPS_STORAGE_KEY = 'spence:sidebar-collapsed-groups';
 
 const projectStorageKey = (project: DeviceProject): string =>
@@ -144,8 +155,12 @@ const saveCollapsedGroups = (map: ReadonlyMap<string, ReadonlySet<string>>): voi
   }
 };
 
-/** A row with the time it is grouped by. */
-type DatedRow = SessionRow & { readonly at: number };
+/** A row with the metadata it is grouped by. */
+type DatedRow = SessionRow & {
+  readonly at: number;
+  readonly agentId: string;
+  readonly cwd?: string;
+};
 
 const workerStatus = (state: SessionWorkerSummary['state']): string => {
   switch (state) {
@@ -303,6 +318,42 @@ const displayTitle = (
                 >
                   <span i18n>Flat</span>
                   @if (activeGroupingMode() === 'flat') {
+                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  }
+                </button>
+                <button
+                  type="button"
+                  class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                  data-testid="grouping-option-worktree"
+                  [attr.aria-pressed]="activeGroupingMode() === 'worktree'"
+                  (click)="setProjectGrouping('worktree', ctx.close)"
+                >
+                  <span i18n>Worktree</span>
+                  @if (activeGroupingMode() === 'worktree') {
+                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  }
+                </button>
+                <button
+                  type="button"
+                  class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                  data-testid="grouping-option-agent"
+                  [attr.aria-pressed]="activeGroupingMode() === 'agent'"
+                  (click)="setProjectGrouping('agent', ctx.close)"
+                >
+                  <span i18n>Agent</span>
+                  @if (activeGroupingMode() === 'agent') {
+                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  }
+                </button>
+                <button
+                  type="button"
+                  class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                  data-testid="grouping-option-status"
+                  [attr.aria-pressed]="activeGroupingMode() === 'status'"
+                  (click)="setProjectGrouping('status', ctx.close)"
+                >
+                  <span i18n>Status</span>
+                  @if (activeGroupingMode() === 'status') {
                     <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
                   }
                 </button>
@@ -648,7 +699,26 @@ export class AppSidebar {
         untracked(() => void this.loadGlobalSidebarGrouping());
       }
     });
+    effect(() => {
+      if (this.activeGroupingMode() === 'agent' && !this.agentsLoaded) {
+        this.agentsLoaded = true;
+        untracked(() => void this.loadAgentNames());
+      }
+    });
+    effect(() => {
+      const project = this.current();
+      const mode = this.activeGroupingMode();
+      if (project !== null && mode === 'worktree') {
+        untracked(() => void this.loadProjectWorktrees(project));
+      }
+    });
   }
+
+  private agentsLoaded = false;
+  private readonly agentNames = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly worktreesByProject = signal<
+    ReadonlyMap<string, ReadonlyArray<WorktreeInfo> | null>
+  >(new Map());
 
   private readonly activeSummaries = computed(() => {
     const state = this.sessions();
@@ -747,23 +817,85 @@ export class AppSidebar {
     if (exit._tag === 'Success') this.globalSidebarGrouping.set(exit.value);
   }
 
-  /** Needs you first, then the capped rest (the open Session and working ones stay past the cap) grouped by active mode. */
+  private async loadAgentNames(): Promise<void> {
+    const exit = await this.runtime.run(listAgents);
+    if (exit._tag === 'Success') {
+      this.agentNames.set(new Map(exit.value.map((agent) => [agent.id, agent.name])));
+    }
+  }
+
+  private async loadProjectWorktrees(project: DeviceProject): Promise<void> {
+    const key = projectStorageKey(project);
+    const exit = await this.runtime.run(listProjectWorktrees(project.id, project.device));
+    if (exit._tag !== 'Success') return;
+    const value: ReadonlyArray<WorktreeInfo> | null =
+      exit.value._tag === 'Available' ? exit.value.entries : null;
+    this.worktreesByProject.update((prev) => {
+      const next = new Map(prev);
+      next.set(key, value);
+      return next;
+    });
+  }
+
+  private readonly currentWorktrees = computed<ReadonlyArray<WorktreeInfo> | null>(() => {
+    const project = this.current();
+    if (project === null) return null;
+    const loaded = this.worktreesByProject().get(projectStorageKey(project));
+    return loaded === undefined ? null : loaded;
+  });
+
+  /** Needs you first (except Status mode, which puts Blocked -> Error at top), then capped rest grouped by active mode. */
   private readonly layout = computed(() => {
-    if (this.current() === null) return { groups: [], hiddenCount: 0 };
+    const project = this.current();
+    if (project === null) return { groups: [], hiddenCount: 0 };
     const now = Date.now();
     const rows = this.toRows(this.activeSummaries(), false, now);
+    const mode = this.activeGroupingMode();
+    const expanded = this.showAll() || this.query().trim() !== '';
+
+    if (mode === 'status') {
+      const capped = capSessions(rows, {
+        cap: SESSION_CAP,
+        expanded,
+        isPinned: (row) => isAttentionStatus(row.status) || row.active || row.status === 'working',
+      });
+      return {
+        groups: groupByStatus(capped.visible, (row) => row.status),
+        hiddenCount: capped.hiddenCount,
+      };
+    }
+
     const needsYou = rows.filter((row) => isAttentionStatus(row.status));
     const rest = rows.filter((row) => !isAttentionStatus(row.status));
     const capped = capSessions(rest, {
       cap: SESSION_CAP,
-      expanded: this.showAll() || this.query().trim() !== '',
+      expanded,
       isPinned: (row) => row.active || row.status === 'working',
     });
-    const mode = this.activeGroupingMode();
-    const bodyGroups =
-      mode === 'flat'
-        ? groupFlat(capped.visible)
-        : groupTodayEarlier(capped.visible, (row) => row.at, now);
+    const bodyGroups = (() => {
+      switch (mode) {
+        case 'flat':
+          return groupFlat(capped.visible);
+        case 'agent':
+          return groupByAgent(
+            capped.visible,
+            (row) => row.agentId,
+            (row) => row.at,
+            this.agentNames(),
+          );
+        case 'worktree':
+          return groupByWorktree(
+            capped.visible,
+            (row) => row.cwd,
+            (row) => row.at,
+            this.currentWorktrees(),
+            project.path,
+          );
+        case 'time':
+        case 'custom':
+          return groupTodayEarlier(capped.visible, (row) => row.at, now);
+      }
+    })();
     return {
       groups:
         needsYou.length === 0
@@ -807,16 +939,26 @@ export class AppSidebar {
     const activeTab = this.tabs.activeTab();
     const canSplitActive = activeTab === null || this.tabs.paneCount(activeTab) < MAX_PANES_PER_TAB;
     const projectId = this.current()?.id;
+    const worktrees = this.activeGroupingMode() === 'worktree' ? this.currentWorktrees() : null;
+    const worktreeLabelOf = (cwd: string | undefined): string | null => {
+      if (worktrees === null || cwd === undefined) return null;
+      const norm = normalizeWorktreePath(cwd);
+      const entry = worktrees.find((w) => normalizeWorktreePath(w.path) === norm);
+      if (entry !== undefined) return entry.branch ?? entry.folderName;
+      return folderNameOf(cwd);
+    };
     return summaries.flatMap((session): DatedRow[] => {
       const live = this.tabs.liveState(session.id);
       const resolved = displayTitle(session, live);
       const workers = projectId === undefined ? [] : this.workerRows(session, projectId);
       const matches = (title: string): boolean =>
         title.toLocaleLowerCase(this.locale).includes(query);
+      const wtLabel = worktreeLabelOf(session.cwd);
       if (
         query !== '' &&
         !matches(resolved.title) &&
-        !someWorker(workers, (worker) => matches(worker.title))
+        !someWorker(workers, (worker) => matches(worker.title)) &&
+        !(wtLabel !== null && matches(wtLabel))
       )
         return [];
       const workerActive = someWorker(workers, (worker) => worker.active);
@@ -829,6 +971,8 @@ export class AppSidebar {
       const hasDraft = live !== undefined ? live.hasDraft === true : session.hasDraft === true;
       const row: DatedRow = {
         id: session.id,
+        agentId: session.agentId,
+        ...(session.cwd === undefined ? {} : { cwd: session.cwd }),
         title: resolved.title,
         age: shortAge(session.lastActivityAt, now, this.locale),
         active: session.id === active || workerActive,

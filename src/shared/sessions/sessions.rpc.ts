@@ -931,6 +931,8 @@ export type SessionWorkerSummary = typeof SessionWorkerSummary.Type;
 export const SessionSummary = Schema.Struct({
   id: SessionId,
   agentId: AgentId,
+  /** The folder the Session runs in (used for Worktree grouping in the sidebar). */
+  cwd: Schema.optionalKey(Schema.String),
   title: SessionTitle,
   lastActivityAt: Timestamp,
   archivedAt: Schema.optionalKey(Timestamp),

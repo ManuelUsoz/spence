@@ -126,6 +126,13 @@ export interface RowClickEvent {
             aria-hidden="true"
           />
           <span class="truncate">{{ group.label }}</span>
+          @if (group.mutedSuffix) {
+            <span
+              class="text-muted-foreground/70 shrink-0"
+              data-testid="session-group-muted-suffix"
+              >{{ group.mutedSuffix }}</span
+            >
+          }
         </button>
       }
       @if (!isCollapsed) {
