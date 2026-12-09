@@ -10,6 +10,7 @@ import {
   ProjectId,
   ProjectsRpcs,
   type Project,
+  type ProjectSettingsPatch,
 } from '../../../shared/projects/projects.rpc';
 import {
   SessionError,
@@ -163,6 +164,10 @@ interface MountOptions {
   readonly projectRenamed?: Array<{ readonly id: ProjectId; readonly name: string }>;
   readonly archived?: Array<SessionId>;
   readonly onAddProject?: () => void;
+  readonly onProjectSettings?: (payload: {
+    readonly id: ProjectId;
+    readonly patch: ProjectSettingsPatch;
+  }) => void;
   readonly platform?: KeymapPlatform;
   readonly docsList?: ReadonlyArray<SessionSummary>;
 }
@@ -221,7 +226,21 @@ const makeLayer = (options: MountOptions = {}) => {
     'Projects.addFolder': () => Effect.die('unused'),
     'Projects.locateFolder': () => Effect.die('unused'),
     'Projects.check': () => Effect.die('unused'),
-    'Projects.setSettings': () => Effect.die('unused'),
+    'Projects.setSettings': (payload) =>
+      Effect.sync(() => {
+        options.onProjectSettings?.(payload);
+        const existing = projectList.find((p) => p.id === payload.id) ?? app;
+        const nextSettings = { ...existing.settings };
+        if (payload.patch.sidebarGrouping !== undefined) {
+          if (payload.patch.sidebarGrouping === null) {
+            delete (nextSettings as Record<string, unknown>)['sidebarGrouping'];
+          } else {
+            (nextSettings as Record<string, unknown>)['sidebarGrouping'] =
+              payload.patch.sidebarGrouping;
+          }
+        }
+        return { ...existing, settings: nextSettings };
+      }),
   });
   const sessionHandlers = SessionsRpcs.toLayer({
     'Session.changes': () => options.changes ?? Stream.empty,
@@ -1941,5 +1960,121 @@ describe('Sidebar hints', () => {
       expect(deleted).toContain(SessionId.make('august'));
       expect(tabs.tabs()).toHaveLength(1);
     });
+  });
+
+  it('switches between Time and Flat via the grouping popover, hoists Needs you, and opens Settings', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const patched: Array<{ id: ProjectId; sidebarGrouping?: string | null }> = [];
+    const blockedSession: SessionSummary = {
+      ...session('blocked-1', 'Approve deploy', at(10, 12, 13)),
+      status: 'blocked',
+    };
+    const fixture = mount({
+      sessionsByProject: {
+        [app.id]: [blockedSession, ...appSessions],
+      },
+      onProjectSettings: ({ id, patch }) => {
+        patched.push({ id, sidebarGrouping: patch.sidebarGrouping });
+      },
+    });
+
+    const groupLabels = () =>
+      docAll(fixture, 'session-group').map((el) => el.textContent?.trim() ?? '');
+
+    // Default Time mode: Needs you hoisted, then Today, then Earlier.
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(groupLabels()).toEqual(['Needs you', 'Today', 'Earlier']);
+    });
+
+    // Open grouping switcher popover and switch to Flat.
+    docOne(fixture, 'sidebar-grouping-trigger').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'grouping-option-flat'));
+    docOne(fixture, 'grouping-option-flat').click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(patched).toEqual([{ id: app.id, sidebarGrouping: 'flat' }]);
+      // In Flat mode, Needs you stays hoisted and active rows have no section headers.
+      expect(groupLabels()).toEqual(['Needs you']);
+      expect(docAll(fixture, 'session-row')).toHaveLength(6);
+      expect(docAll(fixture, 'session-row')[0]?.textContent).toContain('Approve deploy');
+    });
+
+    // Open popover again and click Default in Settings link.
+    const settingsState = TestBed.inject(SettingsState);
+    expect(settingsState.open()).toBe(false);
+    docOne(fixture, 'sidebar-grouping-trigger').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'grouping-open-settings'));
+    docOne(fixture, 'grouping-open-settings').click();
+    fixture.detectChanges();
+    expect(settingsState.open()).toBe(true);
+  });
+
+  it('collapses group headers and remembers collapsed state per Project', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const fixture = mount();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Today',
+        'Earlier',
+      ]);
+    });
+    expect(docAll(fixture, 'session-row')).toHaveLength(5);
+
+    // Collapse Earlier on app project.
+    const earlierHeader = docAll(fixture, 'session-group')[1]!;
+    expect(earlierHeader.getAttribute('aria-expanded')).toBe('true');
+    earlierHeader.click();
+    fixture.detectChanges();
+    expect(earlierHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row')).toHaveLength(1);
+
+    // Switch to api project: its Today group is still expanded.
+    click(fixture, 'current-project');
+    click(fixture, 'project-option', 1);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-row')).toHaveLength(1);
+      expect(docAll(fixture, 'session-row')[0]?.textContent).toContain('Rate limits');
+    });
+
+    // Switch back to app project: Earlier is still collapsed.
+    click(fixture, 'current-project');
+    click(fixture, 'project-option', 0);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group')[1]?.getAttribute('aria-expanded')).toBe('false');
+      expect(docAll(fixture, 'session-row')).toHaveLength(1);
+    });
+  });
+
+  it('enforces the 12-Session cap in Flat mode with Needs you, open, and working Sessions exempt', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const many: SessionSummary[] = [
+      { ...session('blocked', 'Blocked one', at(10, 12, 14)), status: 'blocked' },
+      ...Array.from({ length: 14 }, (_, i) =>
+        session(`s-${i}`, `Session ${i}`, at(10, 12, 12) - i * 60_000),
+      ),
+      { ...session('working-late', 'Working late', at(10, 1, 10)), status: 'working' },
+    ];
+    const flatApp: Project = { ...app, settings: { sidebarGrouping: 'flat' } };
+    const fixture = mount({
+      projects: [flatApp],
+      sessionsByProject: { [flatApp.id]: many },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Needs you',
+      ]);
+    });
+    // 1 blocked (Needs you) + 12 capped + 1 working exempt = 14 visible, 2 hidden.
+    expect(docAll(fixture, 'session-row')).toHaveLength(14);
+    expect(docOne(fixture, 'show-more').textContent?.trim()).toBe('Show 2 more');
   });
 });

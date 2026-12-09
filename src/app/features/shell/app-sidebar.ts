@@ -11,11 +11,18 @@ import {
   inject,
   linkedSignal,
   resource,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { phosphorCheck, phosphorGearSix, phosphorRows } from '@ng-icons/phosphor-icons/regular';
+import { HlmButtonImports } from '@ui/button';
 import { HlmKbdImports } from '@ui/kbd';
+import { HlmPopoverImports } from '@ui/popover';
+import { HlmSeparator } from '@ui/separator';
 import { HlmSidebarImports } from '@ui/sidebar';
+import { toast } from '@ui/toast';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Effect, Schedule, Stream } from 'effect';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
@@ -29,6 +36,10 @@ import {
   type SessionWorkerSummary,
 } from '../../../shared/sessions/sessions.rpc';
 import type { PanelId } from '../../../shared/tabs/tabs.rpc';
+import {
+  DEFAULT_SIDEBAR_GROUPING,
+  type SidebarGroupingMode,
+} from '../../../shared/settings/settings.rpc';
 import { allTabPanels, MAX_PANES_PER_TAB } from '../../../shared/tabs/workspace-layout';
 import { DesktopApi } from '../../core/desktop-api';
 import { onDevice } from '../../core/device-scope';
@@ -40,6 +51,7 @@ import { type DeviceProject, ProjectsState } from './projects-state';
 import {
   archived,
   capSessions,
+  groupFlat,
   groupTodayEarlier,
   listed,
   SESSION_CAP,
@@ -54,6 +66,7 @@ import {
   type SidebarWorkerRow,
 } from './session-list';
 import { SessionsState, type SessionTarget } from './sessions-state';
+import { SettingsState } from './settings-state';
 
 const listSessions = (projectId: ProjectId, device: DeviceId | undefined) =>
   Effect.gen(function* () {
@@ -80,6 +93,56 @@ const sessionChanges = Effect.gen(function* () {
   const api = yield* DesktopApi;
   return api['Session.changes']();
 });
+
+const getGlobalSidebarGrouping = Effect.gen(function* () {
+  const api = yield* DesktopApi;
+  return (yield* api['Settings.get']()).sidebarGrouping ?? DEFAULT_SIDEBAR_GROUPING;
+});
+
+const setProjectSidebarGrouping = (
+  id: ProjectId,
+  sidebarGrouping: SidebarGroupingMode,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { sidebarGrouping } })).pipe(
+    onDevice(device),
+  );
+
+const COLLAPSED_GROUPS_STORAGE_KEY = 'spence:sidebar-collapsed-groups';
+
+const projectStorageKey = (project: DeviceProject): string =>
+  `${project.device ?? 'local'}:${project.id}`;
+
+const loadCollapsedGroups = (): ReadonlyMap<string, ReadonlySet<string>> => {
+  try {
+    const raw = globalThis.localStorage?.getItem(COLLAPSED_GROUPS_STORAGE_KEY);
+    if (!raw) return new Map();
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return new Map();
+    const map = new Map<string, ReadonlySet<string>>();
+    for (const [key, value] of Object.entries(parsed)) {
+      if (Array.isArray(value)) {
+        const keys = value.filter((item): item is string => typeof item === 'string');
+        if (keys.length > 0) map.set(key, new Set(keys));
+      }
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+};
+
+const saveCollapsedGroups = (map: ReadonlyMap<string, ReadonlySet<string>>): void => {
+  try {
+    const obj: Record<string, ReadonlyArray<string>> = {};
+    for (const [key, value] of map) {
+      if (value.size > 0) obj[key] = [...value];
+    }
+    globalThis.localStorage?.setItem(COLLAPSED_GROUPS_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage quota or restricted-environment errors.
+  }
+};
 
 /** A row with the time it is grouped by. */
 type DatedRow = SessionRow & { readonly at: number };
@@ -146,7 +209,17 @@ const displayTitle = (
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [HlmSidebarImports, HlmKbdImports, HlmTooltipImports, SessionList],
+  imports: [
+    NgIcon,
+    HlmButtonImports,
+    HlmPopoverImports,
+    HlmSeparator,
+    HlmSidebarImports,
+    HlmKbdImports,
+    HlmTooltipImports,
+    SessionList,
+  ],
+  providers: [provideIcons({ phosphorCheck, phosphorGearSix, phosphorRows })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'peer' },
   template: `
@@ -160,32 +233,91 @@ const displayTitle = (
     >
       <div hlmSidebarHeader class="gap-1 p-2">
         @if (current() !== null) {
-          <div class="relative min-w-0 flex-1">
-            <svg
-              class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5" />
-            </svg>
-            <input
-              #sessionSearchInput
-              hlmSidebarInput
-              data-testid="session-search"
-              class="w-full rounded-lg pl-8"
-              placeholder="Search"
-              i18n-placeholder
-              aria-label="Search this Project"
-              i18n-aria-label
-              [hlmTooltip]="searchTip"
-              position="right"
-              [value]="query()"
-              (input)="query.set($any($event.target).value)"
-            />
+          <div class="flex items-center gap-1">
+            <div class="relative min-w-0 flex-1">
+              <svg
+                class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5" />
+              </svg>
+              <input
+                #sessionSearchInput
+                hlmSidebarInput
+                data-testid="session-search"
+                class="w-full rounded-lg pl-8"
+                placeholder="Search"
+                i18n-placeholder
+                aria-label="Search this Project"
+                i18n-aria-label
+                [hlmTooltip]="searchTip"
+                position="right"
+                [value]="query()"
+                (input)="query.set($any($event.target).value)"
+              />
+            </div>
+            <hlm-popover sideOffset="4" align="end">
+              <button
+                hlmPopoverTrigger
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground hover:text-foreground shrink-0 active:scale-[0.97]"
+                data-testid="sidebar-grouping-trigger"
+                aria-label="Sidebar grouping"
+                i18n-aria-label
+              >
+                <ng-icon name="phosphorRows" class="text-[length:--spacing(4)]" aria-hidden="true" />
+              </button>
+              <div
+                hlmPopoverContent
+                *hlmPopoverPortal="let ctx"
+                class="flex w-48 flex-col gap-0.5 p-1"
+                data-testid="sidebar-grouping-popover"
+              >
+                <div class="text-muted-foreground px-2 py-1 text-xs font-medium" i18n>Group by</div>
+                <button
+                  type="button"
+                  class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                  data-testid="grouping-option-time"
+                  [attr.aria-pressed]="activeGroupingMode() === 'time'"
+                  (click)="setProjectGrouping('time', ctx.close)"
+                >
+                  <span i18n>Time</span>
+                  @if (activeGroupingMode() === 'time') {
+                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  }
+                </button>
+                <button
+                  type="button"
+                  class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                  data-testid="grouping-option-flat"
+                  [attr.aria-pressed]="activeGroupingMode() === 'flat'"
+                  (click)="setProjectGrouping('flat', ctx.close)"
+                >
+                  <span i18n>Flat</span>
+                  @if (activeGroupingMode() === 'flat') {
+                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  }
+                </button>
+                <hlm-separator class="my-1" />
+                <button
+                  type="button"
+                  class="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-xs outline-none focus-visible:ring-2"
+                  data-testid="grouping-open-settings"
+                  (click)="openGroupingSettings(ctx.close)"
+                >
+                  <ng-icon name="phosphorGearSix" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  <span i18n>Default in Settings…</span>
+                </button>
+              </div>
+            </hlm-popover>
           </div>
         } @else if (projects.state().status === 'loaded') {
           <p class="text-muted-foreground px-2 py-1 text-sm" data-testid="no-projects" i18n>
@@ -248,11 +380,13 @@ const displayTitle = (
             @case ('loaded') {
               <app-session-list
                 [groups]="groups()"
+                [collapsedGroups]="collapsedGroups()"
                 [hiddenCount]="hiddenCount()"
                 [archived]="archivedRows()"
                 [archivedOpen]="archivedOpen()"
                 [selectedCount]="selectedIds().size"
                 [selectedAllArchived]="selectedAllArchived()"
+                (toggleGroup)="toggleGroup($event)"
                 (rowClick)="onRowClick($event)"
                 (workerOpen)="openSidebarWorker($event, project.id)"
                 (workerOpenInSplit)="openSidebarWorker($event, project.id, true)"
@@ -314,8 +448,13 @@ export class AppSidebar {
   protected readonly tabs = inject(Tabs);
   protected readonly projects = inject(ProjectsState);
   private readonly sessionsState = inject(SessionsState);
+  private readonly settingsState = inject(SettingsState);
   protected readonly devices = inject(RemoteDevices);
   private readonly injector = inject(Injector);
+  private readonly globalSidebarGrouping = signal<SidebarGroupingMode>(DEFAULT_SIDEBAR_GROUPING);
+  private readonly collapsedByProject = signal<ReadonlyMap<string, ReadonlySet<string>>>(
+    loadCollapsedGroups(),
+  );
 
   private readonly sessionSearchInput =
     viewChild<ElementRef<HTMLInputElement>>('sessionSearchInput');
@@ -504,6 +643,11 @@ export class AppSidebar {
       }
     });
     void this.subscribeChanges();
+    effect(() => {
+      if (!this.settingsState.open()) {
+        untracked(() => void this.loadGlobalSidebarGrouping());
+      }
+    });
   }
 
   private readonly activeSummaries = computed(() => {
@@ -555,7 +699,55 @@ export class AppSidebar {
     return true;
   });
 
-  /** Needs you first, then the capped rest (the open Session and working ones stay past the cap) by day. */
+  protected readonly activeGroupingMode = computed<SidebarGroupingMode>(
+    () => this.current()?.settings.sidebarGrouping ?? this.globalSidebarGrouping(),
+  );
+
+  protected readonly collapsedGroups = computed<ReadonlySet<string>>(() => {
+    if (this.query().trim() !== '') return new Set();
+    const project = this.current();
+    if (project === null) return new Set();
+    return this.collapsedByProject().get(projectStorageKey(project)) ?? new Set();
+  });
+
+  protected toggleGroup(groupKey: string): void {
+    const project = this.current();
+    if (project === null) return;
+    const key = projectStorageKey(project);
+    const next = new Map(this.collapsedByProject());
+    const currentSet = new Set(next.get(key) ?? []);
+    if (currentSet.has(groupKey)) currentSet.delete(groupKey);
+    else currentSet.add(groupKey);
+    if (currentSet.size === 0) next.delete(key);
+    else next.set(key, currentSet);
+    this.collapsedByProject.set(next);
+    saveCollapsedGroups(next);
+  }
+
+  protected async setProjectGrouping(
+    mode: SidebarGroupingMode,
+    close: () => void,
+  ): Promise<void> {
+    close();
+    const project = this.current();
+    if (project === null) return;
+    if (project.settings.sidebarGrouping === mode) return;
+    const exit = await this.runtime.run(setProjectSidebarGrouping(project.id, mode, project.device));
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not change the Project settings.`);
+  }
+
+  protected openGroupingSettings(close: () => void): void {
+    close();
+    this.settingsState.show();
+  }
+
+  private async loadGlobalSidebarGrouping(): Promise<void> {
+    const exit = await this.runtime.run(getGlobalSidebarGrouping);
+    if (exit._tag === 'Success') this.globalSidebarGrouping.set(exit.value);
+  }
+
+  /** Needs you first, then the capped rest (the open Session and working ones stay past the cap) grouped by active mode. */
   private readonly layout = computed(() => {
     if (this.current() === null) return { groups: [], hiddenCount: 0 };
     const now = Date.now();
@@ -567,12 +759,16 @@ export class AppSidebar {
       expanded: this.showAll() || this.query().trim() !== '',
       isPinned: (row) => row.active || row.status === 'working',
     });
-    const dayGroups = groupTodayEarlier(capped.visible, (row) => row.at, now);
+    const mode = this.activeGroupingMode();
+    const bodyGroups =
+      mode === 'flat'
+        ? groupFlat(capped.visible)
+        : groupTodayEarlier(capped.visible, (row) => row.at, now);
     return {
       groups:
         needsYou.length === 0
-          ? dayGroups
-          : [{ label: $localize`Needs you`, items: needsYou }, ...dayGroups],
+          ? bodyGroups
+          : [{ key: 'needs-you', label: $localize`Needs you`, items: needsYou }, ...bodyGroups],
       hiddenCount: capped.hiddenCount,
     };
   });

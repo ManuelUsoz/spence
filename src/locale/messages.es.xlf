@@ -3563,7 +3563,8 @@
         <target>Esquema del hilo</target>
       </trans-unit>
       <trans-unit id="8321786050007900441" datatype="html">
-        <source> Outline (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </source>
+        <source> Outline (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
+                &gt;"/>) </source>
         <target> Esquema (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
       </trans-unit>
       <trans-unit id="3877446800244620374" datatype="html">
@@ -3829,6 +3830,26 @@
         <source>Search this Project</source>
         <target>Buscar en este Proyecto</target>
       </trans-unit>
+      <trans-unit id="6448754822556733564" datatype="html">
+        <source>Sidebar grouping</source>
+        <target state="translated">Agrupación de la barra lateral</target>
+      </trans-unit>
+      <trans-unit id="3653048554215358825" datatype="html">
+        <source>Group by</source>
+        <target state="translated">Agrupar por</target>
+      </trans-unit>
+      <trans-unit id="8497528947328199741" datatype="html">
+        <source>Time</source>
+        <target state="translated">Tiempo</target>
+      </trans-unit>
+      <trans-unit id="8086948833275257352" datatype="html">
+        <source>Flat</source>
+        <target state="translated">Plana</target>
+      </trans-unit>
+      <trans-unit id="9034228173385934220" datatype="html">
+        <source>Default in Settings…</source>
+        <target state="translated">Valor predeterminado en Ajustes…</target>
+      </trans-unit>
       <trans-unit id="2794255488137935783" datatype="html">
         <source> No Projects yet. </source>
         <target> Aún no hay Proyectos. </target>
@@ -3852,6 +3873,10 @@
       <trans-unit id="7169152346779544128" datatype="html">
         <source> No Sessions match. </source>
         <target> Ninguna Sesión coincide. </target>
+      </trans-unit>
+      <trans-unit id="1672348802630090844" datatype="html">
+        <source>Could not change the Project settings.</source>
+        <target>No se pudieron cambiar los ajustes del Proyecto.</target>
       </trans-unit>
       <trans-unit id="4739192041642658545" datatype="html">
         <source>Needs you</source>
@@ -4928,6 +4953,18 @@
         <source>Descending</source>
         <target>Descendente</target>
       </trans-unit>
+      <trans-unit id="6602247894401401957" datatype="html">
+        <source>Default grouping for Projects without their own override.</source>
+        <target state="translated">Agrupación predeterminada para Proyectos sin configuración propia.</target>
+      </trans-unit>
+      <trans-unit id="4419644197265684329" datatype="html">
+        <source> Time </source>
+        <target state="translated"> Tiempo </target>
+      </trans-unit>
+      <trans-unit id="8369118534205601283" datatype="html">
+        <source> Flat </source>
+        <target state="translated"> Plana </target>
+      </trans-unit>
       <trans-unit id="4638444845398798751" datatype="html">
         <source>Notify me about background Sessions</source>
         <target>Notificarme sobre Sesiones en segundo plano</target>
@@ -5488,6 +5525,10 @@
         <source>Could not load Settings.</source>
         <target state="translated">No se pudieron cargar los Ajustes.</target>
       </trans-unit>
+      <trans-unit id="7202773301005014947" datatype="html">
+        <source> Sidebar grouping </source>
+        <target state="translated"> Agrupación de la barra lateral </target>
+      </trans-unit>
       <trans-unit id="7210822550895367056" datatype="html">
         <source> Worktree setup command </source>
         <target state="translated"> Comando de preparación del worktree </target>
@@ -5576,10 +5617,6 @@
         <source>Use global default (Auto)</source>
         <target state="translated">Usar el valor global (Auto)</target>
       </trans-unit>
-      <trans-unit id="1672348802630090844" datatype="html">
-        <source>Could not change the Project settings.</source>
-        <target>No se pudieron cambiar los ajustes del Proyecto.</target>
-      </trans-unit>
       <trans-unit id="7996027614435274345" datatype="html">
         <source>Could not save the Project files.</source>
         <target>No se pudieron guardar los archivos del Proyecto.</target>
@@ -5599,6 +5636,10 @@
       <trans-unit id="5516017254113396307" datatype="html">
         <source>Inherit from global (<x id="PH" equiv-text="globalName"/>)</source>
         <target state="translated">Heredar de global (<x id="PH" equiv-text="globalName"/>)</target>
+      </trans-unit>
+      <trans-unit id="5933740306969803475" datatype="html">
+        <source>Default (<x id="mode" equiv-text="label"/>)</source>
+        <target state="translated">Predeterminado (<x id="mode" equiv-text="label"/>)</target>
       </trans-unit>
       <trans-unit id="1408560181507658828" datatype="html">
         <source> Configure ephemeral AI drafting when opening the Create Pull request form. </source>
@@ -6231,10 +6272,6 @@
       <trans-unit id="3474683526068722378" datatype="html">
         <source>Flamegraph metric</source>
         <target state="translated">Métrica del flamegraph</target>
-      </trans-unit>
-      <trans-unit id="4419644197265684329" datatype="html">
-        <source> Time </source>
-        <target state="translated"> Tiempo </target>
       </trans-unit>
       <trans-unit id="2502326904654547900" datatype="html">
         <source> Tokens </source>

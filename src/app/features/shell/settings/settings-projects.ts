@@ -26,6 +26,8 @@ import {
   ContextPolicyAction,
   DEFAULT_CONTEXT_NUDGE_THRESHOLD,
   DEFAULT_META_REVIEW_SETTINGS,
+  DEFAULT_SIDEBAR_GROUPING,
+  SidebarGroupingMode,
   type ContextPolicy,
 } from '../../../../shared/settings/settings.rpc';
 import { Schema } from 'effect';
@@ -91,7 +93,17 @@ const setContextPolicy = (
     onDevice(device),
   );
 
+const setSidebarGrouping = (
+  id: ProjectId,
+  sidebarGrouping: SidebarGroupingMode | null,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { sidebarGrouping } })).pipe(
+    onDevice(device),
+  );
+
 const isContextPolicyAction = Schema.is(ContextPolicyAction);
+const isSidebarGroupingMode = Schema.is(SidebarGroupingMode);
 
 @Component({
   selector: 'app-settings-projects',
@@ -177,6 +189,46 @@ const isContextPolicyAction = Schema.is(ContextPolicyAction);
                   </hlm-select-content>
                 </hlm-select>
               }
+            </div>
+            <div class="flex items-center justify-between gap-4">
+              <label
+                class="text-muted-foreground text-xs"
+                [for]="'project-sidebar-grouping-' + project.id"
+                i18n
+              >
+                Sidebar grouping
+              </label>
+              <hlm-select
+                class="shrink-0"
+                data-testid="project-sidebar-grouping"
+                [value]="project.settings.sidebarGrouping ?? 'inherit'"
+                (valueChange)="changeSidebarGrouping(project.id, project.device, $event)"
+              >
+                <hlm-select-trigger [buttonId]="'project-sidebar-grouping-' + project.id">
+                  @switch (project.settings.sidebarGrouping ?? 'inherit') {
+                    @case ('time') {
+                      <span i18n>Time</span>
+                    }
+                    @case ('flat') {
+                      <span i18n>Flat</span>
+                    }
+                    @default {
+                      <span>{{ inheritedGroupingLabel() }}</span>
+                    }
+                  }
+                </hlm-select-trigger>
+                <hlm-select-content *hlmSelectPortal>
+                  <hlm-select-item value="inherit" data-testid="project-grouping-inherit">{{
+                    inheritedGroupingLabel()
+                  }}</hlm-select-item>
+                  <hlm-select-item value="time" data-testid="project-grouping-time" i18n
+                    >Time</hlm-select-item
+                  >
+                  <hlm-select-item value="flat" data-testid="project-grouping-flat" i18n
+                    >Flat</hlm-select-item
+                  >
+                </hlm-select-content>
+              </hlm-select>
             </div>
             <div class="flex flex-col gap-1">
               <label
@@ -868,6 +920,29 @@ export class SettingsProjects {
     if (!Number.isInteger(parsed) || parsed < 50 || parsed > 95) return;
     const next: ContextPolicy = { action: current.action, thresholdPercent: parsed };
     const exit = await this.runtime.run(setContextPolicy(id, next, device));
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not change the Project settings.`);
+  }
+
+  protected inheritedGroupingLabel(): string {
+    const mode = this.store?.loaded()?.settings.sidebarGrouping ?? DEFAULT_SIDEBAR_GROUPING;
+    const label = mode === 'flat' ? $localize`Flat` : $localize`Time`;
+    return $localize`Default (${label}:mode:)`;
+  }
+
+  protected async changeSidebarGrouping(
+    id: ProjectId,
+    device: DeviceId | undefined,
+    value: unknown,
+  ): Promise<void> {
+    if (value === 'inherit') {
+      const exit = await this.runtime.run(setSidebarGrouping(id, null, device));
+      if (exit._tag === 'Success') this.projects.changed(exit.value);
+      else toast.error($localize`Could not change the Project settings.`);
+      return;
+    }
+    if (!isSidebarGroupingMode(value)) return;
+    const exit = await this.runtime.run(setSidebarGrouping(id, value, device));
     if (exit._tag === 'Success') this.projects.changed(exit.value);
     else toast.error($localize`Could not change the Project settings.`);
   }
