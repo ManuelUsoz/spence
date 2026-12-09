@@ -44,6 +44,18 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 - **Composer prompt history & file mentions**: up-arrow recall of previous Messages when the Composer is empty, plus a fast file-path mention picker backed by the existing `files` domain.
 - **In-thread Find (`Mod+F`), one-click Message Copy, and large-paste folding**: search within the active Session thread with match navigation, copy full user/Agent Messages in one click, and fold large pastes in the Composer and thread.
 
+#### 6. Chat, Composer & Session workflows
+
+- **Custom Workflows**: generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
+- **Persistent Composer drafts**: preserve unsent Composer text, Quotes, and attachments per Session across Tab/Project switches and app restarts.
+- **Richer context mentions**: extend Composer mentions beyond files, `@` PRs, and `!` Issues to reference Git commits/branch diffs, another Session's summary, or a pinned Terminal buffer.
+- **Thread outline**: quiet, collapsible Turn jump rail along long Threads showing user Messages, Clear/Compaction marks, and **Rewind checkpoints** for quick navigation.
+- **Inline diff review**: anchor comments on specific lines of a Turn's **Receipt** or **Live diff** and send them together as a structured follow-up Message.
+- **Fork from any earlier Turn**: allow starting a **Fork** from any earlier settled Turn (not only the latest), optionally into a fresh **Worktree** from that Turn's **Rewind checkpoint**.
+- **Configurable sidebar grouping & labels**: let users configure how Sessions are grouped in the sidebar (e.g., flat, by **Worktree**/branch, or by label), with lightweight Session labels and pinning.
+- **Queue editing & reordering**: edit, reorder, cancel, or promote-to-**Steer** queued follow-up Messages inline while a Turn is running.
+- **Session-to-Session handoff across Projects**: start a linked Session in another **Project** (or **Worktree**) seeded with a **Summary handoff** from the current Session.
+
 ---
 
 ### Wave 2 — Spotlight, Worktrees & GA polish
@@ -84,9 +96,6 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
   - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.
 - ~~**Session rewind & Rewind checkpoints**~~ — **DONE**
   - Snapshot Worktree state at Turn boundaries so users can **Edit & rewind** to any earlier Turn, with a confirmation modal listing the exact files and commits affected.
-- **Custom Workflows**
-  - Generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
-
 - ~~**Context & token management v2**~~ — **DONE**
   - **Auto-compact / handoff policy**: optional per-Settings or per-Project rule to trigger **Compaction** or prompt for a **Summary handoff** at a chosen context percentage.
   - **Compact idle threads automatically**
