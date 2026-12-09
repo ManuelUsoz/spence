@@ -441,6 +441,8 @@ export interface SessionsShape {
     readonly endpoint: HandoffSourceEndpoint;
     readonly targetAgentId: AgentId;
     readonly targetModel?: string;
+    readonly targetProjectId?: ProjectId;
+    readonly targetCwd?: string;
     readonly summary: string;
     readonly selectedImageIds: ReadonlyArray<string>;
     readonly allowEndpointAdvance?: boolean;
@@ -6210,6 +6212,8 @@ export const layerSessions = Layer.effect(
       readonly endpoint: HandoffSourceEndpoint;
       readonly targetAgentId: AgentId;
       readonly targetModel?: string;
+      readonly targetProjectId?: ProjectId;
+      readonly targetCwd?: string;
       readonly summary: string;
       readonly selectedImageIds: ReadonlyArray<string>;
       readonly allowEndpointAdvance?: boolean;
@@ -6225,8 +6229,34 @@ export const layerSessions = Layer.effect(
       }
       yield* requireExitConfirmed({ agentId: target.id, sessionId: input.sessionId });
 
+      const allProjects = yield* projects.list.pipe(Effect.orElseSucceed(() => []));
+      const sourceProject = allProjects.find((p) => p.id === session.meta.projectId);
+      let destProject = sourceProject;
+      let destinationProjectId: ProjectId = session.meta.projectId;
+      let destinationCwd = session.meta.cwd;
+
+      if (input.kind === 'fork') {
+        if (input.targetProjectId !== undefined) {
+          const found = allProjects.find((p) => p.id === input.targetProjectId);
+          if (found === undefined) {
+            return yield* new SessionError({
+              reason: 'NotFound',
+              detail: `Unknown Project ${input.targetProjectId}`,
+            });
+          }
+          destProject = found;
+          destinationProjectId = found.id;
+        }
+        const trimmedTargetCwd = input.targetCwd?.trim();
+        if (trimmedTargetCwd !== undefined && trimmedTargetCwd.length > 0) {
+          destinationCwd = trimmedTargetCwd;
+        } else if (destinationProjectId !== session.meta.projectId && destProject !== undefined) {
+          destinationCwd = destProject.path;
+        }
+      }
+
       const precheckBusy = yield* Effect.sync(() => {
-        if (checkoutRemoving(session.meta.cwd)) return true;
+        if (checkoutRemoving(session.meta.cwd) || checkoutRemoving(destinationCwd)) return true;
         if (isSessionBusy(session)) return true;
         session.handoffRunning = { targetAgentId: target.id, acp: undefined, cancelled: false };
         return false;
@@ -6342,7 +6372,7 @@ export const layerSessions = Layer.effect(
               ? [registered.server]
               : [registered.server, handoffBrowserBinding.server],
           target,
-          cwd: session.meta.cwd,
+          cwd: input.kind === 'fork' ? destinationCwd : session.meta.cwd,
           summary: input.summary,
           selectedImages,
           ...(input.targetModel === undefined
@@ -6403,6 +6433,8 @@ export const layerSessions = Layer.effect(
           const fromModel = session.state.options.model?.value;
           const forkLineage = {
             sourceSessionId: input.sessionId,
+            sourceProjectId: session.meta.projectId,
+            ...(sourceProject === undefined ? {} : { sourceProjectName: sourceProject.name }),
             ...(currentEndpoint.turnId === undefined
               ? {}
               : { sourceTurnId: currentEndpoint.turnId }),
@@ -6411,8 +6443,8 @@ export const layerSessions = Layer.effect(
           };
           const forkMeta: SessionMeta = {
             id: forkId,
-            projectId: session.meta.projectId,
-            cwd: session.meta.cwd,
+            projectId: destinationProjectId,
+            cwd: destinationCwd,
             agentId: target.id,
             autoTitle: forkTitle,
             autoTitleIsPlaceholder: false,
@@ -6468,6 +6500,8 @@ export const layerSessions = Layer.effect(
           if (currentEndpoint.turnId !== undefined) {
             const targetLink = {
               forkSessionId: forkId,
+              forkProjectId: destinationProjectId,
+              ...(destProject === undefined ? {} : { forkProjectName: destProject.name }),
               sourceTurnId: currentEndpoint.turnId,
               forkTitle,
             };
@@ -6481,10 +6515,13 @@ export const layerSessions = Layer.effect(
             session.meta = yield* store.get(input.sessionId).pipe(Effect.orDie);
           }
 
+          yield* projects.touch(destinationProjectId).pipe(Effect.ignore);
+
           return {
             _tag: 'committed',
             contextId: forkContextId,
             forkSessionId: forkId,
+            forkProjectId: destinationProjectId,
           } satisfies HandoffResult;
         }
 

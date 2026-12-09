@@ -1067,12 +1067,12 @@ describe('SessionView', () => {
     expect(patch).not.toBeNull();
     const lines = patch?.querySelectorAll('[data-testid="diff-line"]');
     expect(lines).toHaveLength(3);
-    expect(lines?.[0]?.children[0]?.textContent?.trim()).toBe('1');
     expect(lines?.[0]?.children[1]?.textContent?.trim()).toBe('1');
-    expect(lines?.[1]?.children[0]?.textContent?.trim()).toBe('2');
+    expect(lines?.[0]?.children[2]?.textContent?.trim()).toBe('1');
+    expect(lines?.[1]?.children[1]?.textContent?.trim()).toBe('2');
     expect(lines?.[1]?.textContent).toContain('before');
     expect(lines?.[1]?.classList.contains('bg-diff-del/10')).toBe(true);
-    expect(lines?.[2]?.children[1]?.textContent?.trim()).toBe('2');
+    expect(lines?.[2]?.children[2]?.textContent?.trim()).toBe('2');
     expect(lines?.[2]?.textContent).toContain('after');
     expect(lines?.[2]?.classList.contains('bg-diff-add/10')).toBe(true);
   });
@@ -1516,6 +1516,7 @@ describe('SessionView', () => {
       'coordinate',
       'divide-and-conquer',
       'switch-agent',
+      'handoff-project',
     ]);
     expect(entry?.actions().every((action) => !action.disabled)).toBe(true);
 

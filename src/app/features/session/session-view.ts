@@ -121,6 +121,14 @@ import { computeHandoffBudget } from '../../../shared/sessions/handoff';
 import { Receipt } from './receipt';
 import { Ticker } from './ticker';
 import { LiveDiffPanel } from './live-diff-panel';
+import {
+  addReviewComment,
+  appendReviewToComposerText,
+  formatReviewCommentsForComposer,
+  removeReviewComment,
+  type InlineReviewComment,
+  type InlineReviewCommentDraft,
+} from './diff-review';
 import { MessageTrace } from './message-trace';
 import { FlowPaneState } from '../../core/flow-pane';
 import { ThreadAsideComponent } from './thread-aside';
@@ -1045,8 +1053,12 @@ function greetingFor(hour: number): string {
                 <app-receipt
                   [work]="work"
                   [permissions]="thread().permissions"
+                  [reviewComments]="reviewComments()"
                   [attr.data-turn-id]="row.turnId"
                   (openFlow)="openTurnInFlow(row.turnId, false)"
+                  (reviewCommentAdded)="onReviewCommentAdded($event)"
+                  (reviewCommentRemoved)="onReviewCommentRemoved($event)"
+                  (insertReviewComments)="onInsertReviewComments()"
                 >
                   @if (workersForTurn(row.turnId); as turnWorkers) {
                     @if (turnWorkers.length > 0) {
@@ -1064,16 +1076,24 @@ function greetingFor(hour: number): string {
               }
             }
             @case ('fork') {
-              <div class="text-muted-foreground flex items-center gap-2 text-xs">
+              <div class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
                 <button
                   type="button"
-                  class="hover:text-foreground hover:underline"
+                  class="hover:text-foreground min-w-0 text-left [overflow-wrap:anywhere] hover:underline"
                   data-testid="fork-target-link"
                   [attr.data-fork-id]="row.fork.forkSessionId"
                   (click)="onOpenForkTarget(row.fork)"
                   i18n
                 >
-                  Forked to {{ row.fork.forkTitle }}
+                  @if (
+                    row.fork.forkProjectName !== undefined &&
+                    row.fork.forkProjectId !== undefined &&
+                    row.fork.forkProjectId !== projectId()
+                  ) {
+                    Handed off to {{ row.fork.forkTitle }} · {{ row.fork.forkProjectName }}
+                  } @else {
+                    Forked to {{ row.fork.forkTitle }}
+                  }
                 </button>
               </div>
             }
@@ -1245,9 +1265,52 @@ function greetingFor(hour: number): string {
             [work]="diffWork"
             [running]="running()"
             [steeringSupported]="live()?.steeringSupported === true"
+            [reviewComments]="reviewComments()"
             (closed)="closeLiveDiff()"
             (steer)="focusComposerForSteer()"
+            (reviewCommentAdded)="onReviewCommentAdded($event)"
+            (reviewCommentRemoved)="onReviewCommentRemoved($event)"
+            (insertReviewComments)="onInsertReviewComments()"
           />
+        }
+        @if (reviewComments().length > 0) {
+          <div
+            class="border-border/70 bg-card/90 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs shadow-xs"
+            data-testid="review-comments-bar"
+          >
+            <span class="text-muted-foreground tabular-nums" i18n>
+              {reviewComments().length, plural,
+                =1 {1 inline review comment ready}
+                other {{{ reviewComments().length }} inline review comments ready}
+              }
+            </span>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-6 px-2 text-xs font-normal"
+                data-testid="review-comments-clear"
+                (click)="clearReviewComments()"
+                i18n
+              >
+                Clear
+              </button>
+              <button
+                hlmBtn
+                type="button"
+                variant="secondary"
+                size="sm"
+                class="h-6 px-2.5 text-xs font-normal"
+                data-testid="review-comments-insert"
+                (click)="onInsertReviewComments()"
+                i18n
+              >
+                Add to Composer
+              </button>
+            </div>
+          </div>
         }
         <app-dock
           [permission]="running() ? pendingPermission() : null"
@@ -2395,6 +2458,8 @@ function greetingFor(hour: number): string {
         [kind]="dialog.kind"
         [targetAgentId]="dialog.targetAgentId"
         [targetModel]="dialog.targetModel"
+        [currentProjectId]="projectId()"
+        [preferOtherProject]="dialog.preferOtherProject === true"
         [cancelGrace]="live()?.cancelGrace"
         [attempts]="handoffAttempts()"
         (closed)="handoffDialog.set(null)"
@@ -2603,10 +2668,12 @@ export class SessionView implements OnInit {
     readonly kind: HandoffKind;
     readonly targetAgentId?: AgentId;
     readonly targetModel?: string;
+    readonly preferOtherProject?: boolean;
   } | null>(null);
   protected readonly handoffAttempts = signal<ReadonlyArray<HandoffAttempt>>([]);
   protected readonly stoppingAgent = signal(false);
   protected readonly liveDiffOpen = signal(false);
+  protected readonly reviewComments = signal<ReadonlyArray<InlineReviewComment>>([]);
   private readonly liveDiffTurnId = signal<TurnId | null>(null);
   protected readonly liveDiffWork = computed(() => {
     const turnId = this.thread().running ?? this.liveDiffTurnId();
@@ -3342,6 +3409,10 @@ export class SessionView implements OnInit {
   protected readonly sortedOptions = computed(() => this.pendingPermission()?.options ?? []);
 
   constructor() {
+    effect(() => {
+      this.sessionId();
+      this.reviewComments.set([]);
+    });
     effect(() => {
       const req = this.flowPane.permissionJumpRequest();
       if (req === null || req.sessionId !== this.sessionId()) return;
@@ -4878,13 +4949,21 @@ export class SessionView implements OnInit {
       case 'Switch Agent':
         this.openHandoff('switch');
         return;
+      case 'Hand off to Project':
+        this.openHandoff('fork', undefined, undefined, true);
+        return;
     }
   }
 
-  protected openHandoff(kind: HandoffKind, targetAgentId?: AgentId, targetModel?: string): void {
+  protected openHandoff(
+    kind: HandoffKind,
+    targetAgentId?: AgentId,
+    targetModel?: string,
+    preferOtherProject = false,
+  ): void {
     if (this.running() || this.compacting() || this.clearing()) return;
     this.commandsOpen.set(false);
-    this.handoffDialog.set({ kind, targetAgentId, targetModel });
+    this.handoffDialog.set({ kind, targetAgentId, targetModel, preferOtherProject });
     void this.loadHandoffAttempts();
   }
 
@@ -4962,11 +5041,27 @@ export class SessionView implements OnInit {
   protected onHandoffCommitted(result: {
     readonly contextId: string;
     readonly forkSessionId?: SessionId;
+    readonly forkProjectId?: ProjectId;
   }): void {
     this.handoffDialog.set(null);
     if (result.forkSessionId !== undefined) {
       this.tabs.markSessionsChanged();
-      toast.success($localize`Fork created.`);
+      const currentProjectId = this.projectId();
+      const targetProjectId = result.forkProjectId ?? currentProjectId;
+      if (targetProjectId !== null) {
+        const title = this.live()?.title;
+        const currentTitle = title?.user ?? title?.auto;
+        const forkTitle =
+          currentTitle !== undefined && currentTitle.length > 0 ? `Fork of ${currentTitle}` : null;
+        this.tabs.open({ id: result.forkSessionId, projectId: targetProjectId, title: forkTitle });
+      }
+      const isCrossProject =
+        result.forkProjectId !== undefined &&
+        currentProjectId !== null &&
+        result.forkProjectId !== currentProjectId;
+      toast.success(
+        isCrossProject ? $localize`Handed off to new Session.` : $localize`Fork created.`,
+      );
     }
     this.composerInput()?.nativeElement.focus({ preventScroll: true });
   }
@@ -5003,7 +5098,7 @@ export class SessionView implements OnInit {
   }
 
   protected onOpenForkSource(lineage: ForkLineage): void {
-    const projectId = this.projectId();
+    const projectId = lineage.sourceProjectId ?? this.projectId();
     if (lineage.sourceDeleted || projectId === null) return;
     this.tabs.open({
       id: lineage.sourceSessionId,
@@ -5016,7 +5111,7 @@ export class SessionView implements OnInit {
   }
 
   protected onOpenForkTarget(fork: ForkTarget): void {
-    const projectId = this.projectId();
+    const projectId = fork.forkProjectId ?? this.projectId();
     if (projectId === null) return;
     this.tabs.open({
       id: fork.forkSessionId,
@@ -6114,6 +6209,27 @@ export class SessionView implements OnInit {
 
   protected closeLiveDiff(): void {
     this.liveDiffOpen.set(false);
+  }
+
+  protected onReviewCommentAdded(draft: InlineReviewCommentDraft): void {
+    this.reviewComments.update((list) => addReviewComment(list, draft));
+  }
+
+  protected onReviewCommentRemoved(id: string): void {
+    this.reviewComments.update((list) => removeReviewComment(list, id));
+  }
+
+  protected clearReviewComments(): void {
+    this.reviewComments.set([]);
+  }
+
+  protected onInsertReviewComments(): void {
+    const comments = this.reviewComments();
+    if (comments.length === 0) return;
+    const formatted = formatReviewCommentsForComposer(comments);
+    this.applyComposerText(appendReviewToComposerText(this.draft(), formatted));
+    this.reviewComments.set([]);
+    this.composerInput()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected focusComposerForSteer(): void {

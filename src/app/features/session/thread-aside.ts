@@ -107,7 +107,11 @@ const isHandoffBoundary = (item: Notice | Compaction | HandoffBoundary): item is
               @if (lineage.sourceDeleted) {
                 <span data-testid="fork-source-deleted" i18n>Source deleted</span>
                 <span i18n
-                  >(was {{ lineage.sourceTitle }} · Turn {{ lineage.sourceTurnNumber }})</span
+                  >(was {{ lineage.sourceTitle }} · Turn {{ lineage.sourceTurnNumber }}
+                  @if (lineage.sourceProjectName; as projectName) {
+                    · {{ projectName }}
+                  }
+                  )</span
                 >
               } @else {
                 <button
@@ -118,6 +122,9 @@ const isHandoffBoundary = (item: Notice | Compaction | HandoffBoundary): item is
                   i18n
                 >
                   Forked from {{ lineage.sourceTitle }} · Turn {{ lineage.sourceTurnNumber }}
+                  @if (lineage.sourceProjectName; as projectName) {
+                    · {{ projectName }}
+                  }
                 </button>
               }
             } @else {

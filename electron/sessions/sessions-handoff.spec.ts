@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
-import type { ProjectId } from '../../src/shared/projects/projects.rpc';
+import { ProjectId } from '../../src/shared/projects/projects.rpc';
 import type {
   LiveState,
   SessionId,
@@ -469,12 +469,15 @@ describe('Sessions Summary handoff', () => {
             expect(forkMeta.projectId).toBe(project);
             expect(forkMeta.cwd).toBe(sourceMeta.cwd);
             expect(forkMeta.agentId).toBe(AgentId.make('codex'));
-            expect(forkMeta.forkLineage).toEqual({
-              sourceSessionId: id,
-              sourceTurnId: prep.endpoint.turnId,
-              sourceTurnNumber: 1,
-              sourceTitle: sourceMeta.autoTitle ?? 'Untitled session',
-            });
+            expect(forkMeta.forkLineage).toEqual(
+              expect.objectContaining({
+                sourceSessionId: id,
+                sourceProjectId: project,
+                sourceTurnId: prep.endpoint.turnId,
+                sourceTurnNumber: 1,
+                sourceTitle: sourceMeta.autoTitle ?? 'Untitled session',
+              }),
+            );
 
             const forkTranscript = yield* store.replay(forkId);
             expect(
@@ -568,6 +571,108 @@ describe('Sessions Summary handoff', () => {
                   e.item.summary === 'Fork B summary',
               ),
             ).toBe(true);
+          }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'hands off a Session across Projects with optional targetCwd and rejects unknown targetProjectId',
+    () =>
+      withCatalog(
+        () => [
+          makeEntry('claude', 'Claude', [], { supportsIsolatedSummary: false }),
+          makeEntry('codex', 'Codex', [], { supportsIsolatedSummary: false }),
+        ],
+        (sourceProjectId) =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const store = yield* SessionStore;
+            const projects = yield* Projects;
+
+            const destDir = yield* Effect.promise(() =>
+              mkdtemp(path.join(tmpdir(), 'spence-handoff-dest-')),
+            );
+            const worktreeDir = yield* Effect.promise(() =>
+              mkdtemp(path.join(tmpdir(), 'spence-handoff-wt-')),
+            );
+            try {
+              const destProject = yield* projects.addFolder(destDir);
+              const sourceProject = (yield* projects.list).find((p) => p.id === sourceProjectId);
+
+              const sourceId = yield* sessions.create(sourceProjectId, AgentId.make('claude'));
+              yield* sessions.setTabs(workspaceFor(sourceProjectId, [sourceId], sourceId));
+              yield* liveState(sourceId, (s) => s.agentStatus === 'ready');
+              yield* sendAndEnd(sourceId, 'echo:Backend API contract');
+
+              const prep = yield* sessions.prepareHandoff({
+                sessionId: sourceId,
+                kind: 'fork',
+                targetAgentId: AgentId.make('codex'),
+              });
+
+              // Cross-project handoff defaults cwd to destination project path
+              const crossRes = yield* sessions.executeHandoff({
+                sessionId: sourceId,
+                kind: 'fork',
+                endpoint: prep.endpoint,
+                targetAgentId: AgentId.make('codex'),
+                targetProjectId: destProject.id,
+                summary: 'API contract for frontend',
+                selectedImageIds: [],
+              });
+              expect(crossRes._tag).toBe('committed');
+              if (crossRes._tag !== 'committed' || crossRes.forkSessionId === undefined) return;
+              expect(crossRes.forkProjectId).toBe(destProject.id);
+
+              const crossMeta = yield* store.get(crossRes.forkSessionId);
+              expect(crossMeta.projectId).toBe(destProject.id);
+              expect(crossMeta.cwd).toBe(destProject.path);
+              expect(crossMeta.forkLineage?.sourceSessionId).toBe(sourceId);
+              expect(crossMeta.forkLineage?.sourceProjectId).toBe(sourceProjectId);
+              expect(crossMeta.forkLineage?.sourceProjectName).toBe(sourceProject?.name);
+
+              const sourceMeta = yield* store.get(sourceId);
+              const link = sourceMeta.forks?.find(
+                (f) => f.forkSessionId === crossRes.forkSessionId,
+              );
+              expect(link?.forkProjectId).toBe(destProject.id);
+              expect(link?.forkProjectName).toBe(destProject.name);
+
+              // Cross-project handoff with explicit targetCwd (worktree)
+              const wtRes = yield* sessions.executeHandoff({
+                sessionId: sourceId,
+                kind: 'fork',
+                endpoint: prep.endpoint,
+                targetAgentId: AgentId.make('codex'),
+                targetProjectId: destProject.id,
+                targetCwd: worktreeDir,
+                summary: 'Worktree handoff summary',
+                selectedImageIds: [],
+              });
+              expect(wtRes._tag).toBe('committed');
+              if (wtRes._tag !== 'committed' || wtRes.forkSessionId === undefined) return;
+              const wtMeta = yield* store.get(wtRes.forkSessionId);
+              expect(wtMeta.projectId).toBe(destProject.id);
+              expect(wtMeta.cwd).toBe(worktreeDir);
+
+              // Unknown targetProjectId fails with NotFound
+              const missingExit = yield* Effect.exit(
+                sessions.executeHandoff({
+                  sessionId: sourceId,
+                  kind: 'fork',
+                  endpoint: prep.endpoint,
+                  targetAgentId: AgentId.make('codex'),
+                  targetProjectId: ProjectId.make('does-not-exist'),
+                  summary: 'Should fail',
+                  selectedImageIds: [],
+                }),
+              );
+              expect(missingExit._tag).toBe('Failure');
+            } finally {
+              yield* Effect.promise(() => rm(destDir, { recursive: true, force: true }));
+              yield* Effect.promise(() => rm(worktreeDir, { recursive: true, force: true }));
+            }
           }),
       ),
     TIMEOUT,
