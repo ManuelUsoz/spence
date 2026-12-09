@@ -492,6 +492,57 @@ describe('SessionStore', () => {
       ),
     );
 
+    it.effect(
+      'persists ComposerDraft across restarts for kept Sessions and ignores unprompted drafts',
+      () =>
+        withRoot((root) =>
+          Effect.gen(function* () {
+            const keptId = SessionId.make('s-kept');
+            const unpromptedId = SessionId.make('s-draft');
+            const draft = {
+              text: 'finish the migration',
+              images: [{ name: 'shot.png', mimeType: 'image/png', data: 'AQID' }],
+              quotes: [{ text: 'quoted snippet' }],
+            };
+            yield* run(
+              root,
+              Effect.gen(function* () {
+                const store = yield* SessionStore;
+                yield* store.createDraft(meta('s-kept'));
+                yield* store.append(keptId, [say('hello')]);
+                yield* store.flush(keptId);
+                yield* store.createDraft(meta('s-draft'));
+
+                expect(yield* store.isKept(keptId)).toBe(true);
+                expect(yield* store.isKept(unpromptedId)).toBe(false);
+
+                yield* store.saveComposerDraft(keptId, draft);
+                yield* store.saveComposerDraft(unpromptedId, draft);
+              }),
+            );
+            yield* run(
+              root,
+              Effect.gen(function* () {
+                const store = yield* SessionStore;
+                const loaded = yield* store.loadComposerDrafts;
+                expect(loaded.get(keptId)).toEqual(draft);
+                expect(loaded.has(unpromptedId)).toBe(false);
+
+                yield* store.saveComposerDraft(keptId, undefined);
+              }),
+            );
+            yield* run(
+              root,
+              Effect.gen(function* () {
+                const store = yield* SessionStore;
+                const loaded = yield* store.loadComposerDrafts;
+                expect(loaded.has(keptId)).toBe(false);
+              }),
+            );
+          }),
+        ),
+    );
+
     it.effect('persists contextUsage in SessionMeta across restarts and allows clearing it', () =>
       withRoot((root) =>
         Effect.gen(function* () {

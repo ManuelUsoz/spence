@@ -4,6 +4,7 @@ import path from 'node:path';
 import { AcpSessionId } from '../acp/acpSession';
 import { AgentId, Effort } from '../../src/shared/agents/agents.rpc';
 import {
+  ComposerDraft,
   ContextUsageReading,
   ForkLineage,
   ForkTarget,
@@ -236,6 +237,15 @@ export interface SessionStoreShape {
   ) => Effect.Effect<ReadonlyArray<HandoffAttempt>, SessionError>;
   /** Appends an Agent feedback entry locally under `<userData>/spence/feedback.jsonl` and returns its path. */
   readonly appendFeedback: (entry: FeedbackEntry) => Effect.Effect<string>;
+  /** True when the Session has been persisted on disk (not an unprompted in-memory draft). */
+  readonly isKept: (id: SessionId) => Effect.Effect<boolean>;
+  /** Persists or clears the unsent Composer draft for a kept Session (`sessions/<id>/composer-draft.json`). */
+  readonly saveComposerDraft: (
+    id: SessionId,
+    draft: ComposerDraft | undefined,
+  ) => Effect.Effect<void>;
+  /** Loads all persisted non-empty Composer drafts for kept Sessions on disk. */
+  readonly loadComposerDrafts: Effect.Effect<ReadonlyMap<SessionId, ComposerDraft>>;
 }
 
 /** Sessions and their Transcripts in the Store, under `sessions/<sessionId>/`. */
@@ -292,6 +302,19 @@ const handoffsFile = (id: SessionId): VersionedFile<HandoffAttemptsData> => ({
   migrations: [],
   schema: HandoffAttemptsData,
   initial: () => ({ attempts: [] }),
+});
+
+const ComposerDraftData = Schema.Struct({
+  draft: Schema.NullOr(ComposerDraft),
+});
+type ComposerDraftData = typeof ComposerDraftData.Type;
+
+const composerDraftFile = (id: SessionId): VersionedFile<ComposerDraftData> => ({
+  file: path.join(sessionDir(id), 'composer-draft.json'),
+  version: 1,
+  migrations: [],
+  schema: ComposerDraftData,
+  initial: () => ({ draft: null }),
 });
 
 /** A Session this run has touched. */
@@ -894,6 +917,54 @@ export const layerSessionStore = Layer.effect(
           .pipe(Effect.as(path.join(store.root, feedbackFile))),
       );
 
+    const isKeptById = (id: SessionId) =>
+      lock(
+        Effect.gen(function* () {
+          if (!SAFE_ID.test(id)) return false;
+          const entry = entries.get(id);
+          if (entry !== undefined) return isKept(entry);
+          const meta = yield* readMeta(id, 'draft check');
+          return meta !== undefined;
+        }),
+      );
+
+    const saveComposerDraft = (id: SessionId, draft: ComposerDraft | undefined) =>
+      lock(
+        Effect.gen(function* () {
+          if (!SAFE_ID.test(id)) return;
+          const entry = entries.get(id);
+          const kept =
+            entry !== undefined ? isKept(entry) : (yield* readMeta(id, 'draft save')) !== undefined;
+          if (!kept) return;
+          yield* store
+            .writeVersioned(composerDraftFile(id), { draft: draft ?? null })
+            .pipe(Effect.orDie);
+        }),
+      );
+
+    const loadComposerDrafts = lock(
+      Effect.gen(function* () {
+        const metas = yield* keptMetas;
+        const result = new Map<SessionId, ComposerDraft>();
+        for (const meta of metas) {
+          if (!SAFE_ID.test(meta.id)) continue;
+          const data = yield* store
+            .readVersioned(composerDraftFile(meta.id))
+            .pipe(
+              Effect.catch((error) =>
+                Effect.logWarning(`Session ${meta.id} composer draft: ${error.detail}`).pipe(
+                  Effect.as({ draft: null } satisfies ComposerDraftData),
+                ),
+              ),
+            );
+          if (data.draft !== null) {
+            result.set(meta.id, data.draft);
+          }
+        }
+        return result;
+      }),
+    );
+
     return SessionStore.of({
       coordination,
       workflowBaselinePath: (id, turn) =>
@@ -925,6 +996,9 @@ export const layerSessionStore = Layer.effect(
       saveHandoffAttempt,
       listHandoffAttempts,
       appendFeedback,
+      isKept: isKeptById,
+      saveComposerDraft,
+      loadComposerDrafts,
     });
   }),
 );

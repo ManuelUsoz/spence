@@ -91,6 +91,9 @@ const runAutoArchive = <A, E, R>(options: {
         saveHandoffAttempt: () => Effect.die('unused'),
         listHandoffAttempts: () => Effect.die('unused'),
         appendFeedback: () => Effect.die('unused'),
+        isKept: () => Effect.succeed(false),
+        saveComposerDraft: () => Effect.void,
+        loadComposerDrafts: Effect.succeed(new Map()),
       });
       const sessionsLayer = Layer.succeed(Sessions, {
         backgroundTabs: Stream.empty,
