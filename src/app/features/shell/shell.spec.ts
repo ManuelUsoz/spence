@@ -1523,7 +1523,7 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(remainingIds).toEqual([s2]);
   });
 
-  it('shows Agent readiness and keeps the sidebar trigger available when no Projects exist', async () => {
+  it('shows the empty no-Projects state and keeps the sidebar trigger available when no Projects exist', async () => {
     const { fixture } = await mountShell('other', { projects: [] });
     const host = fixture.nativeElement as HTMLElement;
 
@@ -1533,9 +1533,9 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(host.querySelector('[data-slot="sidebar-trigger"]')).not.toBeNull();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(host.querySelector('#agent-readiness-title')?.textContent).toContain(
-        'Agent readiness',
-      );
+      const empty = host.querySelector('[data-testid="no-projects-empty"]');
+      expect(empty?.textContent).toContain('No Projects yet');
+      expect(empty?.querySelector('[data-testid="empty-add-project"]')).not.toBeNull();
     });
   });
 

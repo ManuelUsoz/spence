@@ -43,15 +43,18 @@ const copyToClipboard = (text: string) =>
   host: { '[class.hidden]': '!visible()' },
   template: `
     @if (visible()) {
-      <div class="bg-muted flex flex-col gap-2 rounded-md p-2 text-sm" data-testid="agent-bar">
+      <div
+        class="text-muted-foreground flex min-h-9 flex-col justify-center gap-1.5 py-1.5 ps-3.5 pe-2 text-xs"
+        data-testid="agent-bar"
+      >
         @if (folderMissing()) {
-          <div class="flex flex-wrap items-center gap-2">
-            <span i18n>Folder not found</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-foreground" i18n>Folder not found</span>
             <button
               hlmBtn
               type="button"
               variant="outline"
-              size="sm"
+              size="xs"
               data-testid="locate-folder"
               (click)="locate.emit()"
               i18n
@@ -64,19 +67,19 @@ const copyToClipboard = (text: string) =>
         @if (unconfirmedExit(); as unconfirmed) {
           <div class="flex flex-wrap items-center gap-2" data-testid="agent-exit-unconfirmed">
             @if (unconfirmed.pid !== undefined) {
-              <span i18n>
-                {{ agentName() }} process (<code class="font-mono text-xs">{{
+              <span class="text-foreground" i18n>
+                {{ agentName() }} process (<code class="font-mono text-[11.5px]">{{
                   unconfirmed.pid
                 }}</code
-                >) exit is still unconfirmed (<code class="font-mono text-xs">{{
+                >) exit is still unconfirmed (<code class="font-mono text-[11.5px]">{{
                   unconfirmed.state
                 }}</code
                 >). Waiting for the OS to confirm exit before continuing.
               </span>
             } @else {
-              <span i18n>
+              <span class="text-foreground" i18n>
                 {{ agentName() }} process exit is still unconfirmed (<code
-                  class="font-mono text-xs"
+                  class="font-mono text-[11.5px]"
                   >{{ unconfirmed.state }}</code
                 >). Waiting for the OS to confirm exit before continuing.
               </span>
@@ -92,22 +95,29 @@ const copyToClipboard = (text: string) =>
                 [ngComponentOutletInputs]="{ agent }"
               />
             } @else {
-              <span i18n>{{ agentName() }} isn't installed.</span>
+              <span class="text-foreground" i18n>{{ agentName() }} isn't installed.</span>
             }
           }
           @case ('cantStart') {
             @if (cantStartReason() === 'protocolVersion') {
-              <div class="flex flex-wrap items-center gap-2">
-                <span i18n>{{ agentName() }}'s adapter isn't compatible with this Spence</span>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-foreground" i18n
+                    >{{ agentName() }}'s adapter isn't compatible with this Spence</span
+                  >
+                  @if (updateCommand(); as cmd) {
+                    <code
+                      class="bg-background rounded px-1.5 py-0.5 font-mono text-[11.5px] select-all"
+                      >{{ cmd }}</code
+                    >
+                  }
+                </div>
                 @if (updateCommand(); as cmd) {
-                  <code class="bg-background rounded px-1.5 py-0.5 font-mono text-xs select-all">{{
-                    cmd
-                  }}</code>
                   <button
                     hlmBtn
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="xs"
                     data-testid="copy-update-command"
                     (click)="copy(cmd)"
                   >
@@ -131,13 +141,16 @@ const copyToClipboard = (text: string) =>
                 }
               </div>
             } @else if (cantStartReason() === 'unsupported') {
-              <div class="flex flex-wrap items-center gap-2" data-testid="agent-unsupported">
-                <span>{{ unsupportedDetail() }}</span>
+              <div
+                class="flex flex-wrap items-center justify-between gap-2"
+                data-testid="agent-unsupported"
+              >
+                <span class="text-foreground">{{ unsupportedDetail() }}</span>
                 <button
                   hlmBtn
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="xs"
                   data-testid="open-agent-log"
                   (click)="openLog.emit()"
                   i18n
@@ -146,42 +159,44 @@ const copyToClipboard = (text: string) =>
                 </button>
               </div>
             } @else {
-              <div class="flex flex-wrap items-center gap-2">
-                <span i18n>{{ agentName() }} couldn't start</span>
-                <button
-                  hlmBtn
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="agent-retry"
-                  (click)="retry.emit()"
-                  i18n
-                >
-                  Try again
-                </button>
-                <button
-                  hlmBtn
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-testid="open-agent-log"
-                  (click)="openLog.emit()"
-                  i18n
-                >
-                  Open log
-                </button>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-foreground" i18n>{{ agentName() }} couldn't start</span>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-testid="agent-retry"
+                    (click)="retry.emit()"
+                    i18n
+                  >
+                    Try again
+                  </button>
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-testid="open-agent-log"
+                    (click)="openLog.emit()"
+                    i18n
+                  >
+                    Open log
+                  </button>
+                </div>
               </div>
             }
           }
           @case ('needsLogin') {
             @if (loggingIn()) {
-              <div class="flex flex-wrap items-center gap-2">
-                <span i18n>Finish logging in in your browser…</span>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-foreground" i18n>Finish logging in in your browser…</span>
                 <button
                   hlmBtn
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="xs"
                   data-testid="agent-login-cancel"
                   (click)="cancelLogin.emit()"
                   i18n
@@ -196,10 +211,10 @@ const copyToClipboard = (text: string) =>
                     <span>{{ method.name }}</span>
                     @if (method.command; as cmd) {
                       <code
-                        class="bg-background rounded px-1.5 py-0.5 font-mono text-xs select-all"
+                        class="bg-background rounded px-1.5 py-0.5 font-mono text-[11.5px] select-all"
                         >{{ cmd }}</code
                       >
-                      <button hlmBtn type="button" variant="ghost" size="sm" (click)="copy(cmd)">
+                      <button hlmBtn type="button" variant="ghost" size="xs" (click)="copy(cmd)">
                         <span class="inline-grid">
                           <span
                             class="col-start-1 row-start-1"
@@ -222,14 +237,14 @@ const copyToClipboard = (text: string) =>
                 </div>
               }
             } @else {
-              <div class="flex flex-wrap items-center gap-2">
-                <span i18n>{{ agentName() }} needs to log in</span>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-foreground" i18n>{{ agentName() }} needs to log in</span>
                 @if (hasAuthMethods()) {
                   <button
                     hlmBtn
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="xs"
                     data-testid="agent-login"
                     (click)="login.emit()"
                     i18n
@@ -241,7 +256,7 @@ const copyToClipboard = (text: string) =>
                     hlmBtn
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="xs"
                     data-testid="agent-retry"
                     (click)="retry.emit()"
                     i18n
@@ -259,25 +274,30 @@ const copyToClipboard = (text: string) =>
           }
         }
         @if (unverified()) {
-          <div class="flex flex-col gap-2 text-xs" data-testid="agent-unverified">
-            <div class="flex flex-wrap items-center gap-2">
-              <span i18n>Unverified version</span>
-              @if (installedVersion() !== '') {
-                <code class="bg-background rounded px-1.5 py-0.5 font-mono text-xs">{{
-                  installedVersion()
-                }}</code>
-              }
+          <div class="flex flex-col gap-1.5 text-xs" data-testid="agent-unverified">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-foreground" i18n>Unverified version</span>
+                @if (installedVersion() !== '') {
+                  <code class="bg-background rounded px-1.5 py-0.5 font-mono text-[11.5px]">{{
+                    installedVersion()
+                  }}</code>
+                }
+                @if (upgradeCommand(); as cmd) {
+                  <span class="text-muted-foreground" i18n>Qualified version:</span>
+                  <code
+                    class="bg-background rounded px-1.5 py-0.5 font-mono text-[11.5px] select-all"
+                    >{{ cmd }}</code
+                  >
+                }
+              </div>
               @if (upgradeCommand(); as cmd) {
-                <span class="text-muted-foreground" i18n>Qualified version:</span>
-                <code class="bg-background rounded px-1.5 py-0.5 font-mono text-xs select-all">{{
-                  cmd
-                }}</code>
                 @if (!isManagedNpm()) {
                   <button
                     hlmBtn
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="xs"
                     data-testid="copy-upgrade-command"
                     (click)="copy(cmd)"
                   >

@@ -362,6 +362,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
         i18n-title
         aria-haspopup="menu"
         [hlmDropdownMenuTrigger]="browserMenu"
+        align="end"
       >
         <svg
           class="size-4"

@@ -59,7 +59,7 @@ const rescanAgents = (device: DeviceId | undefined) =>
   imports: [HlmButtonImports, HlmProgressImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="flex flex-col gap-2 text-sm" data-testid="agent-install">
+    <section class="flex flex-col gap-1.5" data-testid="agent-install">
       @switch (view().status) {
         @case ('offer') {
           @if (isUpdate()) {
@@ -67,7 +67,7 @@ const rescanAgents = (device: DeviceId | undefined) =>
               <button
                 hlmBtn
                 type="button"
-                size="sm"
+                size="xs"
                 data-testid="update-agent"
                 (click)="install()"
                 i18n
@@ -76,16 +76,16 @@ const rescanAgents = (device: DeviceId | undefined) =>
               </button>
             </div>
           } @else {
-            <div class="flex flex-wrap items-center gap-2">
-              <span i18n>{{ agent().name }} isn't installed.</span>
-              <button hlmBtn size="sm" data-testid="install" (click)="install()" i18n>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-foreground" i18n>{{ agent().name }} isn't installed.</span>
+              <button hlmBtn type="button" size="xs" data-testid="install" (click)="install()" i18n>
                 Set up
               </button>
             </div>
           }
         }
         @case ('native') {
-          <p i18n>{{ agent().name }} isn't installed.</p>
+          <p class="text-foreground" i18n>{{ agent().name }} isn't installed.</p>
           @if (nativeInstructions(); as instructions) {
             <p class="text-muted-foreground" data-testid="native-install-instructions">
               {{ instructions }}
@@ -96,7 +96,7 @@ const rescanAgents = (device: DeviceId | undefined) =>
               hlmBtn
               type="button"
               variant="outline"
-              size="sm"
+              size="xs"
               data-testid="rescan-agents"
               [disabled]="rescanning()"
               (click)="rescan()"
@@ -138,7 +138,7 @@ const rescanAgents = (device: DeviceId | undefined) =>
               hlmBtn
               type="button"
               variant="outline"
-              size="sm"
+              size="xs"
               data-testid="cancel-install"
               [disabled]="cancelling()"
               (click)="cancel()"
@@ -176,7 +176,7 @@ const rescanAgents = (device: DeviceId | undefined) =>
                 hlmBtn
                 type="button"
                 variant="outline"
-                size="sm"
+                size="xs"
                 data-testid="retry-install"
                 (click)="install()"
                 i18n
@@ -189,7 +189,7 @@ const rescanAgents = (device: DeviceId | undefined) =>
                   hlmBtn
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="xs"
                   data-testid="open-log"
                   (click)="openLog()"
                   i18n

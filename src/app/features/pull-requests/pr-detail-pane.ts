@@ -245,6 +245,7 @@ type ConfirmPrompt =
             i18n-aria-label
             data-testid="pr-more-actions"
             [hlmDropdownMenuTrigger]="actionsMenu"
+            align="end"
           >
             <span aria-hidden="true" class="text-lg leading-none">⋮</span>
           </button>
