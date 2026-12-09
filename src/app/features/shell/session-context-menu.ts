@@ -116,6 +116,20 @@ import { Keymap } from '../../core/keymap';
             <hlm-dropdown-menu-item-sub-indicator />
           </button>
         }
+        @if (!archived()) {
+          <button
+            type="button"
+            hlmDropdownMenuItem
+            [attr.data-testid]="pinned() ? 'menu-unpin' : 'menu-pin'"
+            (triggered)="togglePin.emit()"
+          >
+            @if (pinned()) {
+              <span i18n>Unpin</span>
+            } @else {
+              <span i18n>Pin</span>
+            }
+          </button>
+        }
         <hlm-dropdown-menu-separator />
         @if (archived()) {
           <button
@@ -205,6 +219,7 @@ export class SessionContextMenu {
   protected readonly keymap = inject(Keymap);
 
   readonly archived = input.required<boolean>();
+  readonly pinned = input(false);
   readonly selected = input.required<boolean>();
   readonly selectedCount = input(0);
   readonly selectedAllArchived = input(false);
@@ -217,6 +232,7 @@ export class SessionContextMenu {
   readonly openInNewTab = output();
   readonly openInSplit = output();
   readonly rename = output();
+  readonly togglePin = output();
   readonly archive = output();
   readonly unarchive = output();
   readonly delete = output();

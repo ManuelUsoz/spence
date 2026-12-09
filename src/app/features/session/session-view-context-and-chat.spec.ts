@@ -158,6 +158,7 @@ describe('SessionView context management & chat polish', () => {
           'Session.archive': () => Effect.void,
           'Session.moveToGroup': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.void,
+      'Session.setPinned': () => Effect.void,
           'Session.countWorkers': () => Effect.succeed(0),
           'Session.delete': () => Effect.void,
           'Session.prepareHandoff': () => Effect.die('unused'),

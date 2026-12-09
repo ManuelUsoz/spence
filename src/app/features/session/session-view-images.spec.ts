@@ -117,6 +117,7 @@ const mount = (stream: Stream.Stream<SessionStreamItem>) => {
     'Session.archive': () => Effect.die('not served'),
     'Session.moveToGroup': () => Effect.die('unused'),
     'Session.unarchive': () => Effect.die('not served'),
+      'Session.setPinned': () => Effect.void,
     'Session.countWorkers': () => Effect.die('not served'),
     'Session.delete': () => Effect.die('not served'),
     'Session.answerPermission': () => Effect.die('not served'),

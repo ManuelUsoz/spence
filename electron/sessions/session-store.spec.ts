@@ -247,7 +247,12 @@ describe('SessionStore', () => {
           Effect.gen(function* () {
             const store = yield* SessionStore;
             yield* store.createDraft(
-              meta('old', { userTitle: 'Old one', autoTitle: 'Auto', archivedAt: 5 }),
+              meta('old', {
+                cwd: '/work/project-wt',
+                userTitle: 'Old one',
+                autoTitle: 'Auto',
+                archivedAt: 5,
+              }),
             );
             yield* store.createDraft(meta('new'));
             yield* store.createDraft(meta('other', { projectId: ProjectId.make('project-2') }));
@@ -272,6 +277,7 @@ describe('SessionStore', () => {
           {
             id: 'new',
             agentId: 'claude',
+            cwd: '/work/project',
             title: { autoIsPlaceholder: false },
             lastActivityAt: 20,
             status: 'idle',
@@ -279,6 +285,7 @@ describe('SessionStore', () => {
           {
             id: 'old',
             agentId: 'claude',
+            cwd: '/work/project-wt',
             title: { user: 'Old one', auto: 'Auto', autoIsPlaceholder: false },
             lastActivityAt: 10,
             archivedAt: 5,

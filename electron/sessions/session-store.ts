@@ -81,6 +81,8 @@ export const SessionMeta = Schema.Struct({
   createdAt: Timestamp,
   lastActivityAt: Timestamp,
   archivedAt: Schema.optionalKey(Timestamp),
+  /** True when the user pinned this Session in the sidebar. */
+  pinned: Schema.optionalKey(Schema.Boolean),
   /** An Agent-created Session is kept while its first Message is still queued. */
   coordinatedStart: Schema.optionalKey(Schema.Literal(true)),
   activeContextId: AgentContextId,
@@ -438,6 +440,7 @@ const toSummary = (
 ): SessionSummary => ({
   id: meta.id,
   agentId: meta.agentId,
+  cwd: meta.cwd,
   title: {
     ...(meta.userTitle === undefined ? {} : { user: meta.userTitle }),
     ...(meta.autoTitle === undefined ? {} : { auto: meta.autoTitle }),
@@ -448,6 +451,7 @@ const toSummary = (
   status: 'idle',
   ...(meta.archivedAt === undefined ? {} : { archivedAt: meta.archivedAt }),
   ...(meta.customGroupId === undefined ? {} : { customGroupId: meta.customGroupId }),
+  ...(meta.pinned === true ? { pinned: true } : {}),
   ...(workers.length === 0 ? {} : { workerCount: workers.length, workers }),
   ...workflowOf(meta),
 });

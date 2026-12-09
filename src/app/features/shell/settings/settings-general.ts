@@ -331,6 +331,15 @@ const createWallpaperId = (): string =>
           <button hlmToggleGroupItem value="flat" data-testid="sidebar-grouping-flat" i18n>
             Flat
           </button>
+          <button hlmToggleGroupItem value="worktree" data-testid="sidebar-grouping-worktree" i18n>
+            Worktree
+          </button>
+          <button hlmToggleGroupItem value="agent" data-testid="sidebar-grouping-agent" i18n>
+            Agent
+          </button>
+          <button hlmToggleGroupItem value="status" data-testid="sidebar-grouping-status" i18n>
+            Status
+          </button>
         </div>
       </app-settings-row>
 

@@ -386,6 +386,8 @@ export interface SessionsShape {
     sessionIds: ReadonlyArray<SessionId>,
     customGroupId: CustomGroupId | null,
   ) => Effect.Effect<void, SessionError>;
+  /** Pins or unpins a persisted non-archived Session (Workers cannot be pinned). */
+  readonly setPinned: (id: SessionId, pinned: boolean) => Effect.Effect<void, SessionError>;
   /** Permanently removes a Session from Spence and sends or queues ACP `session/delete`. */
   readonly remove: (id: SessionId) => Effect.Effect<void, SessionError>;
   /** How many Worker descendants `remove` would also delete (nested included), for the delete warning. */
@@ -7183,7 +7185,7 @@ export const layerSessions = Layer.effect(
     const archive = Effect.fn('Sessions.archive')(function* (id: SessionId) {
       yield* store.get(id);
       const now = Timestamp.make(yield* Clock.currentTimeMillis);
-      yield* store.updateMeta(id, (meta) => ({ ...meta, archivedAt: now }));
+      yield* store.updateMeta(id, ({ pinned: _pinned, ...meta }) => ({ ...meta, archivedAt: now }));
       yield* store.flush(id).pipe(Effect.orDie);
       const existing = open.get(id);
       if (existing !== undefined) {
@@ -7234,6 +7236,31 @@ export const layerSessions = Layer.effect(
           yield* setState(existing, {});
         }
       }
+    });
+
+    const setPinned = Effect.fn('Sessions.setPinned')(function* (id: SessionId, pinned: boolean) {
+      const existing = open.get(id);
+      if (existing !== undefined && !existing.prompted) {
+        return yield* Effect.fail(
+          new SessionError({ reason: 'Unsupported', detail: 'Draft Sessions cannot be pinned' }),
+        );
+      }
+      const meta = yield* store.get(id);
+      if (meta.parentSessionId !== undefined) {
+        return yield* Effect.fail(
+          new SessionError({ reason: 'Unsupported', detail: 'Workers cannot be pinned' }),
+        );
+      }
+      if (pinned && meta.archivedAt !== undefined) {
+        return yield* Effect.fail(
+          new SessionError({ reason: 'Unsupported', detail: 'Archived Sessions cannot be pinned' }),
+        );
+      }
+      yield* store.updateMeta(id, ({ pinned: _pinned, ...rest }) =>
+        pinned ? { ...rest, pinned: true } : rest,
+      );
+      yield* store.flush(id).pipe(Effect.orDie);
+      if (existing !== undefined) yield* setState(existing, {});
     });
 
     const removeOne = Effect.fn('Sessions.removeOne')(function* (id: SessionId) {
@@ -7897,6 +7924,7 @@ export const layerSessions = Layer.effect(
       workersGraph,
       getStep,
       setTabs,
+      setPinned,
       restoreTabs,
       getComposer,
       setComposer,

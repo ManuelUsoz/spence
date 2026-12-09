@@ -144,6 +144,7 @@ const layer = (served: Served) =>
         'Session.archive': die,
         'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': die,
+      'Session.setPinned': () => Effect.void,
         'Session.delete': die,
         'Session.countWorkers': die,
         'Session.events': () => Stream.die('unused'),

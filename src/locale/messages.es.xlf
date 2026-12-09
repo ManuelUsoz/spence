@@ -3846,6 +3846,10 @@
         <source>Flat</source>
         <target state="translated">Plana</target>
       </trans-unit>
+      <trans-unit id="5611592591303869712" datatype="html">
+        <source>Status</source>
+        <target state="translated">Estado</target>
+      </trans-unit>
       <trans-unit id="7590013429208346303" datatype="html">
         <source>Custom</source>
         <target state="translated">Personalizado</target>
@@ -4457,6 +4461,10 @@
         <source>Rename</source>
         <target>Renombrar</target>
       </trans-unit>
+      <trans-unit id="7425524211157837406" datatype="html">
+        <source>Unpin</source>
+        <target state="translated">Desfijar</target>
+      </trans-unit>
       <trans-unit id="1055686627716339120" datatype="html">
         <source>Archive</source>
         <target>Archivar</target>
@@ -4476,6 +4484,21 @@
       <trans-unit id="904263491421405349" datatype="html">
         <source>Earlier</source>
         <target>Anteriores</target>
+      </trans-unit>
+      <trans-unit id="9081463435738465430" datatype="html">
+        <source>Blocked</source>
+        <target state="translated">Bloqueadas</target>
+        <note priority="1" from="description">sidebar status group</note>
+      </trans-unit>
+      <trans-unit id="1519954996184640001" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+        <note priority="1" from="description">sidebar status group</note>
+      </trans-unit>
+      <trans-unit id="7172821451196469931" datatype="html">
+        <source>(missing)</source>
+        <target state="translated">(faltante)</target>
+        <note priority="1" from="description">missing worktree marker</note>
       </trans-unit>
       <trans-unit id="6052766076365105714" datatype="html">
         <source>now</source>
@@ -4664,6 +4687,14 @@
       <trans-unit id="1142161217670715701" datatype="html">
         <source>Could not delete <x id="count" equiv-text="count"/> Sessions.</source>
         <target>No se pudieron eliminar <x id="count" equiv-text="failed"/> Sesiones.</target>
+      </trans-unit>
+      <trans-unit id="5104335521937784208" datatype="html">
+        <source>Could not pin &quot;<x id="title" equiv-text="title"/>&quot;.</source>
+        <target state="translated">No se pudo fijar «<x id="title" equiv-text="title"/>».</target>
+      </trans-unit>
+      <trans-unit id="8891017244270175240" datatype="html">
+        <source>Could not unpin &quot;<x id="title" equiv-text="title"/>&quot;.</source>
+        <target state="translated">No se pudo desfijar «<x id="title" equiv-text="title"/>».</target>
       </trans-unit>
       <trans-unit id="3188430589797990929" datatype="html">
         <source>Fonts</source>
@@ -5032,6 +5063,18 @@
       <trans-unit id="8369118534205601283" datatype="html">
         <source> Flat </source>
         <target state="translated"> Plana </target>
+      </trans-unit>
+      <trans-unit id="7598140067120478725" datatype="html">
+        <source> Worktree </source>
+        <target state="translated"> Worktree </target>
+      </trans-unit>
+      <trans-unit id="3921936630482954781" datatype="html">
+        <source> Agent </source>
+        <target state="translated"> Agente </target>
+      </trans-unit>
+      <trans-unit id="4282587102956396340" datatype="html">
+        <source> Status </source>
+        <target state="translated"> Estado </target>
       </trans-unit>
       <trans-unit id="4638444845398798751" datatype="html">
         <source>Notify me about background Sessions</source>
@@ -5641,10 +5684,6 @@
         <source> Auto-run on open </source>
         <target state="translated"> Ejecutar automáticamente al abrir </target>
       </trans-unit>
-      <trans-unit id="3921936630482954781" datatype="html">
-        <source> Agent </source>
-        <target state="translated"> Agente </target>
-      </trans-unit>
       <trans-unit id="2623200237597663006" datatype="html">
         <source> Effort </source>
         <target state="translated"> Esfuerzo </target>
@@ -6100,10 +6139,6 @@
       <trans-unit id="191385435298290716" datatype="html">
         <source>No subscription quota</source>
         <target state="translated">Sin cuota de suscripción</target>
-      </trans-unit>
-      <trans-unit id="1519954996184640001" datatype="html">
-        <source>Error</source>
-        <target>Error</target>
       </trans-unit>
       <trans-unit id="3888367889753042684" datatype="html">
         <source>No Agents available</source>

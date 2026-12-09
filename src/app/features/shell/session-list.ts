@@ -49,6 +49,7 @@ export interface SessionRow {
   readonly hasDraft?: boolean;
   readonly selected: boolean;
   readonly archived: boolean;
+  readonly pinned?: boolean;
   readonly canOpenInSplit?: boolean;
   readonly status: SessionStatus;
   readonly activity?: LiveActivity;
@@ -163,6 +164,13 @@ export interface RowClickEvent {
               aria-hidden="true"
             />
             <span class="truncate">{{ group.label }}</span>
+            @if (group.mutedSuffix) {
+              <span
+                class="text-muted-foreground/70 shrink-0"
+                data-testid="session-group-muted-suffix"
+                >{{ group.mutedSuffix }}</span
+              >
+            }
           </button>
         }
       }
@@ -431,6 +439,7 @@ export interface RowClickEvent {
       @if (rowById(rowId); as row) {
         <app-session-context-menu
           [archived]="row.archived"
+          [pinned]="row.pinned === true"
           [selected]="row.selected"
           [selectedCount]="selectedCount()"
           [selectedAllArchived]="selectedAllArchived()"
@@ -442,6 +451,7 @@ export interface RowClickEvent {
           (openInNewTab)="menuOpenInNewTab.emit(row)"
           (openInSplit)="menuOpenInSplit.emit(row)"
           (rename)="startRename(row.id)"
+          (togglePin)="menuTogglePin.emit(row)"
           (archive)="menuArchive.emit(row)"
           (unarchive)="menuUnarchive.emit(row)"
           (delete)="menuDelete.emit(row)"
@@ -537,6 +547,7 @@ export class SessionList {
   readonly menuOpen = output<SessionRow>();
   readonly menuOpenInNewTab = output<SessionRow>();
   readonly menuOpenInSplit = output<SessionRow>();
+  readonly menuTogglePin = output<SessionRow>();
   readonly menuArchive = output<SessionRow>();
   readonly menuUnarchive = output<SessionRow>();
   readonly menuDelete = output<SessionRow>();

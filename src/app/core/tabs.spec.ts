@@ -103,6 +103,7 @@ const tabsLayer = (options?: {
         'Session.archive': () => Effect.die('unused'),
         'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': () => Effect.die('unused'),
+      'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.die('unused'),
         'Session.delete': () => Effect.die('unused'),
       }),
