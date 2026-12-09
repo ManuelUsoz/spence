@@ -17,6 +17,7 @@ import {
   DEFAULT_CONTEXT_POLICY,
   resolveContextPolicy,
 } from './context-policy';
+import { DEFAULT_SIDEBAR_GROUPING, SidebarGroupingMode } from './sidebar-grouping';
 
 export {
   AgentDefault,
@@ -25,8 +26,10 @@ export {
   ContextPolicyAction,
   DEFAULT_CONTEXT_NUDGE_THRESHOLD,
   DEFAULT_CONTEXT_POLICY,
+  DEFAULT_SIDEBAR_GROUPING,
   EffortDefault,
   ModelDefault,
+  SidebarGroupingMode,
   resolveContextPolicy,
 };
 
@@ -244,6 +247,8 @@ export const Settings = Schema.Struct({
   contextNudgeThreshold: Schema.optional(ContextNudgeThreshold),
   /** Global Context usage policy (off, nudge, autoCompact, promptHandoff) and threshold. */
   contextPolicy: Schema.optional(ContextPolicy),
+  /** Global default Sidebar grouping mode (`time` by default). */
+  sidebarGrouping: Schema.optional(SidebarGroupingMode),
   projectOrder: ProjectOrder,
   /** The Project pairs the user allowed to message each other; empty by default (cross-Project is off). */
   crossProjectAccess: Schema.Array(CrossProjectAccess),
@@ -292,6 +297,7 @@ export const SettingsPatch = Schema.Struct({
   sendMode: Schema.optional(SendMode),
   contextNudgeThreshold: Schema.optional(ContextNudgeThreshold),
   contextPolicy: Schema.optional(ContextPolicy),
+  sidebarGrouping: Schema.optional(SidebarGroupingMode),
   projectOrder: Schema.optional(ProjectOrder),
   /** Replaces the whole allow-list. */
   crossProjectAccess: Schema.optional(Schema.Array(CrossProjectAccess)),

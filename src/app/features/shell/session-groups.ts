@@ -1,8 +1,11 @@
 import type { SessionSummary, SessionTitle } from '../../../shared/sessions/sessions.rpc';
 import { titleOf } from '../../core/tabs';
 
-/** A labelled run of Sessions in the sidebar list (Needs you, Today, Earlier). */
+/** A labelled run of Sessions in the sidebar list (Needs you, Today, Earlier, or an unlabelled Flat run). */
 export interface SessionGroup<T> {
+  /** Stable identifier used for tracking and collapse persistence; falls back to `label`. */
+  readonly key?: string;
+  /** Section header text; empty string renders rows with no section header (Flat mode). */
   readonly label: string;
   readonly items: ReadonlyArray<T>;
 }
@@ -22,10 +25,14 @@ export const groupTodayEarlier = <T>(
   const recent = items.filter((item) => at(item) >= today);
   const earlier = items.filter((item) => at(item) < today);
   return [
-    ...(recent.length > 0 ? [{ label: $localize`Today`, items: recent }] : []),
-    ...(earlier.length > 0 ? [{ label: $localize`Earlier`, items: earlier }] : []),
+    ...(recent.length > 0 ? [{ key: 'today', label: $localize`Today`, items: recent }] : []),
+    ...(earlier.length > 0 ? [{ key: 'earlier', label: $localize`Earlier`, items: earlier }] : []),
   ];
 };
+
+/** Wraps items in a single unlabelled group for Flat mode (no section header). */
+export const groupFlat = <T>(items: ReadonlyArray<T>): ReadonlyArray<SessionGroup<T>> =>
+  items.length > 0 ? [{ key: 'flat', label: '', items }] : [];
 
 /** How long ago, short: now, 5m, 2h, 3d, then the date. */
 export const shortAge = (time: number, now: number, locale: string): string => {

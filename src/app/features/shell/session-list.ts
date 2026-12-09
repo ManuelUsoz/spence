@@ -12,6 +12,8 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { phosphorCaretRight } from '@ng-icons/phosphor-icons/regular';
 import { ActivityMark, type ActivityMarkKind } from '@ui/activity-mark';
 import { HlmBadge } from '@ui/badge';
 import { HlmCollapsibleImports } from '@ui/collapsible';
@@ -89,6 +91,7 @@ export interface RowClickEvent {
   selector: 'app-session-list',
   imports: [
     NgTemplateOutlet,
+    NgIcon,
     HlmBadge,
     HlmCollapsibleImports,
     HlmContextMenuImports,
@@ -98,17 +101,37 @@ export interface RowClickEvent {
     ActivityMark,
     ActivityTooltipContent,
   ],
+  providers: [provideIcons({ phosphorCaretRight })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex flex-col',
   },
   template: `
-    @for (group of groups(); track group.label) {
-      <div class="text-muted-foreground px-2 pt-3.5 pb-1 text-xs" data-testid="session-group">
-        {{ group.label }}
-      </div>
-      @for (row of group.items; track row.id) {
-        <ng-container *ngTemplateOutlet="sessionRow; context: { $implicit: row }" />
+    @for (group of groups(); track group.key ?? group.label) {
+      @let groupKey = group.key ?? group.label;
+      @let isCollapsed = group.label !== '' && collapsedGroups().has(groupKey);
+      @if (group.label !== '') {
+        <button
+          type="button"
+          class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-1 rounded-md px-2 pt-3.5 pb-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.99]"
+          data-testid="session-group"
+          [attr.data-group-key]="groupKey"
+          [attr.aria-expanded]="!isCollapsed"
+          (click)="toggleGroup.emit(groupKey)"
+        >
+          <ng-icon
+            name="phosphorCaretRight"
+            class="shrink-0 text-[length:--spacing(3)] transition-transform duration-150 ease-out"
+            [class.rotate-90]="!isCollapsed"
+            aria-hidden="true"
+          />
+          <span class="truncate">{{ group.label }}</span>
+        </button>
+      }
+      @if (!isCollapsed) {
+        @for (row of group.items; track row.id) {
+          <ng-container *ngTemplateOutlet="sessionRow; context: { $implicit: row }" />
+        }
       }
     }
 
@@ -409,7 +432,10 @@ export class SessionList {
   readonly selectedCount = input(0);
   readonly selectedAllArchived = input(false);
 
+  readonly collapsedGroups = input<ReadonlySet<string>>(new Set());
+
   readonly rowClick = output<RowClickEvent>();
+  readonly toggleGroup = output<string>();
   readonly workerOpen = output<SidebarWorkerRow>();
   readonly workerOpenInSplit = output<SidebarWorkerRow>();
   readonly toggleSelect = output<SessionId>();
@@ -450,7 +476,10 @@ export class SessionList {
       items.push({ key: row.id, sessionId: row.id, active: row.active && !row.workerActive });
       if (this.workersOpen(row)) addWorkers(row.workers ?? []);
     };
+    const collapsed = this.collapsedGroups();
     for (const group of this.groups()) {
+      const groupKey = group.key ?? group.label;
+      if (group.label !== '' && collapsed.has(groupKey)) continue;
       for (const row of group.items) {
         addSession(row);
       }

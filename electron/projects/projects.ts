@@ -126,6 +126,11 @@ const applyPatch = (settings: ProjectSettings, patch: ProjectSettingsPatch): Pro
     const { contextPolicy: _cleared, ...rest } = next;
     next = patch.contextPolicy === null ? rest : { ...rest, contextPolicy: patch.contextPolicy };
   }
+  if (patch.sidebarGrouping !== undefined) {
+    const { sidebarGrouping: _cleared, ...rest } = next;
+    next =
+      patch.sidebarGrouping === null ? rest : { ...rest, sidebarGrouping: patch.sidebarGrouping };
+  }
   return next;
 };
 

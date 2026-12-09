@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capSessions, groupTodayEarlier } from './session-groups';
+import { capSessions, groupFlat, groupTodayEarlier } from './session-groups';
 
 const at = (month: number, day: number, hour: number): number =>
   new Date(2026, month, day, hour, 0).getTime();
@@ -35,5 +35,12 @@ describe('capSessions', () => {
   it('shows everything once expanded', () => {
     const result = capSessions(items, { cap: 3, expanded: true, isPinned: () => false });
     expect(result.visible).toEqual(items);
+  });
+});
+
+describe('groupFlat', () => {
+  it('wraps non-empty items in a single unlabelled group and returns empty for empty input', () => {
+    expect(groupFlat([1, 2, 3])).toEqual([{ key: 'flat', label: '', items: [1, 2, 3] }]);
+    expect(groupFlat([])).toEqual([]);
   });
 });

@@ -70,6 +70,32 @@ const addFolder = (world: World, folder: string) =>
 const unknownId = ProjectId.make('nope');
 
 describe('Projects', () => {
+  it.effect('persists and clears a per-Project sidebarGrouping override', () =>
+    withProjects('linux', (world) =>
+      Effect.gen(function* () {
+        const project = yield* addFolder(world, '/work/grouping');
+        if (project === null) return expect.unreachable();
+        expect(project.settings.sidebarGrouping).toBeUndefined();
+
+        const updated = yield* Projects.use((p) =>
+          p.setSettings(project.id, { sidebarGrouping: 'flat' }),
+        );
+        expect(updated.settings.sidebarGrouping).toBe('flat');
+        expect((yield* Projects.use((p) => p.check(project.id))).settings.sidebarGrouping).toBe(
+          'flat',
+        );
+
+        const cleared = yield* Projects.use((p) =>
+          p.setSettings(project.id, { sidebarGrouping: null }),
+        );
+        expect(cleared.settings.sidebarGrouping).toBeUndefined();
+        expect(
+          (yield* Projects.use((p) => p.check(project.id))).settings.sidebarGrouping,
+        ).toBeUndefined();
+      }),
+    ),
+  );
+
   it.effect('forgets a tracker binding when a Project is removed and later re-added', () =>
     withProjects('linux', (world) =>
       Effect.gen(function* () {
