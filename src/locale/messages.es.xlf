@@ -3605,22 +3605,6 @@
         <source>Forked session</source>
         <target>Sesión bifurcada</target>
       </trans-unit>
-      <trans-unit id="7155615586425256231" datatype="html">
-        <source> View summary </source>
-        <target state="translated"> Ver resumen </target>
-      </trans-unit>
-      <trans-unit id="7779899217370682902" datatype="html">
-        <source>Fork summary</source>
-        <target state="translated">Resumen de bifurcación</target>
-      </trans-unit>
-      <trans-unit id="8174701730992366328" datatype="html">
-        <source>Carried over from <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turn <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/>.</source>
-        <target state="translated">Heredado de <x id="INTERPOLATION" equiv-text="{{ lineage.sourceTitle }}"/> · Turno <x id="INTERPOLATION_1" equiv-text="{{ lineage.sourceTurnNumber }}"/>.</target>
-      </trans-unit>
-      <trans-unit id="6007446114672117990" datatype="html">
-        <source>Summary carried over from the source Session.</source>
-        <target state="translated">Resumen heredado de la Sesión de origen.</target>
-      </trans-unit>
       <trans-unit id="4475137318734275427" datatype="html">
         <source>Model handoff to <x id="INTERPOLATION" equiv-text="{{ boundary.toModel ?? boundary.toAgentId }}"/></source>
         <target>Transferencia de Modelo a <x id="INTERPOLATION" equiv-text="{{ boundary.toModel ?? boundary.toAgentId }}"/></target>

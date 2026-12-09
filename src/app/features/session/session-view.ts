@@ -5068,6 +5068,10 @@ export class SessionView implements OnInit {
         toast.error($localize`Could not fork the Session.`);
         return;
       }
+      if (compat.modelMismatchNote !== undefined) {
+        toast.error(compat.modelMismatchNote);
+        return;
+      }
       const targetModel = prep.requestedModel ?? compat.resolvedModel;
       const blocked = new Set(compat.blockedImages.map((b) => b.imageId));
       const selectedImageIds = prep.images
