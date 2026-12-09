@@ -503,6 +503,18 @@ describe('SessionStore', () => {
               text: 'finish the migration',
               images: [{ name: 'shot.png', mimeType: 'image/png', data: 'AQID' }],
               quotes: [{ text: 'quoted snippet' }],
+              diffComments: [
+                {
+                  id: 'dc-1',
+                  path: 'src/app.ts',
+                  side: 'new' as const,
+                  startLine: 10,
+                  endLine: 12,
+                  snippet: 'const ok = true;',
+                  body: 'Check null case',
+                  turnId: TurnId.make('turn-1'),
+                },
+              ],
             };
             yield* run(
               root,

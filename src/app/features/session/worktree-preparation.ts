@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import type {
+  ComposerDiffComment,
   ComposerPullRequestAttachment,
   ComposerQuote,
   ComposerDraft,
@@ -20,6 +21,7 @@ export interface ComposerSubmission {
   readonly images: ReadonlyArray<Attached>;
   readonly quotes: ReadonlyArray<ComposerQuote>;
   readonly pastes: ReadonlyArray<ComposerPaste>;
+  readonly diffComments?: ReadonlyArray<ComposerDiffComment>;
   readonly parts: ReadonlyArray<MessagePart>;
   readonly workflow: WorkflowKind | undefined;
   readonly pullRequests: ReadonlyArray<ComposerPullRequestAttachment>;

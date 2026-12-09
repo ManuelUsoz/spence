@@ -2582,17 +2582,48 @@
         <source>Remove image</source>
         <target>Quitar imagen</target>
       </trans-unit>
-      <trans-unit id="497980176313490832" datatype="html">
-        <source>Files touched this Turn</source>
-        <target state="translated">Archivos modificados en este Turno</target>
+      <trans-unit id="6743372604241945234" datatype="html">
+        <source>Diff scope</source>
+        <target state="translated">Alcance del diff</target>
+      </trans-unit>
+      <trans-unit id="5864651797934190149" datatype="html">
+        <source> Turn </source>
+        <target state="translated"> Turno </target>
+      </trans-unit>
+      <trans-unit id="7779627316401407129" datatype="html">
+        <source> Session </source>
+        <target state="translated"> Sesión </target>
+      </trans-unit>
+      <trans-unit id="3697895895329940917" datatype="html">
+        <source>Previous Turn</source>
+        <target state="translated">Turno anterior</target>
+      </trans-unit>
+      <trans-unit id="4604564637749648768" datatype="html">
+        <source> Turn <x id="INTERPOLATION" equiv-text="{{ turn.turnNumber }}"/> </source>
+        <target state="translated"> Turno <x id="INTERPOLATION" equiv-text="{{ turn.turnNumber }}"/> </target>
+      </trans-unit>
+      <trans-unit id="7740990015987949596" datatype="html">
+        <source>Next Turn</source>
+        <target state="translated">Siguiente Turno</target>
+      </trans-unit>
+      <trans-unit id="8407137440564843816" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 file} other {<x id="INTERPOLATION"/> files}}</source>
+        <target state="translated">{VAR_PLURAL, plural, =1 {1 archivo} other {<x id="INTERPOLATION"/> archivos}}</target>
       </trans-unit>
       <trans-unit id="8153047032092678462" datatype="html">
         <source>· Turn finished</source>
         <target state="translated">· Turno finalizado</target>
       </trans-unit>
-      <trans-unit id="4465801120478492920" datatype="html">
-        <source> Add review (<x id="INTERPOLATION" equiv-text="{{ reviewComments().length }}"/>) </source>
-        <target state="translated"> Añadir revisión (<x id="INTERPOLATION" equiv-text="{{ reviewComments().length }}"/>) </target>
+      <trans-unit id="8856905278208146821" datatype="html">
+        <source> <x id="ICU" equiv-text="{comments().length, plural,
+                =1 {Send 1 comment}
+                other {Send {{ comments().length }} comments}
+              }" xid="8958028394737159361"/> </source>
+        <target> <x id="ICU" equiv-text="{work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}" xid="2378118788920150984"/> </target>
+      </trans-unit>
+      <trans-unit id="1344474019321286911" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {Send 1 comment} other {Send <x id="INTERPOLATION"/> comments}}</source>
+        <target state="translated">{VAR_PLURAL, plural, =1 {Enviar 1 comentario} other {Enviar <x id="INTERPOLATION"/> comentarios}}</target>
       </trans-unit>
       <trans-unit id="7159329893238463893" datatype="html">
         <source> Follow latest </source>
@@ -2609,6 +2640,10 @@
       <trans-unit id="8850920009975168679" datatype="html">
         <source>Touched files</source>
         <target state="translated">Archivos modificados</target>
+      </trans-unit>
+      <trans-unit id="9041205721649447416" datatype="html">
+        <source> No net file changes in this view. </source>
+        <target state="translated"> Sin cambios netos de archivos en esta vista. </target>
       </trans-unit>
       <trans-unit id="5484053933047545005" datatype="html">
         <source>Previous context couldn&apos;t be restored.</source>
@@ -2770,24 +2805,13 @@
         <source>Med</source>
         <target state="translated">Med</target>
       </trans-unit>
+      <trans-unit id="6293466738972045506" datatype="html">
+        <source>Review Turn diff</source>
+        <target state="translated">Revisar diff del Turno</target>
+      </trans-unit>
       <trans-unit id="3809009990363562769" datatype="html">
         <source>Open Turn in Flow</source>
         <target state="translated">Abrir Turno en Flujo</target>
-      </trans-unit>
-      <trans-unit id="8856905278208146821" datatype="html">
-        <source> <x id="ICU" equiv-text="{receiptCommentCount(), plural,
-                  =1 {1 review comment}
-                  other {{{ receiptCommentCount() }} review comments}
-                }" xid="7994950651911621553"/> </source>
-        <target> <x id="ICU" equiv-text="{work().steps.length, plural, =1 {1 step} other {{{ work().steps.length }} steps}}" xid="2378118788920150984"/> </target>
-      </trans-unit>
-      <trans-unit id="4698744151845813256" datatype="html">
-        <source>{VAR_PLURAL, plural, =1 {1 review comment} other {<x id="INTERPOLATION"/> review comments}}</source>
-        <target state="translated">{VAR_PLURAL, plural, =1 {1 comentario de revisión} other {<x id="INTERPOLATION"/> comentarios de revisión}}</target>
-      </trans-unit>
-      <trans-unit id="2022469215238998514" datatype="html">
-        <source> Add to Composer </source>
-        <target state="translated"> Añadir al Composer </target>
       </trans-unit>
       <trans-unit id="4882037246664310914" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {1 step} other {<x id="INTERPOLATION"/> steps}}</source>
@@ -3137,10 +3161,6 @@
         <source> Drop images to attach </source>
         <target> Suelta im�genes para adjuntarlas </target>
       </trans-unit>
-      <trans-unit id="4137978941948896500" datatype="html">
-        <source>{VAR_PLURAL, plural, =1 {1 inline review comment ready} other {<x id="INTERPOLATION"/> inline review comments ready}}</source>
-        <target state="translated">{VAR_PLURAL, plural, =1 {1 comentario de revisión listo} other {<x id="INTERPOLATION"/> comentarios de revisión listos}}</target>
-      </trans-unit>
       <trans-unit id="7270319413929384317" datatype="html">
         <source> Context is <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>% full. </source>
         <target state="translated"> El contexto está al <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>%. </target>
@@ -3208,6 +3228,14 @@
       <trans-unit id="1021088464967841309" datatype="html">
         <source>Remove quote</source>
         <target state="translated">Quitar cita</target>
+      </trans-unit>
+      <trans-unit id="8825444078250505489" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 diff comment} other {<x id="INTERPOLATION"/> diff comments}}</source>
+        <target state="translated">{VAR_PLURAL, plural, =1 {1 comentario en el diff} other {<x id="INTERPOLATION"/> comentarios en el diff}}</target>
+      </trans-unit>
+      <trans-unit id="743127493758712570" datatype="html">
+        <source>Remove diff comment</source>
+        <target state="translated">Quitar comentario del diff</target>
       </trans-unit>
       <trans-unit id="4007534723294022347" datatype="html">
         <source>Pasted text</source>
@@ -3485,6 +3513,10 @@
         <source>Could not steer the Turn.</source>
         <target>No se pudo dirigir el Turno.</target>
       </trans-unit>
+      <trans-unit id="640455549494983707" datatype="html">
+        <source>You can attach up to <x id="PH" equiv-text="MAX_COMPOSER_DIFF_COMMENTS"/> diff comments per Message.</source>
+        <target state="translated">Puedes adjuntar hasta <x id="PH" equiv-text="MAX_COMPOSER_DIFF_COMMENTS"/> comentarios de diff por Mensaje.</target>
+      </trans-unit>
       <trans-unit id="2561098498714638063" datatype="html">
         <source>Could not change the Queue.</source>
         <target>No se pudo cambiar la cola.</target>
@@ -3614,7 +3646,8 @@
         <target>Esquema del hilo</target>
       </trans-unit>
       <trans-unit id="8321786050007900441" datatype="html">
-        <source> Outline (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </source>
+        <source> Outline (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
+                &gt;"/>) </source>
         <target> Esquema (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
       </trans-unit>
       <trans-unit id="3877446800244620374" datatype="html">
@@ -6275,13 +6308,25 @@
         <source>Pick</source>
         <target state="translated">Elegir</target>
       </trans-unit>
+      <trans-unit id="341817146846819134" datatype="html">
+        <source> Other comments on this file </source>
+        <target state="translated"> Otros comentarios en este archivo </target>
+      </trans-unit>
       <trans-unit id="7855014974806058996" datatype="html">
         <source>Remove comment</source>
         <target state="translated">Eliminar comentario</target>
       </trans-unit>
-      <trans-unit id="3780923573574072030" datatype="html">
-        <source>Add review comment…</source>
-        <target state="translated">Añadir comentario de revisión…</target>
+      <trans-unit id="8185065468145195073" datatype="html">
+        <source>Comment on line</source>
+        <target state="translated">Comentar en la línea</target>
+      </trans-unit>
+      <trans-unit id="4269701003704429449" datatype="html">
+        <source> Shift+click another line for a range </source>
+        <target state="translated"> Mayús+clic en otra línea para un rango </target>
+      </trans-unit>
+      <trans-unit id="7501005308085667335" datatype="html">
+        <source>Add a review comment…</source>
+        <target state="translated">Añade un comentario de revisión…</target>
       </trans-unit>
       <trans-unit id="3621705804953320763" datatype="html">
         <source> Add comment </source>

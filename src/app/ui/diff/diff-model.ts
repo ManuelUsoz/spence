@@ -4,19 +4,35 @@ export interface DiffLine {
   readonly newLine?: number;
   readonly text: string;
 }
+
 export interface DiffHunk {
   readonly header: string;
   readonly lines: ReadonlyArray<DiffLine>;
 }
-export interface DiffLineAnchor {
-  readonly side: 'old' | 'new';
-  readonly line: number;
-  readonly kind: DiffLine['kind'];
-  readonly text: string;
+
+export type DiffLineSide = 'old' | 'new';
+
+export interface DiffCommentAnchor {
+  readonly side: DiffLineSide;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly snippet: string;
 }
-export interface DiffLineComment {
+
+export interface DiffPatchComment {
   readonly id: string;
-  readonly side: 'old' | 'new';
-  readonly line: number;
+  readonly side: DiffLineSide;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly body: string;
+}
+
+export interface DiffPatchCommentSubmit {
+  readonly anchor: DiffCommentAnchor;
+  readonly body: string;
+}
+
+export interface DiffPatchCommentEdit {
+  readonly id: string;
   readonly body: string;
 }

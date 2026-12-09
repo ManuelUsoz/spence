@@ -97,6 +97,7 @@ import {
   type StopAgentResult,
   StepId,
   type ComposerDraft,
+  MAX_COMPOSER_DIFF_COMMENTS,
   type TranscriptEvent,
   type TranscriptItem,
   type TurnCost,
@@ -7382,7 +7383,8 @@ export const layerSessions = Layer.effect(
       draft.images.length === 0 &&
       (draft.pullRequests ?? []).length === 0 &&
       (draft.issues ?? []).length === 0 &&
-      (draft.quotes ?? []).length === 0;
+      (draft.quotes ?? []).length === 0 &&
+      (draft.diffComments ?? []).length === 0;
 
     const notifyDraftChanged = Effect.fnUntraced(function* (id: SessionId) {
       const live = open.get(id);
@@ -7414,10 +7416,19 @@ export const layerSessions = Layer.effect(
           return true;
         })
         .slice(0, MAX_COMPOSER_PULL_REQUESTS - pullRequests.length);
+      const seenDiffComments = new Set<string>();
+      const diffComments = (draft.diffComments ?? [])
+        .filter((comment) => {
+          if (seenDiffComments.has(comment.id)) return false;
+          seenDiffComments.add(comment.id);
+          return true;
+        })
+        .slice(0, MAX_COMPOSER_DIFF_COMMENTS);
       const bounded: ComposerDraft = {
         ...draft,
         ...(draft.pullRequests === undefined ? {} : { pullRequests }),
         ...(draft.issues === undefined ? {} : { issues }),
+        ...(draft.diffComments === undefined ? {} : { diffComments }),
       };
       if (isDraftEmpty(bounded)) composers.delete(id);
       else composers.set(id, bounded);

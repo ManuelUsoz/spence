@@ -1,16 +1,30 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { HlmButtonImports } from '@ui/button';
-import { DiffPatch, type DiffLineAnchor } from '@ui/diff';
+import { DiffPatch, type DiffPatchCommentEdit, type DiffPatchCommentSubmit } from '@ui/diff';
+import type { ComposerDiffComment, TurnId } from '../../../shared/sessions/sessions.rpc';
+import { commentsForFile } from './diff-comments';
 import {
-  commentsForFile,
-  type InlineReviewComment,
-  type InlineReviewCommentDraft,
-} from './diff-review';
-import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from './thread';
+  hunksForDiff,
+  latestEditedFilePath,
+  sessionTotalFiles,
+  touchedFiles,
+  type SessionDiffTurn,
+  type TouchedFile,
+  type TurnWork,
+} from './thread';
+
+export type DiffViewScope = 'turn' | 'session';
+
+export interface DiffCommentAddedEvent {
+  readonly path: string;
+  readonly turnId?: TurnId;
+  readonly submit: DiffPatchCommentSubmit;
+}
 
 /**
- * Toggleable live follow-along diff panel pinned above the Composer/Dock so developers
- * can watch edits land mid-Turn and use `Steer` early.
+ * Toggleable follow-along and review diff panel pinned above the Composer/Dock.
+ * Supports inspecting a single Turn's diff (with Turn stepping) or the cumulative Session total diff,
+ * and anchoring inline review comments on specific lines.
  */
 @Component({
   selector: 'app-live-diff-panel',
@@ -23,56 +37,139 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
       data-testid="live-diff-panel"
     >
       <header
-        class="border-border/60 flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
+        class="border-border/60 flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
       >
         <div class="flex min-w-0 items-center gap-2">
-          <span class="font-medium text-foreground" i18n>Files touched this Turn</span>
+          <div
+            class="bg-muted/70 inline-flex shrink-0 items-center rounded-lg p-0.5"
+            role="tablist"
+            aria-label="Diff scope"
+            i18n-aria-label
+          >
+            <button
+              type="button"
+              role="tab"
+              class="focus-visible:ring-ring rounded-md px-2 py-0.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              [class]="
+                scope() === 'turn'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              "
+              [attr.aria-selected]="scope() === 'turn'"
+              data-testid="live-diff-scope-turn"
+              (click)="setScope('turn')"
+              i18n
+            >
+              Turn
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="focus-visible:ring-ring rounded-md px-2 py-0.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              [class]="
+                scope() === 'session'
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              "
+              [attr.aria-selected]="scope() === 'session'"
+              data-testid="live-diff-scope-session"
+              (click)="setScope('session')"
+              i18n
+            >
+              Session
+            </button>
+          </div>
+
+          @if (scope() === 'turn' && turns().length > 1 && activeTurn(); as turn) {
+            <div class="flex shrink-0 items-center gap-0.5" data-testid="live-diff-turn-stepper">
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground size-5 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+                [disabled]="activeTurnIndex() <= 0"
+                aria-label="Previous Turn"
+                i18n-aria-label
+                data-testid="live-diff-prev-turn"
+                (click)="stepTurn(-1)"
+              >
+                ‹
+              </button>
+              <span class="text-foreground px-1 text-xs font-medium tabular-nums" i18n>
+                Turn {{ turn.turnNumber }}
+              </span>
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground size-5 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+                [disabled]="activeTurnIndex() >= turns().length - 1"
+                aria-label="Next Turn"
+                i18n-aria-label
+                data-testid="live-diff-next-turn"
+                (click)="stepTurn(1)"
+              >
+                ›
+              </button>
+            </div>
+          }
+
           <span class="text-muted-foreground tabular-nums">
-            {{ files().length }}
+            <ng-container i18n>{files().length, plural,
+              =1 {1 file}
+              other {{{ files().length }} files}
+            }</ng-container>
             @if (totals().added > 0 || totals().removed > 0) {
               · <span class="text-[var(--diff-add)]">+{{ totals().added }}</span>
               <span class="text-[var(--diff-del)]"> −{{ totals().removed }}</span>
             }
           </span>
-          @if (!running()) {
+          @if (scope() === 'turn' && !activeTurnRunning()) {
             <span class="text-muted-foreground text-[11px]" i18n>· Turn finished</span>
           }
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          @if (reviewComments().length > 0) {
+          @if (comments().length > 0) {
             <button
               hlmBtn
               type="button"
-              variant="secondary"
               size="sm"
-              class="h-6 px-2 text-xs font-normal tabular-nums"
-              data-testid="live-diff-send-review"
-              (click)="insertReviewComments.emit()"
+              class="h-6 px-2 text-xs font-medium tabular-nums transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              [disabled]="!canSendComments()"
+              data-testid="live-diff-send-comments"
+              (click)="sendComments.emit()"
               i18n
             >
-              Add review ({{ reviewComments().length }})
+              {comments().length, plural,
+                =1 {Send 1 comment}
+                other {Send {{ comments().length }} comments}
+              }
             </button>
           }
-          <button
-            hlmBtn
-            type="button"
-            [variant]="autoFollow() ? 'secondary' : 'ghost'"
-            size="sm"
-            class="h-6 px-2 text-xs font-normal"
-            [attr.aria-pressed]="autoFollow()"
-            data-testid="live-diff-follow-toggle"
-            (click)="toggleAutoFollow()"
-            i18n
-          >
-            Follow latest
-          </button>
+          @if (scope() === 'turn') {
+            <button
+              hlmBtn
+              type="button"
+              [variant]="autoFollow() ? 'secondary' : 'ghost'"
+              size="sm"
+              class="h-6 px-2 text-xs font-normal transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+              [attr.aria-pressed]="autoFollow()"
+              data-testid="live-diff-follow-toggle"
+              (click)="toggleAutoFollow()"
+              i18n
+            >
+              Follow latest
+            </button>
+          }
           @if (running() && steeringSupported()) {
             <button
               hlmBtn
               type="button"
               variant="outline"
               size="sm"
-              class="h-6 px-2 text-xs font-normal"
+              class="h-6 px-2 text-xs font-normal transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
               data-testid="live-diff-steer"
               (click)="steer.emit()"
               i18n
@@ -85,7 +182,7 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
             type="button"
             variant="ghost"
             size="icon-sm"
-            class="text-muted-foreground size-6"
+            class="text-muted-foreground size-6 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
             aria-label="Close live diff"
             i18n-aria-label
             data-testid="live-diff-close"
@@ -115,6 +212,7 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
         i18n-aria-label
       >
         @for (file of files(); track file.path) {
+          @let commentCount = fileCommentCount(file.path);
           <button
             type="button"
             role="tab"
@@ -127,19 +225,18 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
             data-testid="live-diff-file-tab"
             (click)="selectFile(file.path)"
           >
-            <span>{{ file.name }}</span>
+            <span class="max-w-44 truncate">{{ file.name }}</span>
             @if (file.stats; as stats) {
               <span class="text-muted-foreground tabular-nums text-[11px]">
                 +{{ stats.added }} −{{ stats.removed }}
               </span>
             }
-            @if (commentCountFor(file.path) > 0) {
+            @if (commentCount > 0) {
               <span
-                class="bg-primary/15 text-primary shrink-0 rounded-full px-1.5 font-sans text-[11px] whitespace-nowrap tabular-nums"
+                class="bg-primary/15 text-primary rounded-full px-1.5 font-sans text-[10px] font-medium tabular-nums"
                 data-testid="live-diff-file-comment-count"
+                >{{ commentCount }}</span
               >
-                {{ commentCountFor(file.path) }}
-              </span>
             }
           </button>
         }
@@ -150,32 +247,84 @@ import { hunksForDiff, latestEditedFilePath, touchedFiles, type TurnWork } from 
           <app-diff-patch
             [hunks]="hunks"
             [commentable]="true"
-            [comments]="commentsForActiveFile()"
-            (commentAdded)="onDiffCommentAdded($event)"
-            (commentRemoved)="reviewCommentRemoved.emit($event)"
+            [comments]="activeFileComments()"
+            (addComment)="onAddComment($event)"
+            (editComment)="editComment.emit($event)"
+            (removeComment)="removeComment.emit($event)"
           />
         </div>
+      } @else if (files().length === 0) {
+        <p class="text-muted-foreground px-3 py-4 text-xs" data-testid="live-diff-empty" i18n>
+          No net file changes in this view.
+        </p>
       }
     </section>
   `,
 })
 export class LiveDiffPanel {
-  readonly work = input.required<TurnWork>();
-  readonly running = input<boolean>(true);
+  readonly turns = input<ReadonlyArray<SessionDiffTurn>>([]);
+  readonly work = input<TurnWork | null>(null);
+  readonly selectedTurnId = input<TurnId | null>(null);
+  readonly running = input<boolean>(false);
   readonly steeringSupported = input<boolean>(false);
-  readonly reviewComments = input<ReadonlyArray<InlineReviewComment>>([]);
+  readonly comments = input<ReadonlyArray<ComposerDiffComment>>([]);
+  readonly canSendComments = input<boolean>(false);
+
   readonly closed = output<void>();
   readonly steer = output<void>();
-  readonly reviewCommentAdded = output<InlineReviewCommentDraft>();
-  readonly reviewCommentRemoved = output<string>();
-  readonly insertReviewComments = output<void>();
+  readonly selectedTurnChange = output<TurnId>();
+  readonly addComment = output<DiffCommentAddedEvent>();
+  readonly editComment = output<DiffPatchCommentEdit>();
+  readonly removeComment = output<string>();
+  readonly sendComments = output<void>();
 
+  protected readonly scope = signal<DiffViewScope>('turn');
   protected readonly autoFollow = signal(true);
   private readonly manualFilePath = signal<string | null>(null);
+  private readonly manualTurnId = signal<TurnId | null>(null);
 
-  protected readonly files = computed(() =>
-    touchedFiles(this.work()).filter((file) => file.diff !== null),
-  );
+  protected readonly activeTurn = computed((): SessionDiffTurn | null => {
+    const list = this.turns();
+    if (list.length === 0) return null;
+    if (this.autoFollow()) {
+      const runningTurn = list.find((t) => t.running);
+      if (runningTurn !== undefined) return runningTurn;
+    }
+    const chosenId = this.manualTurnId() ?? this.selectedTurnId();
+    if (chosenId !== null) {
+      const found = list.find((t) => t.turnId === chosenId);
+      if (found !== undefined) return found;
+    }
+    return list.at(-1) ?? null;
+  });
+
+  protected readonly activeTurnIndex = computed(() => {
+    const current = this.activeTurn();
+    if (current === null) return -1;
+    return this.turns().findIndex((t) => t.turnId === current.turnId);
+  });
+
+  protected readonly activeTurnRunning = computed(() => {
+    const turn = this.activeTurn();
+    if (turn !== null) return turn.running;
+    return this.running();
+  });
+
+  private readonly activeWork = computed((): TurnWork | null => {
+    const turn = this.activeTurn();
+    if (turn !== null) return turn.work;
+    return this.work();
+  });
+
+  protected readonly files = computed((): ReadonlyArray<TouchedFile> => {
+    if (this.scope() === 'session') {
+      const list = this.turns();
+      if (list.length > 0) return sessionTotalFiles(list);
+    }
+    const w = this.activeWork();
+    if (w === null) return [];
+    return touchedFiles(w).filter((file) => file.diff !== null);
+  });
 
   protected readonly totals = computed(() => {
     let added = 0;
@@ -192,8 +341,9 @@ export class LiveDiffPanel {
   protected readonly activeFilePath = computed(() => {
     const list = this.files();
     if (list.length === 0) return null;
-    if (this.autoFollow()) {
-      const latest = latestEditedFilePath(this.work());
+    if (this.scope() === 'turn' && this.autoFollow()) {
+      const w = this.activeWork();
+      const latest = w === null ? null : latestEditedFilePath(w);
       if (latest !== null && list.some((file) => file.path === latest)) return latest;
       return list.at(-1)?.path ?? null;
     }
@@ -209,29 +359,30 @@ export class LiveDiffPanel {
     return entry?.diff ? hunksForDiff(entry.diff) : null;
   });
 
-  protected readonly commentsForActiveFile = computed(() => {
+  protected readonly activeFileComments = computed(() => {
     const path = this.activeFilePath();
-    return path === null ? [] : commentsForFile(this.reviewComments(), path);
+    if (path === null) return [];
+    const turnId = this.scope() === 'turn' ? this.activeTurn()?.turnId : undefined;
+    return commentsForFile(this.comments(), path, turnId);
   });
 
-  protected commentCountFor(path: string): number {
-    return this.reviewComments().filter((comment) => comment.path === path).length;
+  protected fileCommentCount(path: string): number {
+    const turnId = this.scope() === 'turn' ? this.activeTurn()?.turnId : undefined;
+    return commentsForFile(this.comments(), path, turnId).length;
   }
 
-  protected onDiffCommentAdded(event: {
-    readonly anchor: DiffLineAnchor;
-    readonly body: string;
-  }): void {
-    const path = this.activeFilePath();
-    if (path === null) return;
-    this.reviewCommentAdded.emit({
-      path,
-      side: event.anchor.side,
-      line: event.anchor.line,
-      lineKind: event.anchor.kind,
-      lineText: event.anchor.text,
-      body: event.body,
-    });
+  protected setScope(next: DiffViewScope): void {
+    this.scope.set(next);
+  }
+
+  protected stepTurn(delta: -1 | 1): void {
+    const list = this.turns();
+    const nextIndex = this.activeTurnIndex() + delta;
+    const target = list[nextIndex];
+    if (target === undefined) return;
+    this.manualTurnId.set(target.turnId);
+    this.autoFollow.set(false);
+    this.selectedTurnChange.emit(target.turnId);
   }
 
   protected selectFile(path: string): void {
@@ -241,5 +392,19 @@ export class LiveDiffPanel {
 
   protected toggleAutoFollow(): void {
     this.autoFollow.update((current) => !current);
+    if (this.autoFollow()) {
+      this.manualTurnId.set(null);
+    }
+  }
+
+  protected onAddComment(submit: DiffPatchCommentSubmit): void {
+    const path = this.activeFilePath();
+    if (path === null) return;
+    const turnId = this.scope() === 'turn' ? this.activeTurn()?.turnId : undefined;
+    this.addComment.emit({
+      path,
+      ...(turnId === undefined ? {} : { turnId }),
+      submit,
+    });
   }
 }

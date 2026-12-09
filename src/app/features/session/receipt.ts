@@ -1,4 +1,9 @@
-import { DiffPatch, type DiffHunk, type DiffLineAnchor } from '@ui/diff';
+import {
+  DiffPatch,
+  type DiffHunk,
+  type DiffPatchCommentEdit,
+  type DiffPatchCommentSubmit,
+} from '@ui/diff';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,12 +17,10 @@ import {
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { HlmButtonImports } from '@ui/button';
 import { HlmTraceImports } from '@ui/trace';
+import type { ComposerDiffComment, TurnId } from '../../../shared/sessions/sessions.rpc';
 import { formatTurnUsageDetail, formatTurnUsageSummary } from './context-budget';
-import {
-  commentsForFile,
-  type InlineReviewComment,
-  type InlineReviewCommentDraft,
-} from './diff-review';
+import { commentsForFile } from './diff-comments';
+import type { DiffCommentAddedEvent } from './live-diff-panel';
 import { StepDetails } from './step-details';
 import {
   changedFiles,
@@ -58,6 +61,36 @@ type StepItem = TurnWork['steps'][number];
           >›</span
         >
       </button>
+      @if (files().length > 0) {
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          class="text-muted-foreground hover:text-foreground size-6 shrink-0 transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
+          aria-label="Review Turn diff"
+          i18n-aria-label
+          title="Review Turn diff"
+          i18n-title
+          data-testid="receipt-open-diff"
+          (click)="openDiff.emit()"
+        >
+          <svg
+            aria-hidden="true"
+            class="size-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 3v14" />
+            <path d="M5 10h14" />
+            <path d="M5 21h14" />
+          </svg>
+        </button>
+      }
       <button
         hlmBtn
         type="button"
@@ -95,12 +128,13 @@ type StepItem = TurnWork['steps'][number];
       @if (files().length > 0) {
         <div class="flex flex-wrap gap-2">
           @for (file of files(); track file.path) {
+            @let commentCount = commentsFor(file.path).length;
             <button
               type="button"
               hlmBtn
               variant="outline"
               size="sm"
-              class="font-mono text-xs font-normal"
+              class="gap-1.5 font-mono text-xs font-normal"
               [class.ring-primary]="selectedFile() === file.path"
               (click)="toggleFile(file.path)"
               [attr.aria-expanded]="selectedFile() === file.path"
@@ -109,13 +143,12 @@ type StepItem = TurnWork['steps'][number];
               <span class="tabular-nums text-muted-foreground">
                 +{{ file.stats.added }} −{{ file.stats.removed }}
               </span>
-              @if (commentCountFor(file.path) > 0) {
+              @if (commentCount > 0) {
                 <span
-                  class="bg-primary/15 text-primary shrink-0 rounded-full px-1.5 font-sans text-[11px] whitespace-nowrap tabular-nums"
+                  class="bg-primary/15 text-primary rounded-full px-1.5 font-sans text-[10px] font-medium tabular-nums"
                   data-testid="receipt-file-comment-count"
+                  >{{ commentCount }}</span
                 >
-                  {{ commentCountFor(file.path) }}
-                </span>
               }
             </button>
           }
@@ -123,39 +156,15 @@ type StepItem = TurnWork['steps'][number];
       }
 
       @if (selectedFile(); as path) {
-        <div class="flex flex-col gap-2" data-testid="file-diff">
+        <div data-testid="file-diff">
           <app-diff-patch
             [hunks]="diffFor(path)"
             [commentable]="true"
-            [comments]="commentsForSelectedFile()"
-            (commentAdded)="onDiffCommentAdded(path, $event)"
-            (commentRemoved)="reviewCommentRemoved.emit($event)"
+            [comments]="commentsFor(path)"
+            (addComment)="onAddComment(path, $event)"
+            (editComment)="editComment.emit($event)"
+            (removeComment)="removeComment.emit($event)"
           />
-          @if (receiptCommentCount() > 0) {
-            <div
-              class="border-border/60 bg-tray/70 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
-              data-testid="receipt-review-bar"
-            >
-              <span class="text-muted-foreground tabular-nums" i18n>
-                {receiptCommentCount(), plural,
-                  =1 {1 review comment}
-                  other {{{ receiptCommentCount() }} review comments}
-                }
-              </span>
-              <button
-                hlmBtn
-                type="button"
-                variant="secondary"
-                size="sm"
-                class="h-6 px-2.5 text-xs font-normal"
-                data-testid="receipt-send-review"
-                (click)="insertReviewComments.emit()"
-                i18n
-              >
-                Add to Composer
-              </button>
-            </div>
-          }
         </div>
       }
 
@@ -264,11 +273,13 @@ type StepItem = TurnWork['steps'][number];
 export class Receipt {
   readonly work = input.required<TurnWork>();
   readonly permissions = input.required<ReadonlyArray<ThreadPermission>>();
-  readonly reviewComments = input<ReadonlyArray<InlineReviewComment>>([]);
+  readonly turnId = input<TurnId | null>(null);
+  readonly comments = input<ReadonlyArray<ComposerDiffComment>>([]);
   readonly openFlow = output<void>();
-  readonly reviewCommentAdded = output<InlineReviewCommentDraft>();
-  readonly reviewCommentRemoved = output<string>();
-  readonly insertReviewComments = output<void>();
+  readonly openDiff = output<void>();
+  readonly addComment = output<DiffCommentAddedEvent>();
+  readonly editComment = output<DiffPatchCommentEdit>();
+  readonly removeComment = output<string>();
   private readonly locale = inject(LOCALE_ID);
   protected readonly expanded = signal(false);
 
@@ -306,34 +317,6 @@ export class Receipt {
       return { path: file.path, name, stats: diffStats(file.diff.before, file.diff.after) };
     }),
   );
-
-  protected readonly commentsForSelectedFile = computed(() => {
-    const path = this.selectedFile();
-    return path === null ? [] : commentsForFile(this.reviewComments(), path);
-  });
-
-  protected readonly receiptCommentCount = computed(() => {
-    const paths = new Set(this.files().map((file) => file.path));
-    return this.reviewComments().filter((comment) => paths.has(comment.path)).length;
-  });
-
-  protected commentCountFor(path: string): number {
-    return this.reviewComments().filter((comment) => comment.path === path).length;
-  }
-
-  protected onDiffCommentAdded(
-    path: string,
-    event: { readonly anchor: DiffLineAnchor; readonly body: string },
-  ): void {
-    this.reviewCommentAdded.emit({
-      path,
-      side: event.anchor.side,
-      line: event.anchor.line,
-      lineKind: event.anchor.kind,
-      lineText: event.anchor.text,
-      body: event.body,
-    });
-  }
 
   protected readonly totalTime = computed(() => {
     const work = this.work();
@@ -393,6 +376,19 @@ export class Receipt {
   protected diffFor(path: string): ReadonlyArray<DiffHunk> {
     const file = changedFiles(this.work()).find((entry) => entry.path === path);
     return file === undefined ? [] : hunksForDiff(file.diff);
+  }
+
+  protected commentsFor(path: string): ReadonlyArray<ComposerDiffComment> {
+    return commentsForFile(this.comments(), path, this.turnId() ?? undefined);
+  }
+
+  protected onAddComment(path: string, submit: DiffPatchCommentSubmit): void {
+    const tid = this.turnId();
+    this.addComment.emit({
+      path,
+      ...(tid === null ? {} : { turnId: tid }),
+      submit,
+    });
   }
 
   protected readonly stepStatus = traceStepStatus;

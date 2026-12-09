@@ -1,95 +1,122 @@
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import type {
+  DiffHunk,
+  DiffPatchComment,
+  DiffPatchCommentEdit,
+  DiffPatchCommentSubmit,
+} from './diff-model';
 import { DiffPatch } from './diff-patch';
-import type { DiffHunk, DiffLineAnchor, DiffLineComment } from './diff-model';
 
-const SAMPLE_HUNKS: ReadonlyArray<DiffHunk> = [
-  {
-    header: '@@ -1,2 +1,2 @@',
-    lines: [
-      { kind: 'delete', oldLine: 1, text: 'const x = 1;' },
-      { kind: 'add', newLine: 1, text: 'const count = 1;' },
-      { kind: 'context', oldLine: 2, newLine: 2, text: 'export { count };' },
-    ],
-  },
-];
+@Component({
+  imports: [DiffPatch],
+  template: `
+    <app-diff-patch
+      [hunks]="hunks()"
+      [commentable]="commentable()"
+      [comments]="comments()"
+      (addComment)="submitted.push($event)"
+      (editComment)="edited.push($event)"
+      (removeComment)="removed.push($event)"
+    />
+  `,
+})
+class Host {
+  readonly hunks = signal<ReadonlyArray<DiffHunk>>([
+    {
+      header: '@@ -1,2 +1,3 @@',
+      lines: [
+        { kind: 'context', oldLine: 1, newLine: 1, text: 'const a = 1;' },
+        { kind: 'delete', oldLine: 2, text: 'const b = 2;' },
+        { kind: 'add', newLine: 2, text: 'const b = 3;' },
+        { kind: 'add', newLine: 3, text: 'const c = 4;' },
+      ],
+    },
+  ]);
+  readonly commentable = signal(true);
+  readonly comments = signal<ReadonlyArray<DiffPatchComment>>([]);
+  readonly submitted: Array<DiffPatchCommentSubmit> = [];
+  readonly edited: Array<DiffPatchCommentEdit> = [];
+  readonly removed: Array<string> = [];
+}
 
 describe('DiffPatch inline comments', () => {
-  it('hides comment triggers when commentable is false', () => {
-    const fixture = TestBed.createComponent(DiffPatch);
-    fixture.componentRef.setInput('hunks', SAMPLE_HUNKS);
+  it('submits single-line and Shift+click range comments', () => {
+    const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
 
-    const triggers = fixture.nativeElement.querySelectorAll(
-      '[data-testid="diff-line-comment-trigger"]',
+    const triggers = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[data-testid="diff-comment-trigger"]'),
     );
-    expect(triggers.length).toBe(0);
-  });
+    expect(triggers).toHaveLength(4);
 
-  it('opens an inline composer, emits commentAdded, and supports cancelling', () => {
-    const fixture = TestBed.createComponent(DiffPatch);
-    fixture.componentRef.setInput('hunks', SAMPLE_HUNKS);
-    fixture.componentRef.setInput('commentable', true);
+    // Click line 2 (new) then Shift+click line 3 (new)
+    triggers[2]?.click();
+    fixture.detectChanges();
+    triggers[3]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     fixture.detectChanges();
 
-    const added: Array<{ readonly anchor: DiffLineAnchor; readonly body: string }> = [];
-    fixture.componentInstance.commentAdded.subscribe((event) => added.push(event));
-
-    const triggers = fixture.nativeElement.querySelectorAll(
-      '[data-testid="diff-line-comment-trigger"]',
-    ) as NodeListOf<HTMLButtonElement>;
-    expect(triggers.length).toBe(3);
-
-    // Click the added line (index 1 -> new line 1)
-    triggers[1]?.click();
-    fixture.detectChanges();
-
-    const textarea = fixture.nativeElement.querySelector(
-      '[data-testid="diff-comment-input"]',
-    ) as HTMLTextAreaElement | null;
-    expect(textarea).not.toBeNull();
-    if (textarea !== null) {
-      textarea.value = 'Nice rename';
-      textarea.dispatchEvent(new Event('input'));
+    const input = el.querySelector<HTMLTextAreaElement>('[data-testid="diff-comment-input"]');
+    expect(input).not.toBeNull();
+    if (input !== null) {
+      input.value = 'Extract these constants';
+      input.dispatchEvent(new Event('input'));
     }
     fixture.detectChanges();
 
-    const submit = fixture.nativeElement.querySelector(
-      '[data-testid="diff-comment-submit"]',
-    ) as HTMLButtonElement | null;
-    submit?.click();
+    const submitBtn = el.querySelector<HTMLButtonElement>('[data-testid="diff-comment-submit"]');
+    submitBtn?.click();
     fixture.detectChanges();
 
-    expect(added).toEqual([
+    expect(fixture.componentInstance.submitted).toEqual([
       {
-        anchor: { side: 'new', line: 1, kind: 'add', text: 'const count = 1;' },
-        body: 'Nice rename',
+        anchor: {
+          side: 'new',
+          startLine: 2,
+          endLine: 3,
+          snippet: 'const b = 3;\nconst c = 4;',
+        },
+        body: 'Extract these constants',
       },
     ]);
-    expect(fixture.nativeElement.querySelector('[data-testid="diff-comment-composer"]')).toBeNull();
   });
 
-  it('renders existing comments and emits commentRemoved on click', () => {
-    const fixture = TestBed.createComponent(DiffPatch);
-    const existing: ReadonlyArray<DiffLineComment> = [
-      { id: 'c1', side: 'old', line: 1, body: 'Keep old name?' },
-    ];
-    fixture.componentRef.setInput('hunks', SAMPLE_HUNKS);
-    fixture.componentRef.setInput('commentable', true);
-    fixture.componentRef.setInput('comments', existing);
+  it('renders anchored and unanchored comments with inline edit and remove', () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.comments.set([
+      { id: 'c-1', side: 'new', startLine: 2, endLine: 2, body: 'Initial note' },
+      { id: 'c-2', side: 'new', startLine: 99, endLine: 99, body: 'Shifted line note' },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('[data-testid="diff-unanchored-comments"]')?.textContent).toContain(
+      'Shifted line note',
+    );
+
+    const commentCard = el.querySelector('[data-comment-id="c-1"]') as HTMLElement;
+    expect(commentCard.textContent).toContain('Initial note');
+
+    commentCard.querySelector<HTMLButtonElement>('[data-testid="diff-comment-edit"]')?.click();
     fixture.detectChanges();
 
-    const removed: string[] = [];
-    fixture.componentInstance.commentRemoved.subscribe((id) => removed.push(id));
+    const editInput = commentCard.querySelector<HTMLTextAreaElement>(
+      '[data-testid="diff-comment-edit-input"]',
+    );
+    if (editInput !== null) {
+      editInput.value = 'Revised note';
+      editInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
 
-    const rendered = fixture.nativeElement.querySelectorAll('[data-testid="diff-line-comment"]');
-    expect(rendered.length).toBe(1);
-    expect(rendered[0]?.textContent).toContain('Keep old name?');
+    commentCard.querySelector<HTMLButtonElement>('[data-testid="diff-comment-edit-save"]')?.click();
+    fixture.detectChanges();
 
-    const removeBtn = fixture.nativeElement.querySelector(
-      '[data-testid="diff-comment-remove"]',
-    ) as HTMLButtonElement | null;
-    removeBtn?.click();
-    expect(removed).toEqual(['c1']);
+    expect(fixture.componentInstance.edited).toEqual([{ id: 'c-1', body: 'Revised note' }]);
+
+    commentCard.querySelector<HTMLButtonElement>('[data-testid="diff-comment-remove"]')?.click();
+    expect(fixture.componentInstance.removed).toEqual(['c-1']);
   });
 });
