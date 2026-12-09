@@ -56,6 +56,7 @@ import { SessionsState, type SessionTarget } from './sessions-state';
         aria-haspopup="menu"
         [hlmTooltip]="actionsTip"
         [hlmDropdownMenuTrigger]="actionsMenu"
+        align="end"
       >
         <svg
           class="size-4"

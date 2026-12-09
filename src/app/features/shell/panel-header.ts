@@ -350,6 +350,7 @@ const INTERACTIVE_DRAG_IGNORE = 'button, input, a, select, [role="combobox"], [r
             aria-haspopup="menu"
             [hlmTooltip]="splitTip"
             [hlmDropdownMenuTrigger]="splitMenu"
+            align="end"
           >
             <svg
               class="size-3.5"

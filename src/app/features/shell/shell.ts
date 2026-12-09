@@ -11,7 +11,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { phosphorFolder } from '@ng-icons/phosphor-icons/regular';
 import { HlmButtonImports } from '@ui/button';
+import { ListViewEmpty } from '@ui/list-view-empty';
 import { HlmSidebarImports } from '@ui/sidebar';
 import { HlmToasterImports } from '@ui/sonner';
 import {
@@ -41,7 +44,6 @@ import { RemoteDevices } from '../../core/remote-devices';
 import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
-import { AgentReadiness } from './agent-readiness';
 import { EmptyWorkspace } from './empty-workspace';
 import { FolderBrowserDialog } from './folder-browser-dialog';
 import { PaneTree } from './pane-tree';
@@ -84,10 +86,11 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     HlmButtonImports,
     HlmSidebarImports,
     HlmToasterImports,
+    ListViewEmpty,
     NgComponentOutlet,
+    NgIcon,
     AppSidebar,
     AppTopbar,
-    AgentReadiness,
     EmptyWorkspace,
     PaneTree,
     PanelSessionPicker,
@@ -103,7 +106,12 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     SessionConfirmDialog,
     SendToSessionDialog,
   ],
-  providers: [SessionNotifications, AgentInstallNotifications, LowQuotaNotifications],
+  providers: [
+    provideIcons({ phosphorFolder }),
+    SessionNotifications,
+    AgentInstallNotifications,
+    LowQuotaNotifications,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div hlmSidebarWrapper class="h-dvh min-h-0 flex-col overflow-hidden bg-(--workspace-frame)">
@@ -289,10 +297,24 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                 <app-empty-workspace [project]="project" />
               </div>
             }
-          } @else if (showAgentReadiness()) {
-            <div class="min-h-0 flex-1 overflow-y-auto">
-              <app-agent-readiness />
-            </div>
+          } @else if (showNoProjects()) {
+            <app-list-view-empty data-testid="no-projects-empty">
+              <ng-icon empty-icon name="phosphorFolder" size="22" aria-hidden="true" />
+              <span empty-title i18n>No Projects yet</span>
+              <p empty-description class="text-muted-foreground text-sm" i18n>
+                Add a Project folder to start a Session with your Agents.
+              </p>
+              <button
+                hlmBtn
+                type="button"
+                size="sm"
+                data-testid="empty-add-project"
+                (click)="addProject()"
+                i18n
+              >
+                Add Project
+              </button>
+            </app-list-view-empty>
           } @else {
             <div class="min-h-0 flex-1 overflow-y-auto p-6 [scrollbar-gutter:stable]">
               <router-outlet />
@@ -317,10 +339,15 @@ export class Shell {
   protected readonly browserView = inject(BROWSER_PANE_VIEW);
   protected readonly flowView = inject(FLOW_PANE_VIEW);
   private readonly projects = inject(ProjectsState);
-  protected readonly showAgentReadiness = computed(() => {
+  protected readonly showNoProjects = computed(() => {
     const state = this.projects.state();
     return state.status === 'loaded' && this.projects.ordered().length === 0;
   });
+
+  protected async addProject(): Promise<void> {
+    const project = await this.projects.add();
+    if (project !== null) this.tabs.switchProject(project.id);
+  }
   private readonly sessionsState = inject(SessionsState);
   private readonly devices = inject(RemoteDevices);
   private readonly keymap = inject(Keymap);

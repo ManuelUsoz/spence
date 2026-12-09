@@ -2090,10 +2090,10 @@
         <target> Ubicar… </target>
       </trans-unit>
       <trans-unit id="8416773899008939096" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> process (<x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION_1" equiv-text="{{
+        <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> process (<x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-[11.5px]&quot;&gt;"/><x id="INTERPOLATION_1" equiv-text="{{
                   unconfirmed.pid
                 }}"/><x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code
-                &gt;"/>) exit is still unconfirmed (<x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-xs&quot;&gt;"/><x id="INTERPOLATION_2" equiv-text="{{
+                &gt;"/>) exit is still unconfirmed (<x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code class=&quot;font-mono text-[11.5px]&quot;&gt;"/><x id="INTERPOLATION_2" equiv-text="{{
                   unconfirmed.state
                 }}"/><x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code
                 &gt;"/>). Waiting for the OS to confirm exit before continuing. </source>
@@ -2101,7 +2101,7 @@
       </trans-unit>
       <trans-unit id="924146079213140775" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> process exit is still unconfirmed (<x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code
-                  class=&quot;font-mono text-xs&quot;
+                  class=&quot;font-mono text-[11.5px]&quot;
                   &gt;"/><x id="INTERPOLATION_1" equiv-text="{{ unconfirmed.state }}"/><x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code
                 &gt;"/>). Waiting for the OS to confirm exit before continuing. </source>
         <target> La salida del proceso de <x id="INTERPOLATION"/> aún no está confirmada (<x id="START_TAG_CODE"/><x id="INTERPOLATION_1"/><x id="CLOSE_TAG_CODE"/>). Esperando a que el sistema confirme la salida antes de continuar. </target>
@@ -3094,14 +3094,6 @@
         <source> Drop images to attach </source>
         <target> Suelta im�genes para adjuntarlas </target>
       </trans-unit>
-      <trans-unit id="6986448361649169088" datatype="html">
-        <source> This Session’s Worktree is missing. Start a new Session on another checkout to continue. </source>
-        <target state="translated"> El Worktree de esta Sesión ya no está disponible. Inicia una nueva Sesión desde otro checkout para continuar. </target>
-      </trans-unit>
-      <trans-unit id="1597860891767668088" datatype="html">
-        <source> New Session </source>
-        <target> Nueva Sesión </target>
-      </trans-unit>
       <trans-unit id="7270319413929384317" datatype="html">
         <source> Context is <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>% full. </source>
         <target state="translated"> El contexto está al <x id="INTERPOLATION" equiv-text="{{ nudge.percent }}"/>%. </target>
@@ -3117,6 +3109,14 @@
       <trans-unit id="9142944116202311057" datatype="html">
         <source>Dismiss context nudge</source>
         <target state="translated">Descartar aviso de contexto</target>
+      </trans-unit>
+      <trans-unit id="6986448361649169088" datatype="html">
+        <source> This Session’s Worktree is missing. Start a new Session on another checkout to continue. </source>
+        <target state="translated"> El Worktree de esta Sesión ya no está disponible. Inicia una nueva Sesión desde otro checkout para continuar. </target>
+      </trans-unit>
+      <trans-unit id="1597860891767668088" datatype="html">
+        <source> New Session </source>
+        <target> Nueva Sesión </target>
       </trans-unit>
       <trans-unit id="2541415021616555960" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> queued </source>
@@ -3742,38 +3742,6 @@
         <source>Open log</source>
         <target>Abrir registro</target>
       </trans-unit>
-      <trans-unit id="2812839014192924820" datatype="html">
-        <source>Agent readiness</source>
-        <target>Preparación de Agentes</target>
-      </trans-unit>
-      <trans-unit id="4753079877457987208" datatype="html">
-        <source> Add a Project and start a Session to verify Agent sign-in. </source>
-        <target> Añade un Proyecto e inicia una Sesión para verificar el inicio de sesión del Agente. </target>
-      </trans-unit>
-      <trans-unit id="1891895365971838714" datatype="html">
-        <source>Checking installed Agents…</source>
-        <target>Comprobando los Agentes instalados…</target>
-      </trans-unit>
-      <trans-unit id="3741446438051294641" datatype="html">
-        <source>Installed · Sign-in unchecked</source>
-        <target>Instalado · Inicio de sesión sin verificar</target>
-      </trans-unit>
-      <trans-unit id="3051991385923492490" datatype="html">
-        <source>Not installed</source>
-        <target>No instalado</target>
-      </trans-unit>
-      <trans-unit id="1054186996583993014" datatype="html">
-        <source>Could not check installed Agents.</source>
-        <target>No se pudieron comprobar los Agentes instalados.</target>
-      </trans-unit>
-      <trans-unit id="2512673725740608725" datatype="html">
-        <source> Open Settings </source>
-        <target> Abrir configuración </target>
-      </trans-unit>
-      <trans-unit id="8867069313808709910" datatype="html">
-        <source> Check again </source>
-        <target> Volver a comprobar </target>
-      </trans-unit>
       <trans-unit id="9001216289639080925" datatype="html">
         <source>Waiting</source>
         <target>Esperando</target>
@@ -3964,6 +3932,10 @@
       <trans-unit id="7625062343728284685" datatype="html">
         <source> Set up issue tracker </source>
         <target state="translated"> Configurar gestor de incidencias </target>
+      </trans-unit>
+      <trans-unit id="2512673725740608725" datatype="html">
+        <source> Open Settings </source>
+        <target> Abrir configuración </target>
       </trans-unit>
       <trans-unit id="7140677495418965586" datatype="html">
         <source>The selected tracker scope is no longer available.</source>
@@ -4755,6 +4727,10 @@
       <trans-unit id="4894835484717268716" datatype="html">
         <source>Installed</source>
         <target>Instalado</target>
+      </trans-unit>
+      <trans-unit id="3051991385923492490" datatype="html">
+        <source>Not installed</source>
+        <target>No instalado</target>
       </trans-unit>
       <trans-unit id="6013345175862135505" datatype="html">
         <source> Configure </source>
@@ -5803,6 +5779,18 @@
       <trans-unit id="6705229159343794357" datatype="html">
         <source>Select a Project to view Issues.</source>
         <target state="translated">Selecciona un proyecto para ver sus incidencias.</target>
+      </trans-unit>
+      <trans-unit id="4974293160385705899" datatype="html">
+        <source>No Projects yet</source>
+        <target state="translated">Todavía no hay Proyectos</target>
+      </trans-unit>
+      <trans-unit id="1023963964644501961" datatype="html">
+        <source> Add a Project folder to start a Session with your Agents. </source>
+        <target state="translated"> Agrega una carpeta de Proyecto para iniciar una Sesión con tus Agentes. </target>
+      </trans-unit>
+      <trans-unit id="2983140885633547322" datatype="html">
+        <source> Add Project </source>
+        <target state="translated"> Agregar Proyecto </target>
       </trans-unit>
       <trans-unit id="7214084903273959260" datatype="html">
         <source>Project Tabs</source>

@@ -1232,44 +1232,6 @@ function greetingFor(hour: number): string {
             (startEmptyContext)="onStartEmptyContext()"
           />
         }
-        @if (
-          worktreeMissing() &&
-          projectId() !== null &&
-          (!projectFolderMissing() || replacementAvailable())
-        ) {
-          <div
-            class="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
-            data-testid="missing-worktree-recovery"
-            role="status"
-          >
-            <p i18n>
-              This Session’s Worktree is missing. Start a new Session on another checkout to
-              continue.
-            </p>
-            <button
-              hlmBtn
-              type="button"
-              variant="outline"
-              size="sm"
-              (click)="startReplacementSession()"
-              i18n
-            >
-              New Session
-            </button>
-          </div>
-        } @else {
-          <app-agent-bar
-            [live]="live()"
-            [folderMissing]="folderMissing()"
-            [loggingIn]="loggingIn()"
-            (retry)="onRetryAgent()"
-            (openLog)="onOpenAgentLog()"
-            (login)="onLoginAgent()"
-            (cancelLogin)="onCancelLogin()"
-            (installed)="onRetryAgent()"
-            (locate)="onLocateProject()"
-          />
-        }
         @if (liveDiffOpen() && liveDiffWork(); as diffWork) {
           <app-live-diff-panel
             [work]="diffWork"
@@ -1342,6 +1304,44 @@ function greetingFor(hour: number): string {
           (dragleave)="onDragLeave()"
           (drop)="onDrop($event)"
         >
+          @if (
+            worktreeMissing() &&
+            projectId() !== null &&
+            (!projectFolderMissing() || replacementAvailable())
+          ) {
+            <div
+              class="text-muted-foreground flex min-h-9 flex-wrap items-center justify-between gap-2 py-1.5 ps-3.5 pe-2 text-xs"
+              data-testid="missing-worktree-recovery"
+              role="status"
+            >
+              <p i18n>
+                This Session’s Worktree is missing. Start a new Session on another checkout to
+                continue.
+              </p>
+              <button
+                hlmBtn
+                type="button"
+                variant="outline"
+                size="xs"
+                (click)="startReplacementSession()"
+                i18n
+              >
+                New Session
+              </button>
+            </div>
+          } @else {
+            <app-agent-bar
+              [live]="live()"
+              [folderMissing]="folderMissing()"
+              [loggingIn]="loggingIn()"
+              (retry)="onRetryAgent()"
+              (openLog)="onOpenAgentLog()"
+              (login)="onLoginAgent()"
+              (cancelLogin)="onCancelLogin()"
+              (installed)="onRetryAgent()"
+              (locate)="onLocateProject()"
+            />
+          }
           <div
             class="bg-card/85 border-border relative flex flex-col gap-2 rounded-[20px] border p-3 shadow-sm backdrop-blur-md"
             data-testid="composer-card"

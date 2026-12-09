@@ -42,6 +42,7 @@ const isTickable = (file: ChangedFile): boolean => file.status !== 'Conflicted';
         aria-label="More: discard selected, discard all"
         i18n-aria-label
         [hlmDropdownMenuTrigger]="moreMenu"
+        align="end"
       >
         <app-icon name="more" />
       </button>
