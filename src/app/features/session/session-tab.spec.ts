@@ -60,6 +60,7 @@ const mount = (
         'Session.getStep': () => Effect.die('Session.getStep unused'),
         'Session.archive': () => Effect.die('not served'),
         'Session.unarchive': () => Effect.die('not served'),
+      'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.die('not served'),
         'Session.delete': () => Effect.die('not served'),
         'Session.events': ({ sessionId }) => events(sessionId),

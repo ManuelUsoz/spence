@@ -451,6 +451,7 @@ const displayTitle = (
                 (menuOpen)="openSession($event.id)"
                 (menuOpenInNewTab)="openSession($event.id)"
                 (menuOpenInSplit)="openSessionInSplit($event.id)"
+                (menuTogglePin)="togglePinFromRow($event)"
                 (menuArchive)="archiveFromRow($event)"
                 (menuUnarchive)="unarchiveFromRow($event)"
                 (menuDelete)="deleteFromRow($event)"
@@ -844,7 +845,7 @@ export class AppSidebar {
     return loaded === undefined ? null : loaded;
   });
 
-  /** Needs you first (except Status mode, which puts Blocked -> Error at top), then capped rest grouped by active mode. */
+  /** Needs you first, then Pinned (or Blocked -> Error -> Pinned in Status mode), then capped rest grouped by active mode. */
   private readonly layout = computed(() => {
     const project = this.current();
     if (project === null) return { groups: [], hiddenCount: 0 };
@@ -857,16 +858,25 @@ export class AppSidebar {
       const capped = capSessions(rows, {
         cap: SESSION_CAP,
         expanded,
-        isPinned: (row) => isAttentionStatus(row.status) || row.active || row.status === 'working',
+        isPinned: (row) =>
+          isAttentionStatus(row.status) ||
+          row.pinned === true ||
+          row.active ||
+          row.status === 'working',
       });
       return {
-        groups: groupByStatus(capped.visible, (row) => row.status),
+        groups: groupByStatus(
+          capped.visible,
+          (row) => row.status,
+          (row) => row.pinned === true,
+        ),
         hiddenCount: capped.hiddenCount,
       };
     }
 
     const needsYou = rows.filter((row) => isAttentionStatus(row.status));
-    const rest = rows.filter((row) => !isAttentionStatus(row.status));
+    const pinned = rows.filter((row) => !isAttentionStatus(row.status) && row.pinned === true);
+    const rest = rows.filter((row) => !isAttentionStatus(row.status) && row.pinned !== true);
     const capped = capSessions(rest, {
       cap: SESSION_CAP,
       expanded,
@@ -897,10 +907,13 @@ export class AppSidebar {
       }
     })();
     return {
-      groups:
-        needsYou.length === 0
-          ? bodyGroups
-          : [{ key: 'needs-you', label: $localize`Needs you`, items: needsYou }, ...bodyGroups],
+      groups: [
+        ...(needsYou.length > 0
+          ? [{ key: 'needs-you', label: $localize`Needs you`, items: needsYou }]
+          : []),
+        ...(pinned.length > 0 ? [{ key: 'pinned', label: $localize`Pinned`, items: pinned }] : []),
+        ...bodyGroups,
+      ],
       hiddenCount: capped.hiddenCount,
     };
   });
@@ -980,6 +993,7 @@ export class AppSidebar {
         ...(hasDraft ? { hasDraft: true } : {}),
         selected: selected.has(session.id),
         archived: isArchived,
+        ...(session.pinned === true && !isArchived ? { pinned: true } : {}),
         canOpenInSplit: canSplitActive || this.tabs.isOpen(session.id),
         at: session.lastActivityAt,
         workers,
@@ -1159,6 +1173,10 @@ export class AppSidebar {
       const [start, end] = a <= b ? [a, b] : [b, a];
       this.selected.set(new Set(visible.slice(start, end + 1)));
     }
+  }
+
+  protected togglePinFromRow(row: SessionRow): void {
+    void this.sessionsState.setPinned(row.id, row.pinned !== true, row.title);
   }
 
   protected archiveFromDelete(row: SessionRow): void {

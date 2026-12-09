@@ -140,6 +140,11 @@ const renameSession = Effect.fnUntraced(function* (sessionId: SessionId, title: 
   yield* api['Session.rename']({ sessionId, title });
 });
 
+const setPinnedSession = Effect.fnUntraced(function* (sessionId: SessionId, pinned: boolean) {
+  const api = yield* DesktopApi;
+  yield* api['Session.setPinned']({ sessionId, pinned });
+});
+
 /** Shared Session archive/unarchive/delete/remove-project actions and confirmation state. */
 @Injectable({ providedIn: 'root' })
 export class SessionsState {
@@ -405,6 +410,22 @@ export class SessionsState {
     if (ids.length === 0) return [];
     const exit = await this.runtime.run(collectRunningIds(ids, this.route));
     return Exit.isSuccess(exit) ? exit.value : [];
+  }
+
+  async setPinned(sessionId: SessionId, pinned: boolean, title: string): Promise<boolean> {
+    const exit = await this.runtime.run(
+      setPinnedSession(sessionId, pinned).pipe(this.route(sessionId)),
+    );
+    if (Exit.isSuccess(exit)) {
+      this._version.update((v) => v + 1);
+      return true;
+    }
+    toast.error(
+      pinned
+        ? $localize`Could not pin "${title}:title:".`
+        : $localize`Could not unpin "${title}:title:".`,
+    );
+    return false;
   }
 
   private async runBatch<T>(

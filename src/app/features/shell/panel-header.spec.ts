@@ -163,6 +163,7 @@ const makeDesktop = (options?: {
           Effect.sync(() => {
             options?.unarchived?.push(sessionId);
           }),
+        'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(0),
         'Session.delete': ({ sessionId }) =>
           Effect.sync(() => {

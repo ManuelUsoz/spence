@@ -947,6 +947,8 @@ export const SessionSummary = Schema.Struct({
   workflow: Schema.optionalKey(Schema.Literals(['coordinate', 'divide-and-conquer'])),
   /** True when the Session has an unsent Composer draft persisted for it. */
   hasDraft: Schema.optionalKey(Schema.Boolean),
+  /** True when the Session is pinned to the top Pinned section of the sidebar. */
+  pinned: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: 'SessionSummary' });
 export type SessionSummary = typeof SessionSummary.Type;
 
@@ -1326,6 +1328,11 @@ export const SessionsRpcs = RpcGroup.make(
   }),
   Rpc.make('Session.rename', {
     payload: { sessionId: SessionId, title: Schema.String },
+    error: SessionError,
+  }),
+  /** Pins or unpins a persisted non-archived Session. */
+  Rpc.make('Session.setPinned', {
+    payload: { sessionId: SessionId, pinned: Schema.Boolean },
     error: SessionError,
   }),
   Rpc.make('Session.retryAgent', {
