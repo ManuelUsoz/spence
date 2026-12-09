@@ -198,6 +198,7 @@ import {
   imageHeaderSize,
   imageParts,
   readCandidate,
+  formatImageLimitBytes,
   type Attached,
   type Candidate,
   type Refusal,
@@ -1658,6 +1659,16 @@ function greetingFor(hour: number): string {
             @if (imagesBlocked()) {
               <p class="text-destructive text-xs" data-testid="images-blocked" i18n>
                 {{ agentName() }} can't take images. Remove them to send.
+              </p>
+            }
+            @if (imageLimitsSummary(); as summary) {
+              <p
+                class="text-xs tabular-nums"
+                [class.text-muted-foreground]="!summary.atCap"
+                [class.text-[var(--attention)]]="summary.atCap"
+                data-testid="composer-image-limits"
+              >
+                {{ summary.label }}
               </p>
             }
             @if (attachedPullRequests().length > 0) {
@@ -3289,6 +3300,18 @@ export class SessionView implements OnInit {
       live.agentStatus === 'ready' &&
       !live.canAttachImages
     );
+  });
+  protected readonly imageLimitsSummary = computed(() => {
+    if (this.attachDisabled()) return null;
+    const limits = this.live()?.imageLimits;
+    if (limits === undefined) return null;
+    const count = this.images().length;
+    const maxSize = formatImageLimitBytes(limits.maxBase64Bytes);
+    const maxDim = limits.maxDimensionPx;
+    return {
+      label: $localize`${count}/${limits.maxPerMessage} images · max ${maxSize} base64 · ${maxDim} px`,
+      atCap: count >= limits.maxPerMessage,
+    };
   });
   protected readonly memoryLost = computed(() => this.live()?.memoryLost === true);
   protected readonly queue = computed(() => this.live()?.queue ?? []);
