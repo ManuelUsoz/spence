@@ -65,6 +65,7 @@ import {
   type ContextCleared,
   type ContextUsage,
   type ContextUsageReading,
+  type TurnContextUsage,
   type HandoffAttempt,
   HandoffAttemptId,
   type HandoffCompatibility,
@@ -567,7 +568,57 @@ interface LiveSession {
   turnStartCostBaselineKnown: boolean;
   /** True once a `usage_update` with a valid cost arrived during the active Turn. */
   turnSawCostUpdate: boolean;
+  /** Fresh Context usage snapshot when the active Turn started, scoped to its ACP session and Model. */
+  turnStartContext:
+    | {
+        readonly reading: ContextUsageReading;
+        readonly scopeId: string;
+        readonly model: string | undefined;
+      }
+    | undefined;
+  /** Last fresh Context usage snapshot reported during the active Turn. */
+  turnLastContext:
+    | {
+        readonly reading: ContextUsageReading;
+        readonly scopeId: string;
+        readonly model: string | undefined;
+      }
+    | undefined;
+  /** True when Compaction or a Model/context change invalidated Context usage comparability during the Turn. */
+  turnContextInvalidated: boolean;
 }
+
+const freshReadingOf = (usage: ContextUsage | undefined): ContextUsageReading | undefined => {
+  if (usage === undefined) return undefined;
+  switch (usage._tag) {
+    case 'reported':
+      return { used: usage.used, capacity: usage.capacity };
+    case 'countOnly':
+      return { used: usage.used };
+    case 'unavailable':
+    case 'historical':
+    case 'waiting':
+      return undefined;
+  }
+};
+
+const deriveTurnContextUsage = (session: LiveSession): TurnContextUsage | undefined => {
+  if (session.turnContextInvalidated) return undefined;
+  const before = session.turnStartContext;
+  const after = session.turnLastContext;
+  const currentScopeId = session.acp?.sessionId;
+  if (
+    before === undefined ||
+    after === undefined ||
+    currentScopeId === undefined ||
+    before.scopeId !== currentScopeId ||
+    after.scopeId !== currentScopeId ||
+    before.model !== after.model
+  ) {
+    return undefined;
+  }
+  return { before: before.reading, after: after.reading };
+};
 
 const deriveTurnCost = (session: LiveSession): TurnCost | undefined => {
   if (!session.turnSawCostUpdate) return undefined;
@@ -1174,6 +1225,9 @@ export const layerSessions = Layer.effect(
         turnStartCost: undefined,
         turnStartCostBaselineKnown: false,
         turnSawCostUpdate: false,
+        turnStartContext: undefined,
+        turnLastContext: undefined,
+        turnContextInvalidated: false,
       };
       yield* browserService.setSessionDevice(meta.id, meta.deviceId);
       return session;
@@ -1754,6 +1808,18 @@ export const layerSessions = Layer.effect(
       session.turnStartCost = session.lastReportedCost;
       session.turnStartCostBaselineKnown = session.costBaselineKnown;
       session.turnSawCostUpdate = false;
+      const startReading = freshReadingOf(session.state.contextUsage);
+      const startScopeId = session.acp?.sessionId;
+      session.turnStartContext =
+        startReading !== undefined && startScopeId !== undefined
+          ? {
+              reading: startReading,
+              scopeId: startScopeId,
+              model: optionsOf(session).model?.value,
+            }
+          : undefined;
+      session.turnLastContext = undefined;
+      session.turnContextInvalidated = false;
       const fold = openTurn(turnId, cwd);
       session.running = fold;
       return fold;
@@ -2044,6 +2110,10 @@ export const layerSessions = Layer.effect(
         ),
       );
       // Steps the Agent left unfinished (it was stopped, or went away) end with their Turn.
+      const turnContextUsage = deriveTurnContextUsage(session);
+      session.turnStartContext = undefined;
+      session.turnLastContext = undefined;
+      session.turnContextInvalidated = false;
       const now = yield* Clock.currentTimeMillis;
       yield* append(session, [
         ...cancelSteps(running, now),
@@ -2053,6 +2123,7 @@ export const layerSessions = Layer.effect(
           outcome,
           ...(actualModel === undefined ? {} : { actualModel }),
           ...(usage === undefined ? {} : { usage }),
+          ...(turnContextUsage === undefined ? {} : { contextUsage: turnContextUsage }),
         },
       ]);
       yield* store.flush(session.meta.id).pipe(Effect.orDie);
@@ -2264,6 +2335,16 @@ export const layerSessions = Layer.effect(
             const mapped = toContextUsage(event.update);
             if (mapped === undefined) return;
             session.compactionReported = true;
+            if (session.running !== undefined && !session.turnContextInvalidated) {
+              const reading = freshReadingOf(mapped);
+              if (reading !== undefined && scopeId !== undefined) {
+                session.turnLastContext = {
+                  reading,
+                  scopeId,
+                  model: optionsOf(session).model?.value,
+                };
+              }
+            }
             yield* store
               .updateMeta(session.meta.id, (meta) => withSavedContextUsage(meta, readingOf(mapped)))
               .pipe(Effect.orDie);
@@ -2275,6 +2356,10 @@ export const layerSessions = Layer.effect(
             const locale = yield* currentLocale;
             const { options, modelsLimitation } = foldedOptions(session, locale);
             if (previousModel !== undefined && options.model?.value !== previousModel) {
+              if (session.running !== undefined) {
+                session.turnContextInvalidated = true;
+                session.turnLastContext = undefined;
+              }
               yield* store
                 .updateMeta(session.meta.id, (meta) => withSavedContextUsage(meta, undefined))
                 .pipe(Effect.orDie);
@@ -2308,6 +2393,8 @@ export const layerSessions = Layer.effect(
               yield* applyCompactionContextUsage(event.update.status);
             }
             if (session.running !== undefined) {
+              session.turnContextInvalidated = true;
+              session.turnLastContext = undefined;
               const now = yield* Clock.currentTimeMillis;
               const [fold, items] = foldUpdate(session.running, event.update, randomUUID, now);
               session.running = fold;
@@ -2500,6 +2587,9 @@ export const layerSessions = Layer.effect(
       session.turnStartCost = undefined;
       session.turnStartCostBaselineKnown = false;
       session.turnSawCostUpdate = false;
+      session.turnStartContext = undefined;
+      session.turnLastContext = undefined;
+      session.turnContextInvalidated = true;
       session.terminalBuffers.clear();
       const binding = delegationBindings.get(session.meta.id);
       if (binding?.acp === acp) {
@@ -2663,6 +2753,9 @@ export const layerSessions = Layer.effect(
       session.lastReportedCost = undefined;
       session.turnStartCost = undefined;
       session.turnSawCostUpdate = false;
+      session.turnStartContext = undefined;
+      session.turnLastContext = undefined;
+      session.turnContextInvalidated = true;
       // A fresh ACP session starts at cumulative cost 0; a resumed session has an unknown prior baseline
       // until an explicit `usage_update` with cost brackets a Turn.
       session.costBaselineKnown = !session.prompted || reason !== undefined;

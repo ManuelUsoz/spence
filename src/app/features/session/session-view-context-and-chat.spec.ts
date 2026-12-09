@@ -919,4 +919,118 @@ describe('SessionView context management & chat polish', () => {
     const details = fixture.nativeElement.querySelectorAll('[data-testid="receipt-usage-detail"]');
     expect(details[0]?.textContent?.trim()).toBe('0 in · 0 out · 0 cached · $0.00');
   });
+
+  it('shows comparable Context usage readings labelled Before Turn and Last reported during Turn in the Receipt and omits when absent', async () => {
+    const turn1 = TurnId.make('t-ctx-1');
+    const turn2 = TurnId.make('t-ctx-2');
+    const turn3 = TurnId.make('t-ctx-3');
+    const t0 = Timestamp.make(1_700_000_000_000);
+    const t5 = Timestamp.make(t0 + 5_000);
+    const t10 = Timestamp.make(t0 + 10_000);
+    const t15 = Timestamp.make(t0 + 15_000);
+
+    const fixture = mount({
+      events: [
+        // Turn 1: comparable readings with capacity
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 1,
+            at: t0,
+            item: { _tag: 'TurnStarted', turnId: turn1, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 2,
+            at: t5,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn1,
+              outcome: { _tag: 'done' },
+              contextUsage: {
+                before: { used: 10_000, capacity: 200_000 },
+                after: { used: 18_000, capacity: 200_000 },
+              },
+            },
+          },
+        },
+        // Turn 2: count-only comparable readings (no capacity)
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 3,
+            at: t5,
+            item: { _tag: 'TurnStarted', turnId: turn2, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 4,
+            at: t10,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn2,
+              outcome: { _tag: 'done' },
+              contextUsage: {
+                before: { used: 12_500 },
+                after: { used: 15_000 },
+              },
+            },
+          },
+        },
+        // Turn 3: legacy / omitted contextUsage
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 5,
+            at: t10,
+            item: { _tag: 'TurnStarted', turnId: turn3, permissionMode: 'auto' },
+          },
+        },
+        {
+          _tag: 'Transcript',
+          event: {
+            seq: 6,
+            at: t15,
+            item: {
+              _tag: 'TurnEnded',
+              turnId: turn3,
+              outcome: { _tag: 'done' },
+            },
+          },
+        },
+      ],
+    });
+    await flush(fixture);
+
+    const summaries = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('[data-testid="receipt-summary"]'),
+    );
+    expect(summaries).toHaveLength(3);
+
+    // Expand all three receipts
+    for (const btn of summaries) btn.click();
+    fixture.detectChanges();
+
+    const contextRows = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('[data-testid="receipt-context-usage"]'),
+    );
+    // Only Turn 1 and Turn 2 have comparable readings; Turn 3 omits it.
+    expect(contextRows).toHaveLength(2);
+
+    const row1 = contextRows[0]?.textContent ?? '';
+    expect(row1).toContain('Before Turn');
+    expect(row1).toContain('10.0k / 200.0k (5%)');
+    expect(row1).toContain('Last reported during Turn');
+    expect(row1).toContain('18.0k / 200.0k (9%)');
+
+    const row2 = contextRows[1]?.textContent ?? '';
+    expect(row2).toContain('Before Turn');
+    expect(row2).toContain('12.5k tok');
+    expect(row2).toContain('Last reported during Turn');
+    expect(row2).toContain('15.0k tok');
+  });
 });

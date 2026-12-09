@@ -1325,13 +1325,64 @@ const timer = setInterval(() => {
       }
       if (text.startsWith('turn-usage:')) {
         const spec = JSON.parse(text.slice('turn-usage:'.length));
-        if (spec.cost !== undefined || spec.used !== undefined) {
+        if (spec.compaction) {
+          await client.notify(
+            'session/update',
+            update(sessionId, {
+              sessionUpdate: 'compaction_update',
+              compactionId: 'compact-mid-turn',
+              status: 'in_progress',
+            }),
+          );
+          await client.notify(
+            'session/update',
+            update(sessionId, {
+              sessionUpdate: 'compaction_update',
+              compactionId: 'compact-mid-turn',
+              status: 'completed',
+            }),
+          );
+        }
+        if (typeof spec.modelChange === 'string') {
+          await client.notify(
+            'session/update',
+            update(sessionId, {
+              sessionUpdate: 'config_option_update',
+              configOptions: [
+                {
+                  id: 'model',
+                  name: 'Model',
+                  type: 'select',
+                  category: 'model',
+                  currentValue: spec.modelChange,
+                  options: [
+                    { value: 'model-a', name: 'Model A' },
+                    { value: 'model-b', name: 'Model B' },
+                  ],
+                },
+              ],
+            }),
+          );
+        }
+        if (Array.isArray(spec.usageUpdates)) {
+          for (const u of spec.usageUpdates) {
+            await client.notify(
+              'session/update',
+              update(sessionId, {
+                sessionUpdate: 'usage_update',
+                used: u.used,
+                ...(u.size === undefined ? {} : { size: u.size }),
+                ...(u.cost === undefined ? {} : { cost: u.cost }),
+              }),
+            );
+          }
+        } else if (spec.cost !== undefined || spec.used !== undefined) {
           await client.notify(
             'session/update',
             update(sessionId, {
               sessionUpdate: 'usage_update',
               used: spec.used ?? 1000,
-              size: spec.size ?? 200_000,
+              ...(spec.size === null ? {} : { size: spec.size ?? 200_000 }),
               ...(spec.cost === undefined ? {} : { cost: spec.cost }),
             }),
           );
