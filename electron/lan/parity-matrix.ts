@@ -543,6 +543,39 @@ const executionSettings: ParityCase = Effect.fnUntraced(function* (side) {
   return { outcome: { before, after } };
 });
 
+const customGroups: ParityCase = Effect.fnUntraced(function* (side) {
+  const { projectId, sessionId } = yield* newSession(side);
+  yield* prompt(side, sessionId, (script) => script.reply('grouped'));
+  yield* transcript(side, sessionId, 1);
+  const created = yield* side.call((api) =>
+    api['Projects.createCustomGroup']({ id: projectId, name: 'Workstream' }),
+  );
+  const renamed = yield* side.call((api) =>
+    api['Projects.renameCustomGroup']({
+      id: projectId,
+      groupId: created.group.id,
+      name: 'Renamed',
+    }),
+  );
+  yield* side.call((api) =>
+    api['Session.moveToGroup']({ sessionIds: [sessionId], customGroupId: created.group.id }),
+  );
+  const assigned = yield* side.call((api) => api['Session.list']({ projectId }));
+  const afterDelete = yield* side.call((api) =>
+    api['Projects.deleteCustomGroup']({ id: projectId, groupId: created.group.id }),
+  );
+  const unassigned = yield* side.call((api) => api['Session.list']({ projectId }));
+  return {
+    outcome: {
+      createdName: created.group.name,
+      renamedNames: renamed.settings.customGroups?.map((g) => g.name) ?? [],
+      assigned: assigned.some((s) => s.id === sessionId && s.customGroupId === created.group.id),
+      remainingGroups: afterDelete.settings.customGroups?.length ?? 0,
+      unassigned: unassigned.some((s) => s.id === sessionId && s.customGroupId === undefined),
+    },
+  };
+});
+
 const agentsSetup: ParityCase = Effect.fnUntraced(function* (side) {
   const listed = yield* side.call((api) => api['Agents.list']());
   const rescanned = yield* side.call((api) => api['Agents.rescan']());
@@ -1059,6 +1092,18 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     ),
     parity: { _tag: 'Same' },
     case: projects,
+  },
+  {
+    id: 'custom-groups',
+    title: 'create, rename, delete Custom groups and move Sessions',
+    covers: rpc(
+      'Projects.createCustomGroup',
+      'Projects.renameCustomGroup',
+      'Projects.deleteCustomGroup',
+      'Session.moveToGroup',
+    ),
+    parity: { _tag: 'Same' },
+    case: customGroups,
   },
   {
     id: 'native-picker',

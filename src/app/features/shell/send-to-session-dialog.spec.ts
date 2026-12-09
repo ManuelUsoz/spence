@@ -114,6 +114,9 @@ const layer = (served: Served) =>
         'Projects.addFolder': die,
         'Projects.locateFolder': die,
         'Projects.check': die,
+        'Projects.createCustomGroup': () => Effect.die('unused'),
+        'Projects.renameCustomGroup': () => Effect.die('unused'),
+        'Projects.deleteCustomGroup': () => Effect.die('unused'),
         'Projects.setSettings': die,
       }),
       SessionsRpcs.toLayer({
@@ -139,6 +142,7 @@ const layer = (served: Served) =>
         'Session.compact': die,
         'Session.startEmptyContext': die,
         'Session.archive': die,
+        'Session.moveToGroup': () => Effect.die('unused'),
         'Session.unarchive': die,
       'Session.setPinned': () => Effect.void,
         'Session.delete': die,

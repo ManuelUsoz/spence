@@ -85,6 +85,7 @@ const mount = (
     'Session.workersGraph': () => Stream.empty,
     'Session.getStep': () => Effect.die('Session.getStep unused'),
     'Session.archive': () => Effect.die('unused'),
+    'Session.moveToGroup': () => Effect.die('unused'),
     'Session.unarchive': () => Effect.die('unused'),
       'Session.setPinned': () => Effect.void,
     'Session.countWorkers': () => Effect.die('unused'),

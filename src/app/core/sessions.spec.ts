@@ -44,6 +44,7 @@ const handlers = SessionsRpcs.toLayer({
   'Session.workersGraph': () => Stream.empty,
   'Session.getStep': () => Effect.die('Session.getStep unused'),
   'Session.archive': () => Effect.die('not served in this spec'),
+  'Session.moveToGroup': () => Effect.die('unused'),
   'Session.unarchive': () => Effect.die('not served in this spec'),
       'Session.setPinned': () => Effect.void,
   'Session.countWorkers': () => Effect.die('not served in this spec'),

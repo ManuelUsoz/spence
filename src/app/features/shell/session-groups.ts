@@ -1,3 +1,4 @@
+import type { CustomGroup, CustomGroupId } from '../../../shared/projects/projects.rpc';
 import type {
   SessionStatus,
   SessionSummary,
@@ -5,7 +6,7 @@ import type {
 } from '../../../shared/sessions/sessions.rpc';
 import { titleOf } from '../../core/tabs';
 
-/** A labelled run of Sessions in the sidebar list (Needs you, Today, Earlier, or an unlabelled Flat run). */
+/** A labelled run of Sessions in the sidebar list (Needs you, Today, Earlier, Custom group, or an unlabelled Flat run). */
 export interface SessionGroup<T> {
   /** Stable identifier used for tracking and collapse persistence; falls back to `label`. */
   readonly key?: string;
@@ -14,6 +15,8 @@ export interface SessionGroup<T> {
   /** Optional muted marker appended to the header (e.g. `(missing)` for removed Worktrees). */
   readonly mutedSuffix?: string;
   readonly items: ReadonlyArray<T>;
+  /** Present when this group is a user-created per-Project Custom group. */
+  readonly customGroupId?: CustomGroupId;
 }
 
 /** Minimal Worktree metadata needed to label and order Worktree groups. */
@@ -48,6 +51,41 @@ export const groupTodayEarlier = <T>(
 /** Wraps items in a single unlabelled group for Flat mode (no section header). */
 export const groupFlat = <T>(items: ReadonlyArray<T>): ReadonlyArray<SessionGroup<T>> =>
   items.length > 0 ? [{ key: 'flat', label: '', items }] : [];
+
+/**
+ * Groups items into per-Project Custom groups in user-defined order (keeping empty Custom groups visible
+ * as drop targets), followed by `Ungrouped` at the bottom (hidden when empty).
+ */
+export const groupCustom = <T>(
+  items: ReadonlyArray<T>,
+  groups: ReadonlyArray<CustomGroup>,
+  groupIdOf: (item: T) => CustomGroupId | undefined,
+): ReadonlyArray<SessionGroup<T>> => {
+  const buckets = new Map<CustomGroupId, Array<T>>();
+  for (const group of groups) {
+    buckets.set(group.id, []);
+  }
+  const ungrouped: Array<T> = [];
+  for (const item of items) {
+    const id = groupIdOf(item);
+    const bucket = id === undefined ? undefined : buckets.get(id);
+    if (bucket !== undefined) {
+      bucket.push(item);
+    } else {
+      ungrouped.push(item);
+    }
+  }
+  const result: Array<SessionGroup<T>> = groups.map((group) => ({
+    key: `custom:${group.id}`,
+    label: group.name,
+    items: buckets.get(group.id) ?? [],
+    customGroupId: group.id,
+  }));
+  if (ungrouped.length > 0) {
+    result.push({ key: 'ungrouped', label: $localize`Ungrouped`, items: ungrouped });
+  }
+  return result;
+};
 
 /** Normalizes a filesystem path for cross-platform Worktree matching. */
 export const normalizeWorktreePath = (p: string): string =>

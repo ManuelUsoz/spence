@@ -16,8 +16,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorCheck, phosphorGearSix, phosphorRows } from '@ng-icons/phosphor-icons/regular';
+import {
+  phosphorCheck,
+  phosphorGearSix,
+  phosphorPlus,
+  phosphorRows,
+} from '@ng-icons/phosphor-icons/regular';
 import { HlmButtonImports } from '@ui/button';
+import { HlmDialogImports } from '@ui/dialog';
+import { HlmInput } from '@ui/input';
 import { HlmKbdImports } from '@ui/kbd';
 import { HlmPopoverImports } from '@ui/popover';
 import { HlmSeparator } from '@ui/separator';
@@ -26,7 +33,11 @@ import { toast } from '@ui/toast';
 import { HlmTooltipImports } from '@ui/tooltip';
 import { Effect, Schedule, Stream } from 'effect';
 import type { DeviceId } from '../../../shared/devices/devices.rpc';
-import type { ProjectId } from '../../../shared/projects/projects.rpc';
+import type {
+  CustomGroup,
+  CustomGroupId,
+  ProjectId,
+} from '../../../shared/projects/projects.rpc';
 import {
   isAttentionStatus,
   type LiveState,
@@ -55,6 +66,7 @@ import {
   groupByAgent,
   groupByStatus,
   groupByWorktree,
+  groupCustom,
   groupFlat,
   groupTodayEarlier,
   listed,
@@ -111,6 +123,37 @@ const setProjectSidebarGrouping = (
   device: DeviceId | undefined,
 ) =>
   DesktopApi.use((api) => api['Projects.setSettings']({ id, patch: { sidebarGrouping } })).pipe(
+    onDevice(device),
+  );
+
+const createProjectCustomGroup = (id: ProjectId, name: string, device: DeviceId | undefined) =>
+  DesktopApi.use((api) => api['Projects.createCustomGroup']({ id, name })).pipe(onDevice(device));
+
+const renameProjectCustomGroup = (
+  id: ProjectId,
+  groupId: CustomGroupId,
+  name: string,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.renameCustomGroup']({ id, groupId, name })).pipe(
+    onDevice(device),
+  );
+
+const deleteProjectCustomGroup = (
+  id: ProjectId,
+  groupId: CustomGroupId,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Projects.deleteCustomGroup']({ id, groupId })).pipe(
+    onDevice(device),
+  );
+
+const moveSessionsToGroup = (
+  sessionIds: ReadonlyArray<SessionId>,
+  customGroupId: CustomGroupId | null,
+  device: DeviceId | undefined,
+) =>
+  DesktopApi.use((api) => api['Session.moveToGroup']({ sessionIds, customGroupId })).pipe(
     onDevice(device),
   );
 
@@ -227,6 +270,8 @@ const displayTitle = (
   imports: [
     NgIcon,
     HlmButtonImports,
+    HlmDialogImports,
+    HlmInput,
     HlmPopoverImports,
     HlmSeparator,
     HlmSidebarImports,
@@ -234,7 +279,7 @@ const displayTitle = (
     HlmTooltipImports,
     SessionList,
   ],
-  providers: [provideIcons({ phosphorCheck, phosphorGearSix, phosphorRows })],
+  providers: [provideIcons({ phosphorCheck, phosphorGearSix, phosphorPlus, phosphorRows })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'peer' },
   template: `
@@ -357,6 +402,30 @@ const displayTitle = (
                     <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
                   }
                 </button>
+                <button
+                  type="button"
+                  class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                  data-testid="grouping-option-custom"
+                  [attr.aria-pressed]="activeGroupingMode() === 'custom'"
+                  (click)="setProjectGrouping('custom', ctx.close)"
+                >
+                  <span i18n>Custom</span>
+                  @if (activeGroupingMode() === 'custom') {
+                    <ng-icon name="phosphorCheck" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                  }
+                </button>
+                @if (activeGroupingMode() === 'custom') {
+                  <hlm-separator class="my-1" />
+                  <button
+                    type="button"
+                    class="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2"
+                    data-testid="grouping-new-group"
+                    (click)="openCreateGroupDialog(undefined, ctx.close)"
+                  >
+                    <ng-icon name="phosphorPlus" class="text-[length:--spacing(3.5)]" aria-hidden="true" />
+                    <span i18n>New group…</span>
+                  </button>
+                }
                 <hlm-separator class="my-1" />
                 <button
                   type="button"
@@ -432,12 +501,19 @@ const displayTitle = (
               <app-session-list
                 [groups]="groups()"
                 [collapsedGroups]="collapsedGroups()"
+                [customGroups]="customGroups()"
+                [showNewGroupButton]="activeGroupingMode() === 'custom'"
                 [hiddenCount]="hiddenCount()"
                 [archived]="archivedRows()"
                 [archivedOpen]="archivedOpen()"
                 [selectedCount]="selectedIds().size"
                 [selectedAllArchived]="selectedAllArchived()"
                 (toggleGroup)="toggleGroup($event)"
+                (createCustomGroup)="openCreateGroupDialog()"
+                (renameCustomGroup)="renameCustomGroup($event.groupId, $event.name)"
+                (deleteCustomGroup)="deleteCustomGroup($event)"
+                (menuMoveToGroup)="moveFromRow($event.row, $event.customGroupId)"
+                (menuCreateGroupAndMove)="createGroupAndMoveFromRow($event)"
                 (rowClick)="onRowClick($event)"
                 (workerOpen)="openSidebarWorker($event, project.id)"
                 (workerOpenInSplit)="openSidebarWorker($event, project.id, true)"
@@ -482,6 +558,57 @@ const displayTitle = (
         }
       </div>
     </hlm-sidebar>
+
+    <hlm-dialog
+      [state]="createGroupOpen() ? 'open' : 'closed'"
+      (stateChanged)="onCreateGroupStateChange($event)"
+    >
+      <hlm-dialog-content
+        *hlmDialogPortal="let ctx"
+        class="sm:max-w-[400px]"
+        data-testid="create-custom-group-dialog"
+      >
+        <hlm-dialog-header>
+          <h2 hlmDialogTitle class="font-display text-xl font-normal" i18n>New group</h2>
+          <p hlmDialogDescription i18n>Create a custom group for this Project.</p>
+        </hlm-dialog-header>
+        <form class="flex flex-col gap-4" (submit)="submitCreateGroup($event)">
+          <input
+            #createGroupInput
+            hlmInput
+            type="text"
+            data-testid="create-custom-group-input"
+            placeholder="Group name"
+            i18n-placeholder
+            aria-label="Group name"
+            i18n-aria-label
+            [value]="createGroupName()"
+            (input)="createGroupName.set($any($event.target).value)"
+          />
+          <hlm-dialog-footer>
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              data-testid="create-custom-group-cancel"
+              (click)="closeCreateGroupDialog()"
+              i18n
+            >
+              Cancel
+            </button>
+            <button
+              hlmBtn
+              type="submit"
+              data-testid="create-custom-group-submit"
+              [disabled]="createGroupName().trim().length === 0 || creatingGroup()"
+              i18n
+            >
+              Create
+            </button>
+          </hlm-dialog-footer>
+        </form>
+      </hlm-dialog-content>
+    </hlm-dialog>
 
     <ng-template #searchTip>
       <span class="inline-flex items-center gap-1.5">
@@ -646,9 +773,34 @@ export class AppSidebar {
     return { status: 'loaded', sessions: load.raw };
   });
 
+  protected readonly customGroups = computed(
+    (): ReadonlyArray<CustomGroup> => this.current()?.settings.customGroups ?? [],
+  );
+
+  protected readonly createGroupOpen = signal(false);
+  protected readonly createGroupName = signal('');
+  protected readonly creatingGroup = signal(false);
+  private readonly createGroupMoveIds = signal<ReadonlyArray<SessionId>>([]);
+  private readonly createGroupOpener = signal<HTMLElement | undefined>(undefined);
+  private readonly createGroupInput = viewChild<ElementRef<HTMLInputElement>>('createGroupInput');
+
   constructor() {
     this.destroyRef.onDestroy(() => this.aborts.abort());
     this.registerShortcuts();
+    effect((onCleanup) => {
+      if (!this.createGroupOpen()) return;
+      const opener = this.createGroupOpener();
+      const release = this.keymap.pushModal({
+        onEscape: () => this.closeCreateGroupDialog(),
+        ...(opener === undefined ? {} : { opener }),
+      });
+      onCleanup(release);
+    });
+    effect(() => {
+      if (!this.createGroupOpen()) return;
+      const input = this.createGroupInput()?.nativeElement;
+      if (input !== undefined) queueMicrotask(() => input.focus());
+    });
     let seen = false;
     effect(() => {
       this.sessionRevision();
@@ -813,6 +965,128 @@ export class AppSidebar {
     this.settingsState.show();
   }
 
+  protected openCreateGroupDialog(
+    moveSessionIds?: ReadonlyArray<SessionId>,
+    closePopover?: () => void,
+  ): void {
+    closePopover?.();
+    const active = this.document.activeElement;
+    this.createGroupOpener.set(active instanceof HTMLElement ? active : undefined);
+    this.createGroupMoveIds.set(moveSessionIds ?? []);
+    this.createGroupName.set('');
+    this.createGroupOpen.set(true);
+  }
+
+  protected closeCreateGroupDialog(): void {
+    this.createGroupOpen.set(false);
+    this.createGroupMoveIds.set([]);
+    this.createGroupName.set('');
+  }
+
+  protected onCreateGroupStateChange(next: string): void {
+    if (next === 'closed') this.closeCreateGroupDialog();
+  }
+
+  protected async submitCreateGroup(event: Event): Promise<void> {
+    event.preventDefault();
+    const project = this.current();
+    const trimmed = this.createGroupName().trim();
+    if (project === null || trimmed.length === 0 || this.creatingGroup()) return;
+    this.creatingGroup.set(true);
+    const moveIds = this.createGroupMoveIds();
+    const exit = await this.runtime.run(
+      createProjectCustomGroup(project.id, trimmed, project.device),
+    );
+    this.creatingGroup.set(false);
+    if (exit._tag !== 'Success') {
+      toast.error($localize`Could not create the Custom group.`);
+      return;
+    }
+    this.projects.changed(exit.value.project);
+    this.closeCreateGroupDialog();
+    if (moveIds.length > 0) {
+      await this.moveSessions(moveIds, exit.value.group.id, project);
+    }
+  }
+
+  protected async renameCustomGroup(groupId: CustomGroupId, name: string): Promise<void> {
+    const project = this.current();
+    if (project === null) return;
+    const exit = await this.runtime.run(
+      renameProjectCustomGroup(project.id, groupId, name, project.device),
+    );
+    if (exit._tag === 'Success') this.projects.changed(exit.value);
+    else toast.error($localize`Could not rename the Custom group.`);
+  }
+
+  protected async deleteCustomGroup(groupId: CustomGroupId): Promise<void> {
+    const project = this.current();
+    if (project === null) return;
+    const group = this.customGroups().find((g) => g.id === groupId);
+    if (group === undefined) return;
+    const load = this.sessions();
+    const affectedCount =
+      load.status === 'loaded'
+        ? load.sessions.filter((s) => s.customGroupId === groupId).length
+        : 0;
+    const execute = async (): Promise<void> => {
+      const exit = await this.runtime.run(
+        deleteProjectCustomGroup(project.id, groupId, project.device),
+      );
+      if (exit._tag === 'Success') {
+        this.projects.changed(exit.value);
+        await this.refreshProjects([project.id]);
+      } else {
+        toast.error($localize`Could not delete the Custom group.`);
+      }
+    };
+    if (affectedCount === 0) {
+      await execute();
+      return;
+    }
+    const active = this.document.activeElement;
+    const opener = active instanceof HTMLElement ? active : undefined;
+    this.sessionsState.requestConfirm({
+      title: $localize`Delete group “${group.name}:groupName:”?`,
+      description:
+        affectedCount === 1
+          ? $localize`1 Session will move to Ungrouped.`
+          : $localize`${affectedCount}:count: Sessions will move to Ungrouped.`,
+      confirmLabel: $localize`Delete`,
+      destructive: true,
+      ...(opener === undefined ? {} : { opener }),
+      onConfirm: execute,
+    });
+  }
+
+  protected async moveFromRow(row: SessionRow, customGroupId: CustomGroupId | null): Promise<void> {
+    const project = this.current();
+    if (project === null) return;
+    const ids = this.targetsForRow(row).map((target) => target.id);
+    await this.moveSessions(ids, customGroupId, project);
+  }
+
+  protected createGroupAndMoveFromRow(row: SessionRow): void {
+    const ids = this.targetsForRow(row).map((target) => target.id);
+    this.openCreateGroupDialog(ids);
+  }
+
+  private async moveSessions(
+    sessionIds: ReadonlyArray<SessionId>,
+    customGroupId: CustomGroupId | null,
+    project: DeviceProject,
+  ): Promise<void> {
+    if (sessionIds.length === 0) return;
+    const exit = await this.runtime.run(
+      moveSessionsToGroup(sessionIds, customGroupId, project.device),
+    );
+    if (exit._tag === 'Success') {
+      await this.refreshProjects([project.id]);
+    } else {
+      toast.error($localize`Could not move the Session to that group.`);
+    }
+  }
+
   private async loadGlobalSidebarGrouping(): Promise<void> {
     const exit = await this.runtime.run(getGlobalSidebarGrouping);
     if (exit._tag === 'Success') this.globalSidebarGrouping.set(exit.value);
@@ -901,8 +1175,9 @@ export class AppSidebar {
             this.currentWorktrees(),
             project.path,
           );
-        case 'time':
         case 'custom':
+          return groupCustom(capped.visible, this.customGroups(), (row) => row.customGroupId);
+        case 'time':
           return groupTodayEarlier(capped.visible, (row) => row.at, now);
       }
     })();
@@ -999,6 +1274,7 @@ export class AppSidebar {
         workers,
         workerActive,
         ...(session.workflow === undefined ? {} : { workflow: session.workflow }),
+        ...(session.customGroupId === undefined ? {} : { customGroupId: session.customGroupId }),
         status,
         ...(activity === undefined ? {} : { activity }),
         ...(blockedTarget === undefined ? {} : { blockedTarget }),

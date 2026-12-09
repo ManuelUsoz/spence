@@ -34,6 +34,12 @@ export const layerProjectsHandlersWith = ProjectsOnDeviceRpcs.toLayer({
   'Projects.check': ({ id }) => Projects.use((projects) => projects.check(id)),
   'Projects.setSettings': ({ id, patch }) =>
     Projects.use((projects) => projects.setSettings(id, patch)),
+  'Projects.createCustomGroup': ({ id, name }) =>
+    Projects.use((projects) => projects.createCustomGroup(id, name)),
+  'Projects.renameCustomGroup': ({ id, groupId, name }) =>
+    Projects.use((projects) => projects.renameCustomGroup(id, groupId, name)),
+  'Projects.deleteCustomGroup': ({ id, groupId }) =>
+    Projects.use((projects) => projects.deleteCustomGroup(id, groupId)),
 });
 
 export const layerProjectsHandlers = layerProjectsHandlersWith.pipe(

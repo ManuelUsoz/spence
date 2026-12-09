@@ -150,6 +150,9 @@ describe('SessionView PR attachments & @ picker', () => {
                 },
               },
             }),
+          'Projects.createCustomGroup': () => Effect.die('unused'),
+          'Projects.renameCustomGroup': () => Effect.die('unused'),
+          'Projects.deleteCustomGroup': () => Effect.die('unused'),
           'Projects.setSettings': () => Effect.die('unused'),
         }),
         LinksRpcs.toLayer({
@@ -188,6 +191,7 @@ describe('SessionView PR attachments & @ picker', () => {
           'Session.compact': () => Effect.void,
           'Session.startEmptyContext': () => Effect.void,
           'Session.archive': () => Effect.void,
+          'Session.moveToGroup': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.void,
       'Session.setPinned': () => Effect.void,
           'Session.countWorkers': () => Effect.succeed(0),
