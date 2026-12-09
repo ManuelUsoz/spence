@@ -198,6 +198,7 @@ import {
   imageHeaderSize,
   imageParts,
   readCandidate,
+  formatImageLimitBytes,
   type Attached,
   type Candidate,
   type Refusal,
@@ -1658,6 +1659,26 @@ function greetingFor(hour: number): string {
             @if (imagesBlocked()) {
               <p class="text-destructive text-xs" data-testid="images-blocked" i18n>
                 {{ agentName() }} can't take images. Remove them to send.
+              </p>
+            }
+            @if (imageLimitsSummary(); as summary) {
+              <p
+                class="text-xs tabular-nums"
+                [class.text-muted-foreground]="!summary.atCap"
+                [class.text-[var(--attention)]]="summary.atCap"
+                data-testid="composer-image-limits"
+              >
+                {{ summary.label }}
+              </p>
+            }
+            @if (referenceLimitsSummary(); as summary) {
+              <p
+                class="text-xs tabular-nums"
+                [class.text-muted-foreground]="!summary.atCap"
+                [class.text-[var(--attention)]]="summary.atCap"
+                data-testid="composer-reference-limits"
+              >
+                {{ summary.label }}
               </p>
             }
             @if (attachedPullRequests().length > 0) {
@@ -3290,6 +3311,27 @@ export class SessionView implements OnInit {
       !live.canAttachImages
     );
   });
+  protected readonly imageLimitsSummary = computed(() => {
+    if (this.attachDisabled()) return null;
+    const limits = this.live()?.imageLimits;
+    if (limits === undefined) return null;
+    const count = this.images().length;
+    const maxSize = formatImageLimitBytes(limits.maxBase64Bytes);
+    const maxDim = limits.maxDimensionPx;
+    return {
+      label: $localize`${count}/${limits.maxPerMessage} images · max ${maxSize} base64 · ${maxDim} px`,
+      atCap: count >= limits.maxPerMessage,
+    };
+  });
+  protected readonly referenceLimitsSummary = computed(() => {
+    const count = this.attachedPullRequests().length + this.attachedIssues().length;
+    if (count === 0) return null;
+    const max = MAX_COMPOSER_PULL_REQUESTS;
+    return {
+      label: $localize`${count}/${max} references`,
+      atCap: count >= max,
+    };
+  });
   protected readonly memoryLost = computed(() => this.live()?.memoryLost === true);
   protected readonly queue = computed(() => this.live()?.queue ?? []);
   /** The Composer holds something the Agent can take, and nothing blocks sending it. */
@@ -4416,7 +4458,10 @@ export class SessionView implements OnInit {
     if (
       !this.attachedIssues().some((item) => item.projectId === projectId && item.key === issue.key)
     ) {
-      if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
+      if (
+        this.attachedIssues().length + this.attachedPullRequests().length >=
+        MAX_COMPOSER_PULL_REQUESTS
+      ) {
         toast.info('You can attach up to 5 references per Message.');
         return;
       }
@@ -4493,7 +4538,10 @@ export class SessionView implements OnInit {
   }
 
   protected attachPrItem(attachment: ComposerPullRequestAttachment): void {
-    if (this.attachedIssues().length + this.attachedPullRequests().length >= 5) {
+    if (
+      this.attachedIssues().length + this.attachedPullRequests().length >=
+      MAX_COMPOSER_PULL_REQUESTS
+    ) {
       toast.info('You can attach up to 5 references per Message.');
       return;
     }
@@ -5043,6 +5091,10 @@ export class SessionView implements OnInit {
       const compat = prep.destinations.find((d) => d.agentId === targetAgentId);
       if (compat === undefined || !compat.canRun || compat.unconfirmedExit !== undefined) {
         toast.error($localize`Could not fork the Session.`);
+        return;
+      }
+      if (compat.modelMismatchNote !== undefined) {
+        toast.error(compat.modelMismatchNote);
         return;
       }
       const targetModel = prep.requestedModel ?? compat.resolvedModel;

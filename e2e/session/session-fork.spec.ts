@@ -78,19 +78,17 @@ test('creates Session Fork, navigates Forked from / Forked to, and preserves ind
     await composer.press('Enter');
     await expect(page.getByTestId('message-agent')).toHaveText('Goal: implement session fork');
 
-    // Fork from the last Turn directly without a modal; the new Fork tab opens with a summary dialog trigger.
+    // Fork from the last Turn directly without a modal; the new Fork tab opens with a single linked origin notice.
     await page.getByTestId('turn-fork').click();
 
     await expect(page.getByTestId('handoff-dialog')).toHaveCount(0);
     await expect(page.getByTestId('session-row')).toHaveCount(2);
     await expect(page.getByTestId('fork-source-link')).toBeVisible();
-    await expect(page.getByTestId('fork-summary-trigger')).toBeVisible();
-
-    await page.getByTestId('fork-summary-trigger').click();
-    await expect(page.getByTestId('fork-summary-dialog')).toBeVisible();
-    await expect(page.getByTestId('handoff-boundary-summary')).toBeVisible();
-    await page.getByTestId('fork-summary-close').click();
-    await expect(page.getByTestId('fork-summary-dialog')).toBeHidden();
+    await expect(page.getByTestId('fork-summary-trigger')).toHaveCount(0);
+    await expect(page.getByTestId('fork-summary-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('handoff-boundary-summary')).toHaveCount(0);
+    await expect(page.getByTestId('message-user')).toHaveCount(0);
+    await expect(page.getByTestId('message-agent')).toHaveCount(0);
 
     // Click Forked from -> returns to source Tab with reciprocal Forked to marker
     await page.getByTestId('fork-source-link').click();

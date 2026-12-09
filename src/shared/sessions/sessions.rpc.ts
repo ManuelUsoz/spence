@@ -515,6 +515,8 @@ export const HandoffBoundary = Schema.TaggedStruct('HandoffBoundary', {
   summary: Schema.String,
   imageCount: Schema.Number,
   contextId: Schema.String,
+  acknowledgement: Schema.optionalKey(Schema.String),
+  ackTurnId: Schema.optionalKey(TurnId),
 }).annotate({ identifier: 'HandoffBoundary' });
 export type HandoffBoundary = typeof HandoffBoundary.Type;
 

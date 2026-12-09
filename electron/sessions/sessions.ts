@@ -6348,6 +6348,12 @@ export const layerSessions = Layer.effect(
           input.targetModel,
           input.selectedImageIds,
         );
+        if (input.kind === 'fork' && compatibility.modelMismatchNote !== undefined) {
+          return yield* new SessionError({
+            reason: 'Unsupported',
+            detail: compatibility.modelMismatchNote,
+          });
+        }
         const budget = computeHandoffBudget(input.summary, compatibility.destinationCapacity);
         if (budget.overBudget) {
           return yield* new SessionError({
@@ -6520,6 +6526,11 @@ export const layerSessions = Layer.effect(
             forkLineage,
           };
 
+          const ackText = ack.agentMessage.parts
+            .filter((part): part is Extract<typeof part, { _tag: 'text' }> => part._tag === 'text')
+            .map((part) => part.text)
+            .join('');
+
           yield* store.createDraft(forkMeta);
           yield* store
             .append(forkId, [
@@ -6533,6 +6544,8 @@ export const layerSessions = Layer.effect(
                 summary: input.summary,
                 imageCount: selectedImages.length,
                 contextId: forkContextId,
+                ...(ackText.length > 0 ? { acknowledgement: ackText } : {}),
+                ackTurnId: ack.turnId,
               },
               {
                 _tag: 'TurnStarted',
