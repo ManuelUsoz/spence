@@ -45,6 +45,7 @@ const handlers = SessionsRpcs.toLayer({
   'Session.getStep': () => Effect.die('Session.getStep unused'),
   'Session.archive': () => Effect.die('not served in this spec'),
   'Session.unarchive': () => Effect.die('not served in this spec'),
+      'Session.setPinned': () => Effect.void,
   'Session.countWorkers': () => Effect.die('not served in this spec'),
   'Session.delete': () => Effect.die('not served in this spec'),
   'Session.answerPermission': () => Effect.die('not served in this spec'),

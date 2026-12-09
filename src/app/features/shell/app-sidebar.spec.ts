@@ -257,6 +257,27 @@ const makeLayer = (options: MountOptions = {}) => {
       Effect.sync(() => {
         renamed.push(payload);
       }),
+    'Session.setPinned': ({ sessionId, pinned }) =>
+      Effect.sync(() => {
+        const byProject = options.sessionsByProject;
+        if (byProject === undefined || byProject instanceof Map) return;
+        const record = byProject as Record<string, ReadonlyArray<SessionSummary>>;
+        for (const [pid, list] of Object.entries(record)) {
+          const index = list.findIndex((s) => s.id === sessionId);
+          if (index !== -1) {
+            const current = list[index];
+            if (current === undefined) continue;
+            const next = list.slice();
+            if (pinned) {
+              next[index] = { ...current, pinned: true };
+            } else {
+              const { pinned: _p, ...rest } = current;
+              next[index] = rest;
+            }
+            record[pid] = next;
+          }
+        }
+      }),
     'Session.openAgentLog': () => Effect.void,
     'Session.retryAgent': () => Effect.void,
     'Session.loginAgent': () => Effect.void,
@@ -659,6 +680,7 @@ const mountShell = (): ShellControls => {
         Effect.sync(() => {
           sessionRenamed.push({ id: payload.sessionId, title: payload.title });
         }),
+      'Session.setPinned': () => Effect.void,
       'Session.openAgentLog': () => Effect.void,
       'Session.retryAgent': () => Effect.void,
       'Session.loginAgent': () => Effect.void,
@@ -2076,5 +2098,82 @@ describe('Sidebar hints', () => {
     // 1 blocked (Needs you) + 12 capped + 1 working exempt = 14 visible, 2 hidden.
     expect(docAll(fixture, 'session-row')).toHaveLength(14);
     expect(docOne(fixture, 'show-more').textContent?.trim()).toBe('Show 2 more');
+  });
+
+  it('pins and unpins a Session from the context menu and renders the collapsible Pinned section with single-row precedence and cap exemption', async () => {
+    globalThis.localStorage?.removeItem('spence:sidebar-collapsed-groups');
+    const many: SessionSummary[] = [
+      { ...session('blocked-pin', 'Blocked pinned', at(10, 12, 14)), status: 'blocked', pinned: true },
+      { ...session('pin-newer', 'Pinned newer', at(10, 12, 13)), pinned: true },
+      { ...session('pin-older', 'Pinned older', at(10, 1, 10)), pinned: true },
+      ...Array.from({ length: 14 }, (_, i) =>
+        session(`s-${i}`, `Session ${i}`, at(10, 12, 12) - i * 60_000),
+      ),
+      { ...session('arch', 'Archived one', at(10, 12, 1)), archivedAt: at(10, 12, 2) },
+    ];
+    const fixture = mount({
+      projects: [app],
+      sessionsByProject: { [app.id]: many },
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(docAll(fixture, 'session-group').map((el) => el.textContent?.trim())).toEqual([
+        'Needs you',
+        'Pinned',
+        'Today',
+      ]);
+    });
+
+    // Strict single-row precedence:
+    // - blocked-pin is in Needs you only (not duplicated in Pinned or Today)
+    // - pin-newer and pin-older are in Pinned (sorted newest first, exempt from 12-cap)
+    // - 12 unpinned sessions visible in Today, 2 hidden
+    const rows = docAll(fixture, 'session-row');
+    expect(rows).toHaveLength(15);
+    expect(rows[0]?.getAttribute('data-session-id')).toBe('blocked-pin');
+    expect(rows[1]?.getAttribute('data-session-id')).toBe('pin-newer');
+    expect(rows[2]?.getAttribute('data-session-id')).toBe('pin-older');
+    expect(docOne(fixture, 'show-more').textContent?.trim()).toBe('Show 2 more');
+
+    // Pinned section is collapsible.
+    const pinnedHeader = docAll(fixture, 'session-group')[1]!;
+    expect(pinnedHeader.getAttribute('aria-expanded')).toBe('true');
+    pinnedHeader.click();
+    fixture.detectChanges();
+    expect(pinnedHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(docAll(fixture, 'session-row')).toHaveLength(13);
+    pinnedHeader.click();
+    fixture.detectChanges();
+    expect(docAll(fixture, 'session-row')).toHaveLength(15);
+
+    // Unpin pin-newer from context menu.
+    docAll(fixture, 'session-row')[1]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'menu-unpin'));
+    docOne(fixture, 'menu-unpin').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      // Now only pin-older is in Pinned; pin-newer moved into Today.
+      const updated = docAll(fixture, 'session-row');
+      expect(updated[1]?.getAttribute('data-session-id')).toBe('pin-older');
+      expect(updated[2]?.getAttribute('data-session-id')).toBe('pin-newer');
+    });
+
+    // Pin s-0 from context menu.
+    docAll(fixture, 'session-row')[3]!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    await vi.waitFor(() => docOne(fixture, 'menu-pin'));
+    docOne(fixture, 'menu-pin').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const updated = docAll(fixture, 'session-row');
+      expect(updated[1]?.getAttribute('data-session-id')).toBe('s-0');
+      expect(updated[2]?.getAttribute('data-session-id')).toBe('pin-older');
+    });
   });
 });

@@ -327,6 +327,7 @@ const handlers = (served: Served) => {
         }),
       'Session.archive': () => Effect.die('not served in this spec'),
       'Session.unarchive': () => Effect.die('not served in this spec'),
+      'Session.setPinned': () => Effect.void,
       'Session.countWorkers': () => Effect.die('not served in this spec'),
       'Session.delete': () => Effect.die('not served in this spec'),
       'Session.events': ({ afterSeq }) => {
@@ -3633,6 +3634,7 @@ describe('SessionView', () => {
           'Session.startEmptyContext': () => Effect.die('unused'),
           'Session.archive': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.die('unused'),
+      'Session.setPinned': () => Effect.void,
           'Session.delete': () => Effect.die('unused'),
           'Session.countWorkers': () => Effect.die('unused'),
           'Session.events': () => Stream.fromQueue(queue),
@@ -5017,6 +5019,7 @@ describe('SessionView', () => {
           'Session.getStep': () => Effect.die('Session.getStep unused'),
           'Session.archive': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.die('unused'),
+      'Session.setPinned': () => Effect.void,
           'Session.countWorkers': () => Effect.die('unused'),
           'Session.delete': () => Effect.die('unused'),
           'Session.events': ({ sessionId: id }) =>
@@ -5354,6 +5357,7 @@ describe('SessionView', () => {
           'Session.openAgentLog': () => Effect.die('unused'),
           'Session.archive': () => Effect.die('unused'),
           'Session.unarchive': () => Effect.die('unused'),
+      'Session.setPinned': () => Effect.void,
           'Session.countWorkers': () => Effect.die('unused'),
           'Session.delete': () => Effect.die('unused'),
         }),

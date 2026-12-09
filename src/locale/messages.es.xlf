@@ -4401,6 +4401,10 @@
         <source>Rename</source>
         <target>Renombrar</target>
       </trans-unit>
+      <trans-unit id="7425524211157837406" datatype="html">
+        <source>Unpin</source>
+        <target state="translated">Desfijar</target>
+      </trans-unit>
       <trans-unit id="1055686627716339120" datatype="html">
         <source>Archive</source>
         <target>Archivar</target>
@@ -4596,6 +4600,14 @@
       <trans-unit id="1142161217670715701" datatype="html">
         <source>Could not delete <x id="count" equiv-text="count"/> Sessions.</source>
         <target>No se pudieron eliminar <x id="count" equiv-text="failed"/> Sesiones.</target>
+      </trans-unit>
+      <trans-unit id="5104335521937784208" datatype="html">
+        <source>Could not pin &quot;<x id="title" equiv-text="title"/>&quot;.</source>
+        <target state="translated">No se pudo fijar «<x id="title" equiv-text="title"/>».</target>
+      </trans-unit>
+      <trans-unit id="8891017244270175240" datatype="html">
+        <source>Could not unpin &quot;<x id="title" equiv-text="title"/>&quot;.</source>
+        <target state="translated">No se pudo desfijar «<x id="title" equiv-text="title"/>».</target>
       </trans-unit>
       <trans-unit id="3188430589797990929" datatype="html">
         <source>Fonts</source>

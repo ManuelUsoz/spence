@@ -291,6 +291,8 @@ const sessionLifecycle: ParityCase = Effect.fnUntraced(function* (side) {
   const list = side.call((api) => api['Session.list']({ projectId }));
   yield* side.call((api) => api['Session.rename']({ sessionId, title: 'Renamed here' }));
   const renamed = yield* list;
+  yield* side.call((api) => api['Session.setPinned']({ sessionId, pinned: true }));
+  const pinned = yield* list;
   yield* side.call((api) => api['Session.archive']({ sessionId }));
   const archived = yield* list;
   yield* side.call((api) => api['Session.unarchive']({ sessionId }));
@@ -301,11 +303,13 @@ const sessionLifecycle: ParityCase = Effect.fnUntraced(function* (side) {
   const summary = (sessions: typeof renamed) =>
     sessions.map((session) => ({
       title: session.title,
+      pinned: session.pinned === true,
       archived: session.archivedAt !== undefined,
     }));
   return {
     outcome: {
       renamed: summary(renamed),
+      pinned: summary(pinned),
       archived: summary(archived),
       unarchived: summary(unarchived),
       workers,
@@ -960,6 +964,7 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     title: 'rename, archive, unarchive and delete a Session',
     covers: rpc(
       'Session.rename',
+      'Session.setPinned',
       'Session.archive',
       'Session.unarchive',
       'Session.delete',

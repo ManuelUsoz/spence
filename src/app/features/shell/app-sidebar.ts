@@ -400,6 +400,7 @@ const displayTitle = (
                 (menuOpen)="openSession($event.id)"
                 (menuOpenInNewTab)="openSession($event.id)"
                 (menuOpenInSplit)="openSessionInSplit($event.id)"
+                (menuTogglePin)="togglePinFromRow($event)"
                 (menuArchive)="archiveFromRow($event)"
                 (menuUnarchive)="unarchiveFromRow($event)"
                 (menuDelete)="deleteFromRow($event)"
@@ -747,13 +748,14 @@ export class AppSidebar {
     if (exit._tag === 'Success') this.globalSidebarGrouping.set(exit.value);
   }
 
-  /** Needs you first, then the capped rest (the open Session and working ones stay past the cap) grouped by active mode. */
+  /** Needs you first, then Pinned, then the capped rest (open and working stay past the cap) grouped by active mode. */
   private readonly layout = computed(() => {
     if (this.current() === null) return { groups: [], hiddenCount: 0 };
     const now = Date.now();
     const rows = this.toRows(this.activeSummaries(), false, now);
     const needsYou = rows.filter((row) => isAttentionStatus(row.status));
-    const rest = rows.filter((row) => !isAttentionStatus(row.status));
+    const pinned = rows.filter((row) => !isAttentionStatus(row.status) && row.pinned === true);
+    const rest = rows.filter((row) => !isAttentionStatus(row.status) && row.pinned !== true);
     const capped = capSessions(rest, {
       cap: SESSION_CAP,
       expanded: this.showAll() || this.query().trim() !== '',
@@ -765,10 +767,13 @@ export class AppSidebar {
         ? groupFlat(capped.visible)
         : groupTodayEarlier(capped.visible, (row) => row.at, now);
     return {
-      groups:
-        needsYou.length === 0
-          ? bodyGroups
-          : [{ key: 'needs-you', label: $localize`Needs you`, items: needsYou }, ...bodyGroups],
+      groups: [
+        ...(needsYou.length > 0
+          ? [{ key: 'needs-you', label: $localize`Needs you`, items: needsYou }]
+          : []),
+        ...(pinned.length > 0 ? [{ key: 'pinned', label: $localize`Pinned`, items: pinned }] : []),
+        ...bodyGroups,
+      ],
       hiddenCount: capped.hiddenCount,
     };
   });
@@ -836,6 +841,7 @@ export class AppSidebar {
         ...(hasDraft ? { hasDraft: true } : {}),
         selected: selected.has(session.id),
         archived: isArchived,
+        ...(session.pinned === true && !isArchived ? { pinned: true } : {}),
         canOpenInSplit: canSplitActive || this.tabs.isOpen(session.id),
         at: session.lastActivityAt,
         workers,
@@ -1015,6 +1021,10 @@ export class AppSidebar {
       const [start, end] = a <= b ? [a, b] : [b, a];
       this.selected.set(new Set(visible.slice(start, end + 1)));
     }
+  }
+
+  protected togglePinFromRow(row: SessionRow): void {
+    void this.sessionsState.setPinned(row.id, row.pinned !== true, row.title);
   }
 
   protected archiveFromDelete(row: SessionRow): void {

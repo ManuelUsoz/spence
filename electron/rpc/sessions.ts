@@ -76,6 +76,8 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
     Sessions.use((sessions) => sessions.stopAgent(sessionId, force)),
   'Session.rename': ({ sessionId, title }) =>
     Sessions.use((sessions) => sessions.rename(sessionId, title)),
+  'Session.setPinned': ({ sessionId, pinned }) =>
+    Sessions.use((sessions) => sessions.setPinned(sessionId, pinned)),
   'Session.retryAgent': ({ sessionId }) =>
     Sessions.use((sessions) => sessions.retryAgent(sessionId)).pipe(
       logDiagnostic('Session.retryAgent'),

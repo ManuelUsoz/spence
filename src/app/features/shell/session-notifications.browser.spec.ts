@@ -268,6 +268,7 @@ const renderShell = async (options?: {
             options?.archived?.push(sessionId);
           }),
         'Session.unarchive': () => Effect.void,
+      'Session.setPinned': () => Effect.void,
         'Session.countWorkers': () => Effect.succeed(0),
         'Session.delete': () => Effect.void,
       }),
