@@ -5,6 +5,7 @@ import type { WorkflowKind } from '../../../shared/settings/settings.rpc';
 import type {
   ContextCleared,
   ForkTarget,
+  GitContextPart,
   HandoffBoundary,
   ImagePart,
   IssuePart,
@@ -26,7 +27,9 @@ import type {
   PermissionState,
   PullRequestPart,
   QuotePart,
+  SessionContextPart,
   StepId,
+  TerminalContextPart,
   TurnContextUsage,
   TurnId,
   TurnOutcome,
@@ -79,6 +82,9 @@ export interface ThreadMessage {
   /** Its Pull request snapshots, shown as clickable pills. */
   readonly pullRequests: ReadonlyArray<PullRequestPart>;
   readonly issues: ReadonlyArray<IssuePart>;
+  readonly sessionContexts: ReadonlyArray<SessionContextPart>;
+  readonly gitContexts: ReadonlyArray<GitContextPart>;
+  readonly terminalContexts: ReadonlyArray<TerminalContextPart>;
   /** Quoted excerpts from earlier Agent responses. */
   readonly quotes: ReadonlyArray<QuotePart>;
   /** The Message was injected into its Turn with Steer. */
@@ -443,6 +449,15 @@ export const foldThread = (thread: Thread, streamed: SessionStreamItem): Thread 
               (part): part is PullRequestPart => part._tag === 'pullRequest',
             ),
             issues: item.parts.filter((part): part is IssuePart => part._tag === 'issue'),
+            sessionContexts: item.parts.filter(
+              (part): part is SessionContextPart => part._tag === 'sessionContext',
+            ),
+            gitContexts: item.parts.filter(
+              (part): part is GitContextPart => part._tag === 'gitContext',
+            ),
+            terminalContexts: item.parts.filter(
+              (part): part is TerminalContextPart => part._tag === 'terminalContext',
+            ),
             quotes: item.parts.filter((part): part is QuotePart => part._tag === 'quote'),
             steer: item.steer === true,
             ...(item.from === undefined ? {} : { from: item.from }),
@@ -689,6 +704,15 @@ export const foldThreadBatch = (
             (part): part is PullRequestPart => part._tag === 'pullRequest',
           ),
           issues: item.parts.filter((part): part is IssuePart => part._tag === 'issue'),
+          sessionContexts: item.parts.filter(
+            (part): part is SessionContextPart => part._tag === 'sessionContext',
+          ),
+          gitContexts: item.parts.filter(
+            (part): part is GitContextPart => part._tag === 'gitContext',
+          ),
+          terminalContexts: item.parts.filter(
+            (part): part is TerminalContextPart => part._tag === 'terminalContext',
+          ),
           quotes: item.parts.filter((part): part is QuotePart => part._tag === 'quote'),
           steer: item.steer === true,
           ...(item.from === undefined ? {} : { from: item.from }),

@@ -18,7 +18,7 @@ Spec: [`docs/specs/git-hosts-and-pull-requests.md`](./docs/specs/git-hosts-and-p
 
 - GitHub adapter behind `GitHostRegistry`, `HostAuth` (Device Flow, PAT, `gh` CLI import), dedicated Pull requests page, `@` Composer PR picker, ephemeral Agent PR drafting, review/comment/merge, and lazy PR Worktree checkout.
 
-#### 2. Issue trackers & Composer Issue references (v1)
+#### ~~2. Issue trackers & Composer Issue references (v1)~~ — **DONE**
 
 Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issue-trackers-and-composer-references.md)
 
@@ -48,11 +48,11 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 - **Custom Workflows**: generalize `/coordinate` and `/divide-and-conquer` into user- and Project-defined **Workflows** (custom slash commands mapping roles to Agent, Model, Effort, and prompt templates).
 - ~~**Persistent Composer drafts**~~ — **DONE**: preserve unsent Composer text, Quotes, and attachments per Session across Tab/Project switches and app restarts, with italic sidebar indicator.
-- **Richer context mentions**: extend Composer mentions beyond files, `@` PRs, and `!` Issues to reference Git commits/branch diffs, another Session's summary, or a pinned Terminal buffer.
+- ~~**Richer context mentions**~~ — **DONE**: extend Composer mentions beyond files, `@` PRs, and `!` Issues to reference Git commits/branch diffs, another Session's summary, or a pinned Terminal buffer.
 - ~~**Thread outline**~~ — **DONE**: quiet, collapsible Turn jump rail along long Threads showing user Messages, Clear/Compaction marks, and **Rewind checkpoints** for quick navigation.
 - ~~**Inline diff review**~~ — **DONE**: anchor comments on specific lines of a Turn's **Receipt** or **Live diff** and send them together as a structured follow-up Message.
 - **Fork from any earlier Turn**: allow starting a **Fork** from any earlier settled Turn (not only the latest), optionally into a fresh **Worktree** from that Turn's **Rewind checkpoint**.
-- **Configurable sidebar grouping & labels**: let users configure how Sessions are grouped in the sidebar (e.g., flat, by **Worktree**/branch, or by label), with lightweight Session labels and pinning.
+- ~~**Configurable sidebar grouping & labels**~~ — **DONE**: let users configure how Sessions are grouped in the sidebar (e.g., flat, by **Worktree**/branch, or by label), with lightweight Session labels and pinning.
 - ~~**Queue editing & reordering**~~ — **DONE**: edit, reorder, cancel, or promote-to-**Steer** queued follow-up Messages inline while a Turn is running.
 - ~~**Session-to-Session handoff across Projects**~~ — **DONE**: start a linked Session in another **Project** (or **Worktree**) seeded with a **Summary handoff** from the current Session.
 
@@ -62,9 +62,9 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 #### 7. Worktree lifecycle & ergonomics
 
-- **Remove Worktree**: confirmation modal naming uncommitted changes, active Sessions using it, and an option to delete a merged local branch.
-- **Prune stale Worktrees**: prune entries where Git reports `missing: true` (folders removed outside Spence), plus clear recovery UI when a Session's Worktree disappears.
-- **Copy local untracked files on creation**: per-Project setting for files like `.env` / `.env.local` copied automatically alongside `setupCommand`.
+- ~~**Remove Worktree**~~ — **DONE**: confirmation modal naming uncommitted changes, active Sessions using it, and an option to delete a merged local branch.
+- ~~**Prune stale Worktrees**~~ — **DONE**: prune entries where Git reports `missing: true` (folders removed outside Spence), plus clear recovery UI when a Session's Worktree disappears.
+- ~~**Copy local untracked files on creation**~~ — **DONE**: per-Project setting for files like `.env` / `.env.local` copied automatically alongside `setupCommand`.
 - **Base branch selection, status & bulk cleanup**: choose the base branch/ref when creating a Worktree, display dirty / ahead / behind indicators, and offer a **"Clean up merged Worktrees"** modal.
 - **Quick open**: open the active Worktree folder in the OS file manager or external editor.
 
@@ -80,8 +80,8 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 **Goal:** Turn Spence from a calm multi-Agent workspace into a programmable, reversible engineering environment.
 
 - **PR & Issue → Session triggers**
-  - **"Review in a new Session"** button on Pull requests (opens a fresh Session on the PR's Worktree pre-loaded with PR context, unresolved review threads, or failing checks).
-  - **"Review how change and possible impact"** on each git diff, not what change, if not why change.
+  - ~~**"Review in a new Session"** button on Pull requests~~ — **DONE** (opens a fresh Session on the PR's Worktree pre-loaded with PR context, unresolved review threads, or failing checks).
+  - ~~**"Review how change and possible impact"** on each git diff~~ — **DONE**, not what change, if not why change.
   - **"Start in a Session"** button on Issues (creates a Session—optionally on a fresh Worktree—pre-seeded with the Issue snapshot).
 - ~~**Integrated Terminal**~~ — **DONE**
   - A lightweight per-Worktree terminal drawer / Panel for running commands, watching dev servers, and sending selected terminal output directly into the Composer.
@@ -92,14 +92,10 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
   - ~~**Agent-to-Agent message trace**~~ — **DONE**: collapsible hop/provenance trace for **Session-to-Session Messages** (local and across Paired Devices).
   - ~~**Flamegraph**~~ — **DONE**: 5- Where agents (including main session took the most time)
 - **Embedded Browser v2 (100% loop)**
-  - **Network / failed XHR capture** in the Human-to-Session Composer bridge alongside Screenshot, Element picker, and Console errors.
+  - ~~**Network / failed XHR capture**~~ — **DONE** in the Human-to-Session Composer bridge alongside Screenshot, Element picker, and Console errors.
   - **Per-Project dev server / localhost launcher**: remember a Project's dev command and URL so opening the Browser pane can start or attach to `localhost:<port>` automatically.
 - ~~**Session rewind & Rewind checkpoints**~~ — **DONE**
   - Snapshot Worktree state at Turn boundaries so users can **Edit & rewind** to any earlier Turn, with a confirmation modal listing the exact files and commits affected.
-<<<<<<< HEAD
-
-=======
->>>>>>> origin/main
 - ~~**Context & token management v2**~~ — **DONE**
   - **Auto-compact / handoff policy**: optional per-Settings or per-Project rule to trigger **Compaction** or prompt for a **Summary handoff** at a chosen context percentage.
   - **Compact idle threads automatically**
@@ -115,7 +111,7 @@ Spec: [`docs/specs/issue-trackers-and-composer-references.md`](./docs/specs/issu
 
 ## Explicitly deferred (not in `0.1.0` or `0.2.0`)
 
-- **Subscription quota** tracking (5-hour / weekly plan windows).
+- ~~**Subscription quota** tracking (5-hour / weekly plan windows)~~ — **DONE**.
 - Additional Git host adapters (GitLab, Bitbucket, Azure DevOps Repos) and Issue tracker adapters (Linear, Jira) beyond v1.
 - Issue tracker write operations and Issue ↔ PR link hydration.
 - Persistent per-Project Agent tool permission rules, additional Notification channels (voice / webhooks), and scheduled recurring Sessions.

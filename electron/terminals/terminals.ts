@@ -37,6 +37,13 @@ export class Terminals extends Context.Service<
     readonly kill: (id: TerminalId) => Effect.Effect<void, TerminalsError>;
     /** The scrollback first, then live output until the Terminal ends. */
     readonly output: (id: TerminalId) => Stream.Stream<string, TerminalsError>;
+    /** Current Terminal metadata and scrollback buffer for context snapshots. */
+    readonly getSnapshot: (
+      id: TerminalId,
+    ) => Effect.Effect<
+      { readonly info: TerminalInfo; readonly scrollback: string },
+      TerminalsError
+    >;
   }
 >()('terminals/Terminals') {}
 
@@ -195,6 +202,8 @@ export const makeTerminals = Effect.fnUntraced(function* (shell: TerminalShell =
         }),
       ),
     kill: (id) => Effect.flatMap(get(id), killTree),
+    getSnapshot: (id) =>
+      Effect.map(get(id), (live) => ({ info: { ...live.info }, scrollback: live.scrollback })),
     output: (id) =>
       Stream.unwrap(
         Effect.map(get(id), (live) =>

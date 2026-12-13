@@ -178,6 +178,45 @@ export const QuotePart = Schema.TaggedStruct('quote', {
 }).annotate({ identifier: 'QuotePart' });
 export type QuotePart = typeof QuotePart.Type;
 
+/** A deterministic snapshot of another Session (same or cross-Project) attached to a user Message. */
+export const SessionContextPart = Schema.TaggedStruct('sessionContext', {
+  sessionId: SessionId,
+  projectId: ProjectId,
+  projectName: Schema.String,
+  title: Schema.String,
+  cwd: Schema.String,
+  branch: Schema.optionalKey(Schema.String),
+  snapshot: Schema.String,
+  /** True when the referenced Session belongs to a different Project than the target Session. */
+  crossProject: Schema.Boolean,
+}).annotate({ identifier: 'SessionContextPart' });
+export type SessionContextPart = typeof SessionContextPart.Type;
+
+export const GitContextKind = Schema.Literals(['commit', 'branchDiff']).annotate({
+  identifier: 'GitContextKind',
+});
+export type GitContextKind = typeof GitContextKind.Type;
+
+/** A deterministic snapshot of a Git commit or branch diff attached to a user Message. */
+export const GitContextPart = Schema.TaggedStruct('gitContext', {
+  kind: GitContextKind,
+  label: Schema.String,
+  ref: Schema.String,
+  summary: Schema.String,
+  snapshot: Schema.String,
+}).annotate({ identifier: 'GitContextPart' });
+export type GitContextPart = typeof GitContextPart.Type;
+
+/** A deterministic snapshot of an Integrated Terminal buffer attached to a user Message. */
+export const TerminalContextPart = Schema.TaggedStruct('terminalContext', {
+  terminalId: Schema.String,
+  title: Schema.String,
+  cwd: Schema.String,
+  running: Schema.Boolean,
+  snapshot: Schema.String,
+}).annotate({ identifier: 'TerminalContextPart' });
+export type TerminalContextPart = typeof TerminalContextPart.Type;
+
 export const MessagePart = Schema.Union([
   TextPart,
   LinkPart,
@@ -187,6 +226,9 @@ export const MessagePart = Schema.Union([
   PullRequestPart,
   IssuePart,
   QuotePart,
+  SessionContextPart,
+  GitContextPart,
+  TerminalContextPart,
 ]).annotate({ identifier: 'MessagePart' });
 export type MessagePart = typeof MessagePart.Type;
 
@@ -996,6 +1038,7 @@ export class SessionError extends Schema.TaggedError<SessionError>()('SessionErr
     'ExitUnconfirmed',
     'PullRequestUnavailable',
     'IssueUnavailable',
+    'ContextUnavailable',
     'RemoteOffline',
   ]),
   detail: Schema.String,
@@ -1089,6 +1132,45 @@ export const ComposerDiffComment = Schema.Struct({
 }).annotate({ identifier: 'ComposerDiffComment' });
 export type ComposerDiffComment = typeof ComposerDiffComment.Type;
 
+/** A Session, Git commit/branch diff, or Terminal buffer attached to an unsent Composer draft. */
+export const ComposerContextAttachment = Schema.Union([
+  Schema.TaggedStruct('session', {
+    sessionId: SessionId,
+    projectId: ProjectId,
+    projectName: Schema.String,
+    title: Schema.String,
+    crossProject: Schema.Boolean,
+  }),
+  Schema.TaggedStruct('gitCommit', {
+    sha: Schema.String,
+    shortSha: Schema.String,
+    subject: Schema.String,
+  }),
+  Schema.TaggedStruct('gitBranchDiff', {
+    branch: Schema.String,
+    baseRef: Schema.optionalKey(Schema.String),
+  }),
+  Schema.TaggedStruct('terminal', {
+    terminalId: Schema.String,
+    title: Schema.String,
+  }),
+]).annotate({ identifier: 'ComposerContextAttachment' });
+export type ComposerContextAttachment = typeof ComposerContextAttachment.Type;
+
+/** Stable deduplication key for a `ComposerContextAttachment`. */
+export const composerContextAttachmentKey = (attachment: ComposerContextAttachment): string => {
+  switch (attachment._tag) {
+    case 'session':
+      return `session:${attachment.projectId}:${attachment.sessionId}`;
+    case 'gitCommit':
+      return `gitCommit:${attachment.sha}`;
+    case 'gitBranchDiff':
+      return `gitBranchDiff:${attachment.branch}:${attachment.baseRef ?? ''}`;
+    case 'terminal':
+      return `terminal:${attachment.terminalId}`;
+  }
+};
+
 /** Unsent Composer text, attached images, attached Pull request targets, quoted excerpts, and diff review comments for one open Session. */
 export const ComposerDraft = Schema.Struct({
   text: Schema.String,
@@ -1097,6 +1179,7 @@ export const ComposerDraft = Schema.Struct({
   issues: Schema.optionalKey(
     Schema.Array(Schema.Struct({ projectId: ProjectId, key: IssueKey, title: Schema.String })),
   ),
+  contexts: Schema.optionalKey(Schema.Array(ComposerContextAttachment)),
   quotes: Schema.optionalKey(Schema.Array(ComposerQuote)),
   diffComments: Schema.optionalKey(Schema.Array(ComposerDiffComment)),
 }).annotate({ identifier: 'ComposerDraft' });
@@ -1323,6 +1406,7 @@ export const SessionsRpcs = RpcGroup.make(
       parts: Schema.Array(MessagePart),
       pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
       issues: Schema.optionalKey(Schema.Array(IssueRef)),
+      contexts: Schema.optionalKey(Schema.Array(ComposerContextAttachment)),
       workflow: Schema.optional(WorkflowKind),
       verificationOf: Schema.optional(TurnId),
     },
@@ -1336,6 +1420,7 @@ export const SessionsRpcs = RpcGroup.make(
       parts: Schema.Array(MessagePart),
       pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
       issues: Schema.optionalKey(Schema.Array(IssueRef)),
+      contexts: Schema.optionalKey(Schema.Array(ComposerContextAttachment)),
     },
     error: SessionError,
   }),
@@ -1346,6 +1431,7 @@ export const SessionsRpcs = RpcGroup.make(
       parts: Schema.Array(MessagePart),
       pullRequests: Schema.optionalKey(Schema.Array(ComposerPullRequestAttachment)),
       issues: Schema.optionalKey(Schema.Array(IssueRef)),
+      contexts: Schema.optionalKey(Schema.Array(ComposerContextAttachment)),
     },
     error: SessionError,
   }),

@@ -3,6 +3,7 @@ import { Timestamp } from '../../src/shared/projects/projects.rpc';
 import {
   Compaction,
   ContextCleared,
+  GitContextPart,
   HandoffBoundary,
   IssuePart,
   LinkPart,
@@ -13,8 +14,10 @@ import {
   Plan,
   PullRequestPart,
   QuotePart,
+  SessionContextPart,
   Step,
   StepDelta,
+  TerminalContextPart,
   TextContents,
   TextPart,
   Thought,
@@ -47,6 +50,9 @@ const StoredPart = Schema.Union([
   PullRequestPart,
   IssuePart,
   QuotePart,
+  SessionContextPart,
+  GitContextPart,
+  TerminalContextPart,
 ]);
 type StoredPart = typeof StoredPart.Type;
 
@@ -94,6 +100,9 @@ const storePart =
       case 'issue':
       case 'pullRequest':
       case 'quote':
+      case 'sessionContext':
+      case 'gitContext':
+      case 'terminalContext':
         return Effect.succeed(part);
       case 'image':
       case 'audio':
@@ -119,6 +128,9 @@ const inlinePart =
       case 'issue':
       case 'pullRequest':
       case 'quote':
+      case 'sessionContext':
+      case 'gitContext':
+      case 'terminalContext':
         return Effect.succeed(part);
       case 'image':
       case 'audio':
