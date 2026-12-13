@@ -217,6 +217,17 @@ export const imageParts = (images: ReadonlyArray<Attached>): ReadonlyArray<Image
 export const imageUrl = (image: { readonly mimeType: string; readonly data: string }): string =>
   `data:${image.mimeType};base64,${image.data}`;
 
+/** Formats a byte limit cleanly using binary units (`B`, `KB`, `MB`), matching validation's base64 byte basis. */
+export const formatImageLimitBytes = (bytes: number): string => {
+  if (bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${Number.isInteger(kb) ? kb : kb.toFixed(1)} KB`;
+  }
+  const mb = bytes / (1024 * 1024);
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+};
+
 /** App display limits for Agent images, independent of what an Agent accepts as input. */
 export const DISPLAY_IMAGE_LIMITS = {
   /** Binary payload after base64 decoding. */

@@ -18,7 +18,11 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { HlmButtonImports } from '@ui/button';
 import { HlmTraceImports } from '@ui/trace';
 import type { ComposerDiffComment, TurnId } from '../../../shared/sessions/sessions.rpc';
-import { formatTurnUsageDetail, formatTurnUsageSummary } from './context-budget';
+import {
+  formatContextUsageReading,
+  formatTurnUsageDetail,
+  formatTurnUsageSummary,
+} from './context-budget';
 import { commentsForFile } from './diff-comments';
 import type { DiffCommentAddedEvent } from './live-diff-panel';
 import { StepDetails } from './step-details';
@@ -249,6 +253,20 @@ type StepItem = TurnWork['steps'][number];
                 {{ detail }}
               </p>
             }
+            @if (contextUsagePair(); as pair) {
+              <p
+                class="text-muted-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pt-1 text-xs tabular-nums"
+                data-testid="receipt-context-usage"
+              >
+                <span class="whitespace-nowrap">
+                  <span i18n>Before Turn</span>: {{ pair.before }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="whitespace-nowrap">
+                  <span i18n>Last reported during Turn</span>: {{ pair.after }}
+                </span>
+              </p>
+            }
           </hlm-trace-collapsible-content>
         </div>
       </div>
@@ -330,6 +348,15 @@ export class Receipt {
   protected readonly usageDetail = computed(() =>
     formatTurnUsageDetail(this.work().usage, this.locale),
   );
+
+  protected readonly contextUsagePair = computed(() => {
+    const pair = this.work().contextUsage;
+    if (pair === undefined) return null;
+    return {
+      before: formatContextUsageReading(pair.before, this.locale),
+      after: formatContextUsageReading(pair.after, this.locale),
+    };
+  });
 
   protected readonly displayThought = computed(() =>
     this.work()

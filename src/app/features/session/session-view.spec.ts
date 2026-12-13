@@ -4512,11 +4512,12 @@ describe('SessionView', () => {
       expect(tabs.active()?.session).toBe(forkId);
     });
 
-    it('renders Forked from boundary with source redirect, summary dialog, and Forked to inline markers', async () => {
+    it('renders Forked from boundary without View summary, hides synthetic ack Turn, and preserves Forked to markers', async () => {
       const projectId = ProjectId.make('proj-1');
       const sourceId = SessionId.make('source-1');
       const forkId = SessionId.make('fork-1');
       const sourceTurnId = TurnId.make('turn-1');
+      const ackTurnId = TurnId.make('turn-ack');
       const served = serve([
         Stream.make(
           liveWith({
@@ -4535,8 +4536,34 @@ describe('SessionView', () => {
             fromAgentId: AgentId.make('claude'),
             toAgentId: AgentId.make('codex'),
             summary: 'Approved fork summary text',
+            acknowledgement: 'Ready to continue.',
+            ackTurnId,
             imageCount: 0,
             contextId: 'ctx-fork',
+          }),
+          event({
+            _tag: 'TurnStarted',
+            turnId: ackTurnId,
+            permissionMode: 'auto',
+          }),
+          event({
+            _tag: 'Message',
+            id: MessageId.make('msg-ack-user'),
+            turnId: ackTurnId,
+            role: 'user',
+            parts: [{ _tag: 'text', text: 'Synthetic handoff prompt' }],
+          }),
+          event({
+            _tag: 'Message',
+            id: MessageId.make('msg-ack-agent'),
+            turnId: ackTurnId,
+            role: 'agent',
+            parts: [{ _tag: 'text', text: 'Ready to continue.' }],
+          }),
+          event({
+            _tag: 'TurnEnded',
+            turnId: ackTurnId,
+            outcome: { _tag: 'done' },
           }),
           started(),
           userMessage('hello'),
@@ -4555,22 +4582,13 @@ describe('SessionView', () => {
       expect(byTestId(fixture, 'fork-source-link').textContent).toContain(
         'Forked from Original Session · Turn 1',
       );
+      expect(root(fixture).querySelector('[data-testid="fork-summary-trigger"]')).toBeNull();
       expect(document.querySelector('[data-testid="fork-summary-dialog"]')).toBeNull();
-
-      (byTestId(fixture, 'fork-summary-trigger') as HTMLButtonElement).click();
-      await vi.waitFor(() => {
-        fixture.detectChanges();
-        expect(document.querySelector('[data-testid="fork-summary-dialog"]')).toBeTruthy();
-      });
-      expect(
-        document.querySelector('[data-testid="handoff-boundary-summary"]')?.textContent,
-      ).toContain('Approved fork summary text');
-
-      (document.querySelector('[data-testid="fork-summary-close"]') as HTMLButtonElement).click();
-      await vi.waitFor(() => {
-        fixture.detectChanges();
-        expect(document.querySelector('[data-testid="fork-summary-dialog"]')).toBeNull();
-      });
+      expect(document.querySelector('[data-testid="handoff-boundary-summary"]')).toBeNull();
+      expect(root(fixture).textContent).not.toContain('Synthetic handoff prompt');
+      expect(root(fixture).textContent).not.toContain('Ready to continue.');
+      expect(root(fixture).textContent).toContain('hello');
+      expect(root(fixture).textContent).toContain('world');
 
       // Clicking Forked from opens source Tab and requests scroll to sourceTurnId
       (byTestId(fixture, 'fork-source-link') as HTMLButtonElement).click();
@@ -4591,7 +4609,7 @@ describe('SessionView', () => {
       expect(tabs.active()?.session).toBe(forkId);
     });
 
-    it('renders Source deleted without redirect when forkLineage.sourceDeleted is true', async () => {
+    it('renders Source deleted without redirect or View summary when forkLineage.sourceDeleted is true', async () => {
       const projectId = ProjectId.make('proj-1');
       const sourceId = SessionId.make('source-1');
       const sourceTurnId = TurnId.make('turn-1');
@@ -4630,15 +4648,68 @@ describe('SessionView', () => {
       });
       expect(byTestId(fixture, 'fork-source-deleted').textContent).toContain('Source deleted');
       expect(root(fixture).querySelector('[data-testid="fork-source-link"]')).toBeNull();
+      expect(root(fixture).querySelector('[data-testid="fork-summary-trigger"]')).toBeNull();
+      expect(document.querySelector('[data-testid="fork-summary-dialog"]')).toBeNull();
+    });
 
-      (byTestId(fixture, 'fork-summary-trigger') as HTMLButtonElement).click();
+    it('surfaces an error and leaves no committed Fork when the source Model is unavailable', async () => {
+      const projectId = ProjectId.make('proj-1');
+      const claudeId = AgentId.make('claude');
+      const turn1 = TurnId.make('turn-1');
+      const served = serve([
+        Stream.make(
+          liveWith({ agentStatus: 'ready', agentId: claudeId }),
+          started(),
+          userMessage('hello'),
+          agentMessage('world'),
+          ended({ _tag: 'done' }),
+        ).pipe(Stream.concat(Stream.never)),
+      ]);
+      served.prepareHandoffEffect = (kind) =>
+        Effect.succeed({
+          kind,
+          endpoint: { sessionId, turnId: turn1, turnNumber: 1, seq: 2, messageCount: 2 },
+          summary: 'Goal: fork from turn 1.',
+          draftSource: 'transcriptExtract',
+          images: [],
+          destinations: [
+            {
+              agentId: claudeId,
+              agentName: 'Claude',
+              installed: true,
+              canRun: true,
+              capabilities: capabilitiesWith(false),
+              imageLimits: { maxBase64Bytes: 100, maxDimensionPx: 100, maxPerMessage: 1 },
+              availableModels: [],
+              resolvedPermissionMode: 'auto' as const,
+              blockedImages: [],
+              modelMismatchNote: 'Model retired-model is not offered by Claude.',
+            },
+          ],
+          defaultDestinationAgentId: claudeId,
+        });
+      let executeCalls = 0;
+      served.executeHandoffEffect = () => {
+        executeCalls++;
+        return Effect.succeed({ _tag: 'committed', contextId: 'ctx-fork' });
+      };
+
+      const fixture = mount(served, { projectId });
+      const tabs = TestBed.inject(Tabs);
+      const initialVersion = tabs.sessionsVersion();
+
       await vi.waitFor(() => {
         fixture.detectChanges();
-        expect(document.querySelector('[data-testid="fork-summary-dialog"]')).toBeTruthy();
+        expect(byTestId(fixture, 'turn-fork')).toBeTruthy();
       });
-      expect(
-        document.querySelector('[data-testid="handoff-boundary-summary"]')?.textContent,
-      ).toContain('Preserved fork summary');
+      (byTestId(fixture, 'turn-fork') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(served.prepareHandoffCalls.length).toBe(1);
+      });
+      expect(executeCalls).toBe(0);
+      expect(tabs.sessionsVersion()).toBe(initialVersion);
     });
   });
 

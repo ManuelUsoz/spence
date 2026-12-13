@@ -571,4 +571,103 @@ describe('SessionView Images', () => {
     await vi.waitFor(() => expect(one(fixture, 'message-agent').textContent).toContain('secret'));
     expect(one(fixture, 'message-agent').querySelector('img')).toBeNull();
   });
+
+  it('shows active Agent Image limits alongside the Composer draft and updates as Images are added and removed', async () => {
+    const { fixture } = mount(
+      following(
+        liveState({
+          imageLimits: { maxBase64Bytes: 5 * 1024 * 1024, maxDimensionPx: 8000, maxPerMessage: 20 },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(all(fixture, 'composer-image-limits').length).toBe(1));
+
+    const indicator = one(fixture, 'composer-image-limits');
+    expect(indicator.closest('[data-testid="context-ring"]')).toBeNull();
+    expect(indicator.textContent).toContain('0/20 images');
+    expect(indicator.textContent).toContain('5 MB base64');
+    expect(indicator.textContent).toContain('8000 px');
+
+    pick(fixture, [png('first.png')]);
+    await vi.waitFor(() =>
+      expect(one(fixture, 'composer-image-limits').textContent).toContain('1/20 images'),
+    );
+
+    pick(fixture, [png('second.png')]);
+    await vi.waitFor(() =>
+      expect(one(fixture, 'composer-image-limits').textContent).toContain('2/20 images'),
+    );
+
+    one(fixture, 'image-remove').click();
+    fixture.detectChanges();
+    expect(one(fixture, 'composer-image-limits').textContent).toContain('1/20 images');
+  });
+
+  it('updates Image limits when the active Agent limits change and keeps validation in charge', async () => {
+    const toastError = vi.spyOn(toast, 'error');
+    const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
+    const { fixture } = mount(Stream.fromQueue(queue));
+
+    Queue.offerUnsafe(
+      queue,
+      liveState({
+        imageLimits: { maxBase64Bytes: 5 * 1024 * 1024, maxDimensionPx: 8000, maxPerMessage: 20 },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(one(fixture, 'composer-image-limits').textContent).toContain('0/20 images'),
+    );
+    expect(one(fixture, 'composer-image-limits').textContent).toContain('5 MB base64');
+    expect(one(fixture, 'composer-image-limits').textContent).toContain('8000 px');
+
+    Queue.offerUnsafe(
+      queue,
+      liveState({
+        imageLimits: { maxBase64Bytes: 1000, maxDimensionPx: 100, maxPerMessage: 1 },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(one(fixture, 'composer-image-limits').textContent).toContain('0/1 images'),
+    );
+    expect(one(fixture, 'composer-image-limits').textContent).toContain('1000 B base64');
+    expect(one(fixture, 'composer-image-limits').textContent).toContain('100 px');
+
+    pick(fixture, [png('a.png'), png('b.png')]);
+    await vi.waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        expect.stringContaining('A Message can hold up to 1 images'),
+      ),
+    );
+    expect(all(fixture, 'image-thumbnail').length).toBe(1);
+    expect(one(fixture, 'composer-image-limits').textContent).toContain('1/1 images');
+  });
+
+  it('hides Image limits when the active Agent cannot take Images or has no limits', async () => {
+    const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
+    const { fixture } = mount(Stream.fromQueue(queue));
+
+    Queue.offerUnsafe(
+      queue,
+      liveState({
+        canAttachImages: false,
+        imageLimits: { maxBase64Bytes: 1000, maxDimensionPx: 100, maxPerMessage: 2 },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect((one(fixture, 'attach') as HTMLButtonElement).disabled).toBe(true),
+    );
+    expect(all(fixture, 'composer-image-limits').length).toBe(0);
+
+    Queue.offerUnsafe(
+      queue,
+      liveState({
+        canAttachImages: true,
+        imageLimits: undefined,
+      }),
+    );
+    await vi.waitFor(() =>
+      expect((one(fixture, 'attach') as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(all(fixture, 'composer-image-limits').length).toBe(0);
+  });
 });

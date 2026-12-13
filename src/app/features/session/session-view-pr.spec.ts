@@ -753,4 +753,157 @@ describe('SessionView PR attachments & @ picker', () => {
     expect(pill.textContent).toContain('Bug 42 · Fix composer');
     expect(pill.title).toBe('Active');
   });
+
+  it('shows the combined PR and Issue reference count, enforces the cap of 5 on mixed drafts, and updates on add/remove', async () => {
+    const makeIssueSummary = (key: string, title: string): IssueSummary => ({
+      key: IssueKey.make(key),
+      title,
+      type: 'Issue',
+      state: 'Open',
+      isClosed: false,
+      assignedToMe: false,
+      labels: [],
+      assignees: [],
+      author: 'alice',
+      updatedAt: '2026-02-01',
+      commentCount: 0,
+      url: 'https://example.com/' + key,
+    });
+    const prAtt = (num: number, title: string): ComposerPullRequestAttachment => ({
+      kind: 'pullRequest',
+      ref: {
+        repo: { host: 'github', canonicalPath: 'acme/spence' },
+        number: PullRequestNumber.make(num),
+      },
+      title,
+      state: 'open',
+      headSha: `sha${num}000000`,
+      url: `https://github.com/acme/spence/pull/${num}`,
+      projectId,
+    });
+
+    const { fixture } = mount({
+      draft: {
+        text: '',
+        images: [],
+        pullRequests: [prAtt(10, 'Initial setup'), prAtt(11, 'Second PR')],
+        issues: [
+          { projectId, key: IssueKey.make('1'), title: 'First issue' },
+          { projectId, key: IssueKey.make('2'), title: 'Second issue' },
+        ],
+      },
+      summaries: [
+        makePr(10, 'Initial setup'),
+        makePr(11, 'Second PR'),
+        makePr(42, 'Composer PR context'),
+        makePr(43, 'Extra PR'),
+      ],
+      issueSummaries: [
+        makeIssueSummary('1', 'First issue'),
+        makeIssueSummary('2', 'Second issue'),
+        makeIssueSummary('3', 'Third issue'),
+        makeIssueSummary('4', 'Fourth issue'),
+      ],
+    });
+
+    const refLimits = () =>
+      fixture.nativeElement.querySelector(
+        '[data-testid="composer-reference-limits"]',
+      ) as HTMLElement | null;
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(refLimits()?.textContent?.trim()).toBe('4/5 references');
+    });
+    expect(refLimits()?.classList.contains('text-muted-foreground')).toBe(true);
+    expect(refLimits()?.closest('[data-testid="context-ring"]')).toBeNull();
+
+    // Add a 5th reference (Issue #3) via the ! picker -> reaches cap 5/5.
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = '!Third';
+    textarea.setSelectionRange(6, 6);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const btn = fixture.nativeElement.querySelector(
+        '[data-testid="composer-issue-popover"] button',
+      ) as HTMLButtonElement | null;
+      expect(btn?.textContent).toContain('Third issue');
+    });
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="composer-issue-popover"] button',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    expect(refLimits()?.textContent?.trim()).toBe('5/5 references');
+    expect(refLimits()?.classList.contains('text-[var(--attention)]')).toBe(true);
+
+    // Attempting to add a 6th reference (PR #42) via @ picker is blocked by the shared cap of 5.
+    textarea.value = '@42';
+    textarea.setSelectionRange(3, 3);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const btn = fixture.nativeElement.querySelector(
+        '[data-testid="composer-pr-popover"] button',
+      ) as HTMLButtonElement | null;
+      expect(btn?.textContent).toContain('Composer PR context');
+    });
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="composer-pr-popover"] button',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    expect(refLimits()?.textContent?.trim()).toBe('5/5 references');
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="composer-pr-pill"]').length).toBe(
+      2,
+    );
+
+    // Removing one Issue frees a slot (4/5), allowing PR #42 to be attached (5/5).
+    const removeIssueBtn = fixture.nativeElement.querySelector(
+      '[data-testid="composer-issue-pill"] button',
+    ) as HTMLButtonElement;
+    removeIssueBtn.click();
+    fixture.detectChanges();
+
+    expect(refLimits()?.textContent?.trim()).toBe('4/5 references');
+    expect(refLimits()?.classList.contains('text-muted-foreground')).toBe(true);
+
+    textarea.value = '@42';
+    textarea.setSelectionRange(3, 3);
+    textarea.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const btn = fixture.nativeElement.querySelector(
+        '[data-testid="composer-pr-popover"] button',
+      ) as HTMLButtonElement | null;
+      expect(btn?.textContent).toContain('Composer PR context');
+    });
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="composer-pr-popover"] button',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    expect(refLimits()?.textContent?.trim()).toBe('5/5 references');
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="composer-pr-pill"]').length).toBe(
+      3,
+    );
+  });
+
+  it('hides the reference count when no PRs or Issues are attached', async () => {
+    const { fixture } = mount({});
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('textarea')).not.toBeNull();
+    });
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="composer-reference-limits"]'),
+    ).toBeNull();
+  });
 });

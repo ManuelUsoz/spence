@@ -1,9 +1,95 @@
-import type { ContextUsage, TurnCost, TurnUsage } from '../../../shared/sessions/sessions.rpc';
+import type {
+  ContextUsage,
+  ContextUsageReading,
+  TurnCost,
+  TurnUsage,
+} from '../../../shared/sessions/sessions.rpc';
 
 export interface ContextNudgeState {
   readonly percent: number;
   readonly used: number;
 }
+
+export interface ContextNudgeScope {
+  readonly sessionId: string;
+  readonly agentContextId: string;
+  readonly model: string;
+  readonly threshold: number;
+}
+
+const CONTEXT_NUDGE_DISMISSALS_KEY = 'spence:context-nudge-dismissals';
+
+interface StoredNudgeDismissal {
+  readonly agentContextId: string;
+  readonly model: string;
+  readonly threshold: number;
+}
+
+const readDismissals = (): Record<string, StoredNudgeDismissal> => {
+  try {
+    const raw = globalThis.localStorage?.getItem(CONTEXT_NUDGE_DISMISSALS_KEY);
+    if (raw === null || raw === undefined || raw === '') return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const result: Record<string, StoredNudgeDismissal> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (
+        typeof value === 'object' &&
+        value !== null &&
+        typeof (value as Record<string, unknown>)['agentContextId'] === 'string' &&
+        typeof (value as Record<string, unknown>)['model'] === 'string' &&
+        typeof (value as Record<string, unknown>)['threshold'] === 'number'
+      ) {
+        result[key] = {
+          agentContextId: (value as Record<string, unknown>)['agentContextId'] as string,
+          model: (value as Record<string, unknown>)['model'] as string,
+          threshold: (value as Record<string, unknown>)['threshold'] as number,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+};
+
+const writeDismissals = (map: Record<string, StoredNudgeDismissal>): void => {
+  try {
+    globalThis.localStorage?.setItem(CONTEXT_NUDGE_DISMISSALS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or unavailable storage in restricted environments.
+  }
+};
+
+/** Returns true when the Composer context nudge has been dismissed for this exact scope. */
+export const isContextNudgeDismissed = (scope: ContextNudgeScope): boolean => {
+  const stored = readDismissals()[scope.sessionId];
+  if (stored === undefined) return false;
+  return (
+    stored.agentContextId === scope.agentContextId &&
+    stored.model === scope.model &&
+    stored.threshold === scope.threshold
+  );
+};
+
+/** Persists dismissal of the Composer context nudge for the current Session, Agent context, Model, and threshold. */
+export const dismissContextNudge = (scope: ContextNudgeScope): void => {
+  const map = readDismissals();
+  map[scope.sessionId] = {
+    agentContextId: scope.agentContextId,
+    model: scope.model,
+    threshold: scope.threshold,
+  };
+  writeDismissals(map);
+};
+
+/** Clears any persisted nudge dismissal for the given Session so future crossings re-arm. */
+export const clearContextNudgeDismissal = (sessionId: string): void => {
+  const map = readDismissals();
+  if (!(sessionId in map)) return;
+  delete map[sessionId];
+  writeDismissals(map);
+};
 
 export interface AttachmentBudgetSummary {
   readonly label: string;
@@ -146,6 +232,10 @@ export const formatTurnUsageSummary = (
       : undefined);
   if (total !== undefined) {
     parts.push(`${formatCompactTokens(total, locale)} tok`);
+  } else if (usage.cachedTokens !== undefined) {
+    parts.push(`${formatCompactTokens(usage.cachedTokens, locale)} cached`);
+  } else if (usage.thoughtTokens !== undefined) {
+    parts.push(`${formatCompactTokens(usage.thoughtTokens, locale)} thought`);
   }
   if (usage.cost !== undefined) {
     parts.push(formatCost(usage.cost, locale));
@@ -167,14 +257,25 @@ export const formatTurnUsageDetail = (
   if (usage.outputTokens !== undefined) {
     parts.push(`${fmt.format(usage.outputTokens)} out`);
   }
-  if (usage.cachedTokens !== undefined && usage.cachedTokens > 0) {
+  if (usage.cachedTokens !== undefined) {
     parts.push(`${fmt.format(usage.cachedTokens)} cached`);
   }
-  if (usage.thoughtTokens !== undefined && usage.thoughtTokens > 0) {
+  if (usage.thoughtTokens !== undefined) {
     parts.push(`${fmt.format(usage.thoughtTokens)} thought`);
   }
   if (usage.cost !== undefined) {
     parts.push(formatCost(usage.cost, locale));
   }
   return parts.length > 0 ? parts.join(' · ') : null;
+};
+
+/** Compact formatted Context usage reading for Turn Receipts (`10.0k / 200.0k (5%)` or `12.5k tok`). */
+export const formatContextUsageReading = (reading: ContextUsageReading, locale: string): string => {
+  const used = formatCompactTokens(reading.used, locale);
+  if (reading.capacity !== undefined && reading.capacity > 0) {
+    const capacity = formatCompactTokens(reading.capacity, locale);
+    const pct = Math.round((reading.used / reading.capacity) * 100);
+    return `${used} / ${capacity} (${pct}%)`;
+  }
+  return `${used} tok`;
 };

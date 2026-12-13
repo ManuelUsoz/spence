@@ -480,15 +480,19 @@ describe('Sessions Summary handoff', () => {
             );
 
             const forkTranscript = yield* store.replay(forkId);
-            expect(
-              forkTranscript.some(
-                (e) =>
-                  e.item._tag === 'HandoffBoundary' &&
-                  e.item.kind === 'fork' &&
-                  e.item.summary === 'Reviewed fork summary',
-              ),
-            ).toBe(true);
-            expect(forkTranscript.some((e) => e.item._tag === 'TurnStarted')).toBe(true);
+            const boundary = forkTranscript.find(
+              (e): e is typeof e & { item: Extract<typeof e.item, { _tag: 'HandoffBoundary' }> } =>
+                e.item._tag === 'HandoffBoundary' &&
+                e.item.kind === 'fork' &&
+                e.item.summary === 'Reviewed fork summary',
+            );
+            expect(boundary).toBeDefined();
+            const ackTurn = forkTranscript.find((e) => e.item._tag === 'TurnStarted');
+            expect(ackTurn).toBeDefined();
+            expect(boundary?.item.acknowledgement).toBeTruthy();
+            expect(boundary?.item.ackTurnId).toBe(
+              ackTurn?.item._tag === 'TurnStarted' ? ackTurn.item.turnId : undefined,
+            );
           }),
       ),
     TIMEOUT,
@@ -673,6 +677,51 @@ describe('Sessions Summary handoff', () => {
               yield* Effect.promise(() => rm(destDir, { recursive: true, force: true }));
               yield* Effect.promise(() => rm(worktreeDir, { recursive: true, force: true }));
             }
+          }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'fails direct Fork on the source Session when the source Model is unavailable and leaves no committed Fork',
+    () =>
+      withCatalog(
+        () => [
+          {
+            ...makeEntry('claude', 'Claude', [], { supportsIsolatedSummary: false }),
+            filterModels: () => ({
+              models: [{ id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' }],
+              removed: [],
+            }),
+          },
+        ],
+        (project) =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const store = yield* SessionStore;
+            const sourceId = yield* sessions.create(project, AgentId.make('claude'));
+            yield* sendAndEnd(sourceId, 'echo:Source turn with unavailable model');
+
+            const prep = yield* sessions.prepareHandoff({
+              sessionId: sourceId,
+              kind: 'fork',
+            });
+
+            const exit = yield* Effect.exit(
+              sessions.executeHandoff({
+                sessionId: sourceId,
+                kind: 'fork',
+                endpoint: prep.endpoint,
+                targetAgentId: AgentId.make('claude'),
+                targetModel: 'retired-model-id',
+                summary: prep.summary,
+                selectedImageIds: [],
+              }),
+            );
+            expect(exit._tag).toBe('Failure');
+
+            const sourceMeta = yield* store.get(sourceId);
+            expect(sourceMeta.forks ?? []).toEqual([]);
           }),
       ),
     TIMEOUT,

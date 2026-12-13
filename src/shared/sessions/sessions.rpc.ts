@@ -242,6 +242,20 @@ export const TurnUsage = Schema.Struct({
 }).annotate({ identifier: 'TurnUsage' });
 export type TurnUsage = typeof TurnUsage.Type;
 
+/** Snapshot of a valid Context usage reading (`used` tokens, and `capacity` when positive & finite). */
+export const ContextUsageReading = Schema.Struct({
+  used: Schema.Number,
+  capacity: Schema.optionalKey(Schema.Number),
+}).annotate({ identifier: 'ContextUsageReading' });
+export type ContextUsageReading = typeof ContextUsageReading.Type;
+
+/** Comparable Context usage readings before and during a Turn. */
+export const TurnContextUsage = Schema.Struct({
+  before: ContextUsageReading,
+  after: ContextUsageReading,
+}).annotate({ identifier: 'TurnContextUsage' });
+export type TurnContextUsage = typeof TurnContextUsage.Type;
+
 export const CostByCurrency = Schema.Struct({
   currency: Schema.String,
   amount: Schema.Number,
@@ -287,6 +301,8 @@ export const TurnEnded = Schema.TaggedStruct('TurnEnded', {
   actualModel: Schema.optionalKey(Schema.String),
   /** Agent-reported token and cost usage for this Turn, when available. */
   usage: Schema.optionalKey(TurnUsage),
+  /** Comparable Context usage readings before and during this Turn, when available. */
+  contextUsage: Schema.optionalKey(TurnContextUsage),
 }).annotate({ identifier: 'TurnEnded' });
 export type TurnEnded = typeof TurnEnded.Type;
 
@@ -515,6 +531,8 @@ export const HandoffBoundary = Schema.TaggedStruct('HandoffBoundary', {
   summary: Schema.String,
   imageCount: Schema.Number,
   contextId: Schema.String,
+  acknowledgement: Schema.optionalKey(Schema.String),
+  ackTurnId: Schema.optionalKey(TurnId),
 }).annotate({ identifier: 'HandoffBoundary' });
 export type HandoffBoundary = typeof HandoffBoundary.Type;
 
@@ -745,13 +763,6 @@ export const StopAgentResult = Schema.Union([
 ]).annotate({ identifier: 'StopAgentResult' });
 export type StopAgentResult = typeof StopAgentResult.Type;
 
-/** Snapshot of a valid Context usage reading (`used` tokens, and `capacity` when positive & finite). */
-export const ContextUsageReading = Schema.Struct({
-  used: Schema.Number,
-  capacity: Schema.optionalKey(Schema.Number),
-}).annotate({ identifier: 'ContextUsageReading' });
-export type ContextUsageReading = typeof ContextUsageReading.Type;
-
 /**
  * Reported-only Context usage for the Session's current Agent context and Model (spec 2.3).
  * Never populated from cumulative `Usage` or local estimation.
@@ -870,6 +881,8 @@ export const LiveState = Schema.Struct({
   unconfirmedExit: Schema.optionalKey(UnconfirmedExit),
   /** Reported-only Context usage for the current Agent context and Model. */
   contextUsage: Schema.optionalKey(ContextUsage),
+  /** Active Agent context identifier for scoping Composer nudge dismissals. */
+  activeContextId: Schema.optionalKey(Schema.String),
   /** True when reopening failed to restore the active Agent context, until resolved by the user. */
   memoryLost: Schema.optionalKey(Schema.Boolean),
   /** True while a Summary handoff acknowledgement Turn is starting on a destination Agent. */
