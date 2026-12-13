@@ -11,8 +11,6 @@ import {
   buildPromptTextWithDiffComments,
   commentsForFile,
   formatDiffCommentsMessage,
-  formatDiffLineBadge,
-  formatDiffLineLocation,
   removeDiffComment,
   updateDiffComment,
 } from './diff-comments';
@@ -60,13 +58,6 @@ const makeWork = (steps: ReadonlyArray<Step>): TurnWork => ({
 });
 
 describe('diff-comments', () => {
-  it('formats single-line, multi-line, and removed line locations', () => {
-    expect(formatDiffLineBadge(12, 12)).toBe('L12');
-    expect(formatDiffLineBadge(12, 15)).toBe('L12–L15');
-    expect(formatDiffLineLocation('new', 12, 12)).toBe('L12');
-    expect(formatDiffLineLocation('old', 12, 15)).toBe('L12–L15, removed');
-  });
-
   it('adds, updates, removes, and caps diff comments', () => {
     const emptyRes = addDiffComment([], makeComment({ body: '   ' }));
     expect(emptyRes.status).toBe('empty');

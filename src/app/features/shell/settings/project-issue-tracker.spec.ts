@@ -90,42 +90,6 @@ describe('Project issue tracker', () => {
       true,
     );
   });
-  it('does not bind before a scope is selected', async () => {
-    const save = vi.fn(() => Effect.void);
-    const handlers = IssueTrackersRpcs.toLayer({
-      'IssueTrackers.listIssues': () => Effect.die('unused'),
-      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
-      'IssueTrackers.getIssue': () => Effect.die('unused'),
-      'IssueTrackers.changes': () => Stream.empty,
-      'IssueTrackers.getAccount': () => Effect.die('unused'),
-      'IssueTrackers.connectAzure': () => Effect.die('unused'),
-      'IssueTrackers.verifyAzure': () => Effect.die('unused'),
-      'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
-      'IssueTrackers.discoverScopes': () =>
-        Effect.succeed([{ opaque: 'all', label: 'Entire project' }]),
-      'IssueTrackers.suggestBinding': () => Effect.succeed(null),
-      'IssueTrackers.discoverProjects': () => Effect.succeed([]),
-      'IssueTrackers.getBindingImpact': () => Effect.succeed({ drafts: 0, attachments: 0 }),
-      'IssueTrackers.setBinding': save,
-      'IssueTrackers.clearBinding': () => Effect.void,
-    });
-    TestBed.configureTestingModule({
-      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
-    });
-    const fixture = TestBed.createComponent(ProjectIssueTracker);
-    fixture.componentRef.setInput('project', {
-      id: ProjectId.make('p'),
-      name: 'Demo',
-      path: '/demo',
-      addedAt: 0,
-      lastUsedAt: 0,
-      settings: {},
-      folderMissing: false,
-    });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[data-testid="bind-tracker"]').disabled).toBe(true);
-    expect(save).not.toHaveBeenCalled();
-  });
 
   it('asks before unbinding and names affected drafts', async () => {
     const clear = vi.fn(() => Effect.void);

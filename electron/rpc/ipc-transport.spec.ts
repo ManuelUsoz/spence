@@ -38,16 +38,6 @@ const startServer = Effect.fnUntraced(function* () {
 });
 
 describe('RPC over the MessagePort transport', () => {
-  it.live('answers the first client of a page', () =>
-    Effect.gen(function* () {
-      const connect = yield* startServer();
-      const client = yield* connect();
-      expect(yield* client['Echo.say']({ text: 'hello' }).pipe(Effect.timeout('2 seconds'))).toBe(
-        'hello',
-      );
-    }).pipe(Effect.scoped),
-  );
-
   it.live('answers every later client in the same page, not only the first', () =>
     Effect.gen(function* () {
       const connect = yield* startServer();

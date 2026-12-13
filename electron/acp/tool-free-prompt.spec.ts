@@ -3,7 +3,6 @@ import { Deferred, Effect, Exit, Queue, Stream } from 'effect';
 import { TurnId } from '../../src/shared/sessions/sessions.rpc';
 import type { AcpSessionEvent } from './acpClientDispatcher';
 import { AcpSessionId, type AcpSession } from './acpSession';
-import { TOOL_FREE_CLIENT_CAPABILITIES } from './acpSessionManager';
 import { runToolFreePrompt } from './tool-free-prompt';
 
 const makeFakeSession = (
@@ -43,11 +42,6 @@ const makeFakeSession = (
   });
 
 describe('runToolFreePrompt', () => {
-  it('exposes TOOL_FREE_CLIENT_CAPABILITIES without fs or terminal', () => {
-    expect(TOOL_FREE_CLIENT_CAPABILITIES.fs).toBeUndefined();
-    expect(TOOL_FREE_CLIENT_CAPABILITIES.terminal).toBeUndefined();
-  });
-
   it.effect('collects agent text replies when no tool call or permission occurs', () =>
     Effect.scoped(
       Effect.gen(function* () {

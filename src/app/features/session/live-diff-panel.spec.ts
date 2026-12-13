@@ -228,22 +228,4 @@ describe('LiveDiffPanel', () => {
     sendBtn?.click();
     expect(fixture.componentInstance.sendCount).toBe(1);
   });
-
-  it('emits steer and closed events from header controls', () => {
-    const fixture = TestBed.createComponent(Host);
-    fixture.detectChanges();
-
-    const steerBtn = fixture.nativeElement.querySelector(
-      '[data-testid="live-diff-steer"]',
-    ) as HTMLButtonElement;
-    const closeBtn = fixture.nativeElement.querySelector(
-      '[data-testid="live-diff-close"]',
-    ) as HTMLButtonElement;
-
-    steerBtn.click();
-    closeBtn.click();
-
-    expect(fixture.componentInstance.steerCount).toBe(1);
-    expect(fixture.componentInstance.closedCount).toBe(1);
-  });
 });

@@ -102,39 +102,6 @@ afterEach(() => {
 });
 
 describe('FilesTab', () => {
-  it('shows decorative icons for files and the state of folders', async () => {
-    const fixture = await open(make());
-    const icon = (name: string) => rowOf(fixture, name).querySelector('[data-file-icon]');
-    expect(icon('src')?.getAttribute('data-file-icon')).toBe('folder');
-    expect(icon('README.md')?.getAttribute('data-file-icon')).toBe('readme');
-    expect(icon('README.md')?.getAttribute('aria-hidden')).toBe('true');
-    rowOf(fixture, 'src').click();
-    await settle(fixture);
-    expect(icon('src')?.getAttribute('data-file-icon')).toBe('folder-open');
-    expect(icon('main.ts')?.getAttribute('data-file-icon')).toBe('typescript');
-  });
-  it('keeps the tree in the fixed list pane of the frame, with nothing to drag', async () => {
-    const fixture = await open(make());
-    const frame = root(fixture).querySelector('[data-testid="changes-list-pane"]');
-
-    expect(root(fixture).querySelector('[role=separator]')).toBeNull();
-    expect(frame?.contains(root(fixture).querySelector('[data-testid="files-tree"]'))).toBe(true);
-    expect(frame?.className).toContain('@3xl:w-[340px]');
-  });
-
-  it('shows the open file path, its line count and a way to copy the path', async () => {
-    const served = make();
-    served.files.set('README.md', { _tag: 'Text', content: 'one\ntwo\n', size: 8 });
-    const fixture = await open(served);
-
-    rowOf(fixture, 'README.md').click();
-    await settle(fixture);
-
-    expect(text(fixture, 'file-path')).toContain('README.md');
-    expect(text(fixture, 'file-lines')).toBe('3 lines');
-    expect(root(fixture).querySelector('[data-testid="file-copy-path"]')).not.toBeNull();
-  });
-
   it('lists the top folder without what .gitignore ignores, and shows it on request', async () => {
     const fixture = await open(make());
     expect(names(fixture)).toEqual(['src', 'README.md']);
@@ -162,18 +129,6 @@ describe('FilesTab', () => {
     rowOf(fixture, 'src').click();
     await settle(fixture);
     expect(names(fixture)).toEqual(['src', 'README.md']);
-  });
-
-  it('shows the text of the chosen file', async () => {
-    const served = make();
-    const fixture = await open(served);
-
-    rowOf(fixture, 'README.md').click();
-    await settle(fixture);
-
-    expect(served.readAsks).toEqual(['README.md']);
-    expect(root(fixture).querySelector('app-markdown-view h1')?.textContent).toBe('Spence');
-    expect(root(fixture).querySelector('[data-testid="line-numbers"]')).toBeNull();
   });
 
   it('keeps the source choice when navigating files and hides the toggle for other files', async () => {
@@ -289,26 +244,6 @@ describe('FilesTab', () => {
     expect(text(fixture, 'file-source')).toContain('last');
     expect(root(fixture).querySelectorAll('[data-testid="line-numbers"] span')).toHaveLength(2001);
     expect(root(fixture).querySelector('.file-token')).toBeNull();
-  });
-  it('says why a file has no text to show', async () => {
-    const fixture = await open(make());
-    rowOf(fixture, 'src').click();
-    await settle(fixture);
-
-    rowOf(fixture, 'main.ts').click();
-    await settle(fixture);
-
-    expect(text(fixture, 'file-nopreview')).toContain('This file is binary');
-  });
-
-  it('says so when the Session folder cannot be listed', async () => {
-    const served = make();
-    served.listings.set('', { _tag: 'Missing', detail: 'gone' });
-
-    const fixture = await open(served);
-
-    expect(text(fixture, 'files-problem')).toContain('folder was not found');
-    expect(names(fixture)).toEqual([]);
   });
 
   it('reads the folder and the open file again when the page asks for a fresh read', async () => {

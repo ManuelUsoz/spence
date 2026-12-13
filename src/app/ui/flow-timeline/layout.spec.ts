@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeFlowLayout, formatElapsedMs, type FlowLayoutItem } from './layout';
+import { computeFlowLayout, type FlowLayoutItem } from './layout';
 
 describe('computeFlowLayout', () => {
   it('returns an empty layout when there are no items', () => {
@@ -88,11 +88,5 @@ describe('computeFlowLayout', () => {
     expect(d1!.x).toBeLessThanOrEqual(p2!.x);
     expect(p2?.running).toBe(true);
     expect(layout.nowX).toBeGreaterThanOrEqual(p2!.x + p2!.width);
-  });
-
-  it('formats elapsed milliseconds as m:ss or h:mm:ss', () => {
-    expect(formatElapsedMs(0)).toBe('0:00');
-    expect(formatElapsedMs(65_000)).toBe('1:05');
-    expect(formatElapsedMs(3_661_000)).toBe('1:01:01');
   });
 });

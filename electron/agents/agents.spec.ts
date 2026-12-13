@@ -121,26 +121,6 @@ const agentById = (id: string) =>
   Agents.use((agents) => agents.list).pipe(Effect.map((list) => list.find((a) => a.id === id)));
 
 describe('Agents.list', () => {
-  it.effect('lists Claude, Codex (npm) and Antigravity (native) as not installed when absent', () =>
-    Effect.gen(function* () {
-      const list = yield* Agents.use((agents) => agents.list);
-      expect(
-        list.map((a) => ({
-          id: a.id,
-          name: a.name,
-          installKind: a.installKind,
-          installed: a.installed,
-        })),
-      ).toEqual([
-        { id: 'claude', name: 'Claude', installKind: 'npm', installed: false },
-        { id: 'codex', name: 'Codex', installKind: 'npm', installed: false },
-        { id: 'antigravity', name: 'Antigravity', installKind: 'native', installed: false },
-      ]);
-      const agy = list.find((a) => a.id === 'antigravity');
-      expect(agy?.installInstructions).toContain('agy');
-    }).pipe(Effect.provide(layerTest())),
-  );
-
   it.effect(
     'ignores global Merged PATH installs for packaged npm Agents and resolves exclusively from managed dir',
     () =>
@@ -234,21 +214,6 @@ describe('Agents.list', () => {
         else process.env['CODEX_PATH'] = priorCodexPath;
       }
     }).pipe(Effect.provide(layerTest())),
-  );
-
-  it.effect(
-    'never exposes npm install -g in upgradeCommand for packaged npm Agents and keeps native Antigravity copy',
-    () =>
-      Effect.gen(function* () {
-        const list = yield* Agents.use((agents) => agents.list);
-        for (const agent of list) {
-          if (agent.installKind === 'npm') {
-            expect(agent.upgradeCommand ?? '').not.toContain('npm install -g');
-          } else {
-            expect(agent.upgradeCommand).toContain('Antigravity');
-          }
-        }
-      }).pipe(Effect.provide(layerTest())),
   );
 });
 

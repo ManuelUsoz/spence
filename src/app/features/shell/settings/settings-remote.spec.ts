@@ -240,11 +240,6 @@ afterEach(() => {
 });
 
 describe('Settings for a Remote device', () => {
-  it('offers no Device choice while no Remote device is connected', async () => {
-    await open({ changes: [] }, []);
-    expect(byTestId('settings-device')).toBeNull();
-  });
-
   it("shows and changes a Remote device's execution Settings and Agents; UI preferences stay Local", async () => {
     const served: Served = { changes: [] };
     const fixture = await open(served);

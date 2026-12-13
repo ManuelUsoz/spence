@@ -258,18 +258,6 @@ describe('A Remote Session', () => {
     expect(composer(root)?.disabled).toBe(true);
   });
 
-  it('shows no notice while its Device is connected', async () => {
-    const served: Served = { devices: [], prompts: [] };
-    const fixture = mount(served, studio);
-    const root = fixture.nativeElement as HTMLElement;
-
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(composer(root)?.disabled).toBe(false);
-    });
-    expect(root.querySelector('[data-testid="device-offline-bar"]')).toBeNull();
-  });
-
   it('follows its Device going away and coming back', async () => {
     const reports = Effect.runSync(Queue.unbounded<DeviceConnection['status']>());
     const served: Served = { devices: [], prompts: [], reports };

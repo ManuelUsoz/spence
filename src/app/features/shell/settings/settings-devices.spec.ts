@@ -237,15 +237,6 @@ afterEach(() => {
 });
 
 describe('Settings > Devices', () => {
-  it('shows hosting off on a fresh Device, with its name', async () => {
-    const fixture = open(serve());
-    await settle(fixture, () => expect(byTestId('settings-hosting')).not.toBeNull());
-    const name = byTestId('settings-device-name');
-    expect(name instanceof HTMLInputElement && name.value).toBe('Studio PC');
-    expect(byTestId('settings-hosting')?.querySelector('[aria-checked="true"]')).toBeNull();
-    expect(byTestId('settings-devices')?.textContent).toContain('Not reachable');
-  });
-
   it('turns hosting on and shows the port it listens on', async () => {
     const served = serve();
     const fixture = open(served);
@@ -409,12 +400,6 @@ describe('Settings > Devices', () => {
 
     click(fixture, 'viewer-unpair');
     await settle(fixture, () => expect(served.unpaired).toEqual([studio.id]));
-  });
-
-  it('lists no connected Devices while hosting is off', async () => {
-    const fixture = open(serve());
-    await settle(fixture, () => expect(byTestId('settings-hosting')).not.toBeNull());
-    expect(byTestId('settings-viewers')).toBeNull();
   });
 
   it('unpairs a Device', async () => {

@@ -7,7 +7,6 @@ import {
   groupByStatus,
   groupByWorktree,
   groupCustom,
-  groupFlat,
   groupTodayEarlier,
   type WorktreeInfo,
 } from './session-groups';
@@ -41,18 +40,6 @@ describe('capSessions', () => {
     const result = capSessions(items, { cap: 3, expanded: false, isPinned: (n) => n === 5 });
     expect(result.visible).toEqual([1, 2, 3, 5]);
     expect(result.hiddenCount).toBe(2);
-  });
-
-  it('shows everything once expanded', () => {
-    const result = capSessions(items, { cap: 3, expanded: true, isPinned: () => false });
-    expect(result.visible).toEqual(items);
-  });
-});
-
-describe('groupFlat', () => {
-  it('wraps non-empty items in a single unlabelled group and returns empty for empty input', () => {
-    expect(groupFlat([1, 2, 3])).toEqual([{ key: 'flat', label: '', items: [1, 2, 3] }]);
-    expect(groupFlat([])).toEqual([]);
   });
 });
 

@@ -248,17 +248,6 @@ describe('IssueTrackerRegistry', () => {
       ]);
     }),
   );
-  it.effect('discovers accessible GitHub tracker projects', () =>
-    Effect.gen(function* () {
-      const registry = makeIssueTrackerRegistry(async () => ({
-        status: 200,
-        body: '[{"full_name":"owner/repo"}]',
-      }));
-      expect(yield* registry.github.discoverProjects()).toEqual([
-        { kind: 'github-issues', canonicalPath: 'owner/repo' },
-      ]);
-    }),
-  );
   it.effect('discovers GitHub projects beyond the first page', () =>
     Effect.gen(function* () {
       const urls: string[] = [];

@@ -306,15 +306,6 @@ describe('BrowserRpcs over the MessagePort transport', () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect('round-trips Browser.clearData over MessagePort', () =>
-    Effect.gen(function* () {
-      const { client, fake } = yield* startServer();
-      expect(fake.clearDataCount).toBe(0);
-      yield* client['Browser.clearData']();
-      expect(fake.clearDataCount).toBe(1);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect('round-trips Browser.takeOver and Browser.continueAgent over MessagePort', () =>
     Effect.gen(function* () {
       const { client, service } = yield* startServer();

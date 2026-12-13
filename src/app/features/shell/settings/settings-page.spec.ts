@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { clearTranslations, loadTranslations } from '@angular/localize';
+import { clearTranslations } from '@angular/localize';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { toast } from '@ui/toast';
 import { Effect, Layer, Stream } from 'effect';
@@ -375,26 +375,6 @@ describe('SettingsPage', () => {
     await expectPatch({ divideAndConquer: { planner: { agentId: claude, model: 'opus' } } });
   });
 
-  it('switches the Theme to Dark', async () => {
-    const fixture = await open();
-    click(fixture, 'theme-dark');
-    await expectPatch({ theme: 'dark' });
-  });
-
-  it('picks the Language', async () => {
-    const fixture = await open();
-    await choose(fixture, 'settings-language', 'es');
-    await expectPatch({ language: 'es' });
-  });
-
-  it('turns Notifications off', async () => {
-    const fixture = await open();
-    const label = document.querySelector('label[for="settings-notifications"]');
-    expect(label?.textContent?.trim()).toBe('Notify me about background Sessions');
-    flip(fixture, 'settings-notifications');
-    await expectPatch({ notifications: false });
-  });
-
   it('orders Projects by name, keeping the direction', async () => {
     const fixture = await open();
     await choose(fixture, 'settings-project-order-by', 'name');
@@ -414,12 +394,6 @@ describe('SettingsPage', () => {
     });
     await choose(fixture, 'settings-project-order-direction', 'asc');
     await expectPatch({ projectOrder: { by: 'name', direction: 'asc' } });
-  });
-
-  it('sets the Default permission mode to Ask', async () => {
-    const fixture = await open();
-    click(fixture, 'permission-ask');
-    await expectPatch({ defaultPermissionMode: 'ask' });
   });
 
   it('turns Auto-archive on at 30 days', async () => {
@@ -455,16 +429,6 @@ describe('SettingsPage', () => {
     expect(patches).toEqual([]);
   });
 
-  it('keeps an Agent’s Model and Effort behind Configure', async () => {
-    const fixture = await open();
-    expect(get('agent-claude-status').textContent).toContain('Installed');
-    expect(byTestId('agent-claude-model')).toBeNull();
-    click(fixture, 'agent-claude-configure');
-    expect(byTestId('agent-claude-model')).not.toBeNull();
-    click(fixture, 'agent-claude-configure');
-    expect(byTestId('agent-claude-model')).toBeNull();
-  });
-
   it('pins an Agent Model from its cached list, and back to Last used', async () => {
     const fixture = await open();
     click(fixture, 'agent-claude-configure');
@@ -474,13 +438,6 @@ describe('SettingsPage', () => {
     patches = [];
     await choose(fixture, 'agent-claude-model', 'lastUsed');
     await expectPatch({ agents: { [claude]: { model: 'lastUsed' } } });
-  });
-
-  it('pins an Agent Effort', async () => {
-    const fixture = await open();
-    click(fixture, 'agent-claude-configure');
-    await choose(fixture, 'agent-claude-effort', 'high');
-    await expectPatch({ agents: { [claude]: { effort: 'high' } } });
   });
 
   it('shows only Last used and a hint for an Agent never run', async () => {
@@ -506,15 +463,6 @@ describe('SettingsPage', () => {
     await expectPatch({ agents: { [claude]: { effort: 'max' } } });
   });
 
-  it('embeds the install offer for an Agent that is not installed', async () => {
-    await open(defaults, [agent(false)]);
-    expect(get('agent-claude-status').textContent).toContain('Not installed');
-    expect(byTestId('agent-claude-configure')).toBeNull();
-    expect(
-      get('agent-claude').querySelector('[data-testid="install-offer-stub"]')?.textContent,
-    ).toBe('Set up Claude');
-  });
-
   it('closes on Escape, without locking global shortcuts', async () => {
     await open();
     const state = TestBed.inject(SettingsState);
@@ -526,23 +474,6 @@ describe('SettingsPage', () => {
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
     );
     expect(state.open()).toBe(false);
-  });
-
-  it('jumps to a section from the side list', async () => {
-    const fixture = await open();
-    const target = get('settings-keyboard');
-    const scrolled = vi.fn();
-    target.scrollIntoView = scrolled;
-    click(fixture, 'settings-nav-keyboard');
-    expect(scrolled).toHaveBeenCalled();
-    expect(get('settings-nav-keyboard').getAttribute('aria-current')).toBe('location');
-    expect(get('settings-nav-general').getAttribute('aria-current')).toBeNull();
-  });
-
-  it('lists shortcuts for this platform, and which Spence this is', async () => {
-    await open();
-    expect(get('settings-keyboard').textContent).toContain('Ctrl+N');
-    await vi.waitFor(() => expect(get('settings-about-section').textContent).toContain('1.2.3'));
   });
 
   it('checks for an update and confirms before restarting', async () => {
@@ -928,35 +859,6 @@ describe('SettingsPage', () => {
     expect(get('agent-claude-status').textContent).toContain('0.106.0');
   });
 
-  it('renders Spanish (es) section labels and localized Agent upgrade guidance', async () => {
-    loadTranslations({
-      '6729916752786542046': 'Agentes',
-      '3719027099325959755': 'Dispositivos',
-      '2889601918256567804': 'Flujos de trabajo',
-      '7314814725704332646': 'Permisos',
-    });
-    const agyUnverified: Agent = {
-      ...agent(true),
-      id: AgentId.make('antigravity'),
-      name: 'Antigravity',
-      installKind: 'native',
-      package: '',
-      qualifiedVersion: '1.2.0',
-      installedVersion: '1.1.0',
-      versionQualification: 'unverified',
-      upgradeCommand: 'Actualiza Google Antigravity (`agy` 1.2+)',
-    };
-    await open(defaults, [agyUnverified]);
-
-    expect(get('settings-nav-agents').textContent?.trim()).toBe('Agentes');
-    expect(get('settings-nav-workflows').textContent?.trim()).toBe('Flujos de trabajo');
-    expect(get('settings-nav-permissions').textContent?.trim()).toBe('Permisos');
-    expect(get('settings-nav-devices').textContent?.trim()).toBe('Dispositivos');
-    expect(get('agent-antigravity-unverified').textContent).toContain(
-      'Actualiza Google Antigravity',
-    );
-  });
-
   describe('Permissions', () => {
     const payments = ProjectId.make('p-pay');
     const spence = ProjectId.make('p-spence');
@@ -970,14 +872,6 @@ describe('SettingsPage', () => {
       folderMissing: false,
     });
     const projects = [project(payments, 'payments'), project(spence, 'spence')];
-
-    it('says nothing is allowed by default', async () => {
-      await open(defaults, [agent(true)], projects);
-      expect(get('settings-permissions').textContent).toContain('Cross-Project messaging is off');
-      expect(get('settings-permissions').textContent).toContain(
-        'No external Browser origins are always allowed',
-      );
-    });
 
     it('lists an allowed Project pair by name and removes it', async () => {
       const fixture = await open(

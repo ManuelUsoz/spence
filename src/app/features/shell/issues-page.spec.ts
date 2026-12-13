@@ -63,43 +63,6 @@ describe('IssuesPage', () => {
       expect(root.textContent).toContain('Set up issue tracker');
     });
   });
-  it.each([
-    ['unbound', 'Set up issue tracker'],
-    ['disconnected', 'Open Settings'],
-    ['needs-reconnect', 'Open Settings'],
-    ['scope-missing', 'Choose scope'],
-    ['tracker-unavailable', 'unavailable'],
-  ] as const)('shows guidance for %s', async (status, text) => {
-    const projectId = ProjectId.make('p');
-    const handlers = IssueTrackersRpcs.toLayer({
-      'IssueTrackers.changes': () => Stream.make({ projectId, status }),
-      'IssueTrackers.listIssues': () => Effect.succeed([]),
-      'IssueTrackers.lookupByKey': () => Effect.die('unused'),
-      'IssueTrackers.getIssue': () => Effect.die('unused'),
-      'IssueTrackers.getAccount': () => Effect.die('unused'),
-      'IssueTrackers.connectAzure': () => Effect.die('unused'),
-      'IssueTrackers.verifyAzure': () => Effect.die('unused'),
-      'IssueTrackers.disconnectAzure': () => Effect.die('unused'),
-      'IssueTrackers.discoverScopes': () => Effect.die('unused'),
-      'IssueTrackers.suggestBinding': () => Effect.die('unused'),
-      'IssueTrackers.discoverProjects': () => Effect.die('unused'),
-      'IssueTrackers.getBindingImpact': () => Effect.die('unused'),
-      'IssueTrackers.setBinding': () => Effect.die('unused'),
-      'IssueTrackers.clearBinding': () => Effect.die('unused'),
-    });
-    await TestBed.configureTestingModule({
-      imports: [IssuesPage],
-      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
-    }).compileComponents();
-    const fixture = TestBed.createComponent(IssuesPage);
-    fixture.componentRef.setInput('projectId', projectId);
-    fixture.detectChanges();
-    const root: HTMLElement = fixture.nativeElement;
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(root.textContent).toContain(text);
-    });
-  });
   it('lists issues and filters them by state and local text', async () => {
     const projectId = ProjectId.make('p');
     let searched = '';

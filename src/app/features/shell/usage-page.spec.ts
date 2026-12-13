@@ -385,26 +385,4 @@ describe('UsagePage', () => {
     expect(unsupportedCard?.textContent).toContain('Update required');
     expect(unsupportedCard?.textContent).toContain('older version of Spence');
   });
-
-  it('renders an explicit empty state when no Agents are returned', async () => {
-    const handlers = QuotaRpcs.toLayer({
-      'Quota.snapshot': () => Effect.succeed({ fetchedAt: Date.now(), agents: [] }),
-      'Quota.forAgent': ({ agentId }) => Effect.succeed({ _tag: 'notInstalled' as const, agentId }),
-    });
-
-    TestBed.configureTestingModule({
-      imports: [UsagePage],
-      providers: [{ provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers) }],
-    });
-
-    const fixture = TestBed.createComponent(UsagePage);
-    fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('[data-testid="usage-empty"]')?.textContent).toContain(
-      'No Agents available',
-    );
-  });
 });

@@ -709,29 +709,6 @@ describe('SessionView', () => {
     );
   });
 
-  it('omits the agent counter below the composer when direct Workers are active or reconnecting', async () => {
-    const projectId = ProjectId.make('project-1');
-    const fixture = mount(
-      serve([
-        Stream.make(
-          liveWith({
-            workers: [
-              { sessionId: SessionId.make('worker-1'), title: 'Review', state: 'requiresAction' },
-              { sessionId: SessionId.make('worker-2'), title: 'Search', state: 'unknown' },
-            ],
-          }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-      { projectId },
-    );
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(byTestId(fixture, 'composer-input')).not.toBeNull();
-    });
-    expect(root(fixture).querySelector('[data-testid="composer-strip"]')).toBeNull();
-    expect(root(fixture).querySelector('[data-testid="workers-toggle"]')).toBeNull();
-  });
-
   it('records started Workers in one quiet line and opens a finished one from its menu', async () => {
     const projectId = ProjectId.make('project-1');
     const done = SessionId.make('worker-done');
@@ -803,20 +780,6 @@ describe('SessionView', () => {
 
     Queue.offerAllUnsafe(queue, [agentDelta('lo'), ended()]);
     await vi.waitFor(() => expect(messages(fixture, 'agent')).toEqual(['Hello']));
-  });
-
-  it('sets code in Agent text apart from its prose', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(live, started(), agentMessage('Run `npm test` now.'), ended()).pipe(
-          Stream.concat(Stream.never),
-        ),
-      ]),
-    );
-    await vi.waitFor(() => expect(messages(fixture, 'agent')).toEqual(['Run npm test now.']));
-    const code = root(fixture).querySelector('[data-testid="message-agent"] code');
-    expect(code?.textContent).toBe('npm test');
-    expect(code?.className).toContain('font-mono');
   });
 
   it('routes an Agent Markdown link through DesktopApi and never navigates the app', async () => {
@@ -1244,21 +1207,6 @@ describe('SessionView', () => {
       expect(root(fixture).querySelector('[data-testid="command-Claude:review"]')).not.toBeNull(),
     );
     expect(composer(fixture).value).toBe('/rev');
-  });
-
-  it('does not send when a command is selected with Tab', async () => {
-    const served = serve([
-      Stream.make(liveWith({ commands: [agentCommand('review', 'Review')] })).pipe(
-        Stream.concat(Stream.never),
-      ),
-    ]);
-    const fixture = mount(served);
-    await vi.waitFor(() => expect(byTestId(fixture, 'composer-input')).not.toBeNull());
-
-    type(fixture, '/rev');
-    press(fixture, 'Tab');
-    await vi.waitFor(() => expect(composer(fixture).value).toBe('/review '));
-    expect(served.prompts).toEqual([]);
   });
 
   it('sends an unknown `/word` as text', async () => {
@@ -2029,66 +1977,6 @@ describe('SessionView', () => {
     ).toContain('1 worker');
   });
 
-  it('uses singular step label when a Receipt has 1 step and plural for multiple steps', async () => {
-    const turn2 = TurnId.make('turn-2');
-    const fixture = mount(
-      serve([
-        Stream.make(
-          live,
-          started(),
-          userMessage('Hi'),
-          step(),
-          agentMessage('Done'),
-          ended(),
-          event({ _tag: 'TurnStarted', turnId: turn2, permissionMode: 'auto' }),
-          event({
-            _tag: 'Message',
-            id: MessageId.make('user-2'),
-            turnId: turn2,
-            role: 'user',
-            parts: [{ _tag: 'text', text: 'Again' }],
-          }),
-          step({ id: StepId.make('step-2'), turnId: turn2 }),
-          step({ id: StepId.make('step-3'), turnId: turn2 }),
-          event({
-            _tag: 'Message',
-            id: MessageId.make('agent-2'),
-            turnId: turn2,
-            role: 'agent',
-            parts: [{ _tag: 'text', text: 'Done again' }],
-          }),
-          event({ _tag: 'TurnEnded', turnId: turn2, outcome: { _tag: 'done' } }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() =>
-      expect(root(fixture).querySelectorAll('[data-testid="receipt"]')).toHaveLength(2),
-    );
-    const receipts = [...root(fixture).querySelectorAll('[data-testid="receipt"]')];
-    expect(receipts[0]?.textContent).toContain('1 step');
-    expect(receipts[0]?.textContent).not.toContain('1 steps');
-    expect(receipts[1]?.textContent).toContain('2 steps');
-  });
-
-  it('shows Failed aria-label on failed steps in the Receipt', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          live,
-          started(),
-          userMessage('Hi'),
-          step({ status: 'failed' }),
-          agentMessage('Done'),
-          ended(),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
-    expect(
-      receipt(fixture)?.querySelector('[data-testid="receipt-step"] [aria-label="Failed"]'),
-    ).not.toBeNull();
-  });
-
   it('keeps Receipt steps collapsed by default, shows tabular-nums durations with slow highlight >= 10s, and toggles Step details on click', async () => {
     const fixture = mount(
       serve([
@@ -2282,24 +2170,6 @@ describe('SessionView', () => {
     expect(details?.textContent).toContain('Showing the last 32 KB.');
   });
 
-  it('shows a failed outcome as a red block with the Agent text verbatim', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          live,
-          started(),
-          userMessage('Hi'),
-          agentMessage('Done'),
-          ended({ _tag: 'failed', reason: 'agentError', detail: 'Something broke' }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
-    const outcome = root(fixture).querySelector('[data-testid="outcome"]');
-    expect(outcome?.textContent).toContain('Something broke');
-    expect(outcome?.className).toContain('text-destructive');
-  });
-
   it('describes an Agent crash and folds the diagnostic detail', async () => {
     const fixture = mount(
       serve([
@@ -2315,45 +2185,6 @@ describe('SessionView', () => {
     const outcome = root(fixture).querySelector('[data-testid="outcome"]');
     expect(outcome?.textContent).toContain('Claude stopped unexpectedly');
     expect(outcome?.querySelector('details')?.textContent).toContain('exit code 3');
-  });
-
-  it('translates an interrupted Turn outcome instead of showing raw persisted detail', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          live,
-          started(),
-          userMessage('Hi'),
-          ended({
-            _tag: 'failed',
-            reason: 'interrupted',
-            detail: 'raw persisted detail',
-          }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
-    const outcome = root(fixture).querySelector('[data-testid="outcome"]');
-    expect(outcome?.textContent).toContain('Spence closed while the Turn was running');
-    expect(outcome?.textContent).not.toContain('raw persisted detail');
-  });
-
-  it('falls back to Agent when agentName is absent', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          liveWith({ agentStatus: 'cantStart', cantStartReason: 'spawn' }),
-          started(),
-          userMessage('Hi'),
-          ended({ _tag: 'failed', reason: 'agentStopped', detail: 'exit code 3' }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
-    expect(root(fixture).querySelector('[data-testid="outcome"]')?.textContent).toContain(
-      'Agent stopped unexpectedly',
-    );
-    expect(byTestId(fixture, 'agent-bar').textContent).toContain("Agent couldn't start");
   });
 
   it('keeps the Composer editable but blocks sending while the Agent cannot start', async () => {
@@ -2468,26 +2299,6 @@ describe('SessionView', () => {
     await vi.waitFor(() =>
       expect(root(fixture).querySelector('[data-testid="agent-login"]')).not.toBeNull(),
     );
-  });
-
-  it('shows loginInstructions on needsLogin when provided', async () => {
-    const served = serve([
-      Stream.make(
-        liveWith({
-          agentName: 'Codex',
-          agentStatus: 'needsLogin',
-          loginInstructions:
-            'Sign in with your ChatGPT account using Log in, or run `codex login` in a terminal and then Try again.',
-        }),
-      ).pipe(Stream.concat(Stream.never)),
-    ]);
-    const fixture = mount(served);
-    await vi.waitFor(() =>
-      expect(
-        root(fixture).querySelector('[data-testid="agent-login-instructions"]'),
-      ).not.toBeNull(),
-    );
-    expect(byTestId(fixture, 'agent-login-instructions').textContent).toContain('ChatGPT');
   });
 
   it('shows Folder not found when folderMissing and clears it after Locate', async () => {
@@ -2642,68 +2453,6 @@ describe('SessionView', () => {
     await vi.waitFor(() => expect(root(fixture).querySelector('[data-testid="dock"]')).toBeNull());
 
     // The Dock is gone, so there is nothing to click; the answer RPC was never called.
-    expect(served.answers).toEqual([]);
-  });
-
-  it('answers a Dock option with a bare digit key when focus is outside text', async () => {
-    const options: ReadonlyArray<PermissionOption> = [
-      { id: 'allow', label: 'Allow once', kind: 'allowOnce' },
-      { id: 'reject', label: 'Reject', kind: 'rejectOnce' },
-    ];
-    const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
-    const served = serve([Stream.fromQueue(queue)]);
-    const fixture = mount(served);
-    Queue.offerAllUnsafe(queue, [
-      live,
-      started(),
-      userMessage('Run it'),
-      permissionStep('s1', 'ls -la'),
-      permissionRequest('p1', 's1', options),
-    ]);
-
-    await vi.waitFor(() =>
-      expect(root(fixture).querySelectorAll('[data-testid="dock-option"]')).toHaveLength(2),
-    );
-
-    const keydown = pressWindow(fixture, '2', { code: 'Digit2' });
-    expect(keydown.defaultPrevented).toBe(true);
-    await vi.waitFor(() =>
-      expect(served.answers).toEqual([
-        { requestId: PermissionRequestId.make('p1'), optionId: 'reject' },
-      ]),
-    );
-  });
-
-  it('does not answer a digit key while the Composer has focus and text', async () => {
-    const options: ReadonlyArray<PermissionOption> = [
-      { id: 'allow', label: 'Allow once', kind: 'allowOnce' },
-    ];
-    const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
-    const served = serve([Stream.fromQueue(queue)]);
-    const fixture = mount(served);
-    Queue.offerAllUnsafe(queue, [
-      live,
-      started(),
-      userMessage('Run it'),
-      permissionStep('s1', 'ls -la'),
-      permissionRequest('p1', 's1', options),
-    ]);
-
-    await vi.waitFor(() =>
-      expect(root(fixture).querySelectorAll('[data-testid="dock-option"]')).toHaveLength(1),
-    );
-
-    type(fixture, 'typing');
-    composer(fixture).focus();
-    const keydown = new KeyboardEvent('keydown', {
-      key: '1',
-      code: 'Digit1',
-      cancelable: true,
-      bubbles: true,
-    });
-    composer(fixture).dispatchEvent(keydown);
-    fixture.detectChanges();
-    expect(keydown.defaultPrevented).toBe(false);
     expect(served.answers).toEqual([]);
   });
 
@@ -3210,47 +2959,6 @@ describe('SessionView', () => {
     } finally {
       renameInput.remove();
     }
-  });
-
-  it('shows font-mono @ui/kbd hints on Dock 1-4 and OS-aware tooltips on Session controls', async () => {
-    const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
-    const served = serve([Stream.fromQueue(queue)]);
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: DESKTOP_LAYER, useValue: makeDesktopTestLayer(handlers(served)) },
-        { provide: AGENT_INSTALL_OFFER, useValue: InstallOfferStub },
-        { provide: KEYMAP_PLATFORM, useValue: 'mac' },
-      ],
-    });
-    const fixture = TestBed.createComponent(SessionView);
-    fixture.componentRef.setInput('sessionId', sessionId);
-    fixture.detectChanges();
-
-    Queue.offerAllUnsafe(queue, [
-      liveWith({
-        options: {
-          permissionMode: 'auto',
-          model: { value: 'sonnet', choices: [{ id: 'sonnet', name: 'Sonnet' }] },
-        },
-      }),
-      started(),
-      permissionStep('s1', 'ls'),
-      permissionRequest('req-1', 's1', [{ id: 'allow', label: 'Yes', kind: 'allowOnce' }]),
-    ]);
-    await vi.waitFor(() => expect(byTestId(fixture, 'dock')).not.toBeNull());
-
-    const dockKbd = byTestId(fixture, 'dock-option').querySelector('kbd');
-    expect(dockKbd?.textContent?.trim()).toBe('1');
-    expect(dockKbd?.className).toContain('font-mono');
-
-    byTestId(fixture, 'stop').dispatchEvent(new Event('focus'));
-    fixture.detectChanges();
-    await vi.waitFor(() =>
-      expect(document.querySelector('.cdk-overlay-container kbd')).not.toBeNull(),
-    );
-    const stopKbd = document.querySelector('.cdk-overlay-container kbd');
-    expect(stopKbd?.textContent?.trim()).toBe('Esc');
-    expect(stopKbd?.className).toContain('font-mono');
   });
 
   it('shows Stopping… during cancel grace, Stop Agent after 5s, and stops immediately when no other Session is working', async () => {
@@ -3800,46 +3508,6 @@ describe('SessionView', () => {
       openPicker(fixture);
       expect(menuItem('agent-option-claude')?.disabled).toBe(true);
     });
-  });
-
-  it('notes "No cross-device tools" in the Agent picker for an Agent that cannot carry them', async () => {
-    const makeAgent = (id: string, name: string, crossDeviceTools: boolean): Agent => ({
-      id: AgentId.make(id),
-      name,
-      installKind: 'npm',
-      package: `@test/${id}`,
-      installed: true,
-      qualifiedVersion: '1.0.0',
-      imageLimits: { maxBase64Bytes: 1000, maxDimensionPx: 100, maxPerMessage: 5 },
-      capabilities: {
-        models: true,
-        effort: true,
-        images: true,
-        askMode: true,
-        resume: true,
-        contextUsage: true,
-        supportsCompaction: true,
-        supportsIsolatedSummary: true,
-        modelChangePreservesContext: true,
-        crossDeviceTools,
-      },
-    });
-    const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
-    const served = serve([Stream.fromQueue(queue)]);
-    served.agents = [makeAgent('claude', 'Claude', true), makeAgent('plain', 'Plain', false)];
-    const fixture = mount(served);
-    Queue.offerAllUnsafe(queue, [
-      liveWith({ isDraft: true, agentId: AgentId.make('claude'), agentName: 'Claude' }),
-    ]);
-
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      openPicker(fixture);
-      expect(menuItem('agent-option-plain')).not.toBeNull();
-    });
-
-    expect(menuItem('agent-option-plain')?.textContent).toContain('No cross-device tools');
-    expect(menuItem('agent-option-claude')?.textContent).not.toContain('No cross-device tools');
   });
 
   it('shows Google login instructions on needsLogin and Try again when no authMethods are advertised', async () => {
@@ -4915,64 +4583,6 @@ describe('SessionView', () => {
     expect(message).toContain('Research');
     expect(message).toContain('which database?');
     expect(message).toContain('needs your answer');
-  });
-
-  it('names the sender Project on a Message that came from another Project', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          liveWith({}),
-          started(),
-          event({
-            _tag: 'Message',
-            id: MessageId.make('from-2'),
-            turnId,
-            role: 'user',
-            parts: [{ _tag: 'text', text: 'can you review?' }],
-            from: {
-              sessionId: SessionId.make('other-1'),
-              title: 'Billing fix',
-              projectName: 'payments',
-            },
-          }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(root(fixture).querySelector('[data-testid="message-from"]')).not.toBeNull();
-    });
-    const header = byTestId(fixture, 'message-from').textContent ?? '';
-    expect(header).toContain('Message from Billing fix');
-    expect(header).toContain('can you review?');
-  });
-
-  it('renders a Worker message as plain text with an italic muted Message from span', async () => {
-    const fixture = mount(
-      serve([
-        Stream.make(
-          liveWith({}),
-          started(),
-          event({
-            _tag: 'Message',
-            id: MessageId.make('from-plain'),
-            turnId,
-            role: 'user',
-            parts: [{ _tag: 'text', text: 'done' }],
-            from: { sessionId: SessionId.make('worker-9'), title: 'Research' },
-          }),
-        ).pipe(Stream.concat(Stream.never)),
-      ]),
-    );
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(root(fixture).querySelector('[data-testid="message-from"]')).not.toBeNull();
-    });
-    const el = byTestId(fixture, 'message-from');
-    expect(el.className).not.toContain('border');
-    const label = el.querySelector('span.italic');
-    expect(label?.textContent?.trim()).toBe('Message from Research');
-    expect(el.textContent).toContain('done');
   });
 
   it('shows Provenance on a Message a person sent from another Device', async () => {

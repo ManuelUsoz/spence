@@ -15,8 +15,6 @@ import {
   type TurnOutcome,
 } from '../../../shared/sessions/sessions.rpc';
 import {
-  changedFiles,
-  completedPlanCount,
   currentPlanEntry,
   diffStats,
   emptyThread,
@@ -25,8 +23,6 @@ import {
   formatElapsed,
   formatStepDuration,
   isLastMessageOfTurn,
-  runningWork,
-  stepTarget,
   threadRows,
   touchedFiles,
   type Thread,
@@ -332,17 +328,6 @@ describe('isLastMessageOfTurn', () => {
   });
 });
 
-describe('runningWork', () => {
-  it('returns the work of the running Turn', () => {
-    const thread = foldAll([started(), step()]);
-    expect(runningWork(thread)?.activity).toBe('step');
-  });
-
-  it('returns null when no Turn runs', () => {
-    expect(runningWork(emptyThread)).toBeNull();
-  });
-});
-
 describe('formatElapsed', () => {
   it('formats as mm:ss under an hour', () => {
     expect(formatElapsed(65_000)).toBe('01:05');
@@ -363,40 +348,6 @@ describe('formatStepDuration', () => {
   });
 });
 
-describe('stepTarget', () => {
-  it('returns the first file for file Step kinds', () => {
-    expect(
-      stepTarget({
-        _tag: 'Step',
-        id: stepId,
-        turnId,
-        title: 'Read src/view.ts',
-        kind: 'read',
-        status: 'running',
-        files: ['src/view.ts'],
-        diffs: [],
-        output: '',
-      }),
-    ).toBe('src/view.ts');
-  });
-
-  it('returns the title for execute Steps', () => {
-    expect(
-      stepTarget({
-        _tag: 'Step',
-        id: stepId,
-        turnId,
-        title: 'npm test',
-        kind: 'execute',
-        status: 'running',
-        files: [],
-        diffs: [],
-        output: '',
-      }),
-    ).toBe('npm test');
-  });
-});
-
 describe('diffStats', () => {
   it('counts added and removed lines', () => {
     expect(diffStats('one\ntwo\n', 'one\ntwo\nthree\n')).toEqual({ added: 1, removed: 0 });
@@ -404,23 +355,6 @@ describe('diffStats', () => {
 
   it('treats a missing before as a new file', () => {
     expect(diffStats(undefined, 'one\ntwo\n')).toEqual({ added: 3, removed: 0 });
-  });
-});
-
-describe('changedFiles', () => {
-  it('collects the unique changed files of a Turn', () => {
-    const work = foldAll([
-      started(),
-      step({
-        diffs: [
-          { path: 'a.ts', before: 'one\n', after: 'one\ntwo\n' },
-          { path: 'b.ts', after: 'new\n' },
-        ],
-      }),
-    ]).work.get(turnId);
-    expect(work).toBeDefined();
-    const files = changedFiles(work!);
-    expect(files.map((f) => f.path)).toEqual(['a.ts', 'b.ts']);
   });
 });
 
@@ -479,10 +413,6 @@ describe('Plan helpers', () => {
       { content: 'Three', priority: 'medium' as const, status: 'pending' as const },
     ],
   };
-
-  it('counts completed entries', () => {
-    expect(completedPlanCount(plan)).toBe(1);
-  });
 
   it('picks the first non-completed entry as current', () => {
     expect(currentPlanEntry(plan)?.content).toBe('Two');

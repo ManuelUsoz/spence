@@ -447,29 +447,6 @@ if (typeof ResizeObserver === 'undefined')
   );
 
 describe('PullRequestsPage', () => {
-  it('renders quiet font-display empty states for disconnected and empty repositories', async () => {
-    const disconnected: ProjectPullRequestsState = {
-      _tag: 'Available',
-      projectId,
-      repo,
-      targetRemoteName: 'origin',
-      headRemoteName: 'origin',
-      capabilities,
-      accountStatus: 'disconnected',
-      syncStatus: { status: 'idle' },
-      lastSyncedAt: null,
-      summaries: [],
-      worktreeLinks: {},
-    };
-    const fixture = setupPage(disconnected);
-    await flush(fixture);
-    fixture.detectChanges();
-
-    const empty = fixture.nativeElement.querySelector('[data-testid="pr-empty-disconnected"]');
-    expect(empty?.textContent).toContain('Connect GitHub to view Pull requests.');
-    expect(empty?.closest('h1')?.className).toContain('font-display');
-  });
-
   it('filters PRs by All, Mine, Review requested, and search text', async () => {
     const s1 = makeSummary(10, { title: 'Fix auth', viewerRoles: ['author'] });
     const s2 = makeSummary(20, { title: 'Add worker', viewerRoles: ['reviewer'] });

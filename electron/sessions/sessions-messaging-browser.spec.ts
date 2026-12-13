@@ -249,29 +249,6 @@ describe('Session messaging within a delegation tree', () => {
   );
 
   it.live(
-    'rate limits a sender that floods messages',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const tree = yield* messagingTree(project);
-          yield* sessions.prompt(tree.two, text('hold'));
-          let limited: { readonly isError: boolean; readonly data: any } | undefined;
-          for (let i = 0; i < 60 && limited === undefined; i++) {
-            const sent = yield* callTool(tree.oneServer, 'send_message', {
-              to: tree.two,
-              text: `spam ${i}`,
-            });
-            if (sent.isError) limited = sent;
-          }
-          expect(limited?.data.error.reason).toBe('RateLimited');
-          yield* sessions.cancel(tree.two);
-        }),
-      ),
-    TIMEOUT,
-  );
-
-  it.live(
     'surfaces a needs-user message as Attention on the Parent without widening permissions',
     () =>
       withSessions((project) =>

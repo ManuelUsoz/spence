@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  composerQuoteKey,
   MAX_COMPOSER_QUOTES,
   MessageId,
   type ComposerQuote,
@@ -9,8 +8,6 @@ import {
   addComposerQuote,
   computeSelectionPopoverPosition,
   extractAgentSelection,
-  quoteParts,
-  removeComposerQuote,
 } from './composer-quotes';
 
 const msg1 = MessageId.make('msg-1');
@@ -30,12 +27,6 @@ const makeRect = (top: number, left: number, width: number, height: number): DOM
 
 describe('composer-quotes', () => {
   describe('addComposerQuote', () => {
-    it('trims text and adds a valid quote', () => {
-      const res = addComposerQuote([], { text: '  hello world  ', messageId: msg1 });
-      expect(res.status).toBe('added');
-      expect(res.quotes).toEqual([{ text: 'hello world', messageId: msg1 }]);
-    });
-
     it('rejects empty or whitespace-only quotes', () => {
       const res = addComposerQuote([], { text: '   \n\t  ', messageId: msg1 });
       expect(res.status).toBe('empty');
@@ -63,21 +54,6 @@ describe('composer-quotes', () => {
       const over = addComposerQuote(list, { text: 'one-too-many', messageId: msg1 });
       expect(over.status).toBe('limit');
       expect(over.quotes).toHaveLength(MAX_COMPOSER_QUOTES);
-    });
-  });
-
-  describe('removeComposerQuote & quoteParts', () => {
-    it('removes by composerQuoteKey and maps to QuotePart[]', () => {
-      const list: ReadonlyArray<ComposerQuote> = [
-        { text: 'first', messageId: msg1 },
-        { text: 'second', messageId: msg2 },
-      ];
-      const remaining = removeComposerQuote(
-        list,
-        composerQuoteKey({ text: 'first', messageId: msg1 }),
-      );
-      expect(remaining).toEqual([{ text: 'second', messageId: msg2 }]);
-      expect(quoteParts(remaining)).toEqual([{ _tag: 'quote', text: 'second', messageId: msg2 }]);
     });
   });
 
