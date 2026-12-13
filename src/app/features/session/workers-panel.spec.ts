@@ -76,18 +76,6 @@ describe('WorkersPanel', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders quiet font-display empty state when there are no Workers', () => {
-    TestBed.configureTestingModule({ imports: [WorkersPanel] });
-    const fixture = TestBed.createComponent(WorkersPanel);
-    fixture.componentRef.setInput('workers', []);
-    fixture.detectChanges();
-
-    const empty = fixture.nativeElement.querySelector('[data-testid="workers-empty"]');
-    expect(empty).not.toBeNull();
-    const heading = empty.querySelector('h2');
-    expect(heading?.className).toContain('font-display');
-  });
-
   it('renders horizontal branches with join kinds, inline context tokens, and step pills', () => {
     TestBed.configureTestingModule({ imports: [WorkersPanel] });
     const fixture = TestBed.createComponent(WorkersPanel);

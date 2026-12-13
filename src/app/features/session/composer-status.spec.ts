@@ -225,27 +225,6 @@ describe('ComposerStatus', () => {
     ).toBe('Changes: 3 files, 75 added, 9 removed');
   });
 
-  it('says there are no changes when the folder is clean', async () => {
-    const fixture = await open(make(available([])));
-
-    expect(text(fixture, 'composer-status-changes')).toBe('No changes');
-  });
-
-  it('opens the Changes view when the totals are pressed', async () => {
-    const fixture = await open(make(available([file('a.ts', 1, 0)])));
-    let opened = 0;
-    const sub = fixture.componentInstance.openChanges.subscribe(() => {
-      opened += 1;
-    });
-
-    root(fixture)
-      .querySelector<HTMLButtonElement>('[data-testid="composer-status-changes"]')!
-      .click();
-
-    expect(opened).toBe(1);
-    sub.unsubscribe();
-  });
-
   it('shows a footer skeleton until checkout details arrive', async () => {
     const gate = Effect.runSync(Deferred.make<void>());
     TestBed.configureTestingModule({

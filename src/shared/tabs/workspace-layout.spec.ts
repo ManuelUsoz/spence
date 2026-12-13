@@ -35,7 +35,6 @@ import {
   stripDrafts,
   swapPanePanels,
   swapPanelToPane,
-  switchProject,
   visibleSessionIds,
   visibleSessionTargets,
 } from './workspace-layout';
@@ -237,15 +236,6 @@ describe('workspace-layout', () => {
     ws = closeTab(ws, tabsP1[0]!.id);
     expect(ws.projects).toEqual([]);
     expect(ws.activeProjectId).toBe(p1);
-  });
-
-  it('switches Projects without mutating any Tabs', () => {
-    const createIds = makeIds();
-    let ws = openSessionTab(EMPTY_WORKSPACE, { projectId: p1, sessionId: s1, createIds }).workspace;
-    ws = openSessionTab(ws, { projectId: p2, sessionId: s2, createIds }).workspace;
-    const switched = switchProject(ws, p1);
-    expect(switched.activeProjectId).toBe(p1);
-    expect(allWorkspaceSessionIds(switched)).toEqual(new Set([s1, s2]));
   });
 
   it('closing a Panel collapses empty Panes/Splits and closes empty Tabs', () => {

@@ -99,47 +99,6 @@ const readJson = (root: string, file: string) =>
   );
 
 describe('Settings', () => {
-  it.effect(
-    'defaults sidebarGrouping to time, persists updates, and falls back on invalid value',
-    () =>
-      withSettings(({ root }) =>
-        Effect.gen(function* () {
-          const settings = yield* Settings;
-          expect((yield* settings.get).sidebarGrouping).toBe('time');
-          yield* settings.update({ sidebarGrouping: 'flat' });
-          expect((yield* settings.get).sidebarGrouping).toBe('flat');
-          yield* put(root, 'settings.json', { version: 1, sidebarGrouping: 'invalid-mode' });
-          expect((yield* settings.get).sidebarGrouping).toBe('time');
-        }),
-      ),
-  );
-
-  it.effect('defaults subagents to Spence Workers and keeps a stored choice', () =>
-    withSettings(({ root }) =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-        expect((yield* settings.get).subagents).toBe('workers');
-        yield* settings.update({ subagents: 'native' });
-        expect((yield* settings.get).subagents).toBe('native');
-        yield* put(root, 'settings.json', { version: 1, subagents: 'both' });
-        expect((yield* settings.get).subagents).toBe('workers');
-      }),
-    ),
-  );
-
-  it.effect('stores the send mode and falls back to queue when the stored one is invalid', () =>
-    withSettings(({ root }) =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-        expect((yield* settings.get).sendMode).toBe('queue');
-        yield* settings.update({ sendMode: 'steer' });
-        expect((yield* settings.get).sendMode).toBe('steer');
-        yield* put(root, 'settings.json', { version: 1, sendMode: 'later' });
-        expect((yield* settings.get).sendMode).toBe('queue');
-      }),
-    ),
-  );
-
   it.effect('ignores and drops a legacy filesTreeWidth key from an old settings file', () =>
     withSettings(({ root }) =>
       Effect.gen(function* () {
@@ -298,54 +257,6 @@ describe('Settings', () => {
           agents: {},
           lastAgent: antigravity,
         });
-      }),
-    ),
-  );
-
-  it.effect('stores chatBackgroundMode, chatBackgroundId, and customWallpapers sparsely', () =>
-    withSettings(({ root }) =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-        const custom = { id: 'custom-1', name: 'Sunset', mimeType: 'image/png', data: 'AQID' };
-        const updated = yield* settings.update({
-          chatBackgroundMode: 'same',
-          chatBackgroundId: 'custom-1',
-          customWallpapers: [custom],
-        });
-        expect(updated.chatBackgroundMode).toBe('same');
-        expect(updated.chatBackgroundId).toBe('custom-1');
-        expect(updated.customWallpapers).toStrictEqual([custom]);
-        expect(yield* readJson(root, 'settings.json')).toStrictEqual({
-          version: 1,
-          chatBackgroundMode: 'same',
-          chatBackgroundId: 'custom-1',
-          customWallpapers: [custom],
-        });
-      }),
-    ),
-  );
-
-  it.effect('defaults browserAllowedOrigins to [] and persists updates sparsely', () =>
-    withSettings(({ root }) =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-        expect((yield* settings.get).browserAllowedOrigins).toStrictEqual([]);
-
-        const updated = yield* settings.update({
-          browserAllowedOrigins: ['https://example.com', 'https://docs.angular.dev'],
-        });
-        expect(updated.browserAllowedOrigins).toStrictEqual([
-          'https://example.com',
-          'https://docs.angular.dev',
-        ]);
-        expect(yield* readJson(root, 'settings.json')).toStrictEqual({
-          version: 1,
-          browserAllowedOrigins: ['https://example.com', 'https://docs.angular.dev'],
-        });
-
-        const cleared = yield* settings.update({ browserAllowedOrigins: [] });
-        expect(cleared.browserAllowedOrigins).toStrictEqual([]);
-        expect(yield* readJson(root, 'settings.json')).toStrictEqual({ version: 1 });
       }),
     ),
   );

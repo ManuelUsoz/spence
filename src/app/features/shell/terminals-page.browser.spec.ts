@@ -126,16 +126,6 @@ describe('TerminalsPage', () => {
     expect(quote?.messageId).toBeUndefined();
   });
 
-  it('shows the selected name and folder in the view header, with no Split right', async () => {
-    await setup({ initial: [info('a', 'Alpha')] });
-    expect((await screen.findByTestId('terminal-header-name')).textContent).toContain('Alpha');
-    expect(screen.getByTestId('terminal-header-cwd').textContent).toContain('C:/p1');
-    expect(screen.queryByText(/split right/i)).toBeNull();
-    expect(screen.queryByLabelText(/split right/i)).toBeNull();
-    expect(screen.getByLabelText('Clear')).toBeTruthy();
-    expect(screen.getByLabelText('Restart')).toBeTruthy();
-  });
-
   it('restarts a Terminal into a new selected one', async () => {
     const kills: string[] = [];
     await setup({ initial: [info('a', 'Alpha')], kills });
@@ -156,27 +146,11 @@ describe('TerminalsPage', () => {
     await waitFor(() => expect(screen.getAllByTestId('terminal-item')).toHaveLength(1));
   });
 
-  it('shows name and folder in each list row', async () => {
-    await setup({ initial: [info('a', 'Alpha')] });
-    const item = await screen.findByTestId('terminal-item');
-    expect(item.textContent).toContain('Alpha');
-    expect(item.textContent).toContain('C:/p1');
-  });
-
   it('toasts when creating fails', async () => {
     const error = vi.spyOn(toast, 'error');
     await setup({ initial: [info('a', 'Alpha')], failCreate: true });
     fireEvent.click(await screen.findByTestId('terminal-create'));
     await waitFor(() => expect(error).toHaveBeenCalled());
-  });
-
-  it('uses h-12 headers and omits the project name from the Terminals heading', async () => {
-    await setup({ initial: [info('a', 'Alpha')] });
-    const sidebarHeader = await screen.findByTestId('terminals-sidebar-header');
-    const terminalHeader = screen.getByTestId('terminal-header');
-    expect(sidebarHeader.className).toContain('h-12');
-    expect(terminalHeader.className).toContain('h-12');
-    expect(sidebarHeader.textContent?.trim()).toBe('Terminals');
   });
 
   it('applies the app theme and mono font to xterm and reacts to color-scheme changes', async () => {

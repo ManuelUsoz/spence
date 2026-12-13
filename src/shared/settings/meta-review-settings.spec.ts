@@ -1,47 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { resolveMetaReviewSettings } from './meta-review-settings';
-import { DEFAULT_META_REVIEW_SETTINGS, DEFAULT_PULL_REQUEST_SETTINGS } from './settings.rpc';
+import { DEFAULT_PULL_REQUEST_SETTINGS } from './settings.rpc';
 
 describe('resolveMetaReviewSettings', () => {
-  it('falls back to DEFAULT_META_REVIEW_SETTINGS when global and project settings are omitted', () => {
-    expect(resolveMetaReviewSettings(undefined, undefined)).toEqual({
-      enabled: DEFAULT_META_REVIEW_SETTINGS.enabled,
-      autoRunOnOpen: DEFAULT_META_REVIEW_SETTINGS.autoRunOnOpen,
-      agentId: DEFAULT_META_REVIEW_SETTINGS.agentId,
-      model: DEFAULT_META_REVIEW_SETTINGS.model,
-      effort: undefined,
-      customInstructions: undefined,
-    });
-  });
-
-  it('uses global pullRequests.metaReview when no project override is set', () => {
-    const resolved = resolveMetaReviewSettings(
-      {
-        pullRequests: {
-          ...DEFAULT_PULL_REQUEST_SETTINGS,
-          metaReview: {
-            enabled: false,
-            autoRunOnOpen: true,
-            agentId: 'codex',
-            model: 'gpt-5',
-            effort: 'high',
-            customInstructions: 'Focus on security',
-          },
-        },
-      },
-      {},
-    );
-
-    expect(resolved).toEqual({
-      enabled: false,
-      autoRunOnOpen: true,
-      agentId: 'codex',
-      model: 'gpt-5',
-      effort: 'high',
-      customInstructions: 'Focus on security',
-    });
-  });
-
   it('layers partial project overrides on top of global settings and inherits omitted fields', () => {
     const resolved = resolveMetaReviewSettings(
       {

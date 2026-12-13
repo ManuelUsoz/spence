@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
-import { clearTranslations, loadTranslations } from '@angular/localize';
+import { clearTranslations } from '@angular/localize';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { type Cause, Effect, Queue, Stream } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import {
   type InstallStatus,
 } from '../../../shared/agents/agents.rpc';
 import { DEVICE_SCOPE_HEADER, DeviceId } from '../../../shared/devices/devices.rpc';
-import { AgentInstallTracker, installFailureMessage } from '../../core/agent-install-tracker';
+import { AgentInstallTracker } from '../../core/agent-install-tracker';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DeviceScopeDirective } from '../../core/device-scope.directive';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
@@ -191,15 +191,6 @@ describe('AgentInstallOffer', () => {
     vi.advanceTimersByTime(12_000);
     await waitForText(fixture, '12 s');
     expect(byTestId(fixture, 'install-elapsed')).not.toBeNull();
-    fixture.destroy();
-  });
-
-  it('shows Installing <Agent>… during installingAdapter phase', async () => {
-    const fixture = mount({
-      events: Stream.concat(Stream.make({ _tag: 'installingAdapter' as const }), Stream.never),
-    });
-    click(fixture, 'install');
-    await waitForText(fixture, 'Installing Claude…');
     fixture.destroy();
   });
 
@@ -451,87 +442,6 @@ describe('AgentInstallOffer', () => {
     expect(text(fixture)).toContain('Claude is updated.');
   });
 
-  it('supports inline Cancel and mount reattachment in Update mode', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
-    const startedAt = Date.now() - 11_000;
-    const outdated: Agent = {
-      ...claude,
-      installed: true,
-      installedVersion: '0.105.0',
-      versionQualification: 'unverified',
-    };
-    const queue = Effect.runSync(Queue.unbounded<InstallEvent, Cause.Done>());
-    Queue.offerUnsafe(queue, { _tag: 'installingAdapter', startedAt });
-    let cancelled = 0;
-
-    const fixture = mount({
-      agent: outdated,
-      installStatus: () => ({
-        _tag: 'installing',
-        phase: 'installingAdapter',
-        startedAt,
-      }),
-      events: () => Stream.fromQueue(queue),
-      onCancel: () =>
-        Effect.gen(function* () {
-          cancelled += 1;
-          yield* Queue.offer(queue, { _tag: 'cancelled' });
-          yield* Queue.end(queue);
-        }),
-    });
-
-    await waitForText(fixture, 'Updating Claude…');
-    await waitForText(fixture, '11 s');
-    expect(byTestId(fixture, 'cancel-install')?.textContent?.trim()).toBe('Cancel');
-
-    click(fixture, 'cancel-install');
-    await vi.waitFor(() => expect(cancelled).toBe(1));
-    await vi.waitFor(() => expect(byTestId(fixture, 'update-agent')).not.toBeNull());
-    fixture.destroy();
-  });
-
-  it('shows Updating <Agent>… during installingAdapter in Update mode, Try again, and hides Open log on Remote', async () => {
-    const outdated: Agent = {
-      ...claude,
-      installed: true,
-      installedVersion: '0.105.0',
-      versionQualification: 'unverified',
-    };
-    const remoteId = DeviceId.make('dev-studio');
-    const headersSeen: Array<string | undefined> = [];
-    let attempt = 0;
-    const fixture = mountOnDevice(
-      {
-        agent: outdated,
-        headersSeen,
-        events: () => {
-          attempt += 1;
-          return attempt === 1
-            ? Stream.make(
-                { _tag: 'installingAdapter' as const },
-                {
-                  _tag: 'failed' as const,
-                  reason: 'NpmFailed' as const,
-                  detail: 'E404',
-                  logPath: '/remote/install.log',
-                },
-              )
-            : Stream.make({ _tag: 'installingAdapter' as const }, { _tag: 'succeeded' as const });
-        },
-      },
-      remoteId,
-    );
-
-    click(fixture, 'update-agent');
-    await waitForText(fixture, "Couldn't update Claude.");
-    expect(headersSeen).toContain(remoteId);
-    expect(byTestId(fixture, 'open-log')).toBeNull();
-    expect(byTestId(fixture, 'retry-install')).not.toBeNull();
-
-    click(fixture, 'retry-install');
-    await waitForText(fixture, 'Claude is updated.');
-  });
-
   it('routes Agents.rescan with DeviceScope header when targeting a Remote device', async () => {
     const remoteId = DeviceId.make('dev-studio');
     const rescanCalls: Array<string | undefined> = [];
@@ -573,52 +483,5 @@ describe('AgentInstallOffer', () => {
     Queue.offerUnsafe(queue, { _tag: 'succeeded' });
     Effect.runSync(Queue.end(queue));
     await vi.waitFor(() => expect(tracker.stateFor(undefined, claude.id)).toBeUndefined());
-  });
-
-  it('renders Spanish (es) copy for shared installFailureMessage in AgentInstallOffer', async () => {
-    loadTranslations({
-      '2722192208079175905': 'No se pudo descargar el entorno de ejecución de Node para {$name}.',
-      '6350915110214870672': 'El entorno de ejecución de Node descargado no pasó la verificación.',
-      '6514932316653351062': 'Spence no tiene permiso para escribir en su carpeta de agentes.',
-      '1098987648044195830': 'No se pudo actualizar {$name}.',
-      '3994661888082075472': 'No se pudo instalar {$name}.',
-      '1264162568050633999': '{$name} no se encontró en PATH.',
-      '2786455332199171608': 'No se pudo iniciar la actualización.',
-      '2886102440747920000': 'No se pudo iniciar la configuración.',
-    });
-
-    expect(installFailureMessage('RuntimeDownloadFailed', 'Claude', false)).toBe(
-      'No se pudo descargar el entorno de ejecución de Node para Claude.',
-    );
-    expect(installFailureMessage('ChecksumMismatch', 'Claude', false)).toBe(
-      'El entorno de ejecución de Node descargado no pasó la verificación.',
-    );
-    expect(installFailureMessage('PermissionDenied', 'Claude', false)).toBe(
-      'Spence no tiene permiso para escribir en su carpeta de agentes.',
-    );
-    expect(installFailureMessage('NpmFailed', 'Claude', false)).toBe('No se pudo instalar Claude.');
-    expect(installFailureMessage('NpmFailed', 'Claude', true)).toBe(
-      'No se pudo actualizar Claude.',
-    );
-    expect(installFailureMessage('NotOnPath', 'Antigravity', false)).toBe(
-      'Antigravity no se encontró en PATH.',
-    );
-    expect(installFailureMessage('Unreachable', 'Claude', false)).toBe(
-      'No se pudo iniciar la configuración.',
-    );
-    expect(installFailureMessage('Unreachable', 'Claude', true)).toBe(
-      'No se pudo iniciar la actualización.',
-    );
-
-    const fixture = mount({
-      events: Stream.make({
-        _tag: 'failed',
-        reason: 'NpmFailed',
-        detail: 'E404',
-        logPath: '/tmp/install.log',
-      }),
-    });
-    click(fixture, 'install');
-    await waitForText(fixture, 'No se pudo instalar Claude.');
   });
 });

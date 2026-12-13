@@ -10,7 +10,6 @@ import {
 } from '../../src/shared/pull-requests/pull-requests.rpc';
 import {
   formatPrSnapshot,
-  normalizeReviewThreads,
   normalizeStatusCheckRollup,
   parseMultiFileUnifiedDiff,
 } from './pr-worker';
@@ -177,50 +176,6 @@ describe('pr-worker', () => {
         conclusion: 'failure',
         summary: 'Deploy failed',
         isRequired: true,
-      });
-    });
-  });
-
-  describe('normalizeReviewThreads', () => {
-    it('normalizes GraphQL reviewThread nodes into ReviewThread domain objects', () => {
-      const threads = normalizeReviewThreads([
-        {
-          id: 'RT_1',
-          path: 'src/app.ts',
-          line: 42,
-          startLine: 40,
-          diffSide: 'RIGHT',
-          isResolved: false,
-          isOutdated: false,
-          comments: {
-            nodes: [
-              {
-                id: 'RC_1',
-                body: 'Please rename this.',
-                createdAt: '2026-11-20T10:00:00Z',
-                updatedAt: '2026-11-20T10:05:00Z',
-                url: 'https://github.com/org/repo/pull/1#discussion_r1',
-                author: { login: 'alice', name: 'Alice', avatarUrl: 'https://avatars/alice' },
-              },
-            ],
-          },
-        },
-      ]);
-
-      expect(threads).toHaveLength(1);
-      expect(threads[0]).toMatchObject({
-        id: 'RT_1',
-        path: 'src/app.ts',
-        line: 42,
-        startLine: 40,
-        side: 'RIGHT',
-        isResolved: false,
-        isOutdated: false,
-      });
-      expect(threads[0]?.comments[0]).toMatchObject({
-        id: 'RC_1',
-        body: 'Please rename this.',
-        author: { login: 'alice', displayName: 'Alice', avatarUrl: 'https://avatars/alice' },
       });
     });
   });

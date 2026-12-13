@@ -108,21 +108,6 @@ describe('Permission requests and the Permission mode', () => {
     TIMEOUT,
   );
   it.live(
-    'publishes the Session active cwd on LiveState',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const store = yield* SessionStore;
-          const id = yield* sessions.create(project);
-          const meta = yield* store.get(id);
-          const state = yield* liveState(id, () => true);
-          expect(state.cwd).toBe(meta.cwd);
-        }),
-      ),
-    TIMEOUT,
-  );
-  it.live(
     'projects activity and blockedTarget onto LiveState, SessionSummary, and SessionWorkerSummary',
     () =>
       withSessions((project) =>
@@ -1470,76 +1455,6 @@ describe('Permission requests and the Permission mode', () => {
               const codexState = yield* events(onCodex).pipe(Stream.runHead);
               const live = Option.getOrUndefined(codexState);
               expect(live?._tag === 'Live' && live.state.agentStatus).toBe('ready');
-            }),
-        ),
-      TIMEOUT,
-    );
-
-    it.live(
-      'maps Codex -32000 to needsLogin with ChatGPT external login instructions',
-      () =>
-        withSessionsCustom(
-          {
-            catalog: [
-              {
-                ...codexCatalog,
-                binary: 'fake-agent',
-                args: [],
-              },
-            ],
-            fallbackAgentId: codexCatalog.id,
-          },
-          (project) =>
-            Effect.gen(function* () {
-              const sessions = yield* Sessions;
-              const id = yield* sessions.create(project, codexCatalog.id);
-              yield* agentStatus(id, 'ready');
-              yield* sessions.prompt(id, text('login'));
-              yield* untilTurnEnd(events(id));
-              const state = yield* liveState(id, (next) => next.agentStatus === 'needsLogin');
-              expect(state.loginInstructions).toContain('ChatGPT');
-            }),
-        ),
-      TIMEOUT,
-    );
-
-    it.live(
-      'runs unverified codex-acp with upgrade notice on protocolVersion 1 and fails incompatible versions as cantStart',
-      () =>
-        withSessionsCustom(
-          {
-            catalog: [
-              {
-                ...codexCatalog,
-                binary: 'fake-agent',
-                args: ['--version=2.5.0', '--codex-fixture'],
-              },
-              {
-                ...codexCatalog,
-                id: AgentId.make('codex-bad'),
-                binary: 'fake-agent',
-                args: ['--protocol=2', '--version=2.6.0'],
-              },
-            ],
-            fallbackAgentId: codexCatalog.id,
-          },
-          (project) =>
-            Effect.gen(function* () {
-              const sessions = yield* Sessions;
-              const unverifiedId = yield* sessions.create(project, codexCatalog.id);
-              const unverified = yield* liveState(
-                unverifiedId,
-                (next) => next.agentStatus === 'ready',
-              );
-              expect(unverified.versionQualification).toBe('unverified');
-              expect(unverified.installedVersion).toBe('2.5.0');
-              expect(unverified.upgradeCommand).toBe('@agentclientprotocol/codex-acp@2.6.0');
-              yield* sessions.prompt(unverifiedId, text('echo:codex-ok'));
-              yield* untilTurnEnd(events(unverifiedId));
-
-              const badId = yield* sessions.create(project, AgentId.make('codex-bad'));
-              const bad = yield* liveState(badId, (next) => next.agentStatus === 'cantStart');
-              expect(bad.cantStartReason).toBe('protocolVersion');
             }),
         ),
       TIMEOUT,

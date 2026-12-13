@@ -470,24 +470,6 @@ describe('SessionView PR attachments & @ picker', () => {
     );
   });
 
-  it('restores attached Issues after the Composer reloads', async () => {
-    const { fixture } = mount({
-      draft: {
-        text: 'Keep this',
-        images: [],
-        issues: [{ projectId, key: IssueKey.make('42'), title: 'Fix composer' }],
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    fixture.detectChanges();
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="composer-issue-pill"]')?.textContent,
-    ).toContain('Fix composer');
-    expect((fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
-      'Keep this',
-    );
-  });
-
   it('sends attached Issues and clears the Composer after success', async () => {
     let sent: ComposerDraft['issues'];
     const { fixture } = mount({

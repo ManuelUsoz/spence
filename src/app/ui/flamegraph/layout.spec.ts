@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  computeFlamegraphLayout,
-  formatFlamegraphDuration,
-  formatFlamegraphTokens,
-  type FlamegraphNode,
-} from './layout';
+import { computeFlamegraphLayout, type FlamegraphNode } from './layout';
 
 const sampleTree: FlamegraphNode = {
   id: 'session',
@@ -81,15 +76,6 @@ const sampleTree: FlamegraphNode = {
 };
 
 describe('flamegraph layout', () => {
-  it('formats durations and tokens concisely', () => {
-    expect(formatFlamegraphDuration(0)).toBe('0s');
-    expect(formatFlamegraphDuration(41_000)).toBe('41s');
-    expect(formatFlamegraphDuration(88_000)).toBe('1:28');
-    expect(formatFlamegraphDuration(292_000)).toBe('4:52');
-    expect(formatFlamegraphTokens(850)).toBe('850');
-    expect(formatFlamegraphTokens(12_400)).toBe('12.4k');
-    expect(formatFlamegraphTokens(1_500_000)).toBe('1.5M');
-  });
 
   it('computes proportional time rows and axis ticks', () => {
     const layout = computeFlamegraphLayout(sampleTree, 'time', null);

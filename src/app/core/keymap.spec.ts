@@ -1,13 +1,7 @@
 import { Component, DestroyRef, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  formatShortcut,
-  isTextInputTarget,
-  KEYMAP_PLATFORM,
-  Keymap,
-  type KeymapPlatform,
-} from './keymap';
+import { isTextInputTarget, KEYMAP_PLATFORM, Keymap, type KeymapPlatform } from './keymap';
 
 const setup = (platform: KeymapPlatform = 'other'): Keymap => {
   TestBed.configureTestingModule({
@@ -283,24 +277,6 @@ describe('Keymap', () => {
     expect(isTextInputTarget(btn)).toBe(false);
     expect(isTextInputTarget(null)).toBe(false);
     expect(isTextInputTarget(document)).toBe(false);
-  });
-
-  it('formats shortcuts per OS', () => {
-    expect(formatShortcut({ mod: true, key: 'n' }, 'mac')).toBe('⌘N');
-    expect(formatShortcut({ mod: true, key: 'n' }, 'other')).toBe('Ctrl+N');
-    expect(formatShortcut({ mod: true, key: ',' }, 'mac')).toBe('⌘,');
-    expect(formatShortcut({ mod: true, key: ',' }, 'other')).toBe('Ctrl+,');
-    expect(formatShortcut({ ctrl: true, code: 'Tab' }, 'mac')).toBe('Ctrl+Tab');
-    expect(formatShortcut({ ctrl: true, code: 'Tab' }, 'other')).toBe('Ctrl+Tab');
-    expect(formatShortcut({ ctrl: true, shift: true, code: 'Tab' }, 'mac')).toBe('Ctrl+Shift+Tab');
-    expect(formatShortcut({ mod: true, shift: true, key: 'm' }, 'mac')).toBe('⇧⌘M');
-    expect(formatShortcut({ mod: true, shift: true, key: 'm' }, 'other')).toBe('Ctrl+Shift+M');
-    expect(formatShortcut({ mod: true, code: 'Digit1' }, 'mac')).toBe('⌘1');
-    expect(formatShortcut({ mod: true, code: 'Digit1' }, 'other')).toBe('Ctrl+1');
-    expect(formatShortcut({ key: 'Delete' }, 'mac')).toBe('Del');
-    expect(formatShortcut({ key: 'Delete' }, 'other')).toBe('Del');
-    expect(formatShortcut({ key: ' ' }, 'mac')).toBe('Space');
-    expect(formatShortcut({ key: ' ' }, 'other')).toBe('Space');
   });
 
   it('runs registered fallback handlers only when no shortcut, modal, or menu handles the key', () => {

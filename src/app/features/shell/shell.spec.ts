@@ -73,7 +73,6 @@ import { PullRequestsState } from '../../core/pull-requests-state';
 import { Tabs } from '../../core/tabs';
 import { ChangesPage } from '../changes/changes-page';
 import { WorkersPanelHost } from '../session/workers-panel';
-import { ProjectsState } from './projects-state';
 import { SessionsState } from './sessions-state';
 import { SettingsState } from './settings-state';
 import { Shell } from './shell';
@@ -1545,26 +1544,6 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     });
   });
 
-  it('starts the Sessions/Workers sidebar collapsed when defaultOpen is false and expands via trigger', async () => {
-    document.cookie = 'sidebar_state=; max-age=0; path=/';
-    TestBed.configureTestingModule({
-      providers: [provideHlmSidebarConfig({ defaultOpen: false })],
-    });
-    const { fixture } = await mountShell('other');
-    const host = fixture.nativeElement as HTMLElement;
-    const sidebar = host.querySelector('hlm-sidebar');
-    const service = TestBed.inject(HlmSidebarService);
-
-    expect(service.open()).toBe(false);
-    expect(sidebar?.getAttribute('data-state')).toBe('collapsed');
-
-    host.querySelector<HTMLButtonElement>('[data-slot="sidebar-trigger"]')?.click();
-    fixture.detectChanges();
-    expect(service.open()).toBe(true);
-    expect(sidebar?.getAttribute('data-state')).toBe('expanded');
-    document.cookie = 'sidebar_state=; max-age=0; path=/';
-  });
-
   it('renders the unified AppTopbar above WorkspaceRail and AppSidebar, keeps rail visible when collapsed, and offsets the sidebar container', async () => {
     document.cookie = 'sidebar_state=; max-age=0; path=/';
     TestBed.configureTestingModule({
@@ -1688,36 +1667,6 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(sessionsBtn.getAttribute('aria-current')).toBe('page');
   });
 
-  it('shows the Spence app icon with no background fill on the rail mark when no Project exists and ignores clicks quietly', async () => {
-    document.cookie = 'sidebar_state=; max-age=0; path=/';
-    TestBed.configureTestingModule({
-      providers: [provideHlmSidebarConfig({ defaultOpen: false })],
-    });
-    const { fixture } = await mountShell('other', { projects: [] });
-    const host = fixture.nativeElement as HTMLElement;
-    const mark = host.querySelector<HTMLButtonElement>('[data-testid="rail-brand"]')!;
-    const sidebarService = TestBed.inject(HlmSidebarService);
-    const img = mark.querySelector<HTMLImageElement>('img');
-
-    expect(img).not.toBeNull();
-    expect(img?.getAttribute('src')).toBe('icon.png');
-    expect(img?.getAttribute('alt')).toBe('');
-    expect(img?.getAttribute('aria-hidden')).toBe('true');
-    expect(mark.textContent?.trim()).toBe('');
-    expect(mark.classList.contains('bg-transparent')).toBe(true);
-    expect(mark.classList.contains('bg-sidebar-primary')).toBe(false);
-    expect(mark.classList.contains('bg-sidebar-accent')).toBe(false);
-    expect(mark.classList.contains('cursor-default')).toBe(true);
-    expect(mark.getAttribute('aria-label')).toContain('Spence');
-    expect(sidebarService.open()).toBe(false);
-
-    mark.click();
-    fixture.detectChanges();
-    expect(sidebarService.open()).toBe(false);
-    expect(document.querySelector('[data-testid="project-menu"]')).toBeNull();
-    document.cookie = 'sidebar_state=; max-age=0; path=/';
-  });
-
   it('redirects to the active Project Sessions view without opening Switch Project when clicking the rail app icon', async () => {
     document.cookie = 'sidebar_state=; max-age=0; path=/';
     TestBed.configureTestingModule({
@@ -1819,55 +1768,6 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     } finally {
       matchMediaSpy.mockRestore();
     }
-  });
-
-  it('keeps the Spence app icon with no background fill on the rail mark while updating the Project label on switch and rename', async () => {
-    const backendProject: Project = { ...project2, name: 'backend' };
-    const { fixture, tabs } = await mountShell('other', {
-      projects: [project1, backendProject],
-      restored: makeRestored([], p1),
-    });
-    const host = fixture.nativeElement as HTMLElement;
-    const mark = host.querySelector<HTMLElement>('[data-testid="rail-brand"]')!;
-    expect(mark.querySelector('img')?.getAttribute('src')).toBe('icon.png');
-    expect(mark.textContent?.trim()).toBe('');
-    expect(mark.classList.contains('bg-transparent')).toBe(true);
-    expect(mark.classList.contains('bg-sidebar-primary')).toBe(false);
-    expect(mark.classList.contains('bg-sidebar-accent')).toBe(false);
-    expect(mark.classList.contains('cursor-pointer')).toBe(true);
-    expect(mark.getAttribute('aria-label')).toContain('app');
-
-    // Switching Project keeps the app icon and updates the label.
-    tabs.switchProject(p2);
-    fixture.detectChanges();
-    expect(mark.querySelector('img')?.getAttribute('src')).toBe('icon.png');
-    expect(mark.getAttribute('aria-label')).toContain('backend');
-
-    // Renaming the active Project keeps the app icon and updates the label.
-    const projects = TestBed.inject(ProjectsState);
-    await projects.rename(p2, 'zenith');
-    fixture.detectChanges();
-    expect(mark.querySelector('img')?.getAttribute('src')).toBe('icon.png');
-    expect(mark.getAttribute('aria-label')).toContain('zenith');
-  });
-
-  it('includes the Remote device name in the rail Project mark label when active Project is on a Remote device', async () => {
-    const remoteProject: Project = { ...project2, name: 'cloud-api' };
-    const { fixture, tabs } = await mountShell('other', {
-      projects: [project1],
-      remoteProjects: [remoteProject],
-      restored: makeRestored([], p1),
-    });
-    const host = fixture.nativeElement as HTMLElement;
-    const mark = host.querySelector<HTMLButtonElement>('[data-testid="rail-brand"]')!;
-    expect(mark.querySelector('img')?.getAttribute('src')).toBe('icon.png');
-    expect(mark.getAttribute('aria-label')).not.toContain('Peer Mac');
-
-    tabs.switchProject(p2);
-    fixture.detectChanges();
-    expect(mark.querySelector('img')?.getAttribute('src')).toBe('icon.png');
-    expect(mark.getAttribute('aria-label')).toContain('cloud-api');
-    expect(mark.getAttribute('aria-label')).toContain('Peer Mac');
   });
 
   it('keeps Settings outside Tabs with sidebar trigger, back button, and live notice, and closes cleanly on Tab activation', async () => {

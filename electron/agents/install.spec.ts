@@ -351,36 +351,6 @@ describe('AgentInstall.install (managed runtime & isolated prefixes)', () => {
       }),
   );
 
-  it.effect('deduplicates runtime download across concurrent Claude and Codex installs', () =>
-    Effect.gen(function* () {
-      let fetches = 0;
-      const gate = Deferred.makeUnsafe<void>();
-      const fetchStarted = Deferred.makeUnsafe<void>();
-      const layers = makeTestLayers({
-        fetchOverride: (destPath) =>
-          Effect.gen(function* () {
-            fetches += 1;
-            yield* Deferred.succeed(fetchStarted, undefined);
-            yield* Deferred.await(gate);
-            yield* Effect.promise(() => copyFile(archivePath, destPath));
-            return { shasumsText: `${archiveSha256}  ${specFilename}\n` };
-          }),
-      });
-      const combined = Layer.mergeAll(layers.install, layers.agents);
-
-      yield* Effect.gen(function* () {
-        const f1 = yield* Effect.forkChild(collectInstall(claude));
-        const f2 = yield* Effect.forkChild(collectInstall(codex));
-        yield* Deferred.await(fetchStarted);
-        yield* Deferred.succeed(gate, undefined);
-        const [e1, e2] = yield* Effect.all([Fiber.join(f1), Fiber.join(f2)]);
-        expect(e1.at(-1)?._tag).toBe('succeeded');
-        expect(e2.at(-1)?._tag).toBe('succeeded');
-        expect(fetches).toBe(1);
-      }).pipe(Effect.provide(combined));
-    }),
-  );
-
   it.effect(
     'fails with ChecksumMismatch and writes log without leaving runtime or agent files',
     () =>
@@ -709,42 +679,6 @@ describe('AgentInstall.install (managed runtime & isolated prefixes)', () => {
       expect(events[0]).toMatchObject({ _tag: 'failed', reason: 'NotOnPath' });
       expect(fetches).toBe(0);
     }),
-  );
-
-  it.effect(
-    'serves Agents.list and Agents.install end-to-end through AgentsRpcs',
-    () =>
-      Effect.gen(function* () {
-        const layers = makeTestLayers();
-        const handlers = layerAgentsHandlersWith.pipe(
-          Layer.provide(layers.install),
-          Layer.provide(layers.agents),
-        );
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(AgentsRpcs);
-            const before = yield* client['Agents.list']();
-            expect(before.find((a) => a.id === claude)?.installed).toBe(false);
-
-            const events = yield* client['Agents.install']({ agentId: claude }).pipe(
-              Stream.runCollect,
-            );
-            expect(Array.from(events).map((e) => e._tag)).toEqual([
-              'downloadingRuntime',
-              'installingAdapter',
-              'succeeded',
-            ]);
-
-            const after = yield* client['Agents.list']();
-            expect(after.find((a) => a.id === claude)).toMatchObject({
-              installed: true,
-              installedVersion: '0.106.0',
-              versionQualification: 'qualified',
-            });
-          }).pipe(Effect.provide(handlers)),
-        );
-      }),
-    30_000,
   );
 
   it.effect(

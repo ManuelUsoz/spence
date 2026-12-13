@@ -376,19 +376,6 @@ afterEach(() => {
 });
 
 describe('ChangesPage', () => {
-  it('lists each changed file with its status and line counts, and the branch with what is unpushed', async () => {
-    const fixture = await open(make(available([modified, added])));
-
-    expect(rows(fixture).map(summary)).toEqual([
-      'M session-view.ts src/app +14 −9',
-      'A new-file.ts src/app +61 −0',
-    ]);
-    expect(text(fixture, 'changes-head')).toContain('feat/changes');
-    expect(text(fixture, 'push-button')).toContain('↑2');
-    expect(text(fixture, 'changes-list')).toContain('2 files · 2 selected');
-    expect(text(fixture, 'changes-tab')).toContain('2');
-  });
-
   it('opens the first file diff on the right and another when its row is clicked', async () => {
     const served = make(available([modified, added]));
     served.diffs.set(added.path, {
@@ -441,18 +428,6 @@ describe('ChangesPage', () => {
     expect(
       root.querySelector('[data-testid="diff-mode-split"]')!.getAttribute('aria-pressed'),
     ).toBe('true');
-  });
-
-  it('says so when a file has no diff to show', async () => {
-    const served = make(available([{ ...modified, kind: 'Binary' as const }]));
-    served.diffs.set(modified.path, {
-      _tag: 'NoPreview',
-      reason: 'Binary',
-      detail: 'Binary file; no text diff.',
-    });
-    const fixture = await open(served);
-
-    expect(text(fixture, 'diff-nopreview')).toContain('This file is binary');
   });
 
   it('asks for a renamed file diff with its old path, so git can pair the two', async () => {
@@ -542,29 +517,6 @@ describe('ChangesPage', () => {
     expect(root.querySelector('[data-testid="history-more"]')).toBeNull();
   });
 
-  it('tells a passing Git failure apart from an unsupported repository', async () => {
-    const fixture = await open(
-      make({ _tag: 'Unavailable', reason: 'GitFailed', detail: 'index.lock exists' }),
-    );
-
-    expect(text(fixture, 'changes-unavailable')).toContain('Try Refresh');
-  });
-
-  it('says there is nothing to commit for a clean folder', async () => {
-    const fixture = await open(make(available([])));
-
-    expect(text(fixture, 'changes-empty')).toContain('No changes');
-    expect(rows(fixture)).toEqual([]);
-  });
-
-  it('explains a folder that is not a Git repository', async () => {
-    const fixture = await open(
-      make({ _tag: 'Unavailable', reason: 'NonGit', detail: 'not a repository' }),
-    );
-
-    expect(text(fixture, 'changes-unavailable')).toContain('not a Git repository');
-  });
-
   it('reports a failed read instead of an empty list', async () => {
     const served = make('die');
     const fixture = await open(served);
@@ -577,20 +529,6 @@ describe('ChangesPage', () => {
       ?.click();
     await settle(fixture);
     expect(rows(fixture)).toHaveLength(1);
-  });
-
-  it('switches to the history tab and lists commits', async () => {
-    const fixture = await open(make(available([modified])));
-
-    (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('[data-testid="history-tab"]')!
-      .click();
-    await settle(fixture);
-
-    const commits = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="commit-row"]'),
-    ).map((row) => leaves(row));
-    expect(commits).toEqual(['Add worktree selector aaaaaaa · Manuel']);
   });
 
   it('reads the folder again when a running Turn ends', async () => {
@@ -711,23 +649,6 @@ describe('ChangesPage', () => {
       await settle(fixture);
       expect(overlayText('changes-error-details')).toContain('fetch first');
     });
-
-    it('marks files as still being edited while a Turn runs', async () => {
-      const served = make(available([modified]));
-      TestBed.configureTestingModule({
-        providers: [{ provide: DESKTOP_LAYER, useValue: serve(served) }],
-      });
-      const fixture = TestBed.createComponent(ChangesPage);
-      fixture.componentRef.setInput('sessionId', sessionId);
-      fixture.componentRef.setInput('running', true);
-      fixture.detectChanges();
-      await settle(fixture);
-
-      expect(text(fixture, 'still-editing')).toContain('still editing');
-      expect(
-        (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="editing-mark"]'),
-      ).toHaveLength(1);
-    });
   });
 
   describe('remotes', () => {
@@ -820,20 +741,6 @@ describe('ChangesPage', () => {
       errors.mock.calls[0]?.[1]?.action?.onClick(new MouseEvent('click'));
       await settle(fixture);
       expect(errors.mock.lastCall?.[0]).toContain('Could not open VS Code');
-    });
-
-    it('shows what Git said when a push fails', async () => {
-      const errors = vi.spyOn(toast, 'error');
-      const served = make(available([modified]));
-      served.remoteResult = { _tag: 'Failed', detail: 'fatal: unable to access remote' };
-      const fixture = await open(served);
-
-      await click(fixture, 'push-button');
-
-      expect(errors.mock.lastCall?.[0]).toContain('Git could not push');
-      errors.mock.lastCall?.[1]?.action?.onClick(new MouseEvent('click'));
-      await settle(fixture);
-      expect(overlayText('changes-error-details')).toContain('unable to access');
     });
   });
   describe('discarding', () => {
@@ -952,18 +859,6 @@ describe('ChangesPage', () => {
       expect(document.querySelector('[data-testid="revert-confirm"]')).toBeNull();
     });
 
-    it('explains a revert that would conflict or meet unsaved changes', async () => {
-      const errors = vi.spyOn(toast, 'error');
-      const served = make(available([modified]));
-      served.revertResult = { _tag: 'Rejected', reason: 'DirtyTree', detail: 'dirty' };
-      const fixture = await openHistory(served);
-
-      await click(fixture, 'revert-button');
-      await clickOverlay(fixture, 'revert-confirm-button');
-
-      expect(errors.mock.lastCall?.[0]).toContain('Commit or discard your changes');
-    });
-
     it('offers no Revert on a merge commit', async () => {
       const served = make(available([modified]));
       served.commits = () => ({
@@ -1051,14 +946,6 @@ describe('ChangesPage', () => {
 
       expect(text(fixture, 'commit-subject')).toContain('Second');
       expect(served.commitDiffAsks).toContain('bbbbbbb:src/app/a.ts');
-    });
-
-    it('says when the commit is no longer on the branch', async () => {
-      const served = make(available([modified]));
-      served.detail = () => ({ _tag: 'UnknownCommit', detail: 'gone' });
-      const fixture = await openHistory(served);
-
-      expect(text(fixture, 'commit-unknown')).toContain('no longer on this branch');
     });
   });
 

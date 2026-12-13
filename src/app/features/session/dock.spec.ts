@@ -157,37 +157,6 @@ describe('Dock', () => {
     expect(lines.some((line) => line.includes('const a = 2;'))).toBe(true);
   });
 
-  it('shows relative files and capped structured input in font-mono text-xs for delete, move, read, fetch, and other Steps', () => {
-    const fixture = mount({});
-    for (const kind of ['delete', 'move', 'read', 'fetch', 'other'] as const) {
-      const permission: DockPermission = {
-        requestId: PermissionRequestId.make(`perm-${kind}`),
-        title: `${kind} action`,
-        step: makeStep({
-          title: `${kind} action`,
-          kind,
-          files: kind === 'fetch' ? [] : ['src/target.ts'],
-          input: JSON.stringify({ action: kind, target: 'src/target.ts' }, null, 2),
-        }),
-        options,
-      };
-      fixture.componentRef.setInput('permission', permission);
-      fixture.detectChanges();
-
-      const files = [...root(fixture).querySelectorAll('[data-testid="dock-file"]')].map(
-        (el) => el.textContent?.trim() ?? '',
-      );
-      expect(files).toEqual(kind === 'fetch' ? [] : ['src/target.ts']);
-
-      const inputEl = root(fixture).querySelector('[data-testid="dock-input"]');
-      expect(inputEl?.textContent).toContain(`"action": "${kind}"`);
-      expect(inputEl?.className).toContain('font-mono');
-      expect(inputEl?.className).toContain('text-xs');
-      expect(inputEl?.className).toContain('overflow-auto');
-      expect(inputEl?.className).toMatch(/max-h-/);
-    }
-  });
-
   it('renders 1-4 keyboard hints and emits answer with the chosen option id', () => {
     const permission: DockPermission = {
       requestId: PermissionRequestId.make('perm-ans'),

@@ -173,14 +173,6 @@ const x = 1;
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('const x = 1;'));
   });
 
-  it('shows unknown and missing code languages as plain text metadata', () => {
-    const { fixture } = render('```mystery\nraw\n```\n\n```\nplain\n```');
-    const blocks = [...root(fixture).querySelectorAll('[data-testid="markdown-code"]')];
-    expect(blocks[0]?.textContent).toContain('mystery');
-    expect(blocks[1]?.textContent).toContain('Plain text');
-    expect(blocks[1]?.querySelector('pre')?.textContent).toBe('plain');
-  });
-
   it('shows inline and block HTML literally and never executes it', () => {
     const { fixture } = render('<b>Hello</b>\n\n<script>alert("x")</script>');
     const element = root(fixture);

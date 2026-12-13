@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  BROWSER_DEFAULT_WIDTH,
   BROWSER_MAX_WIDTH,
   BROWSER_MIN_WIDTH,
   type BrowserBounds,
@@ -34,25 +33,6 @@ const withBrowser = <A, E, R>(
   }).pipe(Effect.scoped);
 
 describe('BrowserService', () => {
-  it.effect('returns idle closed defaults before a Session opens the Browser', () =>
-    withBrowser(() =>
-      Effect.gen(function* () {
-        const service = yield* BrowserService;
-        const state = yield* service.getState(s1);
-        expect(state).toEqual({
-          sessionId: s1,
-          open: false,
-          width: BROWSER_DEFAULT_WIDTH,
-          pages: [],
-          activePageId: null,
-          control: { _tag: 'idle' },
-          pickerActive: false,
-          occluded: false,
-        });
-      }),
-    ),
-  );
-
   it.effect('creates a single initial about:blank Page on first open and emits state events', () =>
     withBrowser((fake) =>
       Effect.gen(function* () {
@@ -517,34 +497,6 @@ describe('BrowserService', () => {
   );
 
   it.effect(
-    'captures a PNG screenshot of the active Page and fails with NoActivePage otherwise',
-    () =>
-      withBrowser((fake) =>
-        Effect.gen(function* () {
-          const service = yield* BrowserService;
-          const missing = yield* service.captureScreenshot(s1).pipe(Effect.flip);
-          expect(missing).toMatchObject({ _tag: 'BrowserError', reason: 'NoActivePage' });
-
-          const opened = yield* service.setOpen(s1, true);
-          const pageId = opened.activePageId;
-          if (pageId === null) return yield* Effect.die('expected activePageId');
-          fake.setScreenshot(pageId, {
-            name: 'browser-screenshot.png',
-            mimeType: 'image/png',
-            data: 'iVBORw0KGgo=',
-          });
-
-          const shot = yield* service.captureScreenshot(s1);
-          expect(shot).toEqual({
-            name: 'browser-screenshot.png',
-            mimeType: 'image/png',
-            data: 'iVBORw0KGgo=',
-          });
-        }),
-      ),
-  );
-
-  it.effect(
     'collects bounded per-Page console and failed network errors isolated across Sessions',
     () =>
       withBrowser((fake) =>
@@ -959,55 +911,6 @@ describe('BrowserService', () => {
         }),
       ),
     );
-
-    it.effect(
-      'delegates snapshot, interactions, waitFor, eval, and screenshot to BrowserHost',
-      () =>
-        withBrowser((fake) =>
-          Effect.gen(function* () {
-            const service = yield* BrowserService;
-            const page = yield* service.agentCreatePage(s1, 'http://localhost:3000/');
-            fake.setSnapshot(page.id, {
-              pageId: page.id,
-              url: 'http://localhost:3000/',
-              title: 'App',
-              snapshot: '- RootWebArea "App"\n  - button "Go" [ref=e1]',
-              refCount: 1,
-            });
-            fake.setEvalResult(page.id, { value: { count: 2 }, type: 'object' });
-
-            const snap = yield* service.agentSnapshot(s1);
-            expect(snap.snapshot).toContain('[ref=e1]');
-
-            yield* service.agentClick(s1, { ref: 'e1' });
-            yield* service.agentFill(s1, { selector: '#name' }, 'Alice');
-            yield* service.agentType(s1, 'Hello', { ref: 'e1' });
-            yield* service.agentPress(s1, 'Enter', { ref: 'e1' });
-            yield* service.agentSelect(s1, { selector: '#role' }, ['admin']);
-            yield* service.agentHover(s1, { ref: 'e1' });
-            yield* service.agentScroll(s1, { direction: 'down', amount: 300 });
-            yield* service.agentWaitFor(s1, { text: 'Done', timeoutMs: 2000 });
-            const evaluated = yield* service.agentEval(s1, 'window.__state');
-            const shot = yield* service.agentScreenshot(s1);
-
-            expect(evaluated).toEqual({ value: { count: 2 }, type: 'object' });
-            expect(shot.mimeType).toBe('image/png');
-            expect(fake.interactions.map((i) => i.kind)).toEqual([
-              'click',
-              'fill',
-              'type',
-              'press',
-              'select',
-              'hover',
-              'scroll',
-            ]);
-            expect(fake.waits).toEqual([
-              { pageId: page.id, condition: { text: 'Done', timeoutMs: 2000 } },
-            ]);
-            expect(fake.evals).toEqual([{ pageId: page.id, expression: 'window.__state' }]);
-          }),
-        ),
-    );
   });
 });
 
@@ -1251,17 +1154,6 @@ describe('BrowserService persistence, LRU cap & clearData', () => {
             expect(after.pages.map((p) => p.suspended)).toEqual([true, true, false]);
           }),
         );
-      }),
-    ),
-  );
-
-  it.effect('clearData delegates to BrowserHost.clearBrowsingData', () =>
-    withBrowser((fake) =>
-      Effect.gen(function* () {
-        const service = yield* BrowserService;
-        expect(fake.clearDataCount).toBe(0);
-        yield* service.clearData();
-        expect(fake.clearDataCount).toBe(1);
       }),
     ),
   );

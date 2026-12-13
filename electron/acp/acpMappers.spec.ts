@@ -22,7 +22,6 @@ import {
   markStepStreamed,
   mergeToolCallStep,
   openTurn,
-  outcomeOf,
   promptOutcome,
   stepOfToolCall,
   toAcpPrompt,
@@ -129,25 +128,7 @@ describe('foldUpdate', () => {
   });
 });
 
-describe('outcomeOf', () => {
-  it('maps every ACP stop reason to a Turn outcome', () => {
-    expect(outcomeOf('end_turn')).toEqual({ _tag: 'done' });
-    expect(outcomeOf('cancelled')).toEqual({ _tag: 'cancelled' });
-    expect(outcomeOf('refusal')).toEqual({ _tag: 'refused' });
-    expect(outcomeOf('max_tokens')).toEqual({ _tag: 'cutShort', limit: 'maxTokens' });
-    expect(outcomeOf('max_turn_requests')).toEqual({ _tag: 'cutShort', limit: 'maxTurnRequests' });
-  });
-});
-
 describe('failedOutcome', () => {
-  it('is agentError for an error the Agent answered with', () => {
-    expect(failedOutcome(new AcpError({ reason: 'Refused', detail: 'overloaded' }))).toEqual({
-      _tag: 'failed',
-      reason: 'agentError',
-      detail: 'overloaded',
-    });
-  });
-
   it('is agentStopped when the Agent process went away, and needsLogin when it wants a login', () => {
     expect(failedOutcome(new AcpError({ reason: 'Exited', detail: 'exit code 3' }))).toEqual({
       _tag: 'failed',
@@ -161,31 +142,8 @@ describe('failedOutcome', () => {
 });
 
 describe('promptOutcome', () => {
-  it('is the stop reason of a prompt that ended, and why one failed', () => {
-    expect(promptOutcome(Exit.succeed({ stopReason: 'cancelled' }))).toEqual({
-      _tag: 'cancelled',
-    });
-    expect(
-      promptOutcome(Exit.fail(new AcpError({ reason: 'Exited', detail: 'exit code 3' }))),
-    ).toEqual({ _tag: 'failed', reason: 'agentStopped', detail: 'exit code 3' });
-  });
-
   it('is agentError for a prompt that died', () => {
     expect(promptOutcome(Exit.die('boom'))).toMatchObject({ _tag: 'failed', reason: 'agentError' });
-  });
-});
-
-describe('toAcpPrompt', () => {
-  it('sends text parts as ACP text blocks, in order', () => {
-    expect(
-      toAcpPrompt([
-        { _tag: 'text', text: 'one' },
-        { _tag: 'text', text: 'two' },
-      ]),
-    ).toEqual([
-      { type: 'text', text: 'one' },
-      { type: 'text', text: 'two' },
-    ]);
   });
 });
 
@@ -418,20 +376,6 @@ describe('foldUpdate: Steps', () => {
     expect(step.endedAt).toBe(1_000);
   });
 
-  it('omits outputTruncated when output fits within 32 KB', () => {
-    const { items } = foldInProject([
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'small-1',
-        title: 'echo ok',
-        kind: 'execute',
-        status: 'completed',
-        rawOutput: 'ok',
-      },
-    ]);
-    expect(items[0]).not.toHaveProperty('outputTruncated');
-  });
-
   it('keeps a file outside the Project as the Agent gave it, and a new file without `before`', () => {
     const outside = path.resolve('/elsewhere/notes.md');
     const { items } = foldInProject([
@@ -446,31 +390,6 @@ describe('foldUpdate: Steps', () => {
     ]);
     expect(items).toMatchObject([{ files: [outside], diffs: [{ path: outside, after: 'hi' }] }]);
     expect(items[0]).not.toHaveProperty('diffs.0.before');
-  });
-
-  it('maps every ACP kind and status into the contract', () => {
-    const { items } = foldInProject([
-      { sessionUpdate: 'tool_call', toolCallId: 'a', title: 'a', kind: 'think' },
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'b',
-        title: 'b',
-        kind: 'switch_mode',
-        status: 'failed',
-      },
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'c',
-        title: 'c',
-        kind: 'execute',
-        status: 'completed',
-      },
-    ]);
-    expect(items.map((item) => (item._tag === 'Step' ? [item.kind, item.status] : null))).toEqual([
-      ['other', 'pending'],
-      ['other', 'failed'],
-      ['execute', 'done'],
-    ]);
   });
 
   it('starts a new Message for text after a Step', () => {

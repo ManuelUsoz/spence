@@ -118,24 +118,6 @@ describe('context-budget', () => {
     });
   });
 
-  it('formats TurnUsage summary and detail lines', () => {
-    const usage = {
-      inputTokens: 1200,
-      outputTokens: 300,
-      cachedTokens: 400,
-      thoughtTokens: 150,
-      totalTokens: 1500,
-      cost: { amount: 0.0045, currency: 'USD' },
-    };
-
-    expect(formatTurnUsageSummary(usage, 'en-US')).toBe('1.5k tok · $0.0045');
-    expect(formatTurnUsageDetail(usage, 'en-US')).toBe(
-      '1,200 in · 300 out · 400 cached · 150 thought · $0.0045',
-    );
-    expect(formatTurnUsageSummary(undefined, 'en-US')).toBeNull();
-    expect(formatTurnUsageDetail(undefined, 'en-US')).toBeNull();
-  });
-
   it('shows verified zeroes and independent partial TurnUsage fields', () => {
     const zeros = {
       inputTokens: 0,

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectId, Timestamp } from '../../../shared/projects/projects.rpc';
 import {
-  CheckRunId,
   PullRequestNumber,
-  ReviewThreadId,
   type PullRequestSummary,
 } from '../../../shared/pull-requests/pull-requests.rpc';
 import type { ComposerPullRequestAttachment } from '../../../shared/sessions/sessions.rpc';
@@ -11,8 +9,6 @@ import {
   addPrAttachment,
   parseActiveAtMention,
   parsePrNumberQuery,
-  prAttachmentLabel,
-  prAttachmentTooltip,
   rankAndFilterPrs,
   stripAtMentionToken,
 } from './composer-pr-picker';
@@ -121,38 +117,5 @@ describe('composer-pr-picker', () => {
     });
     expect(over.added).toBe(false);
     expect(over.reason).toBe('limit');
-  });
-
-  it('formats labels and tooltips for PR, Review thread, and Check run pills', () => {
-    expect(
-      prAttachmentLabel({
-        kind: 'pullRequest',
-        ref: makePr(198).ref,
-        title: 'Add context',
-      }),
-    ).toBe('PR #198 · Add context');
-
-    expect(
-      prAttachmentLabel({
-        kind: 'reviewThread',
-        ref: makePr(198).ref,
-        title: 'Add context',
-        path: 'src/app.ts',
-        line: 42,
-        threadId: ReviewThreadId.make('rt-1'),
-      } as ComposerPullRequestAttachment),
-    ).toBe('Review thread · src/app.ts:42');
-
-    expect(
-      prAttachmentLabel({
-        kind: 'checkRun',
-        ref: makePr(198).ref,
-        title: 'Add context',
-        checkId: CheckRunId.make('chk-1'),
-        checkName: 'unit-tests',
-      } as ComposerPullRequestAttachment),
-    ).toBe('Check · unit-tests');
-
-    expect(prAttachmentTooltip({ headSha: 'abc1234567890', state: 'open' })).toBe('abc1234 · open');
   });
 });

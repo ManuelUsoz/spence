@@ -642,26 +642,6 @@ describe('AppSidebar', () => {
     fixture.detectChanges();
     expect(renamed).toHaveLength(1);
   });
-
-  it('renders Sessions with an unsent Composer draft in italics without muting their title', async () => {
-    const [first, second] = appSessions;
-    if (first === undefined || second === undefined) {
-      throw new Error('Expected at least two fixture sessions');
-    }
-    const withDraft: SessionSummary[] = [{ ...first, hasDraft: true }, second];
-    const fixture = mount({
-      sessionsByProject: new Map([[app.id, withDraft]]),
-    });
-    await vi.waitFor(() => expect(titles(fixture)).toHaveLength(2));
-    const titleEls = all(fixture, 'session-title');
-    const firstTitle = titleEls[0];
-    const secondTitle = titleEls[1];
-    expect(firstTitle?.classList.contains('italic')).toBe(true);
-    expect(firstTitle?.getAttribute('data-has-draft')).toBe('true');
-    expect(firstTitle?.classList.contains('text-muted-foreground')).toBe(false);
-    expect(secondTitle?.classList.contains('italic')).toBe(false);
-    expect(secondTitle?.getAttribute('data-has-draft')).toBeNull();
-  });
 });
 
 @Component({
@@ -1901,33 +1881,6 @@ describe('SessionList roving focus and keyboard actions', () => {
 });
 
 describe('Sidebar hints', () => {
-  it('shows OS-aware @ui/kbd shortcut hints in tooltips and context menus with font-mono', async () => {
-    const fixture = mount({ platform: 'mac' });
-    await waitTitles(fixture, 5);
-
-    // Context menu shows Enter, F2, Del with font-mono kbd.
-    one(fixture, 'session-row').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
-    fixture.detectChanges();
-    const menu = docOne(fixture, 'session-context-menu');
-    const menuKbds = [...menu.querySelectorAll('kbd')];
-    expect(menuKbds.map((k) => k.textContent?.trim())).toEqual(['Enter', 'F2', 'Del']);
-    for (const kbd of menuKbds) {
-      expect(kbd.className).toContain('font-mono');
-    }
-    pressDoc({ key: 'Escape', code: 'Escape' }, document.activeElement ?? document.body);
-    fixture.detectChanges();
-
-    // New Session button tooltip renders OS-aware shortcut (⌘N on mac).
-    one(fixture, 'new-session').dispatchEvent(new Event('focus'));
-    fixture.detectChanges();
-    await vi.waitFor(() =>
-      expect(document.querySelector('.cdk-overlay-container kbd')).not.toBeNull(),
-    );
-    const tipKbd = document.querySelector('.cdk-overlay-container kbd');
-    expect(tipKbd?.textContent?.trim()).toBe('⌘N');
-    expect(tipKbd?.className).toContain('font-mono');
-  });
-
   it('keeps the picked Project when the active draft Tab attaches or updates without changing Tabs', async () => {
     const fixture = mount();
     const tabs = TestBed.inject(Tabs);

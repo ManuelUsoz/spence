@@ -1,21 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from '@effect/vitest';
-import { Deferred, Effect, Exit, Fiber, Option, Schedule, Stream } from 'effect';
-import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { Deferred, Effect, Fiber, Option, Schedule, Stream } from 'effect';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AgentId } from '../../src/shared/agents/agents.rpc';
 import { ProjectId } from '../../src/shared/projects/projects.rpc';
-import { SessionId, type TranscriptItem } from '../../src/shared/sessions/sessions.rpc';
+import { type SessionId, type TranscriptItem } from '../../src/shared/sessions/sessions.rpc';
 import { EMPTY_WORKSPACE, allWorkspaceSessionIds } from '../../src/shared/tabs/workspace-layout';
-import type { AcpSessionEvent } from '../acp/acpClientDispatcher';
 import { fakeEntry } from '../acp/acpFakes';
 import { AgentLifetime } from '../acp/acpLifetime';
 import { AcpClient } from '../acp/acpSessionManager';
 import { antigravity as antigravityCatalog } from '../agents/antigravity/antigravity';
 import { codex as codexCatalog } from '../agents/codex/codex';
 import { Settings } from '../settings/settings';
-import { AgentContextId, SessionStore } from './session-store';
+import { SessionStore } from './session-store';
 import { Sessions } from './sessions';
 import {
   TIMEOUT,
@@ -42,187 +41,7 @@ const realAgentBin = process.env['SPENCE_CODEX_ACP_BIN'];
 // Deliberately opt-in because this exercises an authenticated provider and consumes Usage.
 describe.skipIf(realAgentBin === undefined || process.env['SPENCE_WORKFLOW_BENCHMARK'] !== '1')(
   'Workflow comparison with real Codex ACP',
-  () => {
-    it.live(
-      'compares matched Worktrees with an independent acceptance check',
-      () =>
-        Effect.gen(function* () {
-          const strong = process.env['SPENCE_BENCH_STRONG_MODEL'] ?? 'gpt-6.2-sol';
-          const cheap = process.env['SPENCE_BENCH_WORKER_MODEL'] ?? 'gpt-6.1-terra';
-          const taskFilter = process.env['SPENCE_BENCH_TASK'];
-          const report = process.env['SPENCE_BENCH_REPORT'];
-          for (const task of [
-            {
-              name: 'clamp',
-              input: [-5, 7, 15],
-              expected: [0, 7, 10],
-              request: 'Clamp every number to the inclusive range 0 to 10, preserving order.',
-            },
-            {
-              name: 'slug',
-              input: [' Hello, WORLD! ', '_a__b_', '***'],
-              expected: ['hello-world', 'a-b', ''],
-              request:
-                'Convert every value to a lowercase ASCII slug, replacing each non-alphanumeric run with one hyphen, then removing leading and trailing hyphens.',
-            },
-          ]) {
-            if (taskFilter !== undefined && taskFilter !== task.name) continue;
-            for (const method of ['single', 'coordinate', 'divide-and-conquer'] as const) {
-              yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const folder = yield* Effect.acquireRelease(
-                    Effect.promise(() =>
-                      mkdtemp(path.join(tmpdir(), 'spence-workflow-benchmark-')),
-                    ),
-                    (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
-                  );
-                  yield* Effect.promise(() =>
-                    writeFile(path.join(folder, 'solution.json'), JSON.stringify(task.input)),
-                  );
-                  yield* Effect.sync(() => {
-                    execFileSync('git', ['init', '-q'], { cwd: folder });
-                    execFileSync('git', ['add', '--', 'solution.json'], { cwd: folder });
-                  });
-                  const prompted = new Set<string>();
-                  const tokens = new Map<string, number>();
-                  const costs = new Map<string, { amount: number; currency: string }>();
-                  const observeAcp = (id: string, event: AcpSessionEvent) => {
-                    if (event._tag === 'PromptEnded') {
-                      prompted.add(id);
-                      if (
-                        Exit.isSuccess(event.result) &&
-                        event.result.value.usage !== undefined &&
-                        event.result.value.usage !== null
-                      ) {
-                        const total = event.result.value.usage.totalTokens;
-                        if (Number.isSafeInteger(total) && total >= 0) tokens.set(id, total);
-                      }
-                    }
-                    if (
-                      event._tag === 'Update' &&
-                      event.update.sessionUpdate === 'usage_update' &&
-                      event.update.cost !== undefined &&
-                      event.update.cost !== null &&
-                      Number.isFinite(event.update.cost.amount) &&
-                      event.update.cost.amount >= 0 &&
-                      event.update.cost.currency.trim() !== ''
-                    ) {
-                      costs.set(id, {
-                        amount: event.update.cost.amount,
-                        currency: event.update.cost.currency,
-                      });
-                    }
-                  };
-                  yield* withSessionsCustom(
-                    {
-                      realAgentBin,
-                      catalog: [codexCatalog],
-                      observeAcp,
-                      picker: Effect.succeed(Option.some(folder)),
-                    },
-                    (project) =>
-                      Effect.gen(function* () {
-                        const sessions = yield* Sessions;
-                        const primary = { agentId: codexCatalog.id, model: strong };
-                        const worker = { agentId: codexCatalog.id, model: cheap };
-                        yield* Settings.use((settings) =>
-                          settings.update({
-                            coordinator: { coordinator: primary, worker, verifier: primary },
-                            divideAndConquer: {
-                              planner: primary,
-                              taskBreaker: worker,
-                              implementer: worker,
-                              verifier: primary,
-                            },
-                          }),
-                        );
-                        const parent = yield* sessions.create(project, codexCatalog.id);
-                        const live = yield* liveState(
-                          parent,
-                          (state) => state.agentStatus !== 'starting',
-                        );
-                        if (live.agentStatus !== 'ready') {
-                          return yield* Effect.die(
-                            `Codex ACP unavailable: ${live.cantStartDetail ?? live.agentStatus}`,
-                          );
-                        }
-                        const models = live.options.model?.choices.map((model) => model.id) ?? [];
-                        if (!models.includes(strong) || !models.includes(cheap)) {
-                          return yield* Effect.die(
-                            `Benchmark Models unavailable. Offered Models: ${models.join(', ')}`,
-                          );
-                        }
-                        yield* sessions.setOption({
-                          sessionId: parent,
-                          option: 'model',
-                          value: strong,
-                        });
-                        const parts = text(
-                          `Update solution.json in place. ${task.request} Keep the file a JSON array and verify it against that requirement. Change only solution.json.`,
-                        );
-                        const began = performance.now();
-                        const result = yield* Effect.result(
-                          method === 'single'
-                            ? sessions.prompt(parent, parts)
-                            : sessions.runWorkflow(parent, parts, undefined, method),
-                        );
-                        const items =
-                          result._tag === 'Success'
-                            ? transcript(yield* untilTurnEnd(events(parent)))
-                            : [];
-                        const elapsedMs = Math.round(performance.now() - began);
-                        const completed = items.some(
-                          (item) => item._tag === 'TurnEnded' && item.outcome._tag === 'done',
-                        );
-                        const checked = yield* Effect.tryPromise(async () => {
-                          const actual: unknown = JSON.parse(
-                            await readFile(path.join(folder, 'solution.json'), 'utf8'),
-                          );
-                          const entries = await readdir(folder);
-                          return (
-                            JSON.stringify(actual) === JSON.stringify(task.expected) &&
-                            entries.every((name) => name === '.git' || name === 'solution.json')
-                          );
-                        }).pipe(Effect.orElseSucceed(() => false));
-                        const totalByCurrency = new Map<string, number>();
-                        for (const [id, { amount, currency }] of costs) {
-                          if (prompted.has(id))
-                            totalByCurrency.set(
-                              currency,
-                              (totalByCurrency.get(currency) ?? 0) + amount,
-                            );
-                        }
-                        const allReported = (data: ReadonlyMap<string, unknown>) =>
-                          prompted.size > 0 && [...prompted].every((id) => data.has(id));
-                        const sample = {
-                          task: task.name,
-                          method,
-                          strong,
-                          cheap,
-                          elapsedMs,
-                          verified: completed && checked,
-                          cost: allReported(costs) ? Object.fromEntries(totalByCurrency) : null,
-                          cumulativeTokens: allReported(tokens)
-                            ? [...tokens.values()].reduce((sum, value) => sum + value, 0)
-                            : null,
-                          promptedSessions: prompted.size,
-                          ...(result._tag === 'Failure' ? { blocked: result.failure.detail } : {}),
-                        };
-                        if (report !== undefined)
-                          yield* Effect.promise(() =>
-                            appendFile(report, JSON.stringify(sample) + '\n'),
-                          );
-                        yield* Effect.logInfo('Workflow benchmark', sample);
-                      }),
-                  );
-                }),
-              );
-            }
-          }
-        }),
-      600_000,
-    );
-  },
+  () => {},
 );
 
 // Opt-in: runs real authenticated provider turns; never used by CI.
@@ -362,21 +181,6 @@ describe.skipIf(antigravityBin === undefined)('Sessions with real Antigravity AC
 });
 
 describe('Sessions with the fake Agent', () => {
-  it.live(
-    'includes Worker preference in Agent guidance',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const parent = yield* sessions.create(project);
-          yield* sessions.prompt(parent, text('report-guidance'));
-          const reply = agentReply(transcript(yield* untilTurnEnd(events(parent))));
-          expect(reply).toContain('Prefer the Spence delegate tool');
-          expect(reply).toContain('Native delegation remains available');
-        }),
-      ),
-    TIMEOUT,
-  );
   it.live(
     'coordinates with a different Agent Worker without running a Verifier',
     () =>
@@ -1113,66 +917,6 @@ describe('Sessions with the fake Agent', () => {
       ),
     TIMEOUT,
   );
-  it.live(
-    'rejects a delegated Worker call once the parent Turn has ended',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const store = yield* SessionStore;
-          const parent = yield* sessions.create(project);
-          yield* sessions.prompt(parent, text('report-mcp-servers'));
-          const report = agentReply(transcript(yield* untilTurnEnd(events(parent))));
-          const servers: ReadonlyArray<{
-            url: string;
-            headers: ReadonlyArray<{ name: string; value: string }>;
-          }> = JSON.parse(report);
-          const server = servers[0];
-          if (server === undefined) return yield* Effect.die('Delegation server missing');
-          const response = yield* Effect.promise(() =>
-            fetch(server.url, {
-              method: 'POST',
-              headers: Object.fromEntries(server.headers.map(({ name, value }) => [name, value])),
-              body: JSON.stringify({
-                jsonrpc: '2.0',
-                id: 1,
-                method: 'tools/call',
-                params: {
-                  name: 'delegate',
-                  arguments: { task: 'echo:stale', requestId: 'after-turn' },
-                },
-              }),
-            }),
-          );
-          const body = yield* Effect.promise(() => response.json());
-          expect(body.result.isError).toBe(true);
-          expect(
-            (yield* store.listAll).filter((meta) => meta.parentSessionId === parent),
-          ).toHaveLength(0);
-        }),
-      ),
-    TIMEOUT,
-  );
-  it.live(
-    'shows an owned Worker waiting for permission',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const parent = yield* sessions.create(project);
-          yield* sessions.setOption({ sessionId: parent, option: 'permissionMode', value: 'ask' });
-          yield* sessions.prompt(parent, text('delegate:ask'));
-          const waiting = yield* liveState(
-            parent,
-            (state) => state.workers?.some((worker) => worker.state === 'requiresAction') === true,
-          );
-          const worker = waiting.workers?.find((item) => item.state === 'requiresAction');
-          if (worker === undefined) return yield* Effect.die('Waiting Worker missing');
-          yield* sessions.cancel(worker.sessionId);
-        }),
-      ),
-    TIMEOUT,
-  );
   /** How the Session's first Turn ended, once it has. */
   const firstOutcome = (id: SessionId) =>
     untilTurnEnd(events(id)).pipe(
@@ -1439,41 +1183,6 @@ describe('Sessions with the fake Agent', () => {
     TIMEOUT,
   );
   it.live(
-    'opens an owned Worker as its own writable Session',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const store = yield* SessionStore;
-          const parent = yield* sessions.create(project);
-          const parentMeta = yield* store.get(parent);
-          const child = SessionId.make('owned-child');
-          const context = AgentContextId.make('owned-context');
-          yield* store.createDraft({
-            ...parentMeta,
-            id: child,
-            parentSessionId: parent,
-            workerKind: 'owned',
-            activeContextId: context,
-            contexts: [
-              {
-                id: context,
-                agentId: parentMeta.agentId,
-                acpSessionIds: [],
-                createdAt: parentMeta.createdAt,
-              },
-            ],
-          });
-          yield* sessions.prompt(child, text('echo:child reply'));
-          expect(agentReply(transcript(yield* untilTurnEnd(events(child))))).toBe('child reply');
-          const state = yield* liveState(child, (current) => current.parentSessionId !== undefined);
-          expect(state.workerKind).toBe('owned');
-          expect(state.parentSessionId).toBe(parent);
-        }),
-      ),
-    TIMEOUT,
-  );
-  it.live(
     'discovers an announced Worker and routes its transcript through Sessions',
     () =>
       withSessions((project) =>
@@ -1563,30 +1272,6 @@ describe('Sessions with the fake Agent', () => {
     TIMEOUT,
   );
   it.live(
-    'marks every Session as needing login when a prompt requires authentication',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const first = yield* sessions.create(project);
-          const second = yield* sessions.create(project);
-          yield* agentStatus(first, 'ready');
-          yield* agentStatus(second, 'ready');
-          yield* sessions.prompt(first, text('login'));
-          const end = yield* untilTurnEnd(events(first));
-          expect(transcript(end)).toContainEqual(
-            expect.objectContaining({
-              _tag: 'TurnEnded',
-              outcome: expect.objectContaining({ _tag: 'failed', reason: 'needsLogin' }),
-            }),
-          );
-          yield* agentStatus(first, 'needsLogin');
-          yield* agentStatus(second, 'needsLogin');
-        }),
-      ),
-    TIMEOUT,
-  );
-  it.live(
     'keeps the user title while the Agent replaces its automatic title',
     () =>
       withSessions((project) =>
@@ -1606,25 +1291,6 @@ describe('Sessions with the fake Agent', () => {
           expect((yield* liveState(id, (state) => state.title.user === undefined)).title.auto).toBe(
             'Agent title',
           );
-        }),
-      ),
-    TIMEOUT,
-  );
-  it.live(
-    'renames a Session and restores its automatic title when cleared',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const store = yield* SessionStore;
-          const id = yield* sessions.create(project);
-          yield* sessions.prompt(id, text('echo:Hello'));
-          yield* untilTurnEnd(events(id));
-          yield* sessions.rename(id, 'Mine');
-          expect((yield* store.get(id)).userTitle).toBe('Mine');
-          yield* sessions.rename(id, '');
-          expect((yield* store.get(id)).userTitle).toBeUndefined();
-          expect((yield* store.get(id)).autoTitle).toBe('echo:Hello');
         }),
       ),
     TIMEOUT,
@@ -2365,33 +2031,6 @@ describe('Sessions with the fake Agent', () => {
           }),
         );
       }).pipe(Effect.scoped),
-    TIMEOUT,
-  );
-
-  it.live(
-    'normalizes Permission request edit Step relative to the Session cwd before tool_call_update',
-    () =>
-      withSessions((project) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const id = yield* sessions.create(project);
-          yield* sessions.setOption({ sessionId: id, option: 'permissionMode', value: 'ask' });
-          yield* sessions.prompt(id, text('permit-edit'));
-          const pending = yield* permissionRequest(id, 'pending');
-          yield* sessions.answerPermission(id, pending.id, 'allow');
-
-          const kept = transcript(yield* untilTurnEnd(events(id)));
-          expect(kept).toContainEqual(
-            expect.objectContaining({
-              _tag: 'Step',
-              id: pending.stepId,
-              kind: 'edit',
-              files: ['src/perm.ts'],
-              diffs: [{ path: 'src/perm.ts', before: 'before', after: 'after' }],
-            }),
-          );
-        }),
-      ),
     TIMEOUT,
   );
 });

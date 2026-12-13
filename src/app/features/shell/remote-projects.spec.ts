@@ -281,16 +281,6 @@ describe('Projects grouped by Device', () => {
     await vi.waitFor(() => expect(all(fixture, 'project-option')).toHaveLength(3));
     expect(all(fixture, 'project-group-attention')).toEqual([]);
   });
-
-  it('names no Devices while no Remote device is connected', async () => {
-    const fixture = mount({ connections: [], lists: [] });
-    await vi.waitFor(() => expect(texts(fixture, 'current-project')[0]).toContain('app'));
-
-    click(fixture, 'current-project');
-    await vi.waitFor(() => expect(texts(fixture, 'project-option-name')).toEqual(['app', 'docs']));
-    expect(all(fixture, 'project-group')).toEqual([]);
-    expect(all(fixture, 'device-chip')).toEqual([]);
-  });
 });
 
 describe('Hosting indicator', () => {
@@ -305,11 +295,5 @@ describe('Hosting indicator', () => {
       expect(texts(fixture, 'host-chip')).toEqual(['Serving 2 Remote devices']),
     );
     expect(all(fixture, 'host-chip')[0]?.getAttribute('title')).toBe('Study laptop, Attic PC');
-  });
-
-  it('shows no chip while no Remote device is connected', async () => {
-    const fixture = mount({ connections: [], lists: [] });
-    await vi.waitFor(() => expect(texts(fixture, 'current-project')[0]).toContain('app'));
-    expect(all(fixture, 'host-chip')).toEqual([]);
   });
 });

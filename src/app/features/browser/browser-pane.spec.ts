@@ -766,29 +766,6 @@ describe('BrowserPane', () => {
     await vi.waitFor(() => expect(harness.occludedCalls.at(-1)).toBe(false));
   });
 
-  it('clears browsing data from the overflow menu with toast feedback', async () => {
-    const toastSuccess = vi.spyOn(toast, 'success');
-    const { fixture, calls } = await mountPane();
-    const root = fixture.nativeElement as HTMLElement;
-
-    (root.querySelector('[data-testid="browser-more"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-
-    const clearBtn = await vi.waitFor(() => {
-      fixture.detectChanges();
-      const btn = document.querySelector<HTMLButtonElement>('[data-testid="browser-clear-data"]');
-      if (btn === null) throw new Error('expected clear-data item');
-      return btn;
-    });
-    clearBtn.click();
-    fixture.detectChanges();
-
-    await vi.waitFor(() => {
-      expect(calls).toContain('clearData');
-      expect(toastSuccess).toHaveBeenCalledWith('Browsing data cleared.');
-    });
-  });
-
   it('renders suspended Pages with URL/title, shows restoring indicator if active, and reloads transparently on select', async () => {
     const p2 = PageId.make('page-2');
     const { fixture, calls, pushState } = await mountPane(

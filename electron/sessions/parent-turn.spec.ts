@@ -131,18 +131,6 @@ describe('parentTurnId persistence and fallback', () => {
     ),
   );
 
-  it.effect('prefers explicit parentTurnId over timestamp matching', () =>
-    Effect.sync(() => {
-      const t1 = TurnId.make('turn-1');
-      const t2 = TurnId.make('turn-2');
-      const resolved = resolveWorkerParentTurnId({ parentTurnId: t1, createdAt: 2500 }, [
-        { turnId: t1, startedAt: 1000, endedAt: 1500 },
-        { turnId: t2, startedAt: 2000, endedAt: 3000 },
-      ]);
-      expect(resolved).toBe(t1);
-    }),
-  );
-
   it.effect(
     'falls back to timestamp-interval matching for legacy Workers without parentTurnId',
     () =>

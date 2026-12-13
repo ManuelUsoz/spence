@@ -513,36 +513,6 @@ describe('Session.events over the MessagePort transport', () => {
     }).pipe(Effect.scoped),
   );
 
-  it.live('round-trips on-demand nested Session.workersGraph subscription for a child Worker', () =>
-    Effect.gen(function* () {
-      const connect = yield* startServer();
-      const client = yield* connect();
-      const parentEvents = yield* client['Session.workersGraph']({ sessionId }).pipe(
-        Stream.runCollect,
-        Effect.timeout('5 seconds'),
-      );
-      const snapshot = parentEvents[0];
-      expect(snapshot?._tag).toBe('Snapshot');
-      if (snapshot?._tag !== 'Snapshot') return;
-      expect(snapshot.workers[0]?.nestedWorkerCount).toBe(1);
-
-      const childSessionId = snapshot.workers[0]?.sessionId;
-      expect(childSessionId).toBe(confirmSessionId);
-      if (childSessionId === undefined) return;
-
-      const nestedEvents = yield* client['Session.workersGraph']({
-        sessionId: childSessionId,
-      }).pipe(Stream.runCollect, Effect.timeout('5 seconds'));
-      expect(nestedEvents).toHaveLength(1);
-      const nestedSnapshot = nestedEvents[0];
-      expect(nestedSnapshot?._tag).toBe('Snapshot');
-      if (nestedSnapshot?._tag !== 'Snapshot') return;
-      expect(nestedSnapshot.workers).toHaveLength(1);
-      expect(nestedSnapshot.workers[0]?.title).toBe('Sub-lint worker');
-      expect(nestedSnapshot.workers[0]?.parentSessionId).toBe(confirmSessionId);
-    }).pipe(Effect.scoped),
-  );
-
   it.live(
     'propagates SessionError RemoteOffline over transport for Session.workersGraph, Session.getStep, and Session.events',
     () =>

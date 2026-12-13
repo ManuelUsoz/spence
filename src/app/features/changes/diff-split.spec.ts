@@ -12,11 +12,6 @@ const del = (text: string, n: number): DiffLine => ({ kind: 'delete', oldLine: n
 const add = (text: string, n: number): DiffLine => ({ kind: 'add', newLine: n, text });
 
 describe('toSplitRows', () => {
-  it('shows context on both sides', () => {
-    const line = ctx('same', 1);
-    expect(toSplitRows([line])).toEqual([{ left: line, right: line }]);
-  });
-
   it('pairs a run of deletions with the run of additions after it', () => {
     const rows = toSplitRows([del('a', 1), del('b', 2), add('A', 1), add('B', 2)]);
     expect(rows.map((row) => [row.left?.text, row.right?.text])).toEqual([

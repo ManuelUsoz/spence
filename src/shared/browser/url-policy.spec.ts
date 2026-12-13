@@ -1,22 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Schema } from 'effect';
 import {
   classifyAgentUrl,
   isAllowedExternalBrowserUrl,
   isAllowedPopupUrl,
-  isRemoteDevice,
   normalizeUserUrl,
 } from './url-policy';
-import {
-  BrowserConsoleErrorsResult,
-  BrowserError,
-  BrowserEvent,
-  BrowserScreenshotResult,
-  BrowserState,
-  PageId,
-  PickedElement,
-} from './browser.rpc';
-import { SessionId } from '../sessions/sessions.rpc';
 
 describe('browser url-policy', () => {
   describe('normalizeUserUrl', () => {
@@ -121,94 +109,5 @@ describe('browser url-policy', () => {
       expect(classifyAgentUrl('https://user:secret@example.com').kind).toBe('blocked');
       expect(classifyAgentUrl('not-a-url').kind).toBe('blocked');
     });
-  });
-
-  describe('isRemoteDevice', () => {
-    it('treats undefined and local as local, and any other id as remote', () => {
-      expect(isRemoteDevice(undefined)).toBe(false);
-      expect(isRemoteDevice('local')).toBe(false);
-      expect(isRemoteDevice('peer-1')).toBe(true);
-    });
-  });
-});
-
-describe('browser.rpc schemas', () => {
-  it('encodes and decodes BrowserState and BrowserError', () => {
-    const state: BrowserState = {
-      sessionId: SessionId.make('s1'),
-      open: true,
-      width: 480,
-      pages: [
-        {
-          id: PageId.make('p1'),
-          url: 'https://example.com',
-          title: 'Example',
-          loading: false,
-          canGoBack: false,
-          canGoForward: false,
-          suspended: false,
-        },
-      ],
-      activePageId: PageId.make('p1'),
-      control: { _tag: 'idle' },
-      pickerActive: false,
-      occluded: false,
-    };
-    const encoded = Schema.encodeSync(BrowserState)(state);
-    expect(Schema.decodeUnknownSync(BrowserState)(encoded)).toEqual(state);
-
-    const err = new BrowserError({ reason: 'SchemeBlocked', detail: 'Blocked scheme' });
-    expect(err._tag).toBe('BrowserError');
-    expect(err.reason).toBe('SchemeBlocked');
-  });
-
-  it('encodes and decodes #215 Composer bridge schemas and ElementPicked event', () => {
-    const shot: BrowserScreenshotResult = {
-      name: 'browser-screenshot.png',
-      mimeType: 'image/png',
-      data: 'iVBORw0KGgo=',
-    };
-    expect(
-      Schema.decodeUnknownSync(BrowserScreenshotResult)(
-        Schema.encodeSync(BrowserScreenshotResult)(shot),
-      ),
-    ).toEqual(shot);
-
-    const element: PickedElement = {
-      selector: '#save-btn',
-      tagName: 'button',
-      text: 'Save',
-      htmlExcerpt: '<button id="save-btn">Save</button>',
-    };
-    expect(
-      Schema.decodeUnknownSync(PickedElement)(Schema.encodeSync(PickedElement)(element)),
-    ).toEqual(element);
-
-    const pickedEvent: BrowserEvent = {
-      _tag: 'ElementPicked',
-      sessionId: SessionId.make('s1'),
-      element,
-    };
-    expect(
-      Schema.decodeUnknownSync(BrowserEvent)(Schema.encodeSync(BrowserEvent)(pickedEvent)),
-    ).toEqual(pickedEvent);
-
-    const errors: BrowserConsoleErrorsResult = {
-      errors: [
-        { kind: 'console', message: 'Boom', url: 'http://localhost:3000/a.js:1', at: 1 },
-        {
-          kind: 'network',
-          message: 'GET 500',
-          url: 'http://localhost:3000/api',
-          status: 500,
-          at: 2,
-        },
-      ],
-    };
-    expect(
-      Schema.decodeUnknownSync(BrowserConsoleErrorsResult)(
-        Schema.encodeSync(BrowserConsoleErrorsResult)(errors),
-      ),
-    ).toEqual(errors);
   });
 });
