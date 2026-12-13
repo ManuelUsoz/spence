@@ -1311,7 +1311,7 @@ function greetingFor(hour: number): string {
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="h-7 px-2.5 text-xs"
+                  class="h-7 px-2.5 text-xs transition-[color,background-color,border-color,transform] duration-150 ease-out active:enabled:scale-[0.97]"
                   data-testid="context-nudge-compact"
                   (click)="onCompact()"
                   i18n
@@ -1325,7 +1325,7 @@ function greetingFor(hour: number): string {
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="h-7 px-2.5 text-xs"
+                  class="h-7 px-2.5 text-xs transition-[color,background-color,border-color,transform] duration-150 ease-out active:enabled:scale-[0.97]"
                   data-testid="context-nudge-fork"
                   [disabled]="forking()"
                   (click)="forkSession()"
@@ -1339,7 +1339,7 @@ function greetingFor(hour: number): string {
               }
               <button
                 type="button"
-                class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-full"
+                class="text-muted-foreground hover:text-foreground hover:bg-muted/60 inline-flex size-6 items-center justify-center rounded-full transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.97]"
                 data-testid="context-nudge-dismiss"
                 (click)="dismissContextNudge()"
                 aria-label="Dismiss context nudge"
@@ -1674,25 +1674,29 @@ function greetingFor(hour: number): string {
                 {{ agentName() }} can't take images. Remove them to send.
               </p>
             }
-            @if (imageLimitsSummary(); as summary) {
-              <p
-                class="text-xs tabular-nums"
-                [class.text-muted-foreground]="!summary.atCap"
-                [class.text-[var(--attention)]]="summary.atCap"
-                data-testid="composer-image-limits"
-              >
-                {{ summary.label }}
-              </p>
-            }
-            @if (referenceLimitsSummary(); as summary) {
-              <p
-                class="text-xs tabular-nums"
-                [class.text-muted-foreground]="!summary.atCap"
-                [class.text-[var(--attention)]]="summary.atCap"
-                data-testid="composer-reference-limits"
-              >
-                {{ summary.label }}
-              </p>
+            @if (imageLimitsSummary() !== null || referenceLimitsSummary() !== null) {
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                @if (imageLimitsSummary(); as summary) {
+                  <p
+                    class="text-xs tabular-nums transition-colors duration-150 ease-out"
+                    [class.text-muted-foreground]="!summary.atCap"
+                    [class.text-[var(--attention)]]="summary.atCap"
+                    data-testid="composer-image-limits"
+                  >
+                    {{ summary.label }}
+                  </p>
+                }
+                @if (referenceLimitsSummary(); as summary) {
+                  <p
+                    class="text-xs tabular-nums transition-colors duration-150 ease-out"
+                    [class.text-muted-foreground]="!summary.atCap"
+                    [class.text-[var(--attention)]]="summary.atCap"
+                    data-testid="composer-reference-limits"
+                  >
+                    {{ summary.label }}
+                  </p>
+                }
+              </div>
             }
             @if (attachedPullRequests().length > 0) {
               <div class="flex flex-wrap gap-1.5" data-testid="composer-pr-pills">

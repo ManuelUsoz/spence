@@ -255,11 +255,16 @@ type StepItem = TurnWork['steps'][number];
             }
             @if (contextUsagePair(); as pair) {
               <p
-                class="text-muted-foreground pt-1 text-xs tabular-nums"
+                class="text-muted-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pt-1 text-xs tabular-nums"
                 data-testid="receipt-context-usage"
               >
-                <span i18n>Before Turn</span>: {{ pair.before }} ·
-                <span i18n>Last reported during Turn</span>: {{ pair.after }}
+                <span class="whitespace-nowrap">
+                  <span i18n>Before Turn</span>: {{ pair.before }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="whitespace-nowrap">
+                  <span i18n>Last reported during Turn</span>: {{ pair.after }}
+                </span>
               </p>
             }
           </hlm-trace-collapsible-content>

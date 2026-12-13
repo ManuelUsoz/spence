@@ -91,11 +91,11 @@ const isHandoffBoundary = (item: Notice | Compaction | HandoffBoundary): item is
           [attr.data-kind]="boundary.kind"
         >
           <span class="bg-border h-px flex-1"></span>
-          <span class="flex flex-wrap items-center justify-center gap-1.5">
+          <span class="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5">
             @if (forkLineage(); as lineage) {
               @if (lineage.sourceDeleted) {
                 <span data-testid="fork-source-deleted" i18n>Source deleted</span>
-                <span i18n
+                <span class="min-w-0 truncate" i18n
                   >(was {{ lineage.sourceTitle }} · Turn {{ lineage.sourceTurnNumber }}
                   @if (lineage.sourceProjectName; as projectName) {
                     · {{ projectName }}
@@ -105,7 +105,7 @@ const isHandoffBoundary = (item: Notice | Compaction | HandoffBoundary): item is
               } @else {
                 <button
                   type="button"
-                  class="hover:text-foreground cursor-pointer font-medium transition-colors hover:underline"
+                  class="hover:text-foreground max-w-full cursor-pointer truncate font-medium transition-[color,transform] duration-150 ease-out hover:underline active:scale-[0.98]"
                   data-testid="fork-source-link"
                   (click)="openSource.emit(lineage)"
                   i18n
