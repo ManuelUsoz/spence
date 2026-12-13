@@ -60,6 +60,8 @@ import {
   type CantStartReason,
   type Compaction,
   CompactionId,
+  type ComposerContextAttachment,
+  composerContextAttachmentKey,
   type ComposerPullRequestAttachment,
   composerPullRequestAttachmentKey,
   type ContextCleared,
@@ -84,8 +86,10 @@ import {
   type OptionName,
   type PermissionRequest,
   PermissionRequestId,
+  type GitContextPart,
   type PullRequestPart,
   type QueuedMessage,
+  type SessionContextPart,
   SessionError,
   SessionId,
   type SessionOptionChange,
@@ -104,6 +108,7 @@ import {
   StepId,
   type ComposerDraft,
   MAX_COMPOSER_DIFF_COMMENTS,
+  type TerminalContextPart,
   type TranscriptEvent,
   type TranscriptItem,
   type TurnCost,
@@ -120,6 +125,15 @@ import {
 import type { AcpSessionEvent, PendingPermission } from '../acp/acpClientDispatcher';
 import { PullRequestsService } from '../git-hosts/pull-requests-service';
 import { type FormatPrSnapshotInput, runPrWorkerTask } from '../git-hosts/pr-worker';
+import { TerminalId } from '../../src/shared/terminals/terminals.rpc';
+import { Terminals } from '../terminals/terminals';
+import {
+  buildSessionContextPart,
+  buildTerminalContextPart,
+  readGitBranch,
+  resolveGitBranchDiffContext,
+  resolveGitCommitContext,
+} from './context-snapshots';
 import { AcpError } from '../acp/acpErrors';
 import { capOutputTail, MAX_STEP_OUTPUT_BYTES } from '../../src/shared/sessions/output-tail';
 import {
@@ -298,6 +312,7 @@ export interface SessionsShape {
     from?: MessageSender,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
     issues?: ReadonlyArray<IssueRef>,
+    contexts?: ReadonlyArray<ComposerContextAttachment>,
   ) => Effect.Effect<TurnId, SessionError>;
   readonly runWorkflow: (
     id: SessionId,
@@ -306,6 +321,7 @@ export interface SessionsShape {
     workflow?: WorkflowKind,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
     issues?: ReadonlyArray<IssueRef>,
+    contexts?: ReadonlyArray<ComposerContextAttachment>,
   ) => Effect.Effect<TurnId, SessionError>;
   /** Injects a Message into the running Turn without cancelling it; `NotRunning` when none runs. */
   readonly steer: (
@@ -313,6 +329,7 @@ export interface SessionsShape {
     parts: ReadonlyArray<MessagePart>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
     issues?: ReadonlyArray<IssueRef>,
+    contexts?: ReadonlyArray<ComposerContextAttachment>,
   ) => Effect.Effect<void, SessionError>;
   /** Lines a Message up in the Queue; with no Turn running it starts one at once. */
   readonly enqueue: (
@@ -320,6 +337,7 @@ export interface SessionsShape {
     parts: ReadonlyArray<MessagePart>,
     pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
     issues?: ReadonlyArray<IssueRef>,
+    contexts?: ReadonlyArray<ComposerContextAttachment>,
   ) => Effect.Effect<void, SessionError>;
   /**
    * Lines up a Message another Session sent (`from`), as the Composer would: says whether it started a Turn at once
@@ -833,7 +851,110 @@ export const layerSessions = Layer.effect(
     const prService = Option.getOrUndefined(yield* Effect.serviceOption(PullRequestsService));
     const quotaService = Option.getOrUndefined(yield* Effect.serviceOption(QuotaService));
     const issueSnapshots = Option.getOrUndefined(yield* Effect.serviceOption(IssueSnapshots));
+    const terminalsService = Option.getOrUndefined(yield* Effect.serviceOption(Terminals));
     const composers = new Map<SessionId, ComposerDraft>();
+    const resolveContextAttachments = Effect.fnUntraced(function* (
+      session: LiveSession,
+      refs: ReadonlyArray<ComposerContextAttachment> | undefined,
+      available: number,
+    ): Effect.fn.Return<
+      ReadonlyArray<SessionContextPart | GitContextPart | TerminalContextPart>,
+      SessionError
+    > {
+      if (refs === undefined || refs.length === 0) return [];
+      const seen = new Set<string>();
+      const unique: ComposerContextAttachment[] = [];
+      for (const att of refs) {
+        const key = composerContextAttachmentKey(att);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        unique.push(att);
+      }
+      if (unique.length > available) {
+        return yield* new SessionError({
+          reason: 'ContextUnavailable',
+          detail: 'Context attachments must fit the five-attachment limit.',
+        });
+      }
+      const parts: Array<SessionContextPart | GitContextPart | TerminalContextPart> = [];
+      for (const att of unique) {
+        switch (att._tag) {
+          case 'session': {
+            const targetLive = open.get(att.sessionId);
+            const targetMeta =
+              targetLive?.meta ??
+              (yield* store.get(att.sessionId).pipe(
+                Effect.mapError(
+                  () =>
+                    new SessionError({
+                      reason: 'ContextUnavailable',
+                      detail: `Referenced Session "${att.title}" is no longer available.`,
+                    }),
+                ),
+              ));
+            const project = yield* projects
+              .check(targetMeta.projectId)
+              .pipe(Effect.catch(() => Effect.succeed(undefined)));
+            const events = yield* store
+              .replay(att.sessionId)
+              .pipe(Effect.catch(() => Effect.succeed([])));
+            const branch = yield* Effect.promise(() => readGitBranch(targetMeta.cwd));
+            const status: SessionStatus = targetLive?.state.status ?? 'idle';
+            const title =
+              targetLive !== undefined
+                ? displayTitle(targetLive.state.title)
+                : displayTitle(titleOf(targetMeta));
+            parts.push(
+              buildSessionContextPart({
+                sessionId: targetMeta.id,
+                projectId: targetMeta.projectId,
+                projectName: project?.name ?? att.projectName,
+                projectPath: project?.path ?? targetMeta.cwd,
+                title: title !== '' ? title : att.title,
+                cwd: targetMeta.cwd,
+                ...(branch === undefined ? {} : { branch }),
+                status,
+                crossProject: targetMeta.projectId !== session.meta.projectId,
+                events,
+              }),
+            );
+            break;
+          }
+          case 'gitCommit': {
+            parts.push(
+              yield* resolveGitCommitContext(session.meta.cwd, att.sha, att.shortSha, att.subject),
+            );
+            break;
+          }
+          case 'gitBranchDiff': {
+            parts.push(
+              yield* resolveGitBranchDiffContext(session.meta.cwd, att.branch, att.baseRef),
+            );
+            break;
+          }
+          case 'terminal': {
+            if (terminalsService === undefined) {
+              return yield* new SessionError({
+                reason: 'ContextUnavailable',
+                detail: 'Terminal service is unavailable.',
+              });
+            }
+            const snap = yield* terminalsService.getSnapshot(TerminalId.make(att.terminalId)).pipe(
+              Effect.mapError(
+                (error) =>
+                  new SessionError({
+                    reason: 'ContextUnavailable',
+                    detail: `Terminal "${att.title}" is no longer available: ${error.detail}`,
+                  }),
+              ),
+            );
+            parts.push(buildTerminalContextPart(snap.info, snap.scrollback));
+            break;
+          }
+        }
+      }
+      return parts;
+    });
     const resolveIssues = Effect.fnUntraced(function* (
       session: LiveSession,
       refs: ReadonlyArray<IssueRef> | undefined,
@@ -3401,6 +3522,7 @@ export const layerSessions = Layer.effect(
       coordinated?: MessageId,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
       issues?: ReadonlyArray<IssueRef>,
+      contexts?: ReadonlyArray<ComposerContextAttachment>,
     ): Effect.fn.Return<TurnId, SessionError> {
       const session = yield* lookup(id);
       yield* requireCheckout(session);
@@ -3424,7 +3546,12 @@ export const layerSessions = Layer.effect(
         issues,
         MAX_COMPOSER_PULL_REQUESTS - prParts.length,
       );
-      const parts = [...rawParts, ...prParts, ...issueParts];
+      const contextParts = yield* resolveContextAttachments(
+        session,
+        contexts,
+        MAX_COMPOSER_PULL_REQUESTS - prParts.length - issueParts.length,
+      );
+      const parts = [...rawParts, ...prParts, ...issueParts, ...contextParts];
       const workflow = workflowRoles.get(id);
       yield* requireCheckout(session);
       const busy = yield* Effect.sync(() => {
@@ -3927,6 +4054,7 @@ export const layerSessions = Layer.effect(
       workflow: WorkflowKind = 'coordinate',
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
       issues?: ReadonlyArray<IssueRef>,
+      contexts?: ReadonlyArray<ComposerContextAttachment>,
     ) {
       const parent = yield* lookup(id);
       yield* requireCheckout(parent);
@@ -3936,7 +4064,12 @@ export const layerSessions = Layer.effect(
         issues,
         MAX_COMPOSER_PULL_REQUESTS - prParts.length,
       );
-      const submitted = [...rawSubmitted, ...prParts, ...issueParts];
+      const contextParts = yield* resolveContextAttachments(
+        parent,
+        contexts,
+        MAX_COMPOSER_PULL_REQUESTS - prParts.length - issueParts.length,
+      );
+      const submitted = [...rawSubmitted, ...prParts, ...issueParts, ...contextParts];
       const turnId = TurnId.make(randomUUID());
       const originalTurnId = verificationOf ?? turnId;
       const { coordinator, divideAndConquer } = yield* settings.get;
@@ -4755,6 +4888,7 @@ export const layerSessions = Layer.effect(
       rawParts: ReadonlyArray<MessagePart>,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
       issues?: ReadonlyArray<IssueRef>,
+      contexts?: ReadonlyArray<ComposerContextAttachment>,
     ): Effect.fn.Return<void, SessionError> {
       const session = yield* lookup(id);
       yield* requireCheckout(session);
@@ -4780,7 +4914,12 @@ export const layerSessions = Layer.effect(
             issues,
             MAX_COMPOSER_PULL_REQUESTS - prParts.length,
           );
-          const parts = [...rawParts, ...prParts, ...issueParts];
+          const contextParts = yield* resolveContextAttachments(
+            session,
+            contexts,
+            MAX_COMPOSER_PULL_REQUESTS - prParts.length - issueParts.length,
+          );
+          const parts = [...rawParts, ...prParts, ...issueParts, ...contextParts];
           // Steer supersedes a pending Permission request: it is answered cancelled, then the Message redirects.
           yield* cancelPermissions(session);
           const toSessionError = (error: AcpError): SessionError =>
@@ -4904,6 +5043,7 @@ export const layerSessions = Layer.effect(
       from?: MessageSender,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
       issues?: ReadonlyArray<IssueRef>,
+      contexts?: ReadonlyArray<ComposerContextAttachment>,
     ): Effect.fn.Return<'started' | 'queued', SessionError> {
       const session = yield* lookup(id);
       yield* requireCheckout(session);
@@ -4913,7 +5053,12 @@ export const layerSessions = Layer.effect(
         issues,
         MAX_COMPOSER_PULL_REQUESTS - prParts.length,
       );
-      const parts = [...rawParts, ...prParts, ...issueParts];
+      const contextParts = yield* resolveContextAttachments(
+        session,
+        contexts,
+        MAX_COMPOSER_PULL_REQUESTS - prParts.length - issueParts.length,
+      );
+      const parts = [...rawParts, ...prParts, ...issueParts, ...contextParts];
       const item: QueuedMessage = {
         id: MessageId.make(randomUUID()),
         parts,
@@ -4931,7 +5076,8 @@ export const layerSessions = Layer.effect(
       parts: ReadonlyArray<MessagePart>,
       pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
       issues?: ReadonlyArray<IssueRef>,
-    ) => enqueueMessage(id, parts, undefined, pullRequests, issues).pipe(Effect.asVoid);
+      contexts?: ReadonlyArray<ComposerContextAttachment>,
+    ) => enqueueMessage(id, parts, undefined, pullRequests, issues, contexts).pipe(Effect.asVoid);
 
     const sessionTitle = (session: LiveSession): string => displayTitle(session.state.title);
 
@@ -8001,8 +8147,8 @@ export const layerSessions = Layer.effect(
       folderOf,
       isDraft,
       setDraftFolder,
-      prompt: (id, parts, from, pullRequests, issues) =>
-        prompt(id, parts, from, undefined, undefined, pullRequests, issues),
+      prompt: (id, parts, from, pullRequests, issues, contexts) =>
+        prompt(id, parts, from, undefined, undefined, pullRequests, issues, contexts),
       runWorkflow,
       steer,
       enqueue,

@@ -143,17 +143,27 @@ export const composerAttachmentBudget = (input: {
   readonly diffCommentCount?: number;
   readonly maxDiffComments?: number;
   readonly diffCommentChars?: number;
+  readonly contextCount?: number;
 }): AttachmentBudgetSummary | null => {
   const diffCommentCount = input.diffCommentCount ?? 0;
   const maxDiffComments = input.maxDiffComments ?? 30;
   const diffCommentChars = input.diffCommentChars ?? 0;
+  const contextCount = input.contextCount ?? 0;
   const totalCount =
-    input.imageCount + input.prCount + input.quoteCount + input.pasteCount + diffCommentCount;
+    input.imageCount +
+    input.prCount +
+    contextCount +
+    input.quoteCount +
+    input.pasteCount +
+    diffCommentCount;
   if (totalCount === 0) return null;
 
   const parts: string[] = [];
   if (input.prCount > 0) {
     parts.push(`${input.prCount}/${input.maxPrs} PRs`);
+  }
+  if (contextCount > 0) {
+    parts.push(`${contextCount}/${input.maxPrs} context`);
   }
   if (input.imageCount > 0) {
     parts.push(
@@ -178,7 +188,7 @@ export const composerAttachmentBudget = (input: {
   }
 
   const nearCap =
-    input.prCount / input.maxPrs >= 0.8 ||
+    (input.prCount + contextCount) / input.maxPrs >= 0.8 ||
     input.quoteCount / input.maxQuotes >= 0.8 ||
     input.pasteCount / input.maxPastes >= 0.8 ||
     diffCommentCount / maxDiffComments >= 0.8 ||

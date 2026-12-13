@@ -16,6 +16,7 @@ import { layerSessions, Sessions } from '../sessions/sessions';
 import { layerSettingsMain } from '../settings/window';
 import { logDiagnostic } from './debug-log';
 import { layerQuotaServiceMain } from './quota';
+import { layerTerminalsLive } from './terminals';
 
 export const layerSessionsLive = layerSessions.pipe(
   Layer.provide(
@@ -30,6 +31,7 @@ export const layerSessionsLive = layerSessions.pipe(
       layerSettingsMain,
       layerBrowserMain,
       layerQuotaServiceMain,
+      layerTerminalsLive,
       layerIssueSnapshots.pipe(
         Layer.provide(Layer.mergeAll(layerProjectsLive, layerStoreUserData, layerTrackerAuthMain)),
       ),
@@ -56,16 +58,32 @@ export const layerSessionsHandlersWith = SessionsRpcs.toLayer({
     ),
   'Session.setAgent': ({ sessionId, agentId }) =>
     Sessions.use((sessions) => sessions.setAgent(sessionId, agentId)),
-  'Session.prompt': ({ sessionId, parts, pullRequests, issues, workflow, verificationOf }) =>
+  'Session.prompt': ({
+    sessionId,
+    parts,
+    pullRequests,
+    issues,
+    contexts,
+    workflow,
+    verificationOf,
+  }) =>
     Sessions.use((sessions) =>
       workflow !== undefined || verificationOf !== undefined
-        ? sessions.runWorkflow(sessionId, parts, verificationOf, workflow, pullRequests, issues)
-        : sessions.prompt(sessionId, parts, undefined, pullRequests, issues),
+        ? sessions.runWorkflow(
+            sessionId,
+            parts,
+            verificationOf,
+            workflow,
+            pullRequests,
+            issues,
+            contexts,
+          )
+        : sessions.prompt(sessionId, parts, undefined, pullRequests, issues, contexts),
     ).pipe(logDiagnostic('Session.prompt')),
-  'Session.steer': ({ sessionId, parts, pullRequests, issues }) =>
-    Sessions.use((sessions) => sessions.steer(sessionId, parts, pullRequests, issues)),
-  'Session.enqueue': ({ sessionId, parts, pullRequests, issues }) =>
-    Sessions.use((sessions) => sessions.enqueue(sessionId, parts, pullRequests, issues)),
+  'Session.steer': ({ sessionId, parts, pullRequests, issues, contexts }) =>
+    Sessions.use((sessions) => sessions.steer(sessionId, parts, pullRequests, issues, contexts)),
+  'Session.enqueue': ({ sessionId, parts, pullRequests, issues, contexts }) =>
+    Sessions.use((sessions) => sessions.enqueue(sessionId, parts, pullRequests, issues, contexts)),
   'Session.setQueue': ({ sessionId, queue }) =>
     Sessions.use((sessions) => sessions.setQueue(sessionId, queue)),
   'Session.clearQueue': ({ sessionId }) =>

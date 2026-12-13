@@ -855,6 +855,21 @@ const toBlock = (part: MessagePart): ContentBlock => {
         type: 'text',
         text: `<quoted_response>\n${part.text}\n</quoted_response>`,
       };
+    case 'sessionContext':
+      return {
+        type: 'text',
+        text: `<session_context>\n${compactPromptText(part.snapshot)}\n</session_context>`,
+      };
+    case 'gitContext':
+      return {
+        type: 'text',
+        text: `<git_context>\n${compactPromptText(part.snapshot)}\n</git_context>`,
+      };
+    case 'terminalContext':
+      return {
+        type: 'text',
+        text: `<terminal_context>\n${compactPromptText(part.snapshot)}\n</terminal_context>`,
+      };
   }
 };
 

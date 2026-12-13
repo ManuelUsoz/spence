@@ -16,6 +16,9 @@ const msg = (id: MessageId, text: string, role: 'user' | 'agent' = 'agent'): Thr
   images: [],
   pullRequests: [],
   issues: [],
+  sessionContexts: [],
+  gitContexts: [],
+  terminalContexts: [],
   quotes: [],
   steer: false,
 });

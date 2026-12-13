@@ -69,6 +69,9 @@ const swapPart = (assets: ConnectionAssets, part: MessagePart): MessagePart => {
     case 'issue':
     case 'pullRequest':
     case 'quote':
+    case 'sessionContext':
+    case 'gitContext':
+    case 'terminalContext':
       return part;
   }
 };
@@ -107,6 +110,9 @@ export const assetRefsOf = (parts: ReadonlyArray<MessagePart>): ReadonlyArray<As
       case 'issue':
       case 'pullRequest':
       case 'quote':
+      case 'sessionContext':
+      case 'gitContext':
+      case 'terminalContext':
         return [];
     }
   });

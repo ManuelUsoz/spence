@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   CompactionId,
   MessageId,
+  SessionId,
   StepId,
   ThoughtId,
   TurnId,
@@ -886,6 +887,56 @@ describe('Issue prompt context', () => {
       {
         type: 'text',
         text: '<issue_context>\n[cached snapshot · fetched at 2026-01-04T00:00:00.000Z; offline/unreachable]\nBug #42: Fix\nURL: https://example.com/42\nState: Active\nClosed: false\nAuthor: Ada\nAssignees: Bob\nLabels: urgent\nMilestone: \nCreated: 2026-01-01\nUpdated: 2026-01-02\n\nIssue body\n[2 older comments omitted]\nBob · 2026-01-03\nRecent comment\n</issue_context>',
+      },
+    ]);
+  });
+});
+
+describe('Richer context prompt parts', () => {
+  it('serializes sessionContext, gitContext, and terminalContext into tagged text blocks', () => {
+    const blocks = toAcpPrompt([
+      {
+        _tag: 'sessionContext',
+        sessionId: SessionId.make('s-other'),
+        projectId: ProjectId.make('p-other'),
+        projectName: 'backend-api',
+        title: 'Fix auth token',
+        cwd: '/repos/backend-api',
+        branch: 'fix/auth',
+        snapshot:
+          'Session: Fix auth token\nProject: backend-api (/repos/backend-api) [cross-project]',
+        crossProject: true,
+      },
+      {
+        _tag: 'gitContext',
+        kind: 'commit',
+        label: 'abc1234',
+        ref: 'abc1234567890',
+        summary: 'Add rate limiter',
+        snapshot: 'commit abc1234\n\n    Add rate limiter',
+      },
+      {
+        _tag: 'terminalContext',
+        terminalId: 'term-1',
+        title: 'powershell.exe',
+        cwd: '/repos/frontend',
+        running: true,
+        snapshot: 'Terminal: powershell.exe\nFAIL src/app.spec.ts',
+      },
+    ]);
+
+    expect(blocks).toEqual([
+      {
+        type: 'text',
+        text: '<session_context>\nSession: Fix auth token\nProject: backend-api (/repos/backend-api) [cross-project]\n</session_context>',
+      },
+      {
+        type: 'text',
+        text: '<git_context>\ncommit abc1234\n\n    Add rate limiter\n</git_context>',
+      },
+      {
+        type: 'text',
+        text: '<terminal_context>\nTerminal: powershell.exe\nFAIL src/app.spec.ts\n</terminal_context>',
       },
     ]);
   });

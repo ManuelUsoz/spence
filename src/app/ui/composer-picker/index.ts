@@ -22,6 +22,7 @@ import { HlmKbdImports } from '@ui/kbd';
     '[attr.data-placement]': 'placement()',
   },
   template: `
+    <ng-content select="[picker-header]" />
     <div
       #list
       class="max-h-[min(15rem,40vh)] overflow-y-auto overscroll-contain p-1"

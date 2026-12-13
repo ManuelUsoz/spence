@@ -49,10 +49,12 @@ import {
   MAX_COMPOSER_PULL_REQUESTS,
   MAX_COMPOSER_QUOTES,
   STOP_AGENT_INTERRUPTED_DETAIL,
+  composerContextAttachmentKey,
   composerPullRequestAttachmentKey,
   composerQuoteKey,
   type ActionOwner,
   type Command,
+  type ComposerContextAttachment,
   type ComposerDiffComment,
   type ComposerDraft,
   type ComposerPullRequestAttachment,
@@ -85,6 +87,7 @@ import {
   type ComposerBridgeItem,
   type ComposerImageAttachment,
 } from '../../core/composer-bridge';
+import { ContextMentionsCache } from '../../core/context-mentions-cache';
 import { DesktopApi } from '../../core/desktop-api';
 import { DeviceScope, onDevice } from '../../core/device-scope';
 import { EffectRuntime } from '../../core/effect-runtime';
@@ -152,6 +155,23 @@ import {
   type ThreadRow,
 } from './thread';
 
+import {
+  addContextAttachment,
+  contextAttachmentLabel,
+  contextAttachmentTooltip,
+  countAtItemsByCategory,
+  gitContextPartLabel,
+  rankAndFilterAtItems,
+  removeContextAttachment,
+  sessionContextPartLabel,
+  sessionContextPartTooltip,
+  terminalContextPartLabel,
+  type AtPickerCategory,
+  type GitMentionCandidate,
+  type SessionMentionCandidate,
+  type TerminalMentionCandidate,
+  type UnifiedAtItem,
+} from './composer-context-picker';
 import {
   addPrAttachment,
   parseActiveAtMention,
@@ -273,6 +293,7 @@ const sendPrompt = Effect.fnUntraced(function* (
   verificationOf?: TurnId,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
   issues?: ReadonlyArray<IssueRef>,
+  contexts?: ReadonlyArray<ComposerContextAttachment>,
 ) {
   const api = yield* DesktopApi;
   return yield* api['Session.prompt']({
@@ -280,6 +301,7 @@ const sendPrompt = Effect.fnUntraced(function* (
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
     ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
+    ...(contexts !== undefined && contexts.length > 0 ? { contexts } : {}),
     ...(workflow === undefined ? {} : { workflow }),
     ...(verificationOf === undefined ? {} : { verificationOf }),
   });
@@ -290,6 +312,7 @@ const enqueueMessage = Effect.fnUntraced(function* (
   parts: ReadonlyArray<MessagePart>,
   pullRequests?: ReadonlyArray<ComposerPullRequestAttachment>,
   issues?: ReadonlyArray<IssueRef>,
+  contexts?: ReadonlyArray<ComposerContextAttachment>,
 ) {
   const api = yield* DesktopApi;
   yield* api['Session.enqueue']({
@@ -297,6 +320,7 @@ const enqueueMessage = Effect.fnUntraced(function* (
     parts,
     ...(pullRequests !== undefined && pullRequests.length > 0 ? { pullRequests } : {}),
     ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
+    ...(contexts !== undefined && contexts.length > 0 ? { contexts } : {}),
   });
 });
 
@@ -714,6 +738,43 @@ function greetingFor(hour: number): string {
                         >
                           <span class="truncate">{{ issuePartLabel(part) }}</span>
                         </button>
+                      }
+                    </div>
+                  }
+                  @if (
+                    row.message.sessionContexts.length > 0 ||
+                    row.message.gitContexts.length > 0 ||
+                    row.message.terminalContexts.length > 0
+                  ) {
+                    <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-context-pills">
+                      @for (part of row.message.sessionContexts; track $index) {
+                        <span
+                          class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
+                          data-testid="message-session-context-pill"
+                          [title]="sessionContextPartTooltip(part)"
+                        >
+                          <span class="text-muted-foreground shrink-0" i18n>Session</span>
+                          <span class="min-w-0 truncate">{{ sessionContextPartLabel(part) }}</span>
+                        </span>
+                      }
+                      @for (part of row.message.gitContexts; track $index) {
+                        <span
+                          class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
+                          data-testid="message-git-context-pill"
+                          [title]="part.summary"
+                        >
+                          <span class="text-muted-foreground shrink-0 font-mono text-xs">Git</span>
+                          <span class="min-w-0 truncate">{{ gitContextPartLabel(part) }}</span>
+                        </span>
+                      }
+                      @for (part of row.message.terminalContexts; track $index) {
+                        <span
+                          class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
+                          data-testid="message-terminal-context-pill"
+                          [title]="part.cwd"
+                        >
+                          <span class="min-w-0 truncate">{{ terminalContextPartLabel(part) }}</span>
+                        </span>
                       }
                     </div>
                   }
@@ -1749,6 +1810,29 @@ function greetingFor(hour: number): string {
                 }
               </div>
             }
+            @if (attachedContexts().length > 0) {
+              <div class="flex flex-wrap gap-1.5" data-testid="composer-context-pills">
+                @for (att of attachedContexts(); track contextAttachmentKey(att)) {
+                  <span
+                    class="bg-muted border-border/70 inline-flex max-w-[16rem] min-w-0 items-center gap-1 rounded-full border py-0.5 ps-2.5 pe-1 text-xs"
+                    data-testid="composer-context-pill"
+                    [title]="contextAttachmentTooltip(att)"
+                  >
+                    <span class="min-w-0 truncate">{{ contextAttachmentLabel(att) }}</span>
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-[color,transform] duration-150 ease-out active:scale-[0.95]"
+                      data-testid="composer-context-pill-remove"
+                      (click)="removeAttachedContext(att)"
+                      aria-label="Remove context attachment"
+                      i18n-aria-label
+                    >
+                      ×
+                    </button>
+                  </span>
+                }
+              </div>
+            }
             @if (attachedQuotes().length > 0) {
               <div class="flex flex-col gap-1.5" data-testid="composer-quotes">
                 @for (quote of attachedQuotes(); track quoteKey(quote)) {
@@ -2066,50 +2150,187 @@ function greetingFor(hour: number): string {
               @if (prMentionOpen()) {
                 <app-composer-picker
                   [placement]="commandsPlacement()"
-                  [selectedIndex]="prMentionResults().length > 0 ? selectedPrMention() : -1"
-                  label="Pull requests"
+                  [selectedIndex]="unifiedAtItems().length > 0 ? selectedPrMention() : -1"
+                  label="Context references"
                   i18n-label
                   data-testid="composer-pr-popover"
                 >
+                  <div
+                    picker-header
+                    class="border-border/60 flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5"
+                    data-testid="at-picker-categories"
+                  >
+                    @for (cat of atPickerCategories; track cat.id) {
+                      @let catCount = atPickerCounts()[cat.id];
+                      <button
+                        type="button"
+                        class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.97]"
+                        [attr.data-testid]="'at-picker-category-' + cat.id"
+                        [class]="
+                          atPickerCategory() === cat.id
+                            ? 'bg-accent text-accent-foreground font-medium'
+                            : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                        "
+                        (mousedown)="$event.preventDefault()"
+                        (click)="setAtPickerCategory(cat.id)"
+                      >
+                        <span>{{ cat.label }}</span>
+                        @if (catCount > 0) {
+                          <span class="text-muted-foreground/80 text-[11px] tabular-nums">{{
+                            catCount
+                          }}</span>
+                        }
+                      </button>
+                    }
+                  </div>
                   @if (wrongKindIssue(); as number) {
                     <p class="text-muted-foreground px-2 text-xs">
                       Issue {{ number }} exists: use !
                     </p>
                   }
-                  @for (pr of prMentionResults(); track pr.ref.number; let i = $index) {
-                    <button
-                      type="button"
-                      role="option"
-                      [attr.aria-selected]="selectedPrMention() === i"
-                      [attr.data-pr-index]="i"
-                      [attr.data-testid]="'pr-mention-option-' + pr.ref.number"
-                      class="flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
-                      [class]="
-                        selectedPrMention() === i
-                          ? 'bg-accent text-accent-foreground'
-                          : 'hover:bg-accent/50'
-                      "
-                      (mousedown)="$event.preventDefault()"
-                      (click)="pickPrMention(pr)"
-                    >
-                      <span class="flex min-w-0 items-center gap-2">
-                        <span class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
-                          #{{ pr.ref.number }}
-                        </span>
-                        <span class="truncate font-medium">{{ pr.title }}</span>
-                      </span>
-                      <span
-                        class="text-muted-foreground max-w-[40%] shrink-0 truncate font-mono text-xs"
-                      >
-                        {{ pr.headRef }} · @{{ pr.author.login }}
-                      </span>
-                    </button>
+                  @for (item of unifiedAtItems(); track item.key; let i = $index) {
+                    @switch (item.kind) {
+                      @case ('pullRequest') {
+                        <button
+                          type="button"
+                          role="option"
+                          [attr.aria-selected]="selectedPrMention() === i"
+                          [attr.data-pr-index]="i"
+                          [attr.data-testid]="'pr-mention-option-' + item.pr.ref.number"
+                          class="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
+                          [class]="
+                            selectedPrMention() === i
+                              ? 'bg-accent text-accent-foreground'
+                              : 'hover:bg-accent/50'
+                          "
+                          (mousedown)="$event.preventDefault()"
+                          (click)="pickUnifiedAtItem(item)"
+                        >
+                          <span class="flex min-w-0 items-center gap-2">
+                            <span
+                              class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
+                            >
+                              #{{ item.pr.ref.number }}
+                            </span>
+                            <span class="truncate font-medium">{{ item.pr.title }}</span>
+                          </span>
+                          <span
+                            class="text-muted-foreground max-w-[40%] shrink-0 truncate font-mono text-xs"
+                          >
+                            {{ item.pr.headRef }} · @{{ item.pr.author.login }}
+                          </span>
+                        </button>
+                      }
+                      @case ('session') {
+                        <button
+                          type="button"
+                          role="option"
+                          [attr.aria-selected]="selectedPrMention() === i"
+                          [attr.data-testid]="'session-mention-option-' + item.session.sessionId"
+                          class="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
+                          [class]="
+                            selectedPrMention() === i
+                              ? 'bg-accent text-accent-foreground'
+                              : 'hover:bg-accent/50'
+                          "
+                          (mousedown)="$event.preventDefault()"
+                          (click)="pickUnifiedAtItem(item)"
+                        >
+                          <span class="flex min-w-0 items-center gap-2">
+                            <span class="text-muted-foreground shrink-0 text-xs" i18n>Session</span>
+                            <span class="truncate font-medium">{{ item.session.title }}</span>
+                          </span>
+                          <span class="flex shrink-0 items-center gap-1.5">
+                            @if (item.session.crossProject) {
+                              <span
+                                class="bg-muted text-muted-foreground max-w-[8rem] truncate rounded px-1.5 py-0.5 text-[11px]"
+                                data-testid="session-mention-project-badge"
+                              >
+                                {{ item.session.projectName }}
+                              </span>
+                            }
+                          </span>
+                        </button>
+                      }
+                      @case ('git') {
+                        <button
+                          type="button"
+                          role="option"
+                          [attr.aria-selected]="selectedPrMention() === i"
+                          [attr.data-testid]="
+                            item.git.kind === 'branchDiff'
+                              ? 'git-diff-mention-option'
+                              : 'git-commit-mention-option-' + item.git.shortSha
+                          "
+                          class="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
+                          [class]="
+                            selectedPrMention() === i
+                              ? 'bg-accent text-accent-foreground'
+                              : 'hover:bg-accent/50'
+                          "
+                          (mousedown)="$event.preventDefault()"
+                          (click)="pickUnifiedAtItem(item)"
+                        >
+                          @if (item.git.kind === 'branchDiff') {
+                            <span class="flex min-w-0 items-center gap-2">
+                              <span class="text-muted-foreground shrink-0 font-mono text-xs"
+                                >Diff</span
+                              >
+                              <span class="truncate font-medium">{{ item.git.branch }}</span>
+                            </span>
+                            @if (item.git.baseRef) {
+                              <span class="text-muted-foreground shrink-0 font-mono text-xs">
+                                vs {{ item.git.baseRef }}
+                              </span>
+                            }
+                          } @else {
+                            <span class="flex min-w-0 items-center gap-2">
+                              <span class="text-muted-foreground shrink-0 font-mono text-xs">
+                                {{ item.git.shortSha }}
+                              </span>
+                              <span class="truncate font-medium">{{ item.git.subject }}</span>
+                            </span>
+                            <span
+                              class="text-muted-foreground max-w-[30%] shrink-0 truncate text-xs"
+                            >
+                              {{ item.git.authorName }}
+                            </span>
+                          }
+                        </button>
+                      }
+                      @case ('terminal') {
+                        <button
+                          type="button"
+                          role="option"
+                          [attr.aria-selected]="selectedPrMention() === i"
+                          [attr.data-testid]="'terminal-mention-option-' + item.terminal.terminalId"
+                          class="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs outline-none"
+                          [class]="
+                            selectedPrMention() === i
+                              ? 'bg-accent text-accent-foreground'
+                              : 'hover:bg-accent/50'
+                          "
+                          (mousedown)="$event.preventDefault()"
+                          (click)="pickUnifiedAtItem(item)"
+                        >
+                          <span class="flex min-w-0 items-center gap-2">
+                            <span class="text-muted-foreground shrink-0 text-xs" i18n
+                              >Terminal</span
+                            >
+                            <span class="truncate font-medium">{{ item.terminal.title }}</span>
+                          </span>
+                          <span class="text-muted-foreground shrink-0 text-xs">
+                            {{ item.terminal.running ? 'running' : 'exited' }}
+                          </span>
+                        </button>
+                      }
+                    }
                   } @empty {
                     <p class="text-muted-foreground px-2.5 py-2 text-xs" i18n>
-                      @if (prLookupLoading()) {
-                        Looking up Pull request…
+                      @if (prLookupLoading() || contextCandidatesLoading()) {
+                        Loading references…
                       } @else {
-                        No matching Pull requests.
+                        No matching references.
                       }
                     </p>
                   }
@@ -2787,6 +3008,7 @@ export class SessionView implements OnInit {
   protected readonly selectedCommand = signal(0);
 
   protected readonly issueNavigation = inject(IssuesState);
+  private readonly contextCache = inject(ContextMentionsCache);
   private readonly prState = inject(PullRequestsState);
   private readonly terminalsState = inject(TerminalsState);
   protected readonly attachedIssues = signal<NonNullable<ComposerDraft['issues']>>([]);
@@ -2824,6 +3046,30 @@ export class SessionView implements OnInit {
   protected readonly attachedPullRequests = signal<ReadonlyArray<ComposerPullRequestAttachment>>(
     [],
   );
+  protected readonly attachedContexts = signal<ReadonlyArray<ComposerContextAttachment>>([]);
+  protected readonly atPickerCategory = signal<AtPickerCategory>('all');
+  protected readonly atPickerCategories: ReadonlyArray<{
+    readonly id: AtPickerCategory;
+    readonly label: string;
+  }> = [
+    { id: 'all', label: $localize`All` },
+    { id: 'session', label: $localize`Sessions` },
+    { id: 'pullRequest', label: $localize`PRs` },
+    { id: 'git', label: $localize`Git` },
+    { id: 'terminal', label: $localize`Terminals` },
+  ];
+  private readonly sessionCandidates = signal<ReadonlyArray<SessionMentionCandidate>>([]);
+  private readonly gitCandidates = signal<ReadonlyArray<GitMentionCandidate>>([]);
+  private readonly terminalCandidates = signal<ReadonlyArray<TerminalMentionCandidate>>([]);
+  protected readonly contextCandidatesLoading = signal(false);
+  private contextLoadSeq = 0;
+  protected readonly contextAttachmentKey = composerContextAttachmentKey;
+  protected readonly contextAttachmentLabel = contextAttachmentLabel;
+  protected readonly contextAttachmentTooltip = contextAttachmentTooltip;
+  protected readonly sessionContextPartLabel = sessionContextPartLabel;
+  protected readonly sessionContextPartTooltip = sessionContextPartTooltip;
+  protected readonly gitContextPartLabel = gitContextPartLabel;
+  protected readonly terminalContextPartLabel = terminalContextPartLabel;
   protected readonly prMentionOpen = signal(false);
   protected readonly selectedPrMention = signal(0);
   private dismissedPrMention: { readonly start: number; readonly query: string } | null = null;
@@ -2863,6 +3109,41 @@ export class SessionView implements OnInit {
     const caret = this.composerCaret();
     if (caret.start !== caret.end) return null;
     return parseActiveFileMention(this.draft(), caret.start);
+  });
+
+  protected readonly atPickerCounts = computed(() => {
+    const pid = this.projectId();
+    const state = this.prState.stateForProject(pid);
+    const pullRequests = state?._tag === 'Available' ? state.summaries : [];
+    return countAtItemsByCategory({
+      sessions: this.sessionCandidates(),
+      pullRequests,
+      git: this.gitCandidates(),
+      terminals: this.terminalCandidates(),
+    });
+  });
+
+  protected readonly unifiedAtItems = computed((): ReadonlyArray<UnifiedAtItem> => {
+    const pid = this.projectId();
+    const state = this.prState.stateForProject(pid);
+    const baseSummaries = state?._tag === 'Available' ? state.summaries : [];
+    const lookup = this.prLookupSummary();
+    const summaries =
+      lookup !== null && !baseSummaries.some((s) => s.ref.number === lookup.ref.number)
+        ? [lookup, ...baseSummaries]
+        : baseSummaries;
+    const branch = this.composerStatus()?.branch() ?? '';
+    const linked = branch ? this.prState.linkForBranch(branch, pid) : null;
+    const mention = this.activeAtMention();
+    return rankAndFilterAtItems({
+      query: mention?.query ?? '',
+      category: this.atPickerCategory(),
+      sessions: this.sessionCandidates(),
+      pullRequests: summaries,
+      linkedPrNumber: linked?.primary.ref.number ?? null,
+      git: this.gitCandidates(),
+      terminals: this.terminalCandidates(),
+    });
   });
 
   protected readonly prMentionResults = computed((): ReadonlyArray<PullRequestSummary> => {
@@ -3356,7 +3637,10 @@ export class SessionView implements OnInit {
     };
   });
   protected readonly referenceLimitsSummary = computed(() => {
-    const count = this.attachedPullRequests().length + this.attachedIssues().length;
+    const count =
+      this.attachedPullRequests().length +
+      this.attachedIssues().length +
+      this.attachedContexts().length;
     if (count === 0) return null;
     const max = MAX_COMPOSER_PULL_REQUESTS;
     return {
@@ -3390,7 +3674,8 @@ export class SessionView implements OnInit {
       this.attachedPastes().length > 0 ||
       this.attachedDiffComments().length > 0 ||
       this.attachedIssues().length > 0 ||
-      this.attachedPullRequests().length > 0
+      this.attachedPullRequests().length > 0 ||
+      this.attachedContexts().length > 0
     );
   });
   protected readonly attachmentBudget = computed(() => {
@@ -3416,6 +3701,7 @@ export class SessionView implements OnInit {
       diffCommentCount: this.attachedDiffComments().length,
       maxDiffComments: MAX_COMPOSER_DIFF_COMMENTS,
       diffCommentChars,
+      contextCount: this.attachedContexts().length,
     });
   });
   protected readonly findMatches = computed(() =>
@@ -4123,6 +4409,7 @@ export class SessionView implements OnInit {
   private persistDraft(): void {
     if (!this.composerLoaded()) return;
     const prs = this.attachedPullRequests();
+    const contexts = this.attachedContexts();
     const quotes = this.attachedQuotes();
     const diffComments = this.attachedDiffComments();
     const draft: ComposerDraft = {
@@ -4130,6 +4417,7 @@ export class SessionView implements OnInit {
       images: this.images(),
       ...(prs.length > 0 ? { pullRequests: prs } : {}),
       ...(this.attachedIssues().length > 0 ? { issues: this.attachedIssues() } : {}),
+      ...(contexts.length > 0 ? { contexts } : {}),
       ...(quotes.length > 0 ? { quotes } : {}),
       ...(diffComments.length > 0 ? { diffComments } : {}),
     };
@@ -4138,6 +4426,7 @@ export class SessionView implements OnInit {
       draft.text === this.lastSaved.text &&
       draft.images === this.lastSaved.images &&
       JSON.stringify(draft.issues ?? []) === JSON.stringify(this.lastSaved.issues ?? []) &&
+      JSON.stringify(draft.contexts ?? []) === JSON.stringify(this.lastSaved.contexts ?? []) &&
       (draft.pullRequests ?? []).length === (this.lastSaved.pullRequests ?? []).length &&
       (draft.pullRequests ?? []).every(
         (p, i) =>
@@ -4166,6 +4455,12 @@ export class SessionView implements OnInit {
     void this.restoreComposer();
     void this.subscribe();
     void this.refreshProjectFolder();
+    const warmTimer = setTimeout(() => {
+      if (this.aborts.signal.aborted) return;
+      const pid = this.projectId();
+      if (pid !== null) this.contextCache.warm(pid, this.sessionId());
+    }, 150);
+    this.aborts.signal.addEventListener('abort', () => clearTimeout(warmTimer), { once: true });
   }
 
   private async loadAgents(): Promise<void> {
@@ -4200,6 +4495,7 @@ export class SessionView implements OnInit {
         this.images().length === 0 &&
         this.attachedPullRequests().length === 0 &&
         this.attachedIssues().length === 0 &&
+        this.attachedContexts().length === 0 &&
         this.attachedQuotes().length === 0 &&
         this.attachedDiffComments().length === 0
       ) {
@@ -4208,6 +4504,9 @@ export class SessionView implements OnInit {
         if (exit.value.images.length > 0) this.images.set(exit.value.images);
         if (exit.value.pullRequests !== undefined && exit.value.pullRequests.length > 0) {
           this.attachedPullRequests.set(exit.value.pullRequests);
+        }
+        if (exit.value.contexts !== undefined && exit.value.contexts.length > 0) {
+          this.attachedContexts.set(exit.value.contexts);
         }
         if (exit.value.quotes !== undefined && exit.value.quotes.length > 0) {
           this.attachedQuotes.set(exit.value.quotes);
@@ -4345,8 +4644,13 @@ export class SessionView implements OnInit {
         this.selectedPrMention.set(0);
       }
       if (this.dismissedPrMention === null) {
+        const wasOpen = this.prMentionOpen();
         this.updateCommandsPlacement();
         this.prMentionOpen.set(true);
+        if (!wasOpen) {
+          this.atPickerCategory.set('all');
+          void this.loadContextCandidates();
+        }
       }
     }
     const fileToken = this.activeFileMention();
@@ -4513,7 +4817,9 @@ export class SessionView implements OnInit {
       !this.attachedIssues().some((item) => item.projectId === projectId && item.key === issue.key)
     ) {
       if (
-        this.attachedIssues().length + this.attachedPullRequests().length >=
+        this.attachedIssues().length +
+          this.attachedPullRequests().length +
+          this.attachedContexts().length >=
         MAX_COMPOSER_PULL_REQUESTS
       ) {
         toast.info('You can attach up to 5 references per Message.');
@@ -4537,6 +4843,7 @@ export class SessionView implements OnInit {
       images: this.images(),
       pullRequests: this.attachedPullRequests(),
       issues: this.attachedIssues(),
+      contexts: this.attachedContexts(),
       quotes: this.attachedQuotes(),
       diffComments: this.attachedDiffComments(),
     };
@@ -4593,7 +4900,9 @@ export class SessionView implements OnInit {
 
   protected attachPrItem(attachment: ComposerPullRequestAttachment): void {
     if (
-      this.attachedIssues().length + this.attachedPullRequests().length >=
+      this.attachedIssues().length +
+        this.attachedPullRequests().length +
+        this.attachedContexts().length >=
       MAX_COMPOSER_PULL_REQUESTS
     ) {
       toast.info('You can attach up to 5 references per Message.');
@@ -4610,6 +4919,122 @@ export class SessionView implements OnInit {
   protected removeAttachedPr(attachment: ComposerPullRequestAttachment): void {
     const key = composerPullRequestAttachmentKey(attachment);
     this.attachedPullRequests.update((list) => removePrAttachment(list, key));
+  }
+
+  protected setAtPickerCategory(category: AtPickerCategory): void {
+    this.atPickerCategory.set(category);
+    this.selectedPrMention.set(0);
+  }
+
+  protected attachContextItem(attachment: ComposerContextAttachment): void {
+    const otherCount = this.attachedIssues().length + this.attachedPullRequests().length;
+    const res = addContextAttachment(this.attachedContexts(), attachment, otherCount);
+    if (res.added) {
+      this.attachedContexts.set(res.list);
+    } else if (res.reason === 'limit') {
+      toast.info($localize`You can attach up to 5 references per Message.`);
+    }
+  }
+
+  protected removeAttachedContext(attachment: ComposerContextAttachment): void {
+    const key = composerContextAttachmentKey(attachment);
+    this.attachedContexts.update((list) => removeContextAttachment(list, key));
+  }
+
+  protected pickUnifiedAtItem(item: UnifiedAtItem): void {
+    if (item.kind === 'pullRequest') {
+      this.pickPrMention(item.pr);
+      return;
+    }
+    const mention = this.activeAtMention();
+    if (mention !== null) {
+      const stripped = stripAtMentionToken(this.draft(), mention);
+      this.applyComposerText(stripped.text, stripped.caret);
+    }
+    this.prMentionOpen.set(false);
+    this.dismissedPrMention = null;
+    switch (item.kind) {
+      case 'session':
+        this.attachContextItem({
+          _tag: 'session',
+          sessionId: item.session.sessionId,
+          projectId: item.session.projectId,
+          projectName: item.session.projectName,
+          title: item.session.title,
+          crossProject: item.session.crossProject,
+        });
+        break;
+      case 'git':
+        if (item.git.kind === 'branchDiff') {
+          this.attachContextItem({
+            _tag: 'gitBranchDiff',
+            branch: item.git.branch,
+            ...(item.git.baseRef === undefined ? {} : { baseRef: item.git.baseRef }),
+          });
+        } else {
+          this.attachContextItem({
+            _tag: 'gitCommit',
+            sha: item.git.sha,
+            shortSha: item.git.shortSha,
+            subject: item.git.subject,
+          });
+        }
+        break;
+      case 'terminal':
+        this.attachContextItem({
+          _tag: 'terminal',
+          terminalId: item.terminal.terminalId,
+          title: item.terminal.title,
+        });
+        break;
+    }
+  }
+
+  private loadContextCandidates(): void {
+    const pid = this.projectId();
+    const sid = this.sessionId();
+    const seq = ++this.contextLoadSeq;
+    const fallbackBranch = this.composerStatus()?.branch() ?? '';
+
+    // Frame-0 synchronous SWR read so the @ picker renders immediately with zero flicker.
+    const cachedSessions = this.contextCache.peekSessions(pid, sid);
+    const cachedGit = this.contextCache.peekGit(sid, fallbackBranch);
+    const cachedTerminals = this.contextCache.peekTerminals(pid);
+    this.sessionCandidates.set(cachedSessions);
+    this.gitCandidates.set(cachedGit);
+    this.terminalCandidates.set(cachedTerminals);
+
+    const hasAny =
+      cachedSessions.length > 0 ||
+      cachedGit.length > 0 ||
+      cachedTerminals.length > 0 ||
+      this.prMentionResults().length > 0;
+    this.contextCandidatesLoading.set(!hasAny);
+
+    this.contextCache.refresh({
+      projectId: pid,
+      sessionId: sid,
+      signal: this.aborts.signal,
+      onSessions: (items) => {
+        if (seq !== this.contextLoadSeq) return;
+        this.sessionCandidates.set(items);
+        if (items.length > 0) this.contextCandidatesLoading.set(false);
+      },
+      onGit: (items) => {
+        if (seq !== this.contextLoadSeq) return;
+        this.gitCandidates.set(items);
+        if (items.length > 0) this.contextCandidatesLoading.set(false);
+      },
+      onTerminals: (items) => {
+        if (seq !== this.contextLoadSeq) return;
+        this.terminalCandidates.set(items);
+        if (items.length > 0) this.contextCandidatesLoading.set(false);
+      },
+      onAllDone: () => {
+        if (seq !== this.contextLoadSeq) return;
+        this.contextCandidatesLoading.set(false);
+      },
+    });
   }
 
   protected pickPrMention(pr: PullRequestSummary): void {
@@ -4811,7 +5236,7 @@ export class SessionView implements OnInit {
       this.dismissedPrMention = null;
     }
     if (this.prMentionOpen()) {
-      const results = this.prMentionResults();
+      const results = this.unifiedAtItems();
       switch (event.key) {
         case 'ArrowDown': {
           event.preventDefault();
@@ -4838,7 +5263,7 @@ export class SessionView implements OnInit {
           const selected = results[this.selectedPrMention()];
           if (selected !== undefined) {
             event.preventDefault();
-            this.pickPrMention(selected);
+            this.pickUnifiedAtItem(selected);
             return;
           }
           this.dismissPrMentions();
@@ -4848,7 +5273,7 @@ export class SessionView implements OnInit {
           event.preventDefault();
           const selected = results[this.selectedPrMention()];
           if (selected !== undefined) {
-            this.pickPrMention(selected);
+            this.pickUnifiedAtItem(selected);
           } else {
             this.dismissPrMentions();
           }
@@ -5890,14 +6315,15 @@ export class SessionView implements OnInit {
       }
       preparation.consume(sessionId);
     }
+    const contexts = this.attachedContexts();
     const exit = await this.runtime.run(
-      sendPrompt(sessionId, parts, workflow, undefined, pullRequests, issues),
+      sendPrompt(sessionId, parts, workflow, undefined, pullRequests, issues, contexts),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments, contexts);
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
         this.restoreFailedTurn(exit.value);
@@ -5917,7 +6343,8 @@ export class SessionView implements OnInit {
         failure?._tag === 'SessionError' &&
         (this.workflowArmed() !== undefined ||
           failure.reason === 'PullRequestUnavailable' ||
-          failure.reason === 'IssueUnavailable')
+          failure.reason === 'IssueUnavailable' ||
+          failure.reason === 'ContextUnavailable')
       ) {
         toast.error(failure.detail);
       } else {
@@ -5958,12 +6385,14 @@ export class SessionView implements OnInit {
     quotes?: ReadonlyArray<ComposerQuote>,
     pastes?: ReadonlyArray<ComposerPaste>,
     diffComments?: ReadonlyArray<ComposerDiffComment>,
+    contexts?: ReadonlyArray<ComposerContextAttachment>,
   ): void {
     if (
       this.draft() === text &&
       this.images() === images &&
       (pullRequests === undefined || this.attachedPullRequests() === pullRequests) &&
       (issues === undefined || this.attachedIssues() === issues) &&
+      (contexts === undefined || this.attachedContexts() === contexts) &&
       (quotes === undefined || this.attachedQuotes() === quotes) &&
       (pastes === undefined || this.attachedPastes() === pastes) &&
       (diffComments === undefined || this.attachedDiffComments() === diffComments)
@@ -5972,6 +6401,7 @@ export class SessionView implements OnInit {
       this.images.set([]);
       this.attachedPullRequests.set([]);
       this.attachedIssues.set([]);
+      this.attachedContexts.set([]);
       this.attachedQuotes.set([]);
       this.expandedQuotes.set(new Set());
       this.attachedPastes.set([]);
@@ -6212,16 +6642,17 @@ export class SessionView implements OnInit {
     const { text, images, quotes, pastes, diffComments, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
+    const contexts = this.attachedContexts();
     this.sending.set(true);
     const exit = await this.runtime.run(
-      enqueueMessage(this.sessionId(), parts, pullRequests, issues),
+      enqueueMessage(this.sessionId(), parts, pullRequests, issues, contexts),
       {
         signal: this.aborts.signal,
       },
     );
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments, contexts);
       return;
     }
     if (!this.aborts.signal.aborted) {
@@ -6230,7 +6661,10 @@ export class SessionView implements OnInit {
         toast.error(failure.detail, {
           action: { label: $localize`Retry`, onClick: () => void this.queueDraft() },
         });
-      } else if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+      } else if (
+        failure?._tag === 'SessionError' &&
+        (failure.reason === 'PullRequestUnavailable' || failure.reason === 'ContextUnavailable')
+      ) {
         toast.error(failure.detail);
       } else {
         toast.error($localize`Could not queue the Message.`);
@@ -6247,6 +6681,7 @@ export class SessionView implements OnInit {
     const { text, images, quotes, pastes, diffComments, parts } = this.composeParts();
     const pullRequests = this.attachedPullRequests();
     const issues = this.attachedIssues();
+    const contexts = this.attachedContexts();
     this.sending.set(true);
     await this.runtime.run(cancelTurn(this.sessionId()), { signal: this.aborts.signal });
     for (let waited = 0; this.running() && waited < 15_000; waited += 25) {
@@ -6254,13 +6689,13 @@ export class SessionView implements OnInit {
       await new Promise<void>((resolve) => setTimeout(resolve, 25));
     }
     const sent = await this.runtime.run(
-      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues),
+      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests, issues, contexts),
       { signal: this.aborts.signal },
     );
     this.sending.set(false);
     if (Exit.isSuccess(sent)) {
       this.sentTurn = sent.value;
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments);
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments, contexts);
       this.messageSent.emit(this.sessionId());
       return;
     }

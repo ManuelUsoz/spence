@@ -847,13 +847,13 @@ describe('SessionView PR attachments & @ picker', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       const btn = fixture.nativeElement.querySelector(
-        '[data-testid="composer-pr-popover"] button',
+        '[data-testid="composer-pr-popover"] button[role="option"]',
       ) as HTMLButtonElement | null;
       expect(btn?.textContent).toContain('Composer PR context');
     });
     (
       fixture.nativeElement.querySelector(
-        '[data-testid="composer-pr-popover"] button',
+        '[data-testid="composer-pr-popover"] button[role="option"]',
       ) as HTMLButtonElement
     ).click();
     fixture.detectChanges();
@@ -879,13 +879,13 @@ describe('SessionView PR attachments & @ picker', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       const btn = fixture.nativeElement.querySelector(
-        '[data-testid="composer-pr-popover"] button',
+        '[data-testid="composer-pr-popover"] button[role="option"]',
       ) as HTMLButtonElement | null;
       expect(btn?.textContent).toContain('Composer PR context');
     });
     (
       fixture.nativeElement.querySelector(
-        '[data-testid="composer-pr-popover"] button',
+        '[data-testid="composer-pr-popover"] button[role="option"]',
       ) as HTMLButtonElement
     ).click();
     fixture.detectChanges();
