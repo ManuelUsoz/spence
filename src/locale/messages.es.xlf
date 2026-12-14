@@ -3681,13 +3681,13 @@
         <source>No details recorded.</source>
         <target state="translated">Sin detalles registrados.</target>
       </trans-unit>
-      <trans-unit id="7221740743707040749" datatype="html">
-        <source> Sent to <x id="INTERPOLATION" equiv-text="{{ sent.title }}"/> in <x id="INTERPOLATION_1" equiv-text="{{ sent.projectName }}"/> </source>
-        <target> Enviado a <x id="INTERPOLATION" equiv-text="{{ sent.title }}"/> en <x id="INTERPOLATION_1" equiv-text="{{ sent.projectName }}"/> </target>
+      <trans-unit id="4694767170286665147" datatype="html">
+        <source>Sent to</source>
+        <target>Enviado a</target>
       </trans-unit>
-      <trans-unit id="4604072644829858419" datatype="html">
-        <source>Queued at send</source>
-        <target>Puesto en cola al enviar</target>
+      <trans-unit id="5668462818616780607" datatype="html">
+        <source>in <x id="INTERPOLATION" equiv-text="{{ sent.projectName }}"/></source>
+        <target>en <x id="INTERPOLATION" equiv-text="{{ sent.projectName }}"/></target>
       </trans-unit>
       <trans-unit id="4739818603756173797" datatype="html">
         <source>Summary</source>
@@ -3740,6 +3740,14 @@
       <trans-unit id="7512097092369324094" datatype="html">
         <source>Inspect summary</source>
         <target>Inspeccionar resumen</target>
+      </trans-unit>
+      <trans-unit id="8192315727367816385" datatype="html">
+        <source>Expand sent message</source>
+        <target>Expandir mensaje enviado</target>
+      </trans-unit>
+      <trans-unit id="3967416668163965877" datatype="html">
+        <source>Collapse sent message</source>
+        <target>Contraer mensaje enviado</target>
       </trans-unit>
       <trans-unit id="6750058174402929867" datatype="html">
         <source>Pull request</source>

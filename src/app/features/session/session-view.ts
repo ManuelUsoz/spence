@@ -748,7 +748,7 @@ function greetingFor(hour: number): string {
                 @if (row.message.from; as sender) {
                   @if (!isHiddenWorkerMessage(sender)) {
                     <div
-                      class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
+                      class="bg-tray/50 border-border/70 text-muted-foreground w-fit max-w-[82%] self-end rounded-xl border px-3.5 py-2.5 text-[13.5px] transition-shadow duration-150 ease-out motion-reduce:transition-none"
                       [class.ring-2]="activeFindMessageId() === row.message.id"
                       [class.ring-ring]="activeFindMessageId() === row.message.id"
                       data-testid="message-from"
@@ -759,12 +759,19 @@ function greetingFor(hour: number): string {
                       "
                     >
                       <app-message-trace
+                        class="border-border/50 mb-2 border-b pb-1.5"
                         [sender]="sender"
                         (openSession)="
                           openSession($event.sessionId, $event.title, $event.projectId)
                         "
                       />
-                      <div class="text-foreground">{{ row.message.text }}</div>
+                      <app-markdown-view
+                        class="text-foreground leading-relaxed"
+                        [text]="row.message.text"
+                        [settled]="true"
+                        [isAllowedLink]="isAllowedExternalUrl"
+                        (openLink)="onOpenLink($event)"
+                      />
                     </div>
                   }
                 } @else if (row.message.role === 'user') {

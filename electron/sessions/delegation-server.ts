@@ -160,7 +160,7 @@ const toolSpecs: ReadonlyArray<ToolSpec> = [
   {
     name: 'send_message',
     description:
-      'Send a message to a writable Session. It is queued if the Session is busy and starts a Turn if it is idle. Cross-Project contact follows your Permission mode. Set needsUser when the user must answer: send it to your Parent, who surfaces it to the user. The result handle identifies the Turn this Message starts. Reuse requestId when retrying the same message.',
+      'Send a message to a writable Session. It is queued if the Session is busy and starts a Turn if it is idle. When messaging one of your own Workers, Spence delivers its response back to you automatically when it finishes—end your turn and stand idle. Cross-Project contact follows your Permission mode. Set needsUser when the user must answer: send it to your Parent, who surfaces it to the user. The result handle identifies the Turn this Message starts. Reuse requestId when retrying the same message.',
     crossDeviceNote:
       ' Pass a session handle from list_targets to message a Session on another Device instead: the user may be asked first, a busy Session refuses it, and the answer holds a handle for await_result.',
     inputSchema: {

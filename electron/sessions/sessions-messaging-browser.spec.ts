@@ -143,6 +143,90 @@ describe('Session messaging within a delegation tree', () => {
   );
 
   it.live(
+    'automatically delivers an owned Worker reply back to its Parent after a follow-up send_message',
+    () =>
+      withSessions((project) =>
+        Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const store = yield* SessionStore;
+          const tree = yield* messagingTree(project);
+          // Clear the initial delegate replies ('one', 'two') queued during messagingTree setup.
+          yield* liveState(tree.parent, (live) => live.queue.length >= 2);
+          yield* sessions.setQueue(tree.parent, []);
+          const parentAfter = (yield* store.replay(tree.parent)).at(-1)?.seq;
+          const sent = yield* callTool(tree.parentServer, 'send_message', {
+            to: tree.two,
+            text: 'echo:follow-up-report',
+          });
+          expect(sent.data.delivery).toBe('started');
+          yield* liveState(tree.parent, (live) =>
+            live.queue.some(
+              (item) =>
+                item.from?.sessionId === tree.two &&
+                item.parts.some(
+                  (part) => part._tag === 'text' && part.text.includes('follow-up-report'),
+                ),
+            ),
+          );
+          // End the Parent's holding Turn so it drains the delivered Worker reply and starts a Turn.
+          yield* sessions.cancel(tree.parent);
+          const delivered = yield* events(tree.parent, parentAfter).pipe(
+            Stream.filter(
+              (event) =>
+                event._tag === 'Transcript' &&
+                event.event.item._tag === 'Message' &&
+                event.event.item.role === 'user' &&
+                event.event.item.from?.sessionId === tree.two &&
+                event.event.item.parts.some(
+                  (part) => part._tag === 'text' && part.text.includes('follow-up-report'),
+                ),
+            ),
+            Stream.runHead,
+          );
+          expect(delivered._tag).toBe('Some');
+        }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
+    'does not duplicate delivery when the Parent explicitly calls await_result for a Worker send_message',
+    () =>
+      withSessions((project) =>
+        Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const tree = yield* messagingTree(project);
+          // Hold the Worker so the follow-up is queued and await_result is active before it finishes.
+          yield* sessions.prompt(tree.two, text('hold'));
+          const sent = yield* callTool(tree.parentServer, 'send_message', {
+            to: tree.two,
+            text: 'echo:awaited-report',
+          });
+          expect(sent.data.delivery).toBe('queued');
+          const awaitedFiber = yield* Effect.forkChild(
+            callTool(tree.parentServer, 'await_result', {
+              handle: sent.data.handle,
+            }),
+          );
+          yield* Effect.sleep('50 millis');
+          yield* sessions.cancel(tree.two);
+          const awaited = yield* Fiber.join(awaitedFiber);
+          expect(awaited.data).toMatchObject({ status: 'done', text: 'awaited-report' });
+          yield* Effect.sleep('50 millis');
+          const parentState = yield* liveState(tree.parent, () => true);
+          expect(
+            parentState.queue.some(
+              (item) =>
+                item.from?.sessionId === tree.two &&
+                item.parts.some((part) => part._tag === 'text' && part.text === 'awaited-report'),
+            ),
+          ).toBe(false);
+        }),
+      ),
+    TIMEOUT,
+  );
+
+  it.live(
     'reaches a kept Session outside the caller tree and rejects drafts, unknown ids and self',
     () =>
       withSessions((project) =>

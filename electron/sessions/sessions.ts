@@ -1113,6 +1113,8 @@ export const layerSessions = Layer.effect(
       `${session.meta.id}:${session.meta.activeContextId}`;
     /** Workers a parent is waiting on right now: bounded so one Turn cannot fan out without limit. */
     const activeDelegations = new Map<SessionId, number>();
+    /** Exchanges explicitly awaited via `await_result`, so auto-delivery does not duplicate them. */
+    const awaitedExchanges = new Set<string>();
     const delegationBindings = new Map<
       SessionId,
       { readonly revoke: () => void; acp: AcpSession | undefined }
@@ -3679,8 +3681,8 @@ export const layerSessions = Layer.effect(
         workflowRole !== undefined
           ? ''
           : isCoordinatorSession(session)
-            ? '\n\n[Spence guidance: You are the Coordinator of this Session. Do not read or edit files, run shell commands, or use browser tools yourself—delegate all repository, terminal, and browser work to Workers using the Spence delegate tool. You may call delegate multiple times to run Workers in parallel. Calling delegate starts each Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for send_message or start_session. Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. Follow the user’s instructions.]'
-            : '\n\n[Spence guidance: Prefer the Spence delegate tool when delegation is appropriate, to create a writable Worker visible in this app. Calling delegate starts the Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. Native delegation remains available. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for send_message or start_session. Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. If you are a Worker and cannot finish without the user (missing information, credentials or a decision), call needs_user with exactly what you need, then end your turn: Spence alerts the user. Follow the user’s instructions.]';
+            ? '\n\n[Spence guidance: You are the Coordinator of this Session. Do not read or edit files, run shell commands, or use browser tools yourself—delegate all repository, terminal, and browser work to Workers using the Spence delegate tool. You may call delegate multiple times to run Workers in parallel. Calling delegate starts each Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. When you follow up with one of your own Workers using send_message, Spence also delivers its response to you automatically when it finishes—end your turn and stand idle. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for other Sessions (not your own Workers). Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. Follow the user’s instructions.]'
+            : '\n\n[Spence guidance: Prefer the Spence delegate tool when delegation is appropriate, to create a writable Worker visible in this app. Calling delegate starts the Worker asynchronously and returns immediately; end your turn and stand idle—do not poll list_sessions or await_result for a delegated Worker, because Spence delivers its response to you automatically when it finishes. When you follow up with one of your own Workers using send_message, Spence also delivers its response to you automatically when it finishes—end your turn and stand idle. Native delegation remains available. Use list_sessions, start_session and send_message to coordinate with other Spence Sessions. Use await_result only for other Sessions (not your own Workers). Use report_feedback to record bugs, workflow friction, or suggestions locally on the Spence machine. If you are a Worker and cannot finish without the user (missing information, credentials or a decision), call needs_user with exactly what you need, then end your turn: Spence alerts the user. Follow the user’s instructions.]';
       // The Agent is told who sent it; the Transcript carries the attribution in `from`, not in the text.
       const attribution =
         from === undefined
@@ -3896,6 +3898,64 @@ export const layerSessions = Layer.effect(
     });
 
     /**
+     * Watches an owned Worker's Turn and delivers its final response back to the Parent automatically once it ends.
+     */
+    const watchWorkerTurnDelivery = (
+      parentId: SessionId,
+      child: LiveSession,
+      turnId: TurnId,
+      options?: { readonly exchangeId?: string; readonly countAlreadyReserved?: boolean },
+    ) => {
+      const id = child.meta.id;
+      const exchangeId = options?.exchangeId;
+      if (options?.countAlreadyReserved !== true) {
+        activeDelegations.set(parentId, (activeDelegations.get(parentId) ?? 0) + 1);
+      }
+      return collectWorkerOutcome(id, turnId).pipe(
+        Effect.tap(() => store.flush(id).pipe(Effect.orDie)),
+        Effect.ensuring(
+          Effect.sync(() => {
+            const left = (activeDelegations.get(parentId) ?? 1) - 1;
+            if (left <= 0) activeDelegations.delete(parentId);
+            else activeDelegations.set(parentId, left);
+          }),
+        ),
+        Effect.flatMap(
+          Effect.fnUntraced(function* (result) {
+            if (exchangeId !== undefined && awaitedExchanges.delete(exchangeId)) return;
+            if (deleting.has(parentId)) return;
+            const openParent = open.get(parentId);
+            if (openParent === undefined || openParent.deleted) return;
+            if (result.outcome._tag === 'cancelled') return;
+            const remaining = activeDelegations.get(parentId) ?? 0;
+            const body = formatWorkerDelivery(result, remaining);
+            const from: MessageSender = {
+              sessionId: id,
+              projectId: child.meta.projectId,
+              title: sessionTitle(child),
+              by: 'agent',
+              hops: 1,
+              chain: [
+                {
+                  deviceId: DeviceId.make('local'),
+                  sessionId: id,
+                  sessionTitle: sessionTitle(child),
+                  projectId: child.meta.projectId,
+                  by: 'agent',
+                },
+              ],
+            };
+            yield* enqueueMessage(parentId, [{ _tag: 'text', text: body }], from).pipe(
+              Effect.ignore,
+            );
+          }),
+        ),
+        Effect.ignore,
+        Effect.forkIn(scope),
+      );
+    };
+
+    /**
      * Starts an owned Worker asynchronously and returns immediately so the Parent stands idle;
      * delivers the Worker's response back to the Parent automatically once it finishes.
      */
@@ -3997,46 +4057,7 @@ export const layerSessions = Layer.effect(
       );
       if (!('child' in started)) return started;
       const { id, child, turnId } = started;
-      yield* collectWorkerOutcome(id, turnId).pipe(
-        Effect.tap(() => store.flush(id).pipe(Effect.orDie)),
-        Effect.ensuring(
-          Effect.sync(() => {
-            const left = (activeDelegations.get(parentId) ?? 1) - 1;
-            if (left <= 0) activeDelegations.delete(parentId);
-            else activeDelegations.set(parentId, left);
-          }),
-        ),
-        Effect.flatMap(
-          Effect.fnUntraced(function* (result) {
-            const openParent = open.get(parentId);
-            if (openParent === undefined || openParent.deleted) return;
-            if (result.outcome._tag === 'cancelled') return;
-            const remaining = activeDelegations.get(parentId) ?? 0;
-            const body = formatWorkerDelivery(result, remaining);
-            const from: MessageSender = {
-              sessionId: id,
-              projectId: child.meta.projectId,
-              title: sessionTitle(child),
-              by: 'agent',
-              hops: 1,
-              chain: [
-                {
-                  deviceId: DeviceId.make('local'),
-                  sessionId: id,
-                  sessionTitle: sessionTitle(child),
-                  projectId: child.meta.projectId,
-                  by: 'agent',
-                },
-              ],
-            };
-            yield* enqueueMessage(parentId, [{ _tag: 'text', text: body }], from).pipe(
-              Effect.ignore,
-            );
-          }),
-        ),
-        Effect.ignore,
-        Effect.forkIn(scope),
-      );
+      yield* watchWorkerTurnDelivery(parentId, child, turnId, { countAlreadyReserved: true });
       return {
         text: JSON.stringify({
           accepted: true,
@@ -4992,8 +5013,17 @@ export const layerSessions = Layer.effect(
         ).pipe(Effect.exit);
         started = Exit.isSuccess(sent);
         if (exchangeId !== undefined) {
+          const parentId =
+            isOwnedWorker(session.meta) &&
+            session.meta.parentSessionId !== undefined &&
+            head.from?.sessionId === session.meta.parentSessionId
+              ? session.meta.parentSessionId
+              : undefined;
           if (Exit.isSuccess(sent)) {
             yield* coordinator.update(exchangeId, { status: 'started' });
+            if (parentId !== undefined) {
+              yield* watchWorkerTurnDelivery(parentId, session, sent.value, { exchangeId });
+            }
             return;
           }
           const failure = Cause.squash(sent.cause);
@@ -5024,6 +5054,9 @@ export const layerSessions = Layer.effect(
             yield* ensureInitialTitle(session);
             yield* store.flush(session.meta.id).pipe(Effect.orDie);
             yield* coordinator.update(exchangeId, { status: 'failed', failure: failure.detail });
+            if (parentId !== undefined) {
+              yield* watchWorkerTurnDelivery(parentId, session, turnId, { exchangeId });
+            }
             return;
           }
         }
@@ -5298,7 +5331,7 @@ export const layerSessions = Layer.effect(
       { _tag: 'text', text: exchange.text },
     ];
 
-    const reply = (exchange: Exchange): ToolOutcome => ({
+    const reply = (exchange: Exchange, autoDeliver = false): ToolOutcome => ({
       text: JSON.stringify({
         accepted: true,
         delivered: exchange.status !== 'failed',
@@ -5306,6 +5339,12 @@ export const layerSessions = Layer.effect(
         to: exchange.target,
         session: exchange.target,
         handle: exchange.id,
+        ...(autoDeliver
+          ? {
+              message:
+                'Message sent to your Worker. End your turn and stand idle; Spence will deliver the Worker response to you automatically when it finishes.',
+            }
+          : {}),
       }),
     });
 
@@ -5516,7 +5555,11 @@ export const layerSessions = Layer.effect(
           'This requestId was already used for different input',
         );
       yield* runExchange(accepted);
-      return reply((yield* coordinator.exchange(id)) ?? accepted);
+      const autoDeliver =
+        destination !== undefined &&
+        isOwnedWorker(destination.meta) &&
+        destination.meta.parentSessionId === sender.meta.id;
+      return reply((yield* coordinator.exchange(id)) ?? accepted, autoDeliver);
     });
 
     const awaitLocalResult = Effect.fnUntraced(function* (
@@ -5528,6 +5571,7 @@ export const layerSessions = Layer.effect(
         return toolError('NotFound', 'No such result handle');
       if (exchange.status === 'failed')
         return { text: JSON.stringify({ status: 'failed', detail: exchange.failure, text: '' }) };
+      awaitedExchanges.add(exchange.id);
       const turn = TurnId.make(exchange.id);
       const texts = new Map<MessageId, string>();
       let last: MessageId | undefined;
@@ -5561,12 +5605,10 @@ export const layerSessions = Layer.effect(
       const current = yield* coordinator.exchange(exchange.id);
       if (current?.status === 'failed')
         return { text: JSON.stringify({ status: 'failed', detail: current.failure, text: '' }) };
+      const settled = result._tag === 'Some' && result.value._tag === 'Some';
+      if (!settled) awaitedExchanges.delete(exchange.id);
       return {
-        text: JSON.stringify(
-          result._tag === 'Some' && result.value._tag === 'Some'
-            ? result.value.value
-            : { status: 'pending' },
-        ),
+        text: JSON.stringify(settled ? result.value.value : { status: 'pending' }),
       };
     });
 
