@@ -347,13 +347,6 @@ describe('Custom groups drag-and-drop (browser)', () => {
   it('does not make Workers draggable or Sessions draggable outside Custom mode', async () => {
     const { fixture } = await setup();
 
-    const workersToggle = fixture.container.querySelector<HTMLButtonElement>(
-      '[data-testid="sidebar-workers-toggle"]',
-    );
-    if (!workersToggle) throw new Error('Expected workers toggle');
-    workersToggle.click();
-    fixture.detectChanges();
-
     const workerRow = fixture.container.querySelector<HTMLElement>(
       '[data-testid="sidebar-worker-row"]',
     );

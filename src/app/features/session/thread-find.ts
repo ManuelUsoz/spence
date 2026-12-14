@@ -1,5 +1,5 @@
-import type { MessageId } from '../../../shared/sessions/sessions.rpc';
-import type { ThreadMessage } from './thread';
+import type { MessageId, SessionId } from '../../../shared/sessions/sessions.rpc';
+import { isHiddenWorkerMessage, type ThreadMessage } from './thread';
 
 export interface ThreadFindMatch {
   readonly messageId: MessageId;
@@ -13,11 +13,13 @@ export interface ThreadFindMatch {
 export const findThreadMatches = (
   messages: ReadonlyArray<ThreadMessage>,
   query: string,
+  parentSessionId?: SessionId,
 ): ReadonlyArray<ThreadFindMatch> => {
   const needle = query.trim().toLowerCase();
   if (needle === '') return [];
   const matches: ThreadFindMatch[] = [];
   for (const message of messages) {
+    if (isHiddenWorkerMessage(message.from, parentSessionId)) continue;
     const haystack = message.text.toLowerCase();
     let offset = 0;
     let occurrence = 0;

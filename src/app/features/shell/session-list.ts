@@ -16,7 +16,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorCaretRight, phosphorPlus } from '@ng-icons/phosphor-icons/regular';
 import { ActivityMark, type ActivityMarkKind } from '@ui/activity-mark';
 import { HlmBadge } from '@ui/badge';
-import { HlmCollapsibleImports } from '@ui/collapsible';
 import { HlmContextMenuImports } from '@ui/context-menu';
 import { HlmDropdownMenuImports } from '@ui/dropdown-menu';
 import { HlmTooltipImports } from '@ui/tooltip';
@@ -97,7 +96,6 @@ export interface RowClickEvent {
     NgTemplateOutlet,
     NgIcon,
     HlmBadge,
-    HlmCollapsibleImports,
     HlmContextMenuImports,
     HlmDropdownMenuImports,
     HlmTooltipImports,
@@ -378,50 +376,14 @@ export interface RowClickEvent {
         </button>
       }
       @if (row.workers?.length > 0) {
-        <div
-          hlmCollapsible
-          [expanded]="workersOpen(row)"
-          (expandedChange)="setWorkersOpen(row.id, $event)"
-        >
-          <button
-            hlmCollapsibleTrigger
-            type="button"
-            data-testid="sidebar-workers-toggle"
-            class="text-muted-foreground hover:text-foreground focus-visible:ring-ring ms-3 flex h-6 items-center gap-1.5 rounded-md ps-1.5 pe-1.5 text-xs focus-visible:ring-2"
-          >
-            <svg
-              class="size-3 shrink-0 transition-transform"
-              [class.rotate-90]="workersOpen(row)"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-            <span i18n
-              >Workers (<span class="tabular-nums">{{ row.workers.length }}</span
-              >)</span
-            >
-            @if (workersSummaryKind(row); as kind) {
-              <app-activity-mark [kind]="kind" />
-            }
-          </button>
-          <div hlmCollapsibleContent>
-            @if (workersOpen(row)) {
-              <ng-container *ngTemplateOutlet="workerRows; context: { $implicit: row.workers }" />
-            }
-          </div>
-        </div>
+        <ng-container *ngTemplateOutlet="workerRows; context: { $implicit: row.workers }" />
       }
     </ng-template>
 
     <ng-template #workerRows let-workers>
       @if (workers?.length > 0) {
         <ul
-          class="border-sidebar-border ms-3 min-w-0 border-s ps-1.5"
+          class="border-sidebar-border ms-3 mt-0.5 min-w-0 border-s ps-1.5"
           data-testid="sidebar-workers"
         >
           @for (worker of workers; track worker.id) {
@@ -449,7 +411,24 @@ export interface RowClickEvent {
                 (keydown)="onRovingKeydown($event, worker.id)"
                 (click)="workerOpen.emit(worker)"
               >
-                <app-activity-mark [kind]="workerMarkKind(worker)" />
+                <svg
+                  aria-hidden="true"
+                  data-testid="sidebar-worker-icon"
+                  class="text-muted-foreground size-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 8V4H8" />
+                  <rect width="16" height="12" x="4" y="8" rx="2" />
+                  <path d="M2 14h2" />
+                  <path d="M20 14h2" />
+                  <path d="M15 13v2" />
+                  <path d="M9 13v2" />
+                </svg>
                 <span class="min-w-0 flex-1 truncate">{{ worker.title }}</span>
                 @if (worker.role; as role) {
                   <span
@@ -460,6 +439,11 @@ export interface RowClickEvent {
                     data-testid="worker-role"
                     ><span class="truncate">{{ role }}</span></span
                   >
+                }
+                @if (workerMarkKind(worker); as kind) {
+                  @if (kind !== 'idle') {
+                    <app-activity-mark [kind]="kind" />
+                  }
                 }
               </button>
               <ng-container
@@ -623,7 +607,6 @@ export class SessionList {
     readonly groupId: CustomGroupId;
     readonly position: 'before' | 'after';
   } | null>(null);
-  private readonly openWorkers = signal<ReadonlySet<SessionId>>(new Set());
   private readonly pendingFocusId = signal<SessionId | null>(null);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
   private readonly groupEditor = viewChild<ElementRef<HTMLInputElement>>('groupEditor');
@@ -640,7 +623,7 @@ export class SessionList {
     };
     const addSession = (row: SessionRow): void => {
       items.push({ key: row.id, sessionId: row.id, active: row.active && !row.workerActive });
-      if (this.workersOpen(row)) addWorkers(row.workers ?? []);
+      addWorkers(row.workers ?? []);
     };
     const collapsed = this.collapsedGroups();
     for (const group of this.groups()) {
@@ -776,28 +759,6 @@ export class SessionList {
       },
       this.now(),
     );
-  }
-
-  /** Whether a Session's Workers are shown: closed by default, open while one of them is the viewed Session. */
-  protected workersOpen(row: SessionRow): boolean {
-    return row.workerActive === true || this.openWorkers().has(row.id);
-  }
-
-  protected setWorkersOpen(id: SessionId, open: boolean): void {
-    this.openWorkers.update((current) => {
-      const next = new Set(current);
-      if (open) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
-  /** What a closed Workers fold still has to say: a blocked or working Worker, else nothing. */
-  protected workersSummaryKind(row: SessionRow): ActivityMarkKind | null {
-    const workers = row.workers ?? [];
-    if (workers.some((worker) => worker.needsPermission)) return 'blocked';
-    if (workers.some((worker) => worker.running === true)) return 'working';
-    return null;
   }
 
   protected workerMarkKind(worker: SidebarWorkerRow): ActivityMarkKind {

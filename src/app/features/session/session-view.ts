@@ -69,6 +69,7 @@ import {
   type IssuePart,
   type MessagePart,
   type MessageId,
+  type MessageSender,
   type PermissionRequestId,
   type PullRequestPart,
   type QuotePart,
@@ -145,6 +146,7 @@ import {
 import {
   emptyThread,
   foldThreadBatch,
+  isHiddenWorkerMessage,
   runningWork,
   sessionDiffTurns,
   threadRows,
@@ -617,7 +619,11 @@ function greetingFor(hour: number): string {
         </button>
       </div>
     }
-    <app-thread-outline [entries]="outlineEntries()" (jump)="jumpToOutline($event)" />
+    <app-thread-outline
+      [entries]="outlineEntries()"
+      [activeMessageId]="activeOutlineMessageId()"
+      (jump)="jumpToOutline($event)"
+    />
     <div
       #threadScroller
       class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
@@ -679,21 +685,23 @@ function greetingFor(hour: number): string {
               }
 
               @if (row.message.from; as sender) {
-                <div
-                  class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
-                  [class.ring-2]="activeFindMessageId() === row.message.id"
-                  [class.ring-ring]="activeFindMessageId() === row.message.id"
-                  data-testid="message-from"
-                  [attr.data-message-id]="row.message.id"
-                  [attr.data-turn-id]="row.message.turnId"
-                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
-                >
-                  <app-message-trace
-                    [sender]="sender"
-                    (openSession)="openSession($event.sessionId, $event.title, $event.projectId)"
-                  />
-                  <div class="text-foreground">{{ row.message.text }}</div>
-                </div>
+                @if (!isHiddenWorkerMessage(sender)) {
+                  <div
+                    class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
+                    [class.ring-2]="activeFindMessageId() === row.message.id"
+                    [class.ring-ring]="activeFindMessageId() === row.message.id"
+                    data-testid="message-from"
+                    [attr.data-message-id]="row.message.id"
+                    [attr.data-turn-id]="row.message.turnId"
+                    [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
+                  >
+                    <app-message-trace
+                      [sender]="sender"
+                      (openSession)="openSession($event.sessionId, $event.title, $event.projectId)"
+                    />
+                    <div class="text-foreground">{{ row.message.text }}</div>
+                  </div>
+                }
               } @else if (row.message.role === 'user') {
                 <div
                   class="group/msg bg-muted relative max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
@@ -2936,8 +2944,9 @@ export class SessionView implements OnInit {
     () => new Map(this.checkpoints().map((checkpoint) => [checkpoint.turnId, checkpoint])),
   );
   protected readonly outlineEntries = computed(() =>
-    buildThreadOutline(this.thread(), this.checkpointByTurn()),
+    buildThreadOutline(this.thread(), this.checkpointByTurn(), this.live()?.parentSessionId),
   );
+  protected readonly activeOutlineMessageId = signal<MessageId | null>(null);
   protected readonly rewindReview = signal<RewindReview | null>(null);
   protected readonly rewindBusy = signal(false);
   protected readonly findOpen = signal(false);
@@ -3705,7 +3714,9 @@ export class SessionView implements OnInit {
     });
   });
   protected readonly findMatches = computed(() =>
-    this.findOpen() ? findThreadMatches(this.thread().messages, this.findQuery()) : [],
+    this.findOpen()
+      ? findThreadMatches(this.thread().messages, this.findQuery(), this.live()?.parentSessionId)
+      : [],
   );
   protected readonly activeFindMessageId = computed(() => {
     const matches = this.findMatches();
@@ -4347,6 +4358,7 @@ export class SessionView implements OnInit {
       const kind = this.freshBoundaryType();
       if (kind !== null) this.syncFreshBoundarySpace(target, kind);
       this.awayFromBottom.set(target.scrollHeight - target.scrollTop - target.clientHeight > 400);
+      this.updateActiveOutline(target);
       this.updateSelectionQuote();
     };
     target.addEventListener('scroll', update, { passive: true });
@@ -6780,7 +6792,51 @@ export class SessionView implements OnInit {
     void this.saveQueue(this.queue().filter((item) => item.id !== id));
   }
 
+  protected isHiddenWorkerMessage(sender: MessageSender): boolean {
+    return isHiddenWorkerMessage(sender, this.live()?.parentSessionId);
+  }
+
+  private updateActiveOutline(scroller: HTMLElement): void {
+    const turns = this.outlineEntries().filter((entry) => entry.kind === 'turn');
+    if (turns.length < 2) {
+      if (this.activeOutlineMessageId() !== null) this.activeOutlineMessageId.set(null);
+      return;
+    }
+    const lastTurn = turns[turns.length - 1];
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 24;
+    if (nearBottom && lastTurn !== undefined) {
+      if (this.activeOutlineMessageId() !== lastTurn.messageId) {
+        this.activeOutlineMessageId.set(lastTurn.messageId);
+      }
+      return;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    if (scrollerRect.height === 0 && lastTurn !== undefined) {
+      if (this.activeOutlineMessageId() !== lastTurn.messageId) {
+        this.activeOutlineMessageId.set(lastTurn.messageId);
+      }
+      return;
+    }
+    const focalY = scrollerRect.top + scrollerRect.height * 0.35;
+    let active: MessageId | null = turns[0]?.messageId ?? null;
+    for (const turn of turns) {
+      const el = scroller.querySelector<HTMLElement>(`[data-message-id="${turn.messageId}"]`);
+      if (el === null) continue;
+      if (el.getBoundingClientRect().top <= focalY) {
+        active = turn.messageId;
+      } else {
+        break;
+      }
+    }
+    if (this.activeOutlineMessageId() !== active) {
+      this.activeOutlineMessageId.set(active);
+    }
+  }
+
   protected jumpToOutline(target: ThreadOutlineTarget): void {
+    if (target.kind === 'message') {
+      this.activeOutlineMessageId.set(target.messageId);
+    }
     const selector =
       target.kind === 'message'
         ? `[data-message-id="${target.messageId}"]`

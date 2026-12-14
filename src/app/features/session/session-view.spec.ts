@@ -4585,6 +4585,38 @@ describe('SessionView', () => {
     expect(message).toContain('needs your answer');
   });
 
+  it('hides routine local worker replies from the chat thread', async () => {
+    const fixture = mount(
+      serve([
+        Stream.make(
+          liveWith({}),
+          started(),
+          event({
+            _tag: 'Message',
+            id: MessageId.make('worker-reply-1'),
+            turnId,
+            role: 'user',
+            parts: [{ _tag: 'text', text: 'Step 1 is done and pushed.' }],
+            from: { sessionId: SessionId.make('worker-1'), title: 'Migration worker', hops: 1 },
+          }),
+          event({
+            _tag: 'Message',
+            id: MessageId.make('agent-summary-1'),
+            turnId,
+            role: 'agent',
+            parts: [{ _tag: 'text', text: 'The worker finished step 1.' }],
+          }),
+        ).pipe(Stream.concat(Stream.never)),
+      ]),
+    );
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root(fixture).textContent).toContain('The worker finished step 1.');
+    });
+    expect(root(fixture).querySelector('[data-testid="message-from"]')).toBeNull();
+    expect(root(fixture).textContent).not.toContain('Step 1 is done and pushed.');
+  });
+
   it('shows Provenance on a Message a person sent from another Device', async () => {
     const fixture = mount(
       serve([
