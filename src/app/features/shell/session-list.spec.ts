@@ -95,9 +95,9 @@ describe('SessionList', () => {
     );
 
     const rows = el.querySelectorAll<HTMLElement>('[data-testid="session-row"]');
-    el.querySelector<HTMLButtonElement>('[data-testid="sidebar-workers-toggle"]')?.click();
-    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="sidebar-workers-toggle"]')).toBeNull();
     const workerRow = el.querySelector<HTMLElement>('[data-testid="sidebar-worker-row"]')!;
+    expect(workerRow.querySelector('[data-testid="sidebar-worker-icon"]')).not.toBeNull();
 
     // Hovering working Session row shows full title + running <target> · <elapsed> and ticks locally.
     hoverIn(rows[2]!);

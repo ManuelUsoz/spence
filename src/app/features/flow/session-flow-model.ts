@@ -231,22 +231,36 @@ const workerStateToStatus = (state: WorkerInfo['state']): FlowPillStatus => {
   }
 };
 
+const formatShortDuration = (startMs: number, endMs: number | null): string | undefined => {
+  if (endMs === null) return undefined;
+  const sec = Math.max(0, Math.round((endMs - startMs) / 1000));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem > 0 ? `${min}m ${rem}s` : `${min}m`;
+};
+
 export const toTimelinePills = (
   turns: ReadonlyArray<SessionFlowTurn>,
   workers: ReadonlyArray<WorkerInfo> = [],
   forks: ReadonlyArray<ForkTarget> = [],
 ): ReadonlyArray<FlowTimelinePill> => {
-  const pills: Array<FlowTimelinePill> = turns.map((turn) => ({
-    id: turn.turnId,
-    label: turn.label,
-    status: turn.status,
-    startMs: turn.startedAt,
-    endMs: turn.endedAt,
-    lane: 0,
-    rewindable: true,
-    jumpable: true,
-    ...(turn.agentModelBadge === undefined ? {} : { badge: turn.agentModelBadge }),
-  }));
+  const pills: Array<FlowTimelinePill> = turns.map((turn) => {
+    const durationLabel = formatShortDuration(turn.startedAt, turn.endedAt);
+    return {
+      id: turn.turnId,
+      label: turn.label,
+      kind: 'turn',
+      status: turn.status,
+      startMs: turn.startedAt,
+      endMs: turn.endedAt,
+      lane: 0,
+      rewindable: true,
+      jumpable: true,
+      ...(durationLabel === undefined ? {} : { durationLabel }),
+      ...(turn.agentModelBadge === undefined ? {} : { badge: turn.agentModelBadge }),
+    };
+  });
 
   const turnById = new Map<TurnId, SessionFlowTurn>(turns.map((t) => [t.turnId, t]));
   const rootStartMs = turns[0]?.startedAt ?? 0;
@@ -272,14 +286,17 @@ export const toTimelinePills = (
       worker.state === 'running' || worker.state === 'requiresAction'
         ? null
         : (parentTurn?.endedAt ?? startMs);
+    const durationLabel = formatShortDuration(startMs, endMs);
     pills.push({
       id: `worker:${worker.sessionId}`,
       label: worker.title || 'Worker',
+      kind: 'worker',
       badge: 'Worker',
       status: workerStateToStatus(worker.state),
       startMs,
       endMs,
       lane: nextLaneFor(anchorKey),
+      ...(durationLabel === undefined ? {} : { durationLabel }),
     });
   }
 
@@ -290,6 +307,7 @@ export const toTimelinePills = (
     pills.push({
       id: `fork:${fork.forkSessionId}`,
       label: fork.forkTitle || 'Fork',
+      kind: 'fork',
       badge: 'Fork',
       status: 'neutral',
       startMs,

@@ -16,9 +16,12 @@ import type {
   MessagePart,
   Notice,
   Plan,
+  SessionContextPart,
+  SessionId,
   SessionStreamItem,
   Step,
   StepDelta,
+  StepId,
   StepKind,
   TranscriptItem,
   PermissionOption,
@@ -27,8 +30,6 @@ import type {
   PermissionState,
   PullRequestPart,
   QuotePart,
-  SessionContextPart,
-  StepId,
   TerminalContextPart,
   TurnContextUsage,
   TurnId,
@@ -36,6 +37,21 @@ import type {
   TurnUsage,
   WorkerInfo,
 } from '../../../shared/sessions/sessions.rpc';
+
+/**
+ * Routine local Worker/Agent replies back into a Session stay hidden from the chat thread,
+ * while prompts from a Session's own Parent, messages needing the user's answer,
+ * person-sent messages, and cross-device messages remain visible.
+ */
+export const isHiddenWorkerMessage = (
+  sender: MessageSender | undefined,
+  parentSessionId?: SessionId,
+): boolean =>
+  sender !== undefined &&
+  sender.device === undefined &&
+  sender.needsUser !== true &&
+  sender.by !== 'person' &&
+  (parentSessionId === undefined || sender.sessionId !== parentSessionId);
 
 /** What a Turn is doing right now, for the Ticker. */
 export type TurnActivity = 'starting' | 'thinking' | 'step' | 'writing';

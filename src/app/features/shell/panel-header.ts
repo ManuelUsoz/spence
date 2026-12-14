@@ -22,6 +22,8 @@ import type { SessionId } from '../../../shared/sessions/sessions.rpc';
 import type { PaneId, TabId, WorkspacePanel } from '../../../shared/tabs/tabs.rpc';
 import { BrowserPaneState } from '../../core/browser-pane';
 import { FlowPaneState } from '../../core/flow-pane';
+import { ViewModeState } from '../../core/view-mode';
+import { WorkersPaneState } from '../../core/workers-pane';
 import { Keymap } from '../../core/keymap';
 import { PanelRegistry, type PanelHeaderMeta } from '../../core/panel-registry';
 import { RemoteDevices } from '../../core/remote-devices';
@@ -241,6 +243,9 @@ const INTERACTIVE_DRAG_IGNORE = 'button, input, a, select, [role="combobox"], [r
             size="sm"
             data-testid="open-workers"
             class="text-muted-foreground gap-1.5 rounded-full font-normal"
+            [class.bg-accent]="workersOpen()"
+            [class.text-foreground]="workersOpen()"
+            [attr.aria-pressed]="workersOpen()"
             (click)="openWorkers(sid)"
           >
             <svg
@@ -271,38 +276,40 @@ const INTERACTIVE_DRAG_IGNORE = 'button, input, a, select, [role="combobox"], [r
               >
             }
           </button>
-          <button
-            hlmBtn
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="toggle-flow"
-            class="text-muted-foreground gap-1.5 rounded-full font-normal"
-            [class.bg-accent]="flowOpen()"
-            [class.text-foreground]="flowOpen()"
-            [attr.aria-pressed]="flowOpen()"
-            title="Toggle Flow"
-            i18n-title
-            (click)="toggleFlow(sid)"
-          >
-            <svg
-              class="size-3.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+          @if (viewMode.mode() !== 'flow') {
+            <button
+              hlmBtn
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="toggle-flow"
+              class="text-muted-foreground gap-1.5 rounded-full font-normal"
+              [class.bg-accent]="flowOpen()"
+              [class.text-foreground]="flowOpen()"
+              [attr.aria-pressed]="flowOpen()"
+              title="Toggle Flow"
+              i18n-title
+              (click)="toggleFlow(sid)"
             >
-              <rect x="3" y="5" width="6" height="5" rx="1" />
-              <rect x="15" y="5" width="6" height="5" rx="1" />
-              <rect x="15" y="14" width="6" height="5" rx="1" />
-              <path d="M9 7.5h6" />
-              <path d="M12 7.5v9h3" />
-            </svg>
-            <span [class]="compactWorkerLabel()" i18n>Flow</span>
-          </button>
+              <svg
+                class="size-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="6" height="5" rx="1" />
+                <rect x="15" y="5" width="6" height="5" rx="1" />
+                <rect x="15" y="14" width="6" height="5" rx="1" />
+                <path d="M9 7.5h6" />
+                <path d="M12 7.5v9h3" />
+              </svg>
+              <span [class]="compactWorkerLabel()" i18n>Flow</span>
+            </button>
+          }
           <button
             hlmBtn
             type="button"
@@ -474,6 +481,8 @@ export class PanelHeader {
   private readonly keymap = inject(Keymap);
   private readonly browser = inject(BrowserPaneState);
   private readonly flowPane = inject(FlowPaneState);
+  protected readonly viewMode = inject(ViewModeState);
+  private readonly workersPane = inject(WorkersPaneState);
   private readonly toolbar = inject(SessionToolbar);
   private readonly registry = inject(PanelRegistry);
   private readonly tabs = inject(Tabs);
@@ -554,6 +563,8 @@ export class PanelHeader {
     const spec = this.panel().spec;
     return spec._tag === 'Session' ? (spec.sessionId ?? null) : null;
   });
+
+  protected readonly workersOpen = computed(() => this.workersPane.isOpen(this.liveSessionId()));
 
   protected readonly activeWorkerCount = computed((): number => {
     const sid = this.liveSessionId();
@@ -657,7 +668,7 @@ export class PanelHeader {
   }
 
   protected openWorkers(sessionId: SessionId): void {
-    this.tabs.openWorkersPanel(sessionId, this.paneId() ?? undefined, this.projectId());
+    this.workersPane.toggle(sessionId);
   }
 
   protected toggleFlow(sessionId: SessionId): void {

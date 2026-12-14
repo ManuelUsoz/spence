@@ -1258,11 +1258,10 @@ describe('AppSidebar Archive, Delete, Multi-select & Context Menus', () => {
       expect(all(fixture, 'session-meta')).toHaveLength(0);
       expect(one(fixture, 'session-row').textContent).not.toContain('npm test');
       expect(all(fixture, 'sidebar-worker-status')).toHaveLength(0);
+      expect(all(fixture, 'sidebar-workers-toggle')).toHaveLength(0);
       expect(
-        one(fixture, 'sidebar-workers-toggle').querySelector('[data-testid="status-blocked"]'),
+        one(fixture, 'sidebar-worker-row').querySelector('[data-testid="sidebar-worker-icon"]'),
       ).not.toBeNull();
-      one(fixture, 'sidebar-workers-toggle').click();
-      fixture.detectChanges();
       expect(
         one(fixture, 'sidebar-worker-row').querySelector('[data-testid="status-blocked"]'),
       ).not.toBeNull();

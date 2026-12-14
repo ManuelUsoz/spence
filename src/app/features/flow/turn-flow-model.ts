@@ -1,4 +1,4 @@
-import type { FlowPillStatus, FlowTimelinePill } from '@ui/flow-timeline';
+import type { FlowPillKind, FlowPillStatus, FlowTimelinePill } from '@ui/flow-timeline';
 import type {
   ForkTarget,
   PermissionRequest,
@@ -56,6 +56,23 @@ export interface BuiltTurnFlow {
   readonly pills: ReadonlyArray<TurnFlowPillEntry>;
   readonly stepsById: ReadonlyMap<StepId, Step>;
 }
+
+const stepKindToPillKind = (kind: StepKind): FlowPillKind => {
+  switch (kind) {
+    case 'read':
+    case 'search':
+    case 'fetch':
+      return 'read';
+    case 'edit':
+    case 'delete':
+    case 'move':
+      return 'write';
+    case 'execute':
+      return 'exec';
+    case 'other':
+      return 'tool';
+  }
+};
 
 const stepStatusToPill = (status: StepStatus): FlowPillStatus => {
   switch (status) {
@@ -287,6 +304,7 @@ export const buildTurnFlowPills = (
       pill: {
         id: step.id,
         label: truncateLabel(step.title || step.kind),
+        kind: stepKindToPillKind(step.kind),
         status,
         startMs,
         endMs,
@@ -344,6 +362,7 @@ export const buildTurnFlowPills = (
             pill: {
               id: groupId,
               label: formatGroupLabel(run.map((r) => r.step)),
+              kind: 'read',
               badge: String(run.length),
               status: 'done',
               startMs,
@@ -365,6 +384,7 @@ export const buildTurnFlowPills = (
         pill: {
           id: `thought:${node.thought.id}`,
           label: truncateLabel(node.thought.text || 'Thought'),
+          kind: 'thought',
           badge: 'Thought',
           status: 'neutral',
           startMs: node.startMs,
@@ -378,6 +398,7 @@ export const buildTurnFlowPills = (
         pill: {
           id: `worker:${node.worker.sessionId}`,
           label: truncateLabel(node.worker.title || 'Worker'),
+          kind: 'worker',
           badge: 'Worker',
           status: workerStateToPill(node.worker.state),
           startMs: node.startMs,
@@ -390,6 +411,7 @@ export const buildTurnFlowPills = (
         pill: {
           id: `fork:${node.fork.forkSessionId}`,
           label: truncateLabel(node.fork.forkTitle || 'Fork'),
+          kind: 'fork',
           badge: 'Fork',
           status: 'neutral',
           startMs: node.startMs,

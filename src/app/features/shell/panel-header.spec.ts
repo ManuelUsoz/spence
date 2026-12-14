@@ -27,6 +27,7 @@ import { KEYMAP_PLATFORM } from '../../core/keymap';
 import { PANEL_DEFINITION, type PanelDefinition } from '../../core/panel-registry';
 import { SessionToolbar, type SessionToolbarAction } from '../../core/session-toolbar';
 import { Tabs } from '../../core/tabs';
+import { WorkersPaneState } from '../../core/workers-pane';
 import { PanelHeader } from './panel-header';
 import { SessionConfirmDialog } from './session-confirm-dialog';
 import { SessionsState } from './sessions-state';
@@ -564,12 +565,12 @@ describe('PanelHeader', () => {
       sourcePaneId: leaf.id,
     });
 
+    const workersPane = TestBed.inject(WorkersPaneState);
+    expect(workersPane.isOpen(s1)).toBe(false);
     one(h.fixture, 'open-workers').click();
-    expect(h.tabs.activeTabOverlay()).toEqual({
-      kind: 'Workers',
-      sessionId: s1,
-      sourcePaneId: leaf.id,
-    });
+    expect(workersPane.isOpen(s1)).toBe(true);
+    one(h.fixture, 'open-workers').click();
+    expect(workersPane.isOpen(s1)).toBe(false);
     h.tabs.closeTabOverlay(tab.id);
 
     // Clicking panel-close (when isSplit is true) closes the Panel cleanly without deleting/archiving the Session.

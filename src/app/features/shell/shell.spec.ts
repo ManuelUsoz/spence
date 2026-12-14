@@ -71,6 +71,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
 import { PANEL_DEFINITION, type PanelDefinition } from '../../core/panel-registry';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import { Tabs } from '../../core/tabs';
+import { WORKERS_PANE_VIEW } from '../../core/workers-pane';
 import { ChangesPage } from '../changes/changes-page';
 import { WorkersPanelHost } from '../session/workers-panel';
 import { SessionsState } from './sessions-state';
@@ -677,6 +678,7 @@ const mountShell = async (
       },
       { provide: PANEL_DEFINITION, multi: true, useFactory: createChangesPanelDef },
       { provide: PANEL_DEFINITION, multi: true, useValue: workersPanelDef },
+      { provide: WORKERS_PANE_VIEW, useValue: WorkersPanelHost },
       ...(options.extraPanels ?? []).map((def) => ({
         provide: PANEL_DEFINITION,
         multi: true,
@@ -1308,13 +1310,15 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(host.querySelector('[data-testid="tab-overlay-header"]')).toBeNull();
     expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(1);
 
-    // Open Workers -> Esc exits overlay; open again and click Worker row -> dismisses the overlay and shows the Worker in the parent Pane.
+    // Open Workers -> opens right-hand Workers sidebar; close button dismisses it; clicking Worker row opens the Worker in the parent Pane.
     host.querySelector<HTMLButtonElement>('[data-testid="open-workers"]')!.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
+      expect(host.querySelector('[data-testid="workers-pane-container"]')).not.toBeNull();
       expect(host.querySelector('[data-testid="workers-panel"]')).not.toBeNull();
     });
-    dispatchKey({ key: 'Escape', code: 'Escape' });
+    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(1);
+    host.querySelector<HTMLButtonElement>('[data-testid="workers-pane-close"]')!.click();
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="workers-panel"]')).toBeNull();
 

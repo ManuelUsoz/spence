@@ -1009,6 +1009,34 @@
         <source>Close Flow</source>
         <target state="translated">Cerrar Flujo</target>
       </trans-unit>
+      <trans-unit id="8503767092684163333" datatype="html">
+        <source>Turn</source>
+        <target state="translated">Turno</target>
+      </trans-unit>
+      <trans-unit id="888959872265670631" datatype="html">
+        <source>Worker</source>
+        <target state="translated">Trabajador</target>
+      </trans-unit>
+      <trans-unit id="4426738042466538780" datatype="html">
+        <source>Thinking</source>
+        <target>Pensando</target>
+      </trans-unit>
+      <trans-unit id="2327592562693301723" datatype="html">
+        <source>Read</source>
+        <target state="translated">Lectura</target>
+      </trans-unit>
+      <trans-unit id="2603482535677312633" datatype="html">
+        <source>Write</source>
+        <target state="translated">Escritura</target>
+      </trans-unit>
+      <trans-unit id="3796390051357100906" datatype="html">
+        <source>Exec</source>
+        <target state="translated">Ejecución</target>
+      </trans-unit>
+      <trans-unit id="9001216289639080925" datatype="html">
+        <source>Waiting</source>
+        <target>Esperando</target>
+      </trans-unit>
       <trans-unit id="3843289352179329824" datatype="html">
         <source>Remote device offline</source>
         <target>Dispositivo remoto sin conexión</target>
@@ -1056,10 +1084,6 @@
       <trans-unit id="889581076845216138" datatype="html">
         <source>Context</source>
         <target>Contexto</target>
-      </trans-unit>
-      <trans-unit id="8503767092684163333" datatype="html">
-        <source>Turn</source>
-        <target state="translated">Turno</target>
       </trans-unit>
       <trans-unit id="5574768840758186891" datatype="html">
         <source>Create Pull request</source>
@@ -3041,6 +3065,14 @@
         <source>Close find</source>
         <target state="translated">Cerrar búsqueda</target>
       </trans-unit>
+      <trans-unit id="2299187798995800780" datatype="html">
+        <source>Chat</source>
+        <target state="translated">Chat</target>
+      </trans-unit>
+      <trans-unit id="6348829756888577778" datatype="html">
+        <source>Close chat</source>
+        <target state="translated">Cerrar chat</target>
+      </trans-unit>
       <trans-unit id="6129596264983473321" datatype="html">
         <source> Opening the Session… </source>
         <target> Abriendo la Sesión… </target>
@@ -3184,6 +3216,26 @@
       <trans-unit id="9142944116202311057" datatype="html">
         <source>Dismiss context nudge</source>
         <target state="translated">Descartar aviso de contexto</target>
+      </trans-unit>
+      <trans-unit id="7638416242576866670" datatype="html">
+        <source>Responding…</source>
+        <target state="translated">Respondiendo…</target>
+      </trans-unit>
+      <trans-unit id="5955095529986595309" datatype="html">
+        <source>Latest response</source>
+        <target state="translated">Última respuesta</target>
+      </trans-unit>
+      <trans-unit id="7932189769717632315" datatype="html">
+        <source> Chat </source>
+        <target state="translated"> Chat </target>
+      </trans-unit>
+      <trans-unit id="8672464148296669549" datatype="html">
+        <source>Toggle response</source>
+        <target state="translated">Alternar respuesta</target>
+      </trans-unit>
+      <trans-unit id="6631196071533020937" datatype="html">
+        <source>Thinking…</source>
+        <target state="translated">Pensando…</target>
       </trans-unit>
       <trans-unit id="6986448361649169088" datatype="html">
         <source> This Session’s Worktree is missing. Start a new Session on another checkout to continue. </source>
@@ -3677,15 +3729,6 @@
         <source>Thread outline</source>
         <target>Esquema del hilo</target>
       </trans-unit>
-      <trans-unit id="8321786050007900441" datatype="html">
-        <source> Outline (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-                &gt;"/>) </source>
-        <target> Esquema (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ turnCount() }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>) </target>
-      </trans-unit>
-      <trans-unit id="3877446800244620374" datatype="html">
-        <source>Close outline</source>
-        <target>Cerrar esquema</target>
-      </trans-unit>
       <trans-unit id="8338076743575146792" datatype="html">
         <source>Rewind checkpoint</source>
         <target>Punto de rebobinado</target>
@@ -3721,10 +3764,6 @@
       <trans-unit id="6648576413097771860" datatype="html">
         <source>Starting</source>
         <target>Iniciando</target>
-      </trans-unit>
-      <trans-unit id="4426738042466538780" datatype="html">
-        <source>Thinking</source>
-        <target>Pensando</target>
       </trans-unit>
       <trans-unit id="5050354799603630449" datatype="html">
         <source>Writing</source>
@@ -3786,6 +3825,14 @@
         <source>Parent Session</source>
         <target>Sesión principal</target>
       </trans-unit>
+      <trans-unit id="8541331371198332282" datatype="html">
+        <source>Show recent</source>
+        <target state="translated">Mostrar recientes</target>
+      </trans-unit>
+      <trans-unit id="7225507278490438236" datatype="html">
+        <source>Show all <x id="INTERPOLATION" equiv-text="{{ worker.steps.length }}"/> steps</source>
+        <target state="translated">Mostrar los <x id="INTERPOLATION" equiv-text="{{ worker.steps.length }}"/> pasos</target>
+      </trans-unit>
       <trans-unit id="4806092552720252445" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> nested</source>
         <target><x id="INTERPOLATION" equiv-text="{{ worker.nestedWorkerCount }}"/> anidados</target>
@@ -3809,6 +3856,10 @@
       <trans-unit id="1142135261054477134" datatype="html">
         <source><x id="PH" equiv-text="worker.title"/>. Open Worker session</source>
         <target><x id="PH" equiv-text="worker.title"/>. Abrir sesión del Worker</target>
+      </trans-unit>
+      <trans-unit id="1236253183589750839" datatype="html">
+        <source>Close Workers</source>
+        <target state="translated">Cerrar Workers</target>
       </trans-unit>
       <trans-unit id="5053583666516683247" datatype="html">
         <source><x id="seconds" equiv-text="totalSeconds"/>s</source>
@@ -3894,20 +3945,10 @@
         <source>Open log</source>
         <target>Abrir registro</target>
       </trans-unit>
-      <trans-unit id="9001216289639080925" datatype="html">
-        <source>Waiting</source>
-        <target>Esperando</target>
-        <note priority="1" from="description">sidebar worker status</note>
-      </trans-unit>
       <trans-unit id="2616424795873364335" datatype="html">
         <source>Idle</source>
         <target>Inactivo</target>
         <note priority="1" from="description">sidebar worker status</note>
-      </trans-unit>
-      <trans-unit id="888959872265670631" datatype="html">
-        <source>Worker</source>
-        <target state="translated">Trabajador</target>
-        <note priority="1" from="description">sidebar workflow role</note>
       </trans-unit>
       <trans-unit id="635293613743380123" datatype="html">
         <source>Verifier</source>
@@ -4660,12 +4701,6 @@
         <source>Divide and conquer</source>
         <target state="translated">Dividir y conquistar</target>
       </trans-unit>
-      <trans-unit id="419919926645056698" datatype="html">
-        <source>Workers (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ row.workers.length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-              &gt;"/>)</source>
-        <target state="translated">Workers (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ row.workers.length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
-              &gt;"/>)</target>
-      </trans-unit>
       <trans-unit id="988139444254355992" datatype="html">
         <source> Open in split </source>
         <target> Abrir en panel dividido </target>
@@ -5110,6 +5145,14 @@
       <trans-unit id="3892161059518616136" datatype="html">
         <source>Dark</source>
         <target>Oscuro</target>
+      </trans-unit>
+      <trans-unit id="3696338105011917411" datatype="html">
+        <source>View mode</source>
+        <target state="translated">Modo de vista</target>
+      </trans-unit>
+      <trans-unit id="5310488328521468446" datatype="html">
+        <source>Chat shows the conversation thread; Flow puts the interactive timeline and flamegraph front and center.</source>
+        <target state="translated">Chat muestra el hilo de conversación; Flow pone la línea de tiempo interactiva y el flamegraph en primer plano.</target>
       </trans-unit>
       <trans-unit id="1535328697632508617" datatype="html">
         <source>Pairs the Titles, Interface and Code fonts. Preview before applying.</source>

@@ -2,6 +2,7 @@ export {
   FlowContextHairline,
   FlowTimeline,
   FlowTimelineSkeleton,
+  type FlowPillKind,
   type FlowPillStatus,
   type FlowTimelineDivider,
   type FlowTimelineFocusRequest,

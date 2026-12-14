@@ -8,6 +8,7 @@ import { Schema } from 'effect';
 import {
   ChatBackgroundMode,
   DEFAULT_SIDEBAR_GROUPING,
+  DEFAULT_VIEW_MODE,
   DEFAULT_WALLPAPER_ID,
   FontPreset,
   Language,
@@ -16,6 +17,7 @@ import {
   SendMode,
   SidebarGroupingMode,
   Theme,
+  ViewMode,
   type CustomWallpaper,
   type Settings,
 } from '../../../../shared/settings/settings.rpc';
@@ -28,6 +30,7 @@ import { SettingsStore } from './settings-store';
 const isLanguage = Schema.is(Language);
 const isSendMode = Schema.is(SendMode);
 const isTheme = Schema.is(Theme);
+const isViewMode = Schema.is(ViewMode);
 const isFontPreset = Schema.is(FontPreset);
 const isChatBackgroundMode = Schema.is(ChatBackgroundMode);
 const isOrderBy = Schema.is(ProjectOrder.fields.by);
@@ -88,6 +91,28 @@ const createWallpaperId = (): string =>
           </button>
           <button hlmToggleGroupItem value="light" data-testid="theme-light" i18n>Light</button>
           <button hlmToggleGroupItem value="dark" data-testid="theme-dark" i18n>Dark</button>
+        </div>
+      </app-settings-row>
+
+      <app-settings-row
+        label="View mode"
+        i18n-label
+        hint="Chat shows the conversation thread; Flow puts the interactive timeline and flamegraph front and center."
+        i18n-hint
+        labelId="settings-view-mode-label"
+      >
+        <div
+          hlmToggleGroup
+          variant="outline"
+          size="sm"
+          aria-labelledby="settings-view-mode-label"
+          data-testid="settings-view-mode"
+          [nullable]="false"
+          [value]="current.settings.viewMode ?? defaultViewMode"
+          (valueChange)="onViewMode($event)"
+        >
+          <button hlmToggleGroupItem value="chat" data-testid="view-mode-chat" i18n>Chat</button>
+          <button hlmToggleGroupItem value="flow" data-testid="view-mode-flow" i18n>Flow</button>
         </div>
       </app-settings-row>
 
@@ -475,6 +500,11 @@ export class SettingsGeneral {
 
   protected readonly defaultFontPreset = DEFAULT_FONT_PRESET;
   protected readonly defaultSidebarGrouping = DEFAULT_SIDEBAR_GROUPING;
+  protected readonly defaultViewMode = DEFAULT_VIEW_MODE;
+
+  protected onViewMode(value: unknown): void {
+    if (isViewMode(value)) void this.store.change({ viewMode: value });
+  }
 
   protected onSidebarGrouping(value: unknown): void {
     if (isSidebarGroupingMode(value)) void this.store.change({ sidebarGrouping: value });

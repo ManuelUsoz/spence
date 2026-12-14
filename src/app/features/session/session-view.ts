@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -69,6 +69,7 @@ import {
   type IssuePart,
   type MessagePart,
   type MessageId,
+  type MessageSender,
   type PermissionRequestId,
   type PullRequestPart,
   type QuotePart,
@@ -135,7 +136,8 @@ import {
   updateDiffComment,
 } from './diff-comments';
 import { MessageTrace } from './message-trace';
-import { FlowPaneState } from '../../core/flow-pane';
+import { FLOW_PANE_VIEW, FlowPaneState } from '../../core/flow-pane';
+import { ViewModeState } from '../../core/view-mode';
 import { ThreadAsideComponent } from './thread-aside';
 import {
   buildThreadOutline,
@@ -145,6 +147,7 @@ import {
 import {
   emptyThread,
   foldThreadBatch,
+  isHiddenWorkerMessage,
   runningWork,
   sessionDiffTurns,
   threadRows,
@@ -503,6 +506,7 @@ function greetingFor(hour: number): string {
 @Component({
   selector: 'app-session-view',
   imports: [
+    NgComponentOutlet,
     NgTemplateOutlet,
     ComposerStatus,
     HlmAlertDialogImports,
@@ -617,206 +621,398 @@ function greetingFor(hour: number): string {
         </button>
       </div>
     }
-    <app-thread-outline [entries]="outlineEntries()" (jump)="jumpToOutline($event)" />
-    <div
-      #threadScroller
-      class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
-      [class.flex-1]="!fresh()"
-      data-testid="thread-scroller"
-    >
-      @switch (following()) {
-        @case ('loading') {
-          <p class="text-muted-foreground pb-4 text-sm" data-testid="session-loading" i18n>
-            Opening the Session…
-          </p>
-        }
-        @case ('failed') {
-          <p class="text-destructive pb-4 text-sm" data-testid="session-unavailable" i18n>
-            Could not open this Session.
-          </p>
-        }
-      }
-
-      <div
-        class="flex flex-col gap-4 pb-4 transition-opacity"
-        data-testid="thread"
-        [class.opacity-60]="deviceAway() !== null"
-      >
-        @if (hiddenUpdateCount() > 0) {
-          <button
-            type="button"
-            hlmBtn
-            variant="ghost"
-            size="sm"
-            class="self-start"
-            (click)="showAllUpdates.set(true)"
-            data-testid="show-earlier-updates"
-            i18n
+    @if (flowModeActive()) {
+      <div class="flex min-h-0 flex-1 overflow-hidden pt-11" data-testid="flow-mode-stage">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+          @if (flowView; as view) {
+            <ng-container
+              *ngComponentOutlet="
+                view;
+                inputs: { sessionId: sessionId(), canSwitchToBrowser: false, embedded: true }
+              "
+            />
+          }
+        </div>
+        @if (flowChatOpen()) {
+          <aside
+            class="border-border/60 bg-background flex min-h-0 w-[380px] max-w-[45%] shrink-0 flex-col border-l transition-[opacity,transform] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none starting:translate-x-2 starting:opacity-0 motion-reduce:starting:translate-x-0"
+            data-testid="flow-side-chat"
           >
-            Show earlier Agent updates ({{ hiddenUpdateCount() }})
-          </button>
-        }
-        @for (row of rows(); track rowIndex($index, row)) {
-          @switch (row.type) {
-            @case ('message') {
-              @for (divider of dividersForMessage(row.message.id); track divider.beforeIndex) {
-                <div
-                  class="text-muted-foreground flex items-center gap-3 text-xs"
-                  data-testid="context-divider"
-                  [attr.data-divider-index]="divider.beforeIndex"
-                >
-                  <span class="bg-border h-px flex-1"></span>
-                  @switch (divider.reason) {
-                    @case ('cleared') {
-                      <span i18n>Context cleared</span>
-                    }
-                    @case ('lost') {
-                      <span i18n>Context lost</span>
-                    }
-                  }
-                  <span class="bg-border h-px flex-1"></span>
-                </div>
-              }
-
-              @if (row.message.from; as sender) {
-                <div
-                  class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
-                  [class.ring-2]="activeFindMessageId() === row.message.id"
-                  [class.ring-ring]="activeFindMessageId() === row.message.id"
-                  data-testid="message-from"
-                  [attr.data-message-id]="row.message.id"
-                  [attr.data-turn-id]="row.message.turnId"
-                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
-                >
-                  <app-message-trace
-                    [sender]="sender"
-                    (openSession)="openSession($event.sessionId, $event.title, $event.projectId)"
-                  />
-                  <div class="text-foreground">{{ row.message.text }}</div>
-                </div>
-              } @else if (row.message.role === 'user') {
-                <div
-                  class="group/msg bg-muted relative max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
-                  [class.ring-2]="activeFindMessageId() === row.message.id"
-                  [class.ring-ring]="activeFindMessageId() === row.message.id"
-                  data-testid="message-user"
-                  [attr.data-message-id]="row.message.id"
-                  [attr.data-turn-id]="row.message.turnId"
-                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
-                >
-                  @if (row.message.images.length > 0) {
-                    <app-message-images
-                      class="mb-2"
-                      [images]="row.message.images"
-                      data-testid="message-images"
+            <div
+              class="border-border/60 flex h-9 shrink-0 items-center justify-between border-b px-3"
+            >
+              <span class="text-xs font-medium" i18n>Chat</span>
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground size-6 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                data-testid="flow-side-chat-close"
+                aria-label="Close chat"
+                i18n-aria-label
+                (click)="flowChatOpen.set(false)"
+              >
+                ×
+              </button>
+            </div>
+            <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 text-[13.5px]">
+              @for (msg of visibleFlowChatMessages(); track msg.id) {
+                @if (msg.role === 'user') {
+                  <div
+                    class="bg-muted max-w-[88%] self-end rounded-[16px_16px_6px_16px] px-3 py-2 whitespace-pre-wrap"
+                  >
+                    {{ msg.text }}
+                  </div>
+                } @else {
+                  <div class="text-foreground max-w-full self-start">
+                    <app-markdown-view
+                      [text]="msg.text"
+                      [settled]="settled(msg)"
+                      [isAllowedLink]="isAllowedExternalUrl"
+                      (openLink)="onOpenLink($event)"
                     />
-                  }
-                  @if (row.message.pullRequests.length > 0) {
-                    <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-pr-pills">
-                      @for (part of row.message.pullRequests; track $index) {
-                        <button
-                          type="button"
-                          class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors"
-                          data-testid="message-pr-pill"
-                          [title]="prAttachmentTooltip(part)"
-                          (click)="openPrPart(part)"
-                        >
-                          <span class="truncate">{{ prAttachmentLabel(part) }}</span>
-                        </button>
+                  </div>
+                }
+              }
+            </div>
+          </aside>
+        }
+      </div>
+    } @else {
+      <app-thread-outline
+        [entries]="outlineEntries()"
+        [activeMessageId]="activeOutlineMessageId()"
+        (jump)="jumpToOutline($event)"
+      />
+      <div
+        #threadScroller
+        class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
+        [class.flex-1]="!fresh()"
+        data-testid="thread-scroller"
+      >
+        @switch (following()) {
+          @case ('loading') {
+            <p class="text-muted-foreground pb-4 text-sm" data-testid="session-loading" i18n>
+              Opening the Session…
+            </p>
+          }
+          @case ('failed') {
+            <p class="text-destructive pb-4 text-sm" data-testid="session-unavailable" i18n>
+              Could not open this Session.
+            </p>
+          }
+        }
+
+        <div
+          class="flex flex-col gap-4 pb-4 transition-opacity"
+          data-testid="thread"
+          [class.opacity-60]="deviceAway() !== null"
+        >
+          @if (hiddenUpdateCount() > 0) {
+            <button
+              type="button"
+              hlmBtn
+              variant="ghost"
+              size="sm"
+              class="self-start"
+              (click)="showAllUpdates.set(true)"
+              data-testid="show-earlier-updates"
+              i18n
+            >
+              Show earlier Agent updates ({{ hiddenUpdateCount() }})
+            </button>
+          }
+          @for (row of rows(); track rowIndex($index, row)) {
+            @switch (row.type) {
+              @case ('message') {
+                @for (divider of dividersForMessage(row.message.id); track divider.beforeIndex) {
+                  <div
+                    class="text-muted-foreground flex items-center gap-3 text-xs"
+                    data-testid="context-divider"
+                    [attr.data-divider-index]="divider.beforeIndex"
+                  >
+                    <span class="bg-border h-px flex-1"></span>
+                    @switch (divider.reason) {
+                      @case ('cleared') {
+                        <span i18n>Context cleared</span>
                       }
-                    </div>
-                  }
-                  @if (row.message.issues.length > 0) {
-                    <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-issue-pills">
-                      @for (part of row.message.issues; track $index) {
-                        <button
-                          type="button"
-                          class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
-                          data-testid="message-issue-pill"
-                          [title]="part.state"
-                          (click)="openIssuePart(part)"
-                        >
-                          <span class="truncate">{{ issuePartLabel(part) }}</span>
-                        </button>
+                      @case ('lost') {
+                        <span i18n>Context lost</span>
                       }
-                    </div>
-                  }
-                  @if (
-                    row.message.sessionContexts.length > 0 ||
-                    row.message.gitContexts.length > 0 ||
-                    row.message.terminalContexts.length > 0
-                  ) {
-                    <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-context-pills">
-                      @for (part of row.message.sessionContexts; track $index) {
-                        <span
-                          class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
-                          data-testid="message-session-context-pill"
-                          [title]="sessionContextPartTooltip(part)"
-                        >
-                          <span class="text-muted-foreground shrink-0" i18n>Session</span>
-                          <span class="min-w-0 truncate">{{ sessionContextPartLabel(part) }}</span>
-                        </span>
-                      }
-                      @for (part of row.message.gitContexts; track $index) {
-                        <span
-                          class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
-                          data-testid="message-git-context-pill"
-                          [title]="part.summary"
-                        >
-                          <span class="text-muted-foreground shrink-0 font-mono text-xs">Git</span>
-                          <span class="min-w-0 truncate">{{ gitContextPartLabel(part) }}</span>
-                        </span>
-                      }
-                      @for (part of row.message.terminalContexts; track $index) {
-                        <span
-                          class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
-                          data-testid="message-terminal-context-pill"
-                          [title]="part.cwd"
-                        >
-                          <span class="min-w-0 truncate">{{ terminalContextPartLabel(part) }}</span>
-                        </span>
-                      }
-                    </div>
-                  }
-                  @if (row.message.quotes.length > 0) {
-                    <div class="mb-2 flex flex-col gap-1.5" data-testid="message-quotes">
-                      @for (quote of row.message.quotes; track $index) {
-                        <blockquote
-                          class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2.5 py-1 text-xs break-words whitespace-pre-wrap"
-                          data-testid="message-quote"
-                        >
-                          {{ quote.text }}
-                        </blockquote>
-                      }
-                    </div>
-                  }
-                  @if (isLongMessage(row.message) && !isLongMessageExpanded(row.message.id)) {
-                    <span class="line-clamp-6">{{ row.message.text }}</span>
-                  } @else {
-                    {{ row.message.text }}
-                  }
-                  @if (isLongMessage(row.message)) {
-                    <button
-                      type="button"
-                      class="text-muted-foreground hover:text-foreground mt-1 block text-xs underline"
-                      data-testid="toggle-long-message"
-                      (click)="toggleLongMessage(row.message.id)"
-                    >
-                      @if (isLongMessageExpanded(row.message.id)) {
-                        <ng-container i18n>Show less</ng-container>
-                      } @else {
-                        <ng-container i18n>Show full message</ng-container>
-                      }
-                    </button>
-                  }
-                  @if (row.message.text.trim() !== '' || canRewindTurn(row.message)) {
+                    }
+                    <span class="bg-border h-px flex-1"></span>
+                  </div>
+                }
+
+                @if (row.message.from; as sender) {
+                  @if (!isHiddenWorkerMessage(sender)) {
                     <div
-                      class="absolute -bottom-2.5 left-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                      class="text-muted-foreground max-w-[82%] self-end text-[13.5px] whitespace-pre-wrap"
+                      [class.ring-2]="activeFindMessageId() === row.message.id"
+                      [class.ring-ring]="activeFindMessageId() === row.message.id"
+                      data-testid="message-from"
+                      [attr.data-message-id]="row.message.id"
+                      [attr.data-turn-id]="row.message.turnId"
+                      [attr.data-find-active]="
+                        activeFindMessageId() === row.message.id ? 'true' : null
+                      "
                     >
-                      @if (row.message.text.trim() !== '') {
+                      <app-message-trace
+                        [sender]="sender"
+                        (openSession)="
+                          openSession($event.sessionId, $event.title, $event.projectId)
+                        "
+                      />
+                      <div class="text-foreground">{{ row.message.text }}</div>
+                    </div>
+                  }
+                } @else if (row.message.role === 'user') {
+                  <div
+                    class="group/msg bg-muted relative max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                    [class.ring-2]="activeFindMessageId() === row.message.id"
+                    [class.ring-ring]="activeFindMessageId() === row.message.id"
+                    data-testid="message-user"
+                    [attr.data-message-id]="row.message.id"
+                    [attr.data-turn-id]="row.message.turnId"
+                    [attr.data-find-active]="
+                      activeFindMessageId() === row.message.id ? 'true' : null
+                    "
+                  >
+                    @if (row.message.images.length > 0) {
+                      <app-message-images
+                        class="mb-2"
+                        [images]="row.message.images"
+                        data-testid="message-images"
+                      />
+                    }
+                    @if (row.message.pullRequests.length > 0) {
+                      <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-pr-pills">
+                        @for (part of row.message.pullRequests; track $index) {
+                          <button
+                            type="button"
+                            class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors"
+                            data-testid="message-pr-pill"
+                            [title]="prAttachmentTooltip(part)"
+                            (click)="openPrPart(part)"
+                          >
+                            <span class="truncate">{{ prAttachmentLabel(part) }}</span>
+                          </button>
+                        }
+                      </div>
+                    }
+                    @if (row.message.issues.length > 0) {
+                      <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-issue-pills">
+                        @for (part of row.message.issues; track $index) {
+                          <button
+                            type="button"
+                            class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs"
+                            data-testid="message-issue-pill"
+                            [title]="part.state"
+                            (click)="openIssuePart(part)"
+                          >
+                            <span class="truncate">{{ issuePartLabel(part) }}</span>
+                          </button>
+                        }
+                      </div>
+                    }
+                    @if (
+                      row.message.sessionContexts.length > 0 ||
+                      row.message.gitContexts.length > 0 ||
+                      row.message.terminalContexts.length > 0
+                    ) {
+                      <div class="mb-2 flex flex-wrap gap-1.5" data-testid="message-context-pills">
+                        @for (part of row.message.sessionContexts; track $index) {
+                          <span
+                            class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
+                            data-testid="message-session-context-pill"
+                            [title]="sessionContextPartTooltip(part)"
+                          >
+                            <span class="text-muted-foreground shrink-0" i18n>Session</span>
+                            <span class="min-w-0 truncate">{{
+                              sessionContextPartLabel(part)
+                            }}</span>
+                          </span>
+                        }
+                        @for (part of row.message.gitContexts; track $index) {
+                          <span
+                            class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
+                            data-testid="message-git-context-pill"
+                            [title]="part.summary"
+                          >
+                            <span class="text-muted-foreground shrink-0 font-mono text-xs"
+                              >Git</span
+                            >
+                            <span class="min-w-0 truncate">{{ gitContextPartLabel(part) }}</span>
+                          </span>
+                        }
+                        @for (part of row.message.terminalContexts; track $index) {
+                          <span
+                            class="bg-background/80 border-border/70 text-foreground inline-flex max-w-[16rem] min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs"
+                            data-testid="message-terminal-context-pill"
+                            [title]="part.cwd"
+                          >
+                            <span class="min-w-0 truncate">{{
+                              terminalContextPartLabel(part)
+                            }}</span>
+                          </span>
+                        }
+                      </div>
+                    }
+                    @if (row.message.quotes.length > 0) {
+                      <div class="mb-2 flex flex-col gap-1.5" data-testid="message-quotes">
+                        @for (quote of row.message.quotes; track $index) {
+                          <blockquote
+                            class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2.5 py-1 text-xs break-words whitespace-pre-wrap"
+                            data-testid="message-quote"
+                          >
+                            {{ quote.text }}
+                          </blockquote>
+                        }
+                      </div>
+                    }
+                    @if (isLongMessage(row.message) && !isLongMessageExpanded(row.message.id)) {
+                      <span class="line-clamp-6">{{ row.message.text }}</span>
+                    } @else {
+                      {{ row.message.text }}
+                    }
+                    @if (isLongMessage(row.message)) {
+                      <button
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground mt-1 block text-xs underline"
+                        data-testid="toggle-long-message"
+                        (click)="toggleLongMessage(row.message.id)"
+                      >
+                        @if (isLongMessageExpanded(row.message.id)) {
+                          <ng-container i18n>Show less</ng-container>
+                        } @else {
+                          <ng-container i18n>Show full message</ng-container>
+                        }
+                      </button>
+                    }
+                    @if (row.message.text.trim() !== '' || canRewindTurn(row.message)) {
+                      <div
+                        class="absolute -bottom-2.5 left-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                      >
+                        @if (row.message.text.trim() !== '') {
+                          <button
+                            type="button"
+                            class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                            data-testid="copy-message"
+                            [attr.aria-label]="
+                              copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                            "
+                            [title]="
+                              copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
+                            "
+                            (click)="copyMessage(row.message)"
+                          >
+                            @if (copiedMessageId() === row.message.id) {
+                              <svg
+                                aria-hidden="true"
+                                class="size-3"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <path d="M20 6 9 17l-5-5" />
+                              </svg>
+                            } @else {
+                              <svg
+                                aria-hidden="true"
+                                class="size-3"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                              </svg>
+                            }
+                          </button>
+                        }
+                        @if (canRewindTurn(row.message)) {
+                          <button
+                            type="button"
+                            class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                            data-testid="rewind-turn"
+                            [attr.aria-label]="editAndRewindLabel"
+                            [title]="editAndRewindLabel"
+                            [disabled]="rewindBusy()"
+                            (click)="startRewind(row.message.turnId)"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              class="size-3"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M3 7v6h6" />
+                              <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                            </svg>
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div
+                    class="group/msg relative text-sm leading-relaxed"
+                    [class.rounded-md]="activeFindMessageId() === row.message.id"
+                    [class.ring-2]="activeFindMessageId() === row.message.id"
+                    [class.ring-ring]="activeFindMessageId() === row.message.id"
+                    data-testid="message-agent"
+                    [attr.data-message-id]="row.message.id"
+                    [attr.data-turn-id]="row.message.turnId"
+                    [attr.data-find-active]="
+                      activeFindMessageId() === row.message.id ? 'true' : null
+                    "
+                  >
+                    @if (row.message.images.length > 0) {
+                      <app-message-images
+                        class="mb-2"
+                        [images]="row.message.images"
+                        data-testid="message-images"
+                      />
+                    }
+                    <ng-template #prLinkChip let-url let-label="label">
+                      <app-pr-link-chip
+                        [url]="url"
+                        [label]="label"
+                        [projectId]="projectId()"
+                        [settled]="settled(row.message)"
+                        (openExternal)="onOpenLink($event)"
+                      />
+                    </ng-template>
+                    <app-markdown-view
+                      [text]="row.message.text"
+                      [settled]="settled(row.message)"
+                      [isAllowedLink]="isAllowedExternalUrl"
+                      [matchLink]="isPrLinkUrl"
+                      [linkTemplate]="prLinkChip"
+                      (openLink)="onOpenLink($event)"
+                    />
+                    @if (row.message.text.trim() !== '') {
+                      <div
+                        class="absolute -top-3 right-0 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
+                        data-testid="copy-overlay"
+                      >
                         <button
                           type="button"
-                          class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
+                          hlmBtn
+                          variant="ghost"
+                          size="icon"
+                          class="text-muted-foreground size-6"
                           data-testid="copy-message"
                           [attr.aria-label]="
                             copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
@@ -829,7 +1025,7 @@ function greetingFor(hour: number): string {
                           @if (copiedMessageId() === row.message.id) {
                             <svg
                               aria-hidden="true"
-                              class="size-3"
+                              class="size-3.5"
                               viewBox="0 0 24 24"
                               fill="none"
                               stroke="currentColor"
@@ -842,7 +1038,7 @@ function greetingFor(hour: number): string {
                           } @else {
                             <svg
                               aria-hidden="true"
-                              class="size-3"
+                              class="size-3.5"
                               viewBox="0 0 24 24"
                               fill="none"
                               stroke="currentColor"
@@ -855,410 +1051,300 @@ function greetingFor(hour: number): string {
                             </svg>
                           }
                         </button>
-                      }
-                      @if (canRewindTurn(row.message)) {
-                        <button
-                          type="button"
-                          class="text-muted-foreground hover:text-foreground bg-background/80 border-border/60 inline-flex size-6 items-center justify-center rounded-full border shadow-xs"
-                          data-testid="rewind-turn"
-                          [attr.aria-label]="editAndRewindLabel"
-                          [title]="editAndRewindLabel"
-                          [disabled]="rewindBusy()"
-                          (click)="startRewind(row.message.turnId)"
-                        >
-                          <svg
-                            aria-hidden="true"
-                            class="size-3"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <path d="M3 7v6h6" />
-                            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
-                          </svg>
-                        </button>
-                      }
-                    </div>
-                  }
-                </div>
-              } @else {
-                <div
-                  class="group/msg relative text-sm leading-relaxed"
-                  [class.rounded-md]="activeFindMessageId() === row.message.id"
-                  [class.ring-2]="activeFindMessageId() === row.message.id"
-                  [class.ring-ring]="activeFindMessageId() === row.message.id"
-                  data-testid="message-agent"
-                  [attr.data-message-id]="row.message.id"
-                  [attr.data-turn-id]="row.message.turnId"
-                  [attr.data-find-active]="activeFindMessageId() === row.message.id ? 'true' : null"
-                >
-                  @if (row.message.images.length > 0) {
-                    <app-message-images
-                      class="mb-2"
-                      [images]="row.message.images"
-                      data-testid="message-images"
-                    />
-                  }
-                  <ng-template #prLinkChip let-url let-label="label">
-                    <app-pr-link-chip
-                      [url]="url"
-                      [label]="label"
-                      [projectId]="projectId()"
-                      [settled]="settled(row.message)"
-                      (openExternal)="onOpenLink($event)"
-                    />
-                  </ng-template>
-                  <app-markdown-view
-                    [text]="row.message.text"
-                    [settled]="settled(row.message)"
-                    [isAllowedLink]="isAllowedExternalUrl"
-                    [matchLink]="isPrLinkUrl"
-                    [linkTemplate]="prLinkChip"
-                    (openLink)="onOpenLink($event)"
-                  />
-                  @if (row.message.text.trim() !== '') {
-                    <div
-                      class="absolute -top-3 right-0 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100"
-                      data-testid="copy-overlay"
-                    >
-                      <button
-                        type="button"
-                        hlmBtn
-                        variant="ghost"
-                        size="icon"
-                        class="text-muted-foreground size-6"
-                        data-testid="copy-message"
-                        [attr.aria-label]="
-                          copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
-                        "
-                        [title]="
-                          copiedMessageId() === row.message.id ? copiedLabel : copyMessageLabel
-                        "
-                        (click)="copyMessage(row.message)"
-                      >
-                        @if (copiedMessageId() === row.message.id) {
-                          <svg
-                            aria-hidden="true"
-                            class="size-3.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2.2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <path d="M20 6 9 17l-5-5" />
-                          </svg>
-                        } @else {
-                          <svg
-                            aria-hidden="true"
-                            class="size-3.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                          </svg>
-                        }
-                      </button>
-                    </div>
-                  }
-                </div>
+                      </div>
+                    }
+                  </div>
+                }
               }
-            }
-            @case ('ticker') {
-              @if (!pendingPermission() && workForTurn(row.turnId); as work) {
-                <app-ticker
-                  [work]="work"
-                  [now]="now()"
-                  [turnId]="row.turnId"
-                  [steeringSupported]="live()?.steeringSupported === true"
-                  [stopAgentReady]="stopAgentReady()"
-                  [hasPendingPermission]="pendingPermission() !== null"
-                  [liveDiffOpen]="liveDiffOpen()"
-                  [attr.data-turn-id]="row.turnId"
-                  (openFlow)="openTurnInFlow(row.turnId, true)"
-                  (steer)="focusComposerForSteer()"
-                  (cancel)="stop()"
-                  (stopAgent)="onStopAgentClick()"
-                  (toggleLiveDiff)="toggleLiveDiff(row.turnId)"
+              @case ('ticker') {
+                @if (!pendingPermission() && workForTurn(row.turnId); as work) {
+                  <app-ticker
+                    [work]="work"
+                    [now]="now()"
+                    [turnId]="row.turnId"
+                    [steeringSupported]="live()?.steeringSupported === true"
+                    [stopAgentReady]="stopAgentReady()"
+                    [hasPendingPermission]="pendingPermission() !== null"
+                    [liveDiffOpen]="liveDiffOpen()"
+                    [attr.data-turn-id]="row.turnId"
+                    (openFlow)="openTurnInFlow(row.turnId, true)"
+                    (steer)="focusComposerForSteer()"
+                    (cancel)="stop()"
+                    (stopAgent)="onStopAgentClick()"
+                    (toggleLiveDiff)="toggleLiveDiff(row.turnId)"
+                  />
+                }
+              }
+              @case ('aside') {
+                <app-thread-aside
+                  [item]="row.aside"
+                  (openRecipient)="openSession($event.sessionId, $event.title, $event.projectId)"
+                  [forkLineage]="forkLineage()"
+                  (openSource)="onOpenForkSource($event)"
                 />
               }
-            }
-            @case ('aside') {
-              <app-thread-aside
-                [item]="row.aside"
-                (openRecipient)="openSession($event.sessionId, $event.title, $event.projectId)"
-                [forkLineage]="forkLineage()"
-                (openSource)="onOpenForkSource($event)"
-              />
-            }
-            @case ('outcome') {
-              @switch (row.outcome._tag) {
-                @case ('cancelled') {
-                  <p
-                    class="text-muted-foreground text-sm"
-                    data-testid="outcome"
-                    [attr.data-turn-id]="row.turnId"
-                  >
-                    <span i18n>Stopped.</span>
-                  </p>
+              @case ('outcome') {
+                @switch (row.outcome._tag) {
+                  @case ('cancelled') {
+                    <p
+                      class="text-muted-foreground text-sm"
+                      data-testid="outcome"
+                      [attr.data-turn-id]="row.turnId"
+                    >
+                      <span i18n>Stopped.</span>
+                    </p>
+                  }
+                  @case ('refused') {
+                    <p
+                      class="text-muted-foreground text-sm"
+                      data-testid="outcome"
+                      [attr.data-turn-id]="row.turnId"
+                      i18n
+                    >
+                      The Agent declined.
+                    </p>
+                  }
+                  @case ('cutShort') {
+                    <p
+                      class="text-muted-foreground text-sm"
+                      data-testid="outcome"
+                      [attr.data-turn-id]="row.turnId"
+                      i18n
+                    >
+                      The Agent hit a limit and stopped.
+                    </p>
+                  }
+                  @case ('failed') {
+                    <div
+                      class="text-destructive bg-destructive/10 text-sm whitespace-pre-wrap rounded-md px-3 py-2"
+                      data-testid="outcome"
+                      [attr.data-turn-id]="row.turnId"
+                    >
+                      @if (row.outcome.reason === 'agentStopped') {
+                        <span i18n>{{ agentName() }} stopped unexpectedly</span>
+                        <details>
+                          <summary i18n>Details</summary>
+                          <pre class="font-mono text-xs">{{ row.outcome.detail }}</pre>
+                          <button
+                            hlmBtn
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            (click)="onOpenAgentLog()"
+                            i18n
+                          >
+                            Open log
+                          </button>
+                        </details>
+                      } @else if (row.outcome.reason === 'interrupted') {
+                        @if (row.outcome.detail === stopAgentInterruptedDetail) {
+                          <span i18n>{{ agentName() }} was stopped.</span>
+                        } @else {
+                          @if (row.outcome.detail === workflowInterruptedDetail) {
+                            <span i18n>Workflow interrupted</span>
+                          } @else {
+                            <span i18n>Spence closed while the Turn was running</span>
+                          }
+                        }
+                      } @else {
+                        {{ row.outcome.detail }}
+                      }
+                    </div>
+                  }
                 }
-                @case ('refused') {
-                  <p
-                    class="text-muted-foreground text-sm"
-                    data-testid="outcome"
-                    [attr.data-turn-id]="row.turnId"
-                    i18n
-                  >
-                    The Agent declined.
-                  </p>
-                }
-                @case ('cutShort') {
-                  <p
-                    class="text-muted-foreground text-sm"
-                    data-testid="outcome"
-                    [attr.data-turn-id]="row.turnId"
-                    i18n
-                  >
-                    The Agent hit a limit and stopped.
-                  </p>
-                }
-                @case ('failed') {
-                  <div
-                    class="text-destructive bg-destructive/10 text-sm whitespace-pre-wrap rounded-md px-3 py-2"
-                    data-testid="outcome"
-                    [attr.data-turn-id]="row.turnId"
-                  >
-                    @if (row.outcome.reason === 'agentStopped') {
-                      <span i18n>{{ agentName() }} stopped unexpectedly</span>
-                      <details>
-                        <summary i18n>Details</summary>
-                        <pre class="font-mono text-xs">{{ row.outcome.detail }}</pre>
+                @if (lastTurnRecovery(); as recovery) {
+                  @if (recovery.turnId === row.turnId) {
+                    <div
+                      class="mt-1.5 flex flex-wrap items-center gap-2"
+                      data-testid="last-turn-recovery"
+                    >
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="retry-last-turn"
+                        [disabled]="!canRetryLastTurn()"
+                        (click)="retryLastTurn()"
+                        i18n
+                      >
+                        Retry last Turn
+                      </button>
+                      @if (recovery.canEditAndResend) {
                         <button
                           hlmBtn
                           type="button"
                           variant="ghost"
                           size="sm"
-                          (click)="onOpenAgentLog()"
+                          data-testid="edit-resend-last-turn"
+                          [disabled]="sending()"
+                          (click)="editAndResendLastTurn()"
                           i18n
                         >
-                          Open log
+                          Edit &amp; resend
                         </button>
-                      </details>
-                    } @else if (row.outcome.reason === 'interrupted') {
-                      @if (row.outcome.detail === stopAgentInterruptedDetail) {
-                        <span i18n>{{ agentName() }} was stopped.</span>
-                      } @else {
-                        @if (row.outcome.detail === workflowInterruptedDetail) {
-                          <span i18n>Workflow interrupted</span>
-                        } @else {
-                          <span i18n>Spence closed while the Turn was running</span>
-                        }
                       }
-                    } @else {
-                      {{ row.outcome.detail }}
-                    }
-                  </div>
+                    </div>
+                  }
                 }
               }
-              @if (lastTurnRecovery(); as recovery) {
-                @if (recovery.turnId === row.turnId) {
-                  <div
-                    class="mt-1.5 flex flex-wrap items-center gap-2"
-                    data-testid="last-turn-recovery"
+              @case ('verifyAgain') {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="w-fit"
+                  data-testid="verify-again"
+                  [disabled]="!canVerifyAgain()"
+                  (click)="verifyAgain(row.originalTurnId)"
+                  i18n
+                >
+                  Verify again
+                </button>
+              }
+              @case ('receipt') {
+                @if (workForTurn(row.turnId); as work) {
+                  <app-receipt
+                    [work]="work"
+                    [permissions]="thread().permissions"
+                    [turnId]="row.turnId"
+                    [comments]="attachedDiffComments()"
+                    [attr.data-turn-id]="row.turnId"
+                    (openFlow)="openTurnInFlow(row.turnId, false)"
+                    (openDiff)="openDiffForTurn(row.turnId)"
+                    (addComment)="onAddDiffComment($event)"
+                    (editComment)="onEditDiffComment($event)"
+                    (removeComment)="onRemoveDiffComment($event)"
                   >
-                    <button
-                      hlmBtn
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-testid="retry-last-turn"
-                      [disabled]="!canRetryLastTurn()"
-                      (click)="retryLastTurn()"
-                      i18n
-                    >
-                      Retry last Turn
-                    </button>
-                    @if (recovery.canEditAndResend) {
-                      <button
-                        hlmBtn
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        data-testid="edit-resend-last-turn"
-                        [disabled]="sending()"
-                        (click)="editAndResendLastTurn()"
-                        i18n
-                      >
-                        Edit &amp; resend
-                      </button>
+                    @if (workersForTurn(row.turnId); as turnWorkers) {
+                      @if (turnWorkers.length > 0) {
+                        <ng-container
+                          *ngTemplateOutlet="workersLine; context: { workers: turnWorkers }"
+                        />
+                      }
                     }
-                  </div>
+                  </app-receipt>
                 }
+              }
+              @case ('workers') {
+                @if (!workForTurn(row.turnId)?.endedAt) {
+                  <ng-container
+                    *ngTemplateOutlet="workersLine; context: { workers: row.workers }"
+                  />
+                }
+              }
+              @case ('fork') {
+                <div class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    class="hover:text-foreground min-w-0 text-left [overflow-wrap:anywhere] hover:underline"
+                    data-testid="fork-target-link"
+                    [attr.data-fork-id]="row.fork.forkSessionId"
+                    (click)="onOpenForkTarget(row.fork)"
+                    i18n
+                  >
+                    @if (
+                      row.fork.forkProjectName !== undefined &&
+                      row.fork.forkProjectId !== undefined &&
+                      row.fork.forkProjectId !== projectId()
+                    ) {
+                      Handed off to {{ row.fork.forkTitle }} · {{ row.fork.forkProjectName }}
+                    } @else {
+                      Forked to {{ row.fork.forkTitle }}
+                    }
+                  </button>
+                </div>
               }
             }
-            @case ('verifyAgain') {
+          }
+          @if (canFork()) {
+            <div
+              class="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100"
+              [class.opacity-100]="forking()"
+              role="toolbar"
+              aria-label="Turn actions"
+              i18n-aria-label
+              data-testid="turn-actions"
+            >
               <button
                 hlmBtn
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                class="w-fit"
-                data-testid="verify-again"
-                [disabled]="!canVerifyAgain()"
-                (click)="verifyAgain(row.originalTurnId)"
-                i18n
+                class="text-muted-foreground h-7 gap-1.5 px-2 text-xs"
+                data-testid="turn-fork"
+                [disabled]="forking()"
+                (click)="forkSession()"
               >
-                Verify again
+                <svg
+                  class="size-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="18" r="3" />
+                  <circle cx="6" cy="6" r="3" />
+                  <circle cx="18" cy="6" r="3" />
+                  <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3" />
+                </svg>
+                @if (forking()) {
+                  <span i18n>Forking…</span>
+                } @else {
+                  <span i18n>Fork</span>
+                }
               </button>
-            }
-            @case ('receipt') {
-              @if (workForTurn(row.turnId); as work) {
-                <app-receipt
-                  [work]="work"
-                  [permissions]="thread().permissions"
-                  [turnId]="row.turnId"
-                  [comments]="attachedDiffComments()"
-                  [attr.data-turn-id]="row.turnId"
-                  (openFlow)="openTurnInFlow(row.turnId, false)"
-                  (openDiff)="openDiffForTurn(row.turnId)"
-                  (addComment)="onAddDiffComment($event)"
-                  (editComment)="onEditDiffComment($event)"
-                  (removeComment)="onRemoveDiffComment($event)"
-                >
-                  @if (workersForTurn(row.turnId); as turnWorkers) {
-                    @if (turnWorkers.length > 0) {
-                      <ng-container
-                        *ngTemplateOutlet="workersLine; context: { workers: turnWorkers }"
-                      />
-                    }
-                  }
-                </app-receipt>
-              }
-            }
-            @case ('workers') {
-              @if (!workForTurn(row.turnId)?.endedAt) {
-                <ng-container *ngTemplateOutlet="workersLine; context: { workers: row.workers }" />
-              }
-            }
-            @case ('fork') {
-              <div class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  class="hover:text-foreground min-w-0 text-left [overflow-wrap:anywhere] hover:underline"
-                  data-testid="fork-target-link"
-                  [attr.data-fork-id]="row.fork.forkSessionId"
-                  (click)="onOpenForkTarget(row.fork)"
-                  i18n
-                >
-                  @if (
-                    row.fork.forkProjectName !== undefined &&
-                    row.fork.forkProjectId !== undefined &&
-                    row.fork.forkProjectId !== projectId()
-                  ) {
-                    Handed off to {{ row.fork.forkTitle }} · {{ row.fork.forkProjectName }}
-                  } @else {
-                    Forked to {{ row.fork.forkTitle }}
-                  }
-                </button>
-              </div>
-            }
+            </div>
           }
-        }
-        @if (canFork()) {
-          <div
-            class="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100"
-            [class.opacity-100]="forking()"
-            role="toolbar"
-            aria-label="Turn actions"
-            i18n-aria-label
-            data-testid="turn-actions"
-          >
-            <button
-              hlmBtn
-              type="button"
-              variant="ghost"
-              size="sm"
-              class="text-muted-foreground h-7 gap-1.5 px-2 text-xs"
-              data-testid="turn-fork"
-              [disabled]="forking()"
-              (click)="forkSession()"
+          @for (divider of trailingDividers(); track divider.beforeIndex) {
+            <div
+              class="text-muted-foreground flex items-center gap-3 text-xs"
+              data-testid="context-divider"
             >
-              <svg
-                class="size-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="18" r="3" />
-                <circle cx="6" cy="6" r="3" />
-                <circle cx="18" cy="6" r="3" />
-                <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3" />
-              </svg>
-              @if (forking()) {
-                <span i18n>Forking…</span>
-              } @else {
-                <span i18n>Fork</span>
+              <span class="bg-border h-px flex-1"></span>
+              @switch (divider.reason) {
+                @case ('cleared') {
+                  <span i18n>Context cleared</span>
+                }
+                @case ('lost') {
+                  <span i18n>Context lost</span>
+                }
               }
-            </button>
-          </div>
-        }
-        @for (divider of trailingDividers(); track divider.beforeIndex) {
+              <span class="bg-border h-px flex-1"></span>
+            </div>
+          }
+          @if (freshBoundaryType(); as boundary) {
+            <div
+              class="flex flex-col items-center justify-center gap-1 py-8 text-center"
+              [style.min-height.px]="freshBoundaryHeight()"
+              data-testid="fresh-boundary-space"
+            >
+              <p class="font-display text-muted-foreground text-xl">
+                @if (boundary === 'cleared') {
+                  <ng-container i18n>Start fresh</ng-container>
+                } @else {
+                  <ng-container i18n>Ready to continue</ng-container>
+                }
+              </p>
+            </div>
+          }
+        </div>
+
+        @if (running() && pendingPermission(); as pending) {
           <div
-            class="text-muted-foreground flex items-center gap-3 text-xs"
-            data-testid="context-divider"
+            class="flex items-center gap-2 pb-2 text-sm text-muted-foreground"
+            data-testid="ticker"
           >
-            <span class="bg-border h-px flex-1"></span>
-            @switch (divider.reason) {
-              @case ('cleared') {
-                <span i18n>Context cleared</span>
-              }
-              @case ('lost') {
-                <span i18n>Context lost</span>
-              }
-            }
-            <span class="bg-border h-px flex-1"></span>
-          </div>
-        }
-        @if (freshBoundaryType(); as boundary) {
-          <div
-            class="flex flex-col items-center justify-center gap-1 py-8 text-center"
-            [style.min-height.px]="freshBoundaryHeight()"
-            data-testid="fresh-boundary-space"
-          >
-            <p class="font-display text-muted-foreground text-xl">
-              @if (boundary === 'cleared') {
-                <ng-container i18n>Start fresh</ng-container>
-              } @else {
-                <ng-container i18n>Ready to continue</ng-container>
-              }
-            </p>
+            <span class="size-2 rounded-full bg-[var(--attention)]"></span>
+            <span i18n>Waiting for you below</span>
           </div>
         }
       </div>
-
-      @if (running() && pendingPermission(); as pending) {
-        <div
-          class="flex items-center gap-2 pb-2 text-sm text-muted-foreground"
-          data-testid="ticker"
-        >
-          <span class="size-2 rounded-full bg-[var(--attention)]"></span>
-          <span i18n>Waiting for you below</span>
-        </div>
-      }
-    </div>
+    }
     @if (following() !== 'failed') {
       <div
         class="mx-auto grid w-[calc(100%-3rem)] max-w-[760px] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none"
@@ -1410,6 +1496,106 @@ function greetingFor(hour: number): string {
               </button>
             </div>
           </div>
+        }
+        @if (flowModeActive() && !flowChatOpen() && (flowResponseMessage() !== null || running())) {
+          <section
+            class="bg-card/90 border-border/70 flex flex-col overflow-hidden rounded-2xl border shadow-xs backdrop-blur-md"
+            data-testid="flow-response-card"
+          >
+            <div
+              class="flex h-8 shrink-0 items-center justify-between gap-2 px-3 text-xs"
+              [class.border-b]="!flowResponseCollapsed()"
+              [class.border-border/50]="!flowResponseCollapsed()"
+            >
+              <button
+                type="button"
+                class="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 rounded py-0.5 text-left outline-none focus-visible:ring-2"
+                (click)="flowResponseCollapsed.set(!flowResponseCollapsed())"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-2 shrink-0 rounded-full"
+                  [class.bg-[var(--flow-model)]]="running()"
+                  [class.motion-safe:animate-pulse]="running()"
+                  [class.bg-[var(--flow-turn)]]="!running()"
+                ></span>
+                <span class="text-muted-foreground truncate font-medium">
+                  @if (running() && flowResponseMessage() === null) {
+                    <ng-container i18n>Responding…</ng-container>
+                  } @else {
+                    <ng-container i18n>Latest response</ng-container>
+                  }
+                </span>
+              </button>
+              <div class="flex shrink-0 items-center gap-1">
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="text-muted-foreground h-6 px-2 text-xs font-normal transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                  data-testid="flow-toggle-chat"
+                  (click)="flowChatOpen.set(true)"
+                  i18n
+                >
+                  Chat
+                </button>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-muted-foreground size-6 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                  data-testid="flow-response-collapse"
+                  [attr.aria-expanded]="!flowResponseCollapsed()"
+                  aria-label="Toggle response"
+                  i18n-aria-label
+                  (click)="flowResponseCollapsed.set(!flowResponseCollapsed())"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="size-3.5 transition-transform duration-150 ease-[var(--ease-out)] motion-reduce:transition-none"
+                    [class.rotate-180]="flowResponseCollapsed()"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div
+              class="grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none"
+              [class]="
+                flowResponseCollapsed()
+                  ? 'grid-rows-[0fr] opacity-0'
+                  : 'grid-rows-[1fr] opacity-100'
+              "
+              [attr.inert]="flowResponseCollapsed() ? '' : null"
+            >
+              <div class="min-h-0 overflow-hidden">
+                <div
+                  class="max-h-44 overflow-y-auto px-3.5 py-2.5 text-[13.5px]"
+                  data-testid="flow-response-body"
+                >
+                  @if (flowResponseMessage(); as msg) {
+                    <app-markdown-view
+                      [text]="msg.text"
+                      [settled]="settled(msg)"
+                      [isAllowedLink]="isAllowedExternalUrl"
+                      (openLink)="onOpenLink($event)"
+                    />
+                  } @else {
+                    <span class="text-muted-foreground text-xs" i18n>Thinking…</span>
+                  }
+                </div>
+              </div>
+            </div>
+          </section>
         }
         <form
           class="bg-tray/80 group/composer flex flex-col rounded-[22px] backdrop-blur-md"
@@ -2878,6 +3064,36 @@ export class SessionView implements OnInit {
   private readonly remoteDevices = inject(RemoteDevices);
   private readonly tabs = inject(Tabs);
   private readonly flowPane = inject(FlowPaneState);
+  protected readonly flowView = inject(FLOW_PANE_VIEW);
+  protected readonly viewModeState = inject(ViewModeState);
+  protected readonly flowResponseCollapsed = signal(false);
+  protected readonly flowChatOpen = signal(false);
+  protected readonly flowModeActive = computed(
+    () => this.viewModeState.mode() === 'flow' && this.flowView !== null && !this.fresh(),
+  );
+  protected readonly visibleFlowChatMessages = computed(() => {
+    const parentId = this.live()?.parentSessionId;
+    return this.thread().messages.filter(
+      (msg) => !isHiddenWorkerMessage(msg.from, parentId) && msg.text.trim() !== '',
+    );
+  });
+  protected readonly flowResponseMessage = computed((): ThreadMessage | null => {
+    const messages = this.thread().messages;
+    const selectedTurn = this.flowPane.selectedTurnId(this.sessionId());
+    if (selectedTurn !== null) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const msg = messages[i];
+        if (msg?.role === 'agent' && msg.turnId === selectedTurn && msg.text.trim() !== '') {
+          return msg;
+        }
+      }
+    }
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg?.role === 'agent' && msg.text.trim() !== '') return msg;
+    }
+    return null;
+  });
   private readonly aborts = new AbortController();
   private readonly composerInput = viewChild<ElementRef<HTMLTextAreaElement>>('composerInput');
   private readonly composerBackdrop = viewChild<ElementRef<HTMLElement>>('composerBackdrop');
@@ -2936,8 +3152,9 @@ export class SessionView implements OnInit {
     () => new Map(this.checkpoints().map((checkpoint) => [checkpoint.turnId, checkpoint])),
   );
   protected readonly outlineEntries = computed(() =>
-    buildThreadOutline(this.thread(), this.checkpointByTurn()),
+    buildThreadOutline(this.thread(), this.checkpointByTurn(), this.live()?.parentSessionId),
   );
+  protected readonly activeOutlineMessageId = signal<MessageId | null>(null);
   protected readonly rewindReview = signal<RewindReview | null>(null);
   protected readonly rewindBusy = signal(false);
   protected readonly findOpen = signal(false);
@@ -3705,7 +3922,9 @@ export class SessionView implements OnInit {
     });
   });
   protected readonly findMatches = computed(() =>
-    this.findOpen() ? findThreadMatches(this.thread().messages, this.findQuery()) : [],
+    this.findOpen()
+      ? findThreadMatches(this.thread().messages, this.findQuery(), this.live()?.parentSessionId)
+      : [],
   );
   protected readonly activeFindMessageId = computed(() => {
     const matches = this.findMatches();
@@ -4347,6 +4566,7 @@ export class SessionView implements OnInit {
       const kind = this.freshBoundaryType();
       if (kind !== null) this.syncFreshBoundarySpace(target, kind);
       this.awayFromBottom.set(target.scrollHeight - target.scrollTop - target.clientHeight > 400);
+      this.updateActiveOutline(target);
       this.updateSelectionQuote();
     };
     target.addEventListener('scroll', update, { passive: true });
@@ -6780,7 +7000,51 @@ export class SessionView implements OnInit {
     void this.saveQueue(this.queue().filter((item) => item.id !== id));
   }
 
+  protected isHiddenWorkerMessage(sender: MessageSender): boolean {
+    return isHiddenWorkerMessage(sender, this.live()?.parentSessionId);
+  }
+
+  private updateActiveOutline(scroller: HTMLElement): void {
+    const turns = this.outlineEntries().filter((entry) => entry.kind === 'turn');
+    if (turns.length < 2) {
+      if (this.activeOutlineMessageId() !== null) this.activeOutlineMessageId.set(null);
+      return;
+    }
+    const lastTurn = turns[turns.length - 1];
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 24;
+    if (nearBottom && lastTurn !== undefined) {
+      if (this.activeOutlineMessageId() !== lastTurn.messageId) {
+        this.activeOutlineMessageId.set(lastTurn.messageId);
+      }
+      return;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    if (scrollerRect.height === 0 && lastTurn !== undefined) {
+      if (this.activeOutlineMessageId() !== lastTurn.messageId) {
+        this.activeOutlineMessageId.set(lastTurn.messageId);
+      }
+      return;
+    }
+    const focalY = scrollerRect.top + scrollerRect.height * 0.35;
+    let active: MessageId | null = turns[0]?.messageId ?? null;
+    for (const turn of turns) {
+      const el = scroller.querySelector<HTMLElement>(`[data-message-id="${turn.messageId}"]`);
+      if (el === null) continue;
+      if (el.getBoundingClientRect().top <= focalY) {
+        active = turn.messageId;
+      } else {
+        break;
+      }
+    }
+    if (this.activeOutlineMessageId() !== active) {
+      this.activeOutlineMessageId.set(active);
+    }
+  }
+
   protected jumpToOutline(target: ThreadOutlineTarget): void {
+    if (target.kind === 'message') {
+      this.activeOutlineMessageId.set(target.messageId);
+    }
     const selector =
       target.kind === 'message'
         ? `[data-message-id="${target.messageId}"]`

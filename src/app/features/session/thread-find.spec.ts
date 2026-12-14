@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MessageId, TurnId } from '../../../shared/sessions/sessions.rpc';
+import { MessageId, SessionId, TurnId } from '../../../shared/sessions/sessions.rpc';
 import type { ThreadMessage } from './thread';
 import { findThreadMatches } from './thread-find';
 
@@ -40,6 +40,30 @@ describe('thread-find', () => {
       { messageId: msg1, occurrence: 1 },
       { messageId: msg3, occurrence: 0 },
       { messageId: msg3, occurrence: 1 },
+    ]);
+  });
+
+  it('skips hidden routine local worker replies but keeps parent prompts and needsUser messages', () => {
+    const parentId = SessionId.make('parent-1');
+    const workerId = SessionId.make('worker-1');
+    const messages: ReadonlyArray<ThreadMessage> = [
+      {
+        ...msg(msg1, 'Worker reply about session', 'user'),
+        from: { sessionId: workerId, title: 'Worker', hops: 1 },
+      },
+      {
+        ...msg(msg2, 'Parent prompt about session', 'user'),
+        from: { sessionId: parentId, title: 'Parent', hops: 1 },
+      },
+      {
+        ...msg(msg3, 'Worker asking about session', 'user'),
+        from: { sessionId: workerId, title: 'Worker', needsUser: true },
+      },
+    ];
+
+    expect(findThreadMatches(messages, 'session', parentId)).toEqual([
+      { messageId: msg2, occurrence: 0 },
+      { messageId: msg3, occurrence: 0 },
     ]);
   });
 });
