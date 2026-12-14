@@ -42,7 +42,9 @@ jobs:
           if-no-files-found: error
   ubuntu:
     needs: validate
-    runs-on: ubuntu-latest
+    # Pin to Ubuntu 24.04: ubuntu-latest (26.04) links node-pty's pty.node against GLIBC_2.42,
+    # which fails to dlopen on older distros (Ubuntu 24.04/22.04, Debian 12/13, etc.).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,6 +55,26 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx electron-forge make --targets=@electron-forge/maker-deb --arch=x64
+      - name: Verify pty.node glibc compatibility
+        shell: bash
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const { globSync } = require("node:fs");
+            const [pty] = globSync("out/*/resources/app.asar.unpacked/node_modules/node-pty/build/Release/pty.node");
+            if (!pty) throw new Error("Packaged pty.node not found");
+            const out = execFileSync("objdump", ["-T", pty], { encoding: "utf8" });
+            const versions = [...new Set(out.match(/GLIBC_[0-9.]+/g) ?? [])].sort();
+            console.log("pty.node GLIBC versions:", versions.join(", "));
+            const maxAllowed = [2, 35];
+            const tooNew = versions.filter((v) => {
+              const [maj, min] = v.replace("GLIBC_", "").split(".").map(Number);
+              return maj > maxAllowed[0] || (maj === maxAllowed[0] && min > maxAllowed[1]);
+            });
+            if (tooNew.length > 0) {
+              throw new Error(`pty.node requires glibc newer than ${maxAllowed.join(".")}: ${tooNew.join(", ")}`);
+            }
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: ubuntu
