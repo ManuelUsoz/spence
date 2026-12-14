@@ -36,6 +36,17 @@
   --color-tile-antigravity-foreground: var(--tile-antigravity-foreground);
   --color-tile-neutral: var(--tile-neutral);
   --color-tile-neutral-foreground: var(--tile-neutral-foreground);
+  --color-flow-turn: var(--flow-turn);
+  --color-flow-model: var(--flow-model);
+  --color-flow-tool: var(--flow-tool);
+  --color-flow-tool-read: var(--flow-tool-read);
+  --color-flow-tool-write: var(--flow-tool-write);
+  --color-flow-tool-exec: var(--flow-tool-exec);
+  --color-flow-worker: var(--flow-worker);
+  --color-flow-thought: var(--flow-thought);
+  --color-flow-fork: var(--flow-fork);
+  --color-flow-waiting: var(--flow-waiting);
+  --color-flow-error: var(--flow-error);
 }
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
@@ -86,6 +97,17 @@
   --tile-antigravity-foreground: #1e429f;
   --tile-neutral: #e9ecef;
   --tile-neutral-foreground: #343a40;
+  --flow-turn: #4f46e5;
+  --flow-model: #2563eb;
+  --flow-tool: #059669;
+  --flow-tool-read: #0891b2;
+  --flow-tool-write: #059669;
+  --flow-tool-exec: #7c3aed;
+  --flow-worker: #ea580c;
+  --flow-thought: #9333ea;
+  --flow-fork: #db2777;
+  --flow-waiting: #d97706;
+  --flow-error: #dc2626;
   /* Luma is airy and pill-rounded; 0.625rem is the preset default. */
   --radius: 0.625rem;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -160,6 +182,17 @@
     --tile-antigravity-foreground: #cbe2fe;
     --tile-neutral: rgb(222 226 230 / 12%);
     --tile-neutral-foreground: #dee2e6;
+    --flow-turn: #818cf8;
+    --flow-model: #60a5fa;
+    --flow-tool: #34d399;
+    --flow-tool-read: #22d3ee;
+    --flow-tool-write: #34d399;
+    --flow-tool-exec: #a78bfa;
+    --flow-worker: #fb923c;
+    --flow-thought: #c084fc;
+    --flow-fork: #f472b6;
+    --flow-waiting: #fbbf24;
+    --flow-error: #f87171;
     --background: #212529;
     --foreground: #f8f9fa;
     --card: #2a2f35;

@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -136,7 +136,8 @@ import {
   updateDiffComment,
 } from './diff-comments';
 import { MessageTrace } from './message-trace';
-import { FlowPaneState } from '../../core/flow-pane';
+import { FLOW_PANE_VIEW, FlowPaneState } from '../../core/flow-pane';
+import { ViewModeState } from '../../core/view-mode';
 import { ThreadAsideComponent } from './thread-aside';
 import {
   buildThreadOutline,
@@ -505,6 +506,7 @@ function greetingFor(hour: number): string {
 @Component({
   selector: 'app-session-view',
   imports: [
+    NgComponentOutlet,
     NgTemplateOutlet,
     ComposerStatus,
     HlmAlertDialogImports,
@@ -619,17 +621,79 @@ function greetingFor(hour: number): string {
         </button>
       </div>
     }
-    <app-thread-outline
-      [entries]="outlineEntries()"
-      [activeMessageId]="activeOutlineMessageId()"
-      (jump)="jumpToOutline($event)"
-    />
-    <div
-      #threadScroller
-      class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
-      [class.flex-1]="!fresh()"
-      data-testid="thread-scroller"
-    >
+    @if (flowModeActive()) {
+      <div
+        class="flex min-h-0 flex-1 overflow-hidden pt-11"
+        data-testid="flow-mode-stage"
+      >
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+          @if (flowView; as view) {
+            <ng-container
+              *ngComponentOutlet="
+                view;
+                inputs: { sessionId: sessionId(), canSwitchToBrowser: false, embedded: true }
+              "
+            />
+          }
+        </div>
+        @if (flowChatOpen()) {
+          <aside
+            class="border-border/60 bg-background flex min-h-0 w-[380px] max-w-[45%] shrink-0 flex-col border-l transition-[opacity,transform] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none starting:translate-x-2 starting:opacity-0 motion-reduce:starting:translate-x-0"
+            data-testid="flow-side-chat"
+          >
+            <div
+              class="border-border/60 flex h-9 shrink-0 items-center justify-between border-b px-3"
+            >
+              <span class="text-xs font-medium" i18n>Chat</span>
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground size-6 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                data-testid="flow-side-chat-close"
+                aria-label="Close chat"
+                i18n-aria-label
+                (click)="flowChatOpen.set(false)"
+              >
+                ×
+              </button>
+            </div>
+            <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 text-[13.5px]">
+              @for (msg of visibleFlowChatMessages(); track msg.id) {
+                @if (msg.role === 'user') {
+                  <div
+                    class="bg-muted max-w-[88%] self-end rounded-[16px_16px_6px_16px] px-3 py-2 whitespace-pre-wrap"
+                  >
+                    {{ msg.text }}
+                  </div>
+                } @else {
+                  <div class="text-foreground max-w-full self-start">
+                    <app-markdown-view
+                      [text]="msg.text"
+                      [settled]="settled(msg)"
+                      [isAllowedLink]="isAllowedExternalUrl"
+                      (openLink)="onOpenLink($event)"
+                    />
+                  </div>
+                }
+              }
+            </div>
+          </aside>
+        }
+      </div>
+    } @else {
+      <app-thread-outline
+        [entries]="outlineEntries()"
+        [activeMessageId]="activeOutlineMessageId()"
+        (jump)="jumpToOutline($event)"
+      />
+      <div
+        #threadScroller
+        class="grid min-h-0 grid-cols-[minmax(0,760px)] content-start justify-center overflow-y-auto overscroll-contain px-6"
+        [class.flex-1]="!fresh()"
+        data-testid="thread-scroller"
+      >
       @switch (following()) {
         @case ('loading') {
           <p class="text-muted-foreground pb-4 text-sm" data-testid="session-loading" i18n>
@@ -1266,7 +1330,8 @@ function greetingFor(hour: number): string {
           <span i18n>Waiting for you below</span>
         </div>
       }
-    </div>
+      </div>
+    }
     @if (following() !== 'failed') {
       <div
         class="mx-auto grid w-[calc(100%-3rem)] max-w-[760px] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none"
@@ -1418,6 +1483,102 @@ function greetingFor(hour: number): string {
               </button>
             </div>
           </div>
+        }
+        @if (flowModeActive() && !flowChatOpen() && (flowResponseMessage() !== null || running())) {
+          <section
+            class="bg-card/90 border-border/70 flex flex-col overflow-hidden rounded-2xl border shadow-xs backdrop-blur-md"
+            data-testid="flow-response-card"
+          >
+            <div
+              class="flex h-8 shrink-0 items-center justify-between gap-2 px-3 text-xs"
+              [class.border-b]="!flowResponseCollapsed()"
+              [class.border-border/50]="!flowResponseCollapsed()"
+            >
+              <button
+                type="button"
+                class="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 rounded py-0.5 text-left outline-none focus-visible:ring-2"
+                (click)="flowResponseCollapsed.set(!flowResponseCollapsed())"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-2 shrink-0 rounded-full"
+                  [class.bg-[var(--flow-model)]]="running()"
+                  [class.motion-safe:animate-pulse]="running()"
+                  [class.bg-[var(--flow-turn)]]="!running()"
+                ></span>
+                <span class="text-muted-foreground truncate font-medium">
+                  @if (running() && flowResponseMessage() === null) {
+                    <ng-container i18n>Responding…</ng-container>
+                  } @else {
+                    <ng-container i18n>Latest response</ng-container>
+                  }
+                </span>
+              </button>
+              <div class="flex shrink-0 items-center gap-1">
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="text-muted-foreground h-6 px-2 text-xs font-normal transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                  data-testid="flow-toggle-chat"
+                  (click)="flowChatOpen.set(true)"
+                  i18n
+                >
+                  Chat
+                </button>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-muted-foreground size-6 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                  data-testid="flow-response-collapse"
+                  [attr.aria-expanded]="!flowResponseCollapsed()"
+                  aria-label="Toggle response"
+                  i18n-aria-label
+                  (click)="flowResponseCollapsed.set(!flowResponseCollapsed())"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="size-3.5 transition-transform duration-150 ease-[var(--ease-out)] motion-reduce:transition-none"
+                    [class.rotate-180]="flowResponseCollapsed()"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div
+              class="grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none"
+              [class]="flowResponseCollapsed() ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'"
+              [attr.inert]="flowResponseCollapsed() ? '' : null"
+            >
+              <div class="min-h-0 overflow-hidden">
+                <div
+                  class="max-h-44 overflow-y-auto px-3.5 py-2.5 text-[13.5px]"
+                  data-testid="flow-response-body"
+                >
+                  @if (flowResponseMessage(); as msg) {
+                    <app-markdown-view
+                      [text]="msg.text"
+                      [settled]="settled(msg)"
+                      [isAllowedLink]="isAllowedExternalUrl"
+                      (openLink)="onOpenLink($event)"
+                    />
+                  } @else {
+                    <span class="text-muted-foreground text-xs" i18n>Thinking…</span>
+                  }
+                </div>
+              </div>
+            </div>
+          </section>
         }
         <form
           class="bg-tray/80 group/composer flex flex-col rounded-[22px] backdrop-blur-md"
@@ -2886,6 +3047,36 @@ export class SessionView implements OnInit {
   private readonly remoteDevices = inject(RemoteDevices);
   private readonly tabs = inject(Tabs);
   private readonly flowPane = inject(FlowPaneState);
+  protected readonly flowView = inject(FLOW_PANE_VIEW);
+  protected readonly viewModeState = inject(ViewModeState);
+  protected readonly flowResponseCollapsed = signal(false);
+  protected readonly flowChatOpen = signal(false);
+  protected readonly flowModeActive = computed(
+    () => this.viewModeState.mode() === 'flow' && this.flowView !== null && !this.fresh(),
+  );
+  protected readonly visibleFlowChatMessages = computed(() => {
+    const parentId = this.live()?.parentSessionId;
+    return this.thread().messages.filter(
+      (msg) => !isHiddenWorkerMessage(msg.from, parentId) && msg.text.trim() !== '',
+    );
+  });
+  protected readonly flowResponseMessage = computed((): ThreadMessage | null => {
+    const messages = this.thread().messages;
+    const selectedTurn = this.flowPane.selectedTurnId(this.sessionId());
+    if (selectedTurn !== null) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const msg = messages[i];
+        if (msg?.role === 'agent' && msg.turnId === selectedTurn && msg.text.trim() !== '') {
+          return msg;
+        }
+      }
+    }
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg?.role === 'agent' && msg.text.trim() !== '') return msg;
+    }
+    return null;
+  });
   private readonly aborts = new AbortController();
   private readonly composerInput = viewChild<ElementRef<HTMLTextAreaElement>>('composerInput');
   private readonly composerBackdrop = viewChild<ElementRef<HTMLElement>>('composerBackdrop');

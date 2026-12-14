@@ -33,6 +33,8 @@ import {
 import { PanelId, type WorkspacePanel, type WorkspaceTab } from '../../../shared/tabs/tabs.rpc';
 import { BROWSER_PANE_VIEW, BrowserPaneState } from '../../core/browser-pane';
 import { FLOW_PANE_VIEW, FlowPaneState } from '../../core/flow-pane';
+import { ViewModeState } from '../../core/view-mode';
+import { WORKERS_PANE_VIEW, WorkersPaneState } from '../../core/workers-pane';
 import { DeviceScopeDirective } from '../../core/device-scope.directive';
 import { FontPresets } from '../../core/font-presets';
 import { Keymap } from '../../core/keymap';
@@ -253,7 +255,11 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                     role="separator"
                     aria-orientation="vertical"
                     [attr.aria-label]="
-                      rightPane.kind === 'browser' ? 'Resize Browser pane' : 'Resize Flow pane'
+                      rightPane.kind === 'browser'
+                        ? 'Resize Browser pane'
+                        : rightPane.kind === 'workers'
+                          ? 'Resize Workers pane'
+                          : 'Resize Flow pane'
                     "
                     [attr.aria-valuenow]="rightPaneWidth()"
                     [attr.aria-valuemin]="minBrowserWidth"
@@ -269,7 +275,9 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                     [attr.data-testid]="
                       rightPane.kind === 'browser'
                         ? 'browser-pane-container'
-                        : 'flow-pane-container'
+                        : rightPane.kind === 'workers'
+                          ? 'workers-pane-container'
+                          : 'flow-pane-container'
                     "
                     class="bg-background border-border/60 flex h-full shrink-0 flex-col border-l"
                     [style.width.px]="rightPaneWidth()"
@@ -277,6 +285,18 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                     @if (rightPane.kind === 'browser' && browserView; as view) {
                       <ng-container
                         *ngComponentOutlet="view; inputs: { sessionId: rightPane.sessionId }"
+                      />
+                    } @else if (rightPane.kind === 'workers' && workersView; as view) {
+                      <ng-container
+                        *ngComponentOutlet="
+                          view;
+                          inputs: {
+                            sessionIdInput: rightPane.sessionId,
+                            projectId: rightPane.projectId,
+                            paneId: rightPane.paneId,
+                            sidebar: true,
+                          }
+                        "
                       />
                     } @else if (rightPane.kind === 'flow' && flowView; as view) {
                       <ng-container
@@ -338,6 +358,7 @@ export class Shell {
   private readonly registry = inject(PanelRegistry);
   protected readonly browserView = inject(BROWSER_PANE_VIEW);
   protected readonly flowView = inject(FLOW_PANE_VIEW);
+  protected readonly workersView = inject(WORKERS_PANE_VIEW);
   private readonly projects = inject(ProjectsState);
   protected readonly showNoProjects = computed(() => {
     const state = this.projects.state();
@@ -358,6 +379,8 @@ export class Shell {
   protected readonly lowQuotaNotifications = inject(LowQuotaNotifications);
   private readonly browser = inject(BrowserPaneState);
   private readonly flow = inject(FlowPaneState);
+  private readonly viewMode = inject(ViewModeState);
+  private readonly workersPane = inject(WorkersPaneState);
   private readonly document = inject(DOCUMENT);
   protected readonly settings = inject(SettingsState);
   protected readonly prState = inject(PullRequestsState);
@@ -411,6 +434,12 @@ export class Shell {
     ():
       | { readonly kind: 'browser'; readonly sessionId: SessionId }
       | {
+          readonly kind: 'workers';
+          readonly sessionId: SessionId;
+          readonly projectId: ProjectId;
+          readonly paneId: PaneId | null;
+        }
+      | {
           readonly kind: 'flow';
           readonly sessionId: SessionId;
           readonly canSwitchToBrowser: boolean;
@@ -421,11 +450,30 @@ export class Shell {
         return { kind: 'browser', sessionId: browserSessionId };
       }
       const flowSessionId = this.activeFlowSession();
-      if (this.flowView !== null && flowSessionId !== null && this.flow.isOpen(flowSessionId)) {
+      const project = this.activeProject();
+      if (
+        this.workersView !== null &&
+        flowSessionId !== null &&
+        project !== null &&
+        this.workersPane.isOpen(flowSessionId)
+      ) {
+        return {
+          kind: 'workers',
+          sessionId: flowSessionId,
+          projectId: project.id,
+          paneId: null,
+        };
+      }
+      if (
+        this.viewMode.mode() !== 'flow' &&
+        this.flowView !== null &&
+        flowSessionId !== null &&
+        this.flow.isOpen(flowSessionId)
+      ) {
         return {
           kind: 'flow',
           sessionId: flowSessionId,
-          canSwitchToBrowser: this.activeProject()?.device === undefined,
+          canSwitchToBrowser: project?.device === undefined,
         };
       }
       return null;

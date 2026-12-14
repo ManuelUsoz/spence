@@ -38,7 +38,7 @@ import {
             >
               <button
                 type="button"
-                class="rounded-md px-2.5 py-1 text-xs transition-colors"
+                class="rounded-md px-2.5 py-1 text-xs transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                 [class.bg-background]="mode() === 'time'"
                 [class.text-foreground]="mode() === 'time'"
                 [class.shadow-xs]="mode() === 'time'"
@@ -53,7 +53,7 @@ import {
               </button>
               <button
                 type="button"
-                class="rounded-md px-2.5 py-1 text-xs transition-colors"
+                class="rounded-md px-2.5 py-1 text-xs transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                 [class.bg-background]="mode() === 'tokens'"
                 [class.text-foreground]="mode() === 'tokens'"
                 [class.shadow-xs]="mode() === 'tokens'"
@@ -99,28 +99,35 @@ import {
           >
             <span class="inline-flex items-center gap-1.5">
               <span
-                class="size-2.5 rounded-[3px] border border-[var(--working)] bg-[var(--working)]/20"
+                class="size-2.5 rounded-[3px] border border-[var(--flow-turn)] bg-[color-mix(in_oklch,var(--flow-turn)_22%,transparent)]"
+                aria-hidden="true"
+              ></span>
+              <span i18n>Turn</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span
+                class="size-2.5 rounded-[3px] border border-[var(--flow-model)] bg-[color-mix(in_oklch,var(--flow-model)_22%,transparent)]"
                 aria-hidden="true"
               ></span>
               <span i18n>Model</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span
-                class="size-2.5 rounded-[3px] border border-[var(--online)] bg-[var(--online)]/20"
+                class="size-2.5 rounded-[3px] border border-[var(--flow-tool)] bg-[color-mix(in_oklch,var(--flow-tool)_22%,transparent)]"
                 aria-hidden="true"
               ></span>
               <span i18n>Tool</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span
-                class="size-2.5 rounded-[3px] border border-[var(--chart-5)] bg-[var(--chart-5)]/20"
+                class="size-2.5 rounded-[3px] border border-[var(--flow-worker)] bg-[color-mix(in_oklch,var(--flow-worker)_22%,transparent)]"
                 aria-hidden="true"
               ></span>
               <span i18n>Subagent</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span
-                class="size-2.5 rounded-[3px] border border-[var(--attention)] bg-[var(--attention)]/20"
+                class="size-2.5 rounded-[3px] border border-[var(--flow-waiting)] bg-[color-mix(in_oklch,var(--flow-waiting)_22%,transparent)]"
                 aria-hidden="true"
               ></span>
               <span i18n>Waiting on you</span>
@@ -166,11 +173,11 @@ import {
             data-testid="flamegraph-rows"
           >
             @for (row of fg.rows; track $index) {
-              <div class="relative h-7 shrink-0">
+              <div class="relative h-8 shrink-0">
                 @for (bar of row; track bar.node.id) {
                   <button
                     type="button"
-                    class="absolute top-0 bottom-0 flex items-center justify-between gap-1 overflow-hidden rounded-md border px-2 text-left text-xs transition-opacity hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    class="absolute top-0 bottom-0 flex items-center justify-between gap-1 overflow-hidden rounded-md border px-2 text-left text-xs transition-[filter,transform] duration-150 ease-[var(--ease-out)] hover:brightness-105 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     [class]="barClasses(bar)"
                     [class.ring-2]="selectedId() === bar.node.id"
                     [class.ring-ring]="selectedId() === bar.node.id"
@@ -297,21 +304,24 @@ export class Flamegraph {
   }
 
   protected barClasses(bar: FlamegraphBar): string {
-    const failed = bar.node.status === 'failed' ? ' border-destructive/70' : '';
-    const running = bar.node.status === 'running' ? ' animate-pulse' : '';
+    const failed =
+      bar.node.status === 'failed'
+        ? ' border-[var(--flow-error)] border-l-[var(--flow-error)]'
+        : '';
+    const running = bar.node.status === 'running' ? ' motion-safe:animate-pulse' : '';
     switch (bar.node.category) {
       case 'session':
-        return `bg-muted/70 border-border/60 text-foreground${failed}`;
+        return `bg-muted/75 border-border/70 text-foreground${failed}`;
       case 'turn':
-        return `bg-muted/45 border-border/60 text-foreground${failed}`;
+        return `bg-[color-mix(in_oklch,var(--flow-turn)_16%,transparent)] border-[color-mix(in_oklch,var(--flow-turn)_45%,transparent)] border-l-[3px] border-l-[var(--flow-turn)] text-foreground${failed}`;
       case 'model':
-        return `bg-[var(--working)]/18 border-[var(--working)]/40 text-foreground${failed}${running}`;
+        return `bg-[color-mix(in_oklch,var(--flow-model)_20%,transparent)] border-[color-mix(in_oklch,var(--flow-model)_50%,transparent)] border-l-[3px] border-l-[var(--flow-model)] text-foreground${failed}${running}`;
       case 'tool':
-        return `bg-[var(--online)]/18 border-[var(--online)]/40 text-foreground${failed}${running}`;
+        return `bg-[color-mix(in_oklch,var(--flow-tool)_20%,transparent)] border-[color-mix(in_oklch,var(--flow-tool)_50%,transparent)] border-l-[3px] border-l-[var(--flow-tool)] text-foreground${failed}${running}`;
       case 'subagent':
-        return `bg-[var(--chart-5)]/18 border-[var(--chart-5)]/40 text-foreground${failed}${running}`;
+        return `bg-[color-mix(in_oklch,var(--flow-worker)_22%,transparent)] border-[color-mix(in_oklch,var(--flow-worker)_55%,transparent)] border-l-[3px] border-l-[var(--flow-worker)] text-foreground${failed}${running}`;
       case 'waiting':
-        return `bg-[var(--attention)]/12 border-[var(--attention)]/45 text-foreground${failed}`;
+        return `bg-[color-mix(in_oklch,var(--flow-waiting)_16%,transparent)] border-[color-mix(in_oklch,var(--flow-waiting)_55%,transparent)] border-l-[3px] border-l-[var(--flow-waiting)] text-foreground${failed}`;
     }
   }
 

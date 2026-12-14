@@ -32,6 +32,7 @@ import { DesktopApi } from '../../core/desktop-api';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { Keymap } from '../../core/keymap';
 import { Tabs } from '../../core/tabs';
+import { WorkersPaneState } from '../../core/workers-pane';
 import { StepDetails } from './step-details';
 import { formatElapsed } from './thread';
 import {
@@ -143,16 +144,16 @@ const emptyNestedEntry: NestedWorkersEntry = {
       </div>
     } @else {
       <div
-        class="border-border/60 bg-background/40 relative flex-1 overflow-auto rounded-xl border p-3"
+        class="border-border/60 bg-background/40 relative flex-1 overflow-x-hidden overflow-y-auto rounded-xl border p-3"
         data-testid="workers-branch-graph"
       >
         <!-- Parent Session trunk -->
-        <div class="border-border/70 mb-3 flex items-center gap-2 border-b pb-2">
+        <div class="border-border/70 mb-3 flex flex-wrap items-center gap-1.5 border-b pb-2">
           <span class="bg-foreground/40 size-2 shrink-0 rounded-full" aria-hidden="true"></span>
           <span class="text-muted-foreground text-xs font-medium" i18n>Parent Session</span>
           @for (anchor of turns(); track anchor.turnId) {
             <span
-              class="border-border/70 bg-muted/50 text-muted-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+              class="border-border/70 bg-muted/50 text-muted-foreground inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
               [attr.data-turn-anchor]="anchor.turnId"
             >
               <span class="truncate max-w-36">{{ anchor.label }}</span>
@@ -160,15 +161,15 @@ const emptyNestedEntry: NestedWorkersEntry = {
           }
         </div>
 
-        <!-- Horizontal Worker branches (~54px row spacing) -->
-        <div class="flex flex-col gap-2">
+        <!-- Vertical Worker cards with zero horizontal overflow -->
+        <div class="flex min-w-0 flex-col gap-2">
           @for (worker of workers(); track worker.sessionId; let i = $index) {
             @let tint = branchTintFor(worker, i);
             @let ctx = contextFor(worker);
             @let join = joinFor(worker);
             @let isFocused = focusedWorkerId() === worker.sessionId;
             <div
-              class="relative flex min-h-[54px] items-center gap-2.5 rounded-xl border px-3 py-2 transition-colors"
+              class="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border p-2.5 transition-colors"
               [class.ring-2]="isFocused"
               [class.ring-ring]="isFocused"
               [style.border-color]="tint.stroke"
@@ -179,25 +180,10 @@ const emptyNestedEntry: NestedWorkersEntry = {
               [attr.data-join]="join"
               data-testid="worker-branch"
             >
-              <!-- Orthogonal rounded fork connector -->
-              <svg
-                aria-hidden="true"
-                class="h-6 w-5 shrink-0 overflow-visible"
-                viewBox="0 0 20 24"
-                fill="none"
-              >
-                <path
-                  d="M2 0 V8 Q2 12 6 12 H20"
-                  [attr.stroke]="tint.stroke"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                />
-              </svg>
-
               <!-- Clickable branch header: opens the Worker's Session -->
               <button
                 type="button"
-                class="hover:bg-accent/50 focus-visible:ring-ring flex w-56 shrink-0 flex-col gap-1 rounded-lg px-2 py-1 text-start outline-none focus-visible:ring-2"
+                class="group/hdr hover:bg-accent/50 focus-visible:ring-ring flex w-full min-w-0 flex-col gap-1 rounded-lg px-2 py-1 text-start transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2"
                 data-testid="worker-branch-header"
                 [attr.data-worker-id]="worker.sessionId"
                 [attr.tabindex]="isActiveCell(worker.sessionId, null) ? 0 : -1"
@@ -206,13 +192,13 @@ const emptyNestedEntry: NestedWorkersEntry = {
                 (keydown)="onCellKeydown($event, worker, null)"
                 (click)="openWorker.emit(worker)"
               >
-                <span class="flex items-center gap-2">
+                <span class="flex min-w-0 items-center gap-2">
                   <app-agent-tile
                     [agentId]="worker.agentId ?? ''"
                     [name]="worker.agentName ?? worker.title"
                     size="sm"
                   />
-                  <span class="truncate text-xs font-medium" data-testid="worker-title">{{
+                  <span class="min-w-0 flex-1 truncate text-xs font-medium" data-testid="worker-title">{{
                     worker.title
                   }}</span>
                   @if (worker.status === 'requiresAction') {
@@ -228,14 +214,20 @@ const emptyNestedEntry: NestedWorkersEntry = {
                       data-testid="worker-spinner"
                     ></span>
                   }
+                  <span
+                    aria-hidden="true"
+                    class="text-muted-foreground shrink-0 text-[11px] opacity-0 transition-opacity duration-150 group-hover/hdr:opacity-100 group-focus-visible/hdr:opacity-100"
+                  >
+                    ↗
+                  </span>
                 </span>
                 <span
-                  class="text-muted-foreground flex items-center justify-between gap-2 text-[11px] tabular-nums"
+                  class="text-muted-foreground flex min-w-0 items-center justify-between gap-2 text-[11px] tabular-nums"
                   data-testid="worker-meta"
                 >
                   <span class="truncate">{{ meta(worker) }}</span>
                   @if (ctx.label) {
-                    <span class="font-mono text-[10px]" data-testid="worker-context-tokens">{{
+                    <span class="shrink-0 font-mono text-[10px]" data-testid="worker-context-tokens">{{
                       ctx.label
                     }}</span>
                   }
@@ -245,18 +237,18 @@ const emptyNestedEntry: NestedWorkersEntry = {
                 }
               </button>
 
-              <!-- Horizontal clickable Step pills -->
+              <!-- Vertical clickable Step list (no horizontal overflow) -->
               <div
-                class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+                class="flex min-w-0 flex-col gap-1 overflow-x-hidden"
                 data-testid="worker-steps-track"
               >
-                @for (step of worker.steps; track step.stepId) {
+                @for (step of visibleSteps(worker); track step.stepId) {
                   @let pillStatus = stepStatus(step);
                   @let selected =
                     inspectedStepId() === step.stepId && inspectedWorkerId() === worker.sessionId;
                   <button
                     type="button"
-                    class="border-border/80 bg-card hover:bg-accent focus-visible:ring-ring inline-flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2"
+                    class="border-border/80 bg-card hover:bg-accent focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2"
                     [class.border-destructive]="pillStatus === 'failed'"
                     [class.text-destructive]="pillStatus === 'failed'"
                     [class.ring-2]="selected"
@@ -270,10 +262,35 @@ const emptyNestedEntry: NestedWorkersEntry = {
                     (keydown)="onCellKeydown($event, worker, step)"
                     (click)="inspectStep.emit({ workerSessionId: worker.sessionId, step })"
                   >
-                    <span class="truncate font-mono text-[11px]">{{ step.label }}</span>
+                    <span
+                      aria-hidden="true"
+                      class="size-1.5 shrink-0 rounded-full"
+                      [class.bg-[var(--flow-error)]]="pillStatus === 'failed'"
+                      [class.bg-[var(--flow-model)]]="pillStatus === 'running'"
+                      [class.motion-safe:animate-pulse]="pillStatus === 'running'"
+                      [class.bg-[var(--flow-tool)]]="pillStatus === 'done'"
+                      [class.bg-muted-foreground/50]="
+                        pillStatus !== 'failed' && pillStatus !== 'running' && pillStatus !== 'done'
+                      "
+                    ></span>
+                    <span class="min-w-0 flex-1 truncate font-mono text-[11px]">{{ step.label }}</span>
                   </button>
                 } @empty {
-                  <span class="text-muted-foreground text-xs" i18n>No steps yet</span>
+                  <span class="text-muted-foreground px-1 text-xs" i18n>No steps yet</span>
+                }
+                @if (worker.steps.length > 3) {
+                  <button
+                    type="button"
+                    class="text-muted-foreground hover:text-foreground focus-visible:ring-ring self-start rounded px-1 py-0.5 text-[11px] tabular-nums transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2"
+                    data-testid="worker-steps-toggle"
+                    (click)="toggleWorkerSteps(worker.sessionId)"
+                  >
+                    @if (isStepsExpanded(worker.sessionId)) {
+                      <ng-container i18n>Show recent</ng-container>
+                    } @else {
+                      <ng-container i18n>Show all {{ worker.steps.length }} steps</ng-container>
+                    }
+                  </button>
                 }
               </div>
 
@@ -284,7 +301,7 @@ const emptyNestedEntry: NestedWorkersEntry = {
                   hlmBtn
                   variant="ghost"
                   size="sm"
-                  class="h-7 shrink-0 px-2 text-xs tabular-nums"
+                  class="h-7 shrink-0 self-start px-2 text-xs tabular-nums"
                   data-testid="worker-nested-toggle"
                   [attr.aria-expanded]="isNestedExpanded(worker.sessionId)"
                   (click)="toggleNested.emit(worker.sessionId)"
@@ -295,30 +312,6 @@ const emptyNestedEntry: NestedWorkersEntry = {
                   <span i18n>{{ worker.nestedWorkerCount }} nested</span>
                 </button>
               }
-
-              <!-- Right-hand join / cap connector -->
-              <svg
-                aria-hidden="true"
-                class="h-6 w-5 shrink-0 overflow-visible"
-                viewBox="0 0 20 24"
-                fill="none"
-              >
-                @if (join === 'rejoin') {
-                  <path
-                    d="M0 12 H14 Q18 12 18 8 V0"
-                    [attr.stroke]="tint.stroke"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                } @else if (join === 'capped') {
-                  <path
-                    d="M0 12 H14 M14 7 V17"
-                    [attr.stroke]="worker.status === 'failed' ? 'var(--destructive)' : tint.stroke"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                }
-              </svg>
             </div>
 
             <!-- On-demand nested Workers list -->
@@ -504,6 +497,27 @@ export class WorkersPanel {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly now = signal(Date.now());
+  private readonly expandedStepWorkerIds = signal<ReadonlySet<SessionId>>(new Set());
+
+  protected isStepsExpanded(workerId: SessionId): boolean {
+    return this.expandedStepWorkerIds().has(workerId);
+  }
+
+  protected toggleWorkerSteps(workerId: SessionId): void {
+    this.expandedStepWorkerIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(workerId)) next.delete(workerId);
+      else next.add(workerId);
+      return next;
+    });
+  }
+
+  protected visibleSteps(worker: WorkerGraphBranch): ReadonlyArray<WorkerGraphStep> {
+    if (worker.steps.length <= 3 || this.isStepsExpanded(worker.sessionId)) {
+      return worker.steps;
+    }
+    return worker.steps.slice(-3);
+  }
   private readonly focusedCell = signal<{
     readonly workerId: SessionId;
     readonly stepId: StepId | null;
@@ -661,40 +675,97 @@ export class WorkersPanel {
  */
 @Component({
   selector: 'app-workers-panel-host',
-  imports: [WorkersPanel],
+  imports: [WorkersPanel, HlmButtonImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block h-full min-h-0 min-w-0' },
+  host: { class: 'flex h-full min-h-0 min-w-0 flex-col' },
   template: `
-    <app-workers-panel
-      aria-label="Workers"
-      i18n-aria-label
-      [turns]="graphState().turns"
-      [workers]="graphState().workers"
-      [loading]="showSkeleton()"
-      [errorReason]="errorReason()"
-      [focusedWorkerId]="focusedWorkerId()"
-      [inspectedWorkerId]="inspectedTarget()?.workerSessionId ?? null"
-      [inspectedStepId]="inspectedTarget()?.stepId ?? null"
-      [inspectedStep]="inspectedStep()"
-      [inspectedStepError]="inspectedStepError()"
-      [expandedNestedIds]="expandedNestedIds()"
-      [nestedByParent]="nestedByParent()"
-      (openWorker)="openWorker($event)"
-      (inspectStep)="onInspectStep($event)"
-      (closeInspector)="closeInspector()"
-      (retryStep)="onRetryStep()"
-      (toggleNested)="onToggleNested($event)"
-      (retryNested)="onRetryNested($event)"
-      (retry)="onRetry()"
-    />
+    @if (sidebar()) {
+      <header
+        class="border-border/60 flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3"
+        data-testid="workers-pane-header"
+      >
+        <div class="flex min-w-0 items-center gap-1.5">
+          <svg
+            aria-hidden="true"
+            class="text-muted-foreground size-3.5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 8V4H8" />
+            <rect width="16" height="12" x="4" y="8" rx="2" />
+            <path d="M2 14h2" />
+            <path d="M20 14h2" />
+            <path d="M15 13v2" />
+            <path d="M9 13v2" />
+          </svg>
+          <span class="text-xs font-medium" i18n>Workers</span>
+        </div>
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          class="text-muted-foreground size-6 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+          aria-label="Close Workers"
+          i18n-aria-label
+          data-testid="workers-pane-close"
+          (click)="closeSidebar()"
+        >
+          <svg
+            aria-hidden="true"
+            class="size-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </header>
+    }
+    <div class="flex min-h-0 flex-1 flex-col overflow-hidden" [class.p-3]="sidebar()">
+      <app-workers-panel
+        aria-label="Workers"
+        i18n-aria-label
+        [turns]="graphState().turns"
+        [workers]="graphState().workers"
+        [loading]="showSkeleton()"
+        [errorReason]="errorReason()"
+        [focusedWorkerId]="focusedWorkerId()"
+        [inspectedWorkerId]="inspectedTarget()?.workerSessionId ?? null"
+        [inspectedStepId]="inspectedTarget()?.stepId ?? null"
+        [inspectedStep]="inspectedStep()"
+        [inspectedStepError]="inspectedStepError()"
+        [expandedNestedIds]="expandedNestedIds()"
+        [nestedByParent]="nestedByParent()"
+        (openWorker)="openWorker($event)"
+        (inspectStep)="onInspectStep($event)"
+        (closeInspector)="closeInspector()"
+        (retryStep)="onRetryStep()"
+        (toggleNested)="onToggleNested($event)"
+        (retryNested)="onRetryNested($event)"
+        (retry)="onRetry()"
+      />
+    </div>
   `,
 })
 export class WorkersPanelHost {
-  readonly panel = input.required<WorkspacePanel>();
+  readonly panel = input<WorkspacePanel | null>(null);
+  readonly sessionIdInput = input<SessionId | null>(null);
   readonly projectId = input.required<ProjectId>();
   readonly paneId = input<PaneId | null>(null);
+  readonly sidebar = input<boolean>(false);
 
   private readonly tabs = inject(Tabs);
+  private readonly workersPane = inject(WorkersPaneState);
   private readonly runtime = inject(EffectRuntime);
   private readonly keymap = inject(Keymap);
 
@@ -715,12 +786,16 @@ export class WorkersPanelHost {
   private readonly nestedAborts = new Map<SessionId, AbortController>();
 
   private readonly sessionId = computed((): SessionId | null => {
-    const spec = this.panel().spec;
-    return spec._tag === 'Workers' ? spec.sessionId : null;
+    const direct = this.sessionIdInput();
+    if (direct !== null) return direct;
+    const spec = this.panel()?.spec;
+    return spec?._tag === 'Workers' ? spec.sessionId : null;
   });
 
-  protected readonly focusedWorkerId = computed(
-    (): SessionId | null => this.tabs.activeTabOverlay()?.focusedWorkerId ?? null,
+  protected readonly focusedWorkerId = computed((): SessionId | null =>
+    this.sidebar()
+      ? this.workersPane.focusedWorkerId(this.sessionId())
+      : (this.tabs.activeTabOverlay()?.focusedWorkerId ?? null),
   );
 
   constructor() {
@@ -730,18 +805,20 @@ export class WorkersPanelHost {
       this.nestedAborts.clear();
     });
 
-    // Register Workers overlay as a modal: suspends global shortcuts, closes the Step inspector
-    // first on Esc, then dismisses the overlay and restores focus to its opener.
-    const releaseModal = this.keymap.pushModal({
-      onEscape: () => {
-        if (this.inspectedTarget() !== null) {
-          this.closeInspector();
-        } else {
-          this.tabs.closeTabOverlay();
-        }
-      },
+    // Register Workers overlay as a modal only when rendered as a full-tab overlay (not in sidebar mode).
+    effect((onCleanup) => {
+      if (this.sidebar()) return;
+      const releaseModal = this.keymap.pushModal({
+        onEscape: () => {
+          if (this.inspectedTarget() !== null) {
+            this.closeInspector();
+          } else {
+            this.tabs.closeTabOverlay();
+          }
+        },
+      });
+      onCleanup(releaseModal);
     });
-    destroyRef.onDestroy(releaseModal);
 
     // Main `Session.workersGraph` subscription with ~150ms-delayed skeleton.
     effect((onCleanup) => {
@@ -848,6 +925,11 @@ export class WorkersPanelHost {
         aborts.abort();
       });
     });
+  }
+
+  protected closeSidebar(): void {
+    const sid = this.sessionId();
+    if (sid !== null) this.workersPane.close(sid);
   }
 
   protected openWorker(worker: WorkerGraphBranch): void {

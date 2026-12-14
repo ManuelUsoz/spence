@@ -25,11 +25,23 @@ export interface FlowTimelineFocusRequest {
 
 export type FlowPillStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'warning' | 'neutral';
 
+export type FlowPillKind =
+  | 'turn'
+  | 'worker'
+  | 'fork'
+  | 'thought'
+  | 'read'
+  | 'write'
+  | 'exec'
+  | 'tool';
+
 export interface FlowTimelinePill {
   readonly id: string;
   readonly label: string;
   readonly sublabel?: string;
+  readonly durationLabel?: string;
   readonly badge?: string;
+  readonly kind?: FlowPillKind;
   readonly gateId?: string;
   readonly gateLabel?: string;
   readonly rewindable?: boolean;
@@ -224,13 +236,14 @@ export class FlowTimelineSkeleton {}
           data-testid="flow-pill"
           [attr.data-pill-id]="item.data.id"
           [attr.data-pill-status]="item.data.status"
+          [attr.data-pill-kind]="item.data.kind ?? null"
           [attr.aria-label]="item.data.ariaLabel ?? item.data.label"
           [attr.tabindex]="activePillId() === item.data.id ? 0 : -1"
           [style.left.px]="item.pos.x"
           [style.top.px]="item.pos.y"
           [style.width.px]="item.pos.width"
           [style.height.px]="item.pos.height"
-          class="group focus-visible:ring-ring absolute flex items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-colors outline-none focus-visible:ring-2"
+          class="group focus-visible:ring-ring absolute flex items-center gap-1.5 rounded-md border border-l-[3px] px-2.5 text-left text-xs transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2"
           [class]="pillClasses(item.data)"
           (focus)="onPillFocus(item.data.id)"
           (keydown)="onPillKeydown($event, item.data.id)"
@@ -239,7 +252,7 @@ export class FlowTimelineSkeleton {}
           <!-- Left connector port -->
           <span
             aria-hidden="true"
-            class="bg-background border-border pointer-events-none absolute -left-[4px] top-1/2 size-[6px] -translate-y-1/2 border"
+            class="bg-background border-border group-hover:border-foreground/50 pointer-events-none absolute -left-[4px] top-1/2 size-[6px] -translate-y-1/2 rounded-[2px] border transition-colors duration-150"
           ></span>
 
           @if (item.data.rewindable) {
@@ -259,7 +272,22 @@ export class FlowTimelineSkeleton {}
             </span>
           }
 
+          <span
+            aria-hidden="true"
+            class="size-2 shrink-0 rounded-full"
+            [class]="pillDotClasses(item.data)"
+          ></span>
+
           <span class="min-w-0 flex-1 truncate font-medium">{{ item.data.label }}</span>
+
+          @if (item.data.durationLabel; as durationLabel) {
+            <span
+              class="text-muted-foreground shrink-0 font-mono text-[10px] leading-none tabular-nums"
+              data-testid="flow-pill-duration"
+            >
+              {{ durationLabel }}
+            </span>
+          }
 
           @if (item.data.jumpable) {
             <span
@@ -305,7 +333,7 @@ export class FlowTimelineSkeleton {}
           <!-- Right connector port -->
           <span
             aria-hidden="true"
-            class="bg-background border-border pointer-events-none absolute -right-[4px] top-1/2 size-[6px] -translate-y-1/2 border"
+            class="bg-background border-border group-hover:border-foreground/50 pointer-events-none absolute -right-[4px] top-1/2 size-[6px] -translate-y-1/2 rounded-[2px] border transition-colors duration-150"
           ></span>
         </button>
       }
@@ -478,6 +506,12 @@ export class FlowTimeline {
       items,
       dividers: divs,
       nowMs: this.nowMs(),
+      minPillWidth: 176,
+      pxPerSec: 16,
+      pillGapPx: 22,
+      pillHeight: 36,
+      laneHeight: 52,
+      topOffset: 32,
     });
   });
 
@@ -501,20 +535,61 @@ export class FlowTimeline {
     return result;
   });
 
+  protected pillDotClasses(pill: FlowTimelinePill): string {
+    const pulse = pill.status === 'running' ? ' motion-safe:animate-pulse' : '';
+    if (pill.status === 'failed') return `bg-[var(--flow-error)]${pulse}`;
+    if (pill.status === 'warning') return `bg-[var(--flow-waiting)]${pulse}`;
+    if (pill.status === 'cancelled') return 'bg-muted-foreground/50';
+    switch (pill.kind) {
+      case 'worker':
+        return `bg-[var(--flow-worker)]${pulse}`;
+      case 'fork':
+        return `bg-[var(--flow-fork)]${pulse}`;
+      case 'thought':
+        return `bg-[var(--flow-thought)]${pulse}`;
+      case 'read':
+        return `bg-[var(--flow-tool-read)]${pulse}`;
+      case 'write':
+        return `bg-[var(--flow-tool-write)]${pulse}`;
+      case 'exec':
+        return `bg-[var(--flow-tool-exec)]${pulse}`;
+      case 'tool':
+        return `bg-[var(--flow-tool)]${pulse}`;
+      case 'turn':
+      case undefined:
+        return `bg-[var(--flow-turn)]${pulse}`;
+    }
+  }
+
   protected pillClasses(pill: FlowTimelinePill): string {
-    const selected = pill.selected === true ? 'ring-1 ring-ring ' : '';
-    switch (pill.status) {
-      case 'running':
-        return `${selected}bg-card text-foreground border-foreground/40`;
-      case 'failed':
-        return `${selected}bg-destructive/10 text-destructive border-destructive/40`;
-      case 'warning':
-        return `${selected}bg-[color-mix(in_oklch,var(--attention)_12%,transparent)] text-[var(--attention)] border-[var(--attention)]/40`;
-      case 'cancelled':
-        return `${selected}bg-muted/50 text-muted-foreground border-border/70`;
-      case 'done':
-      case 'neutral':
-        return `${selected}bg-card text-foreground border-border hover:bg-muted/60`;
+    const selected = pill.selected === true ? 'ring-2 ring-ring ' : '';
+    if (pill.status === 'failed') {
+      return `${selected}bg-[color-mix(in_oklch,var(--flow-error)_14%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-error)_45%,transparent)] border-l-[var(--flow-error)]`;
+    }
+    if (pill.status === 'warning') {
+      return `${selected}bg-[color-mix(in_oklch,var(--flow-waiting)_14%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-waiting)_45%,transparent)] border-l-[var(--flow-waiting)]`;
+    }
+    if (pill.status === 'cancelled') {
+      return `${selected}bg-muted/50 text-muted-foreground border-border/70 border-l-muted-foreground/50`;
+    }
+    switch (pill.kind) {
+      case 'worker':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-worker)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-worker)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-worker)_40%,transparent)] border-l-[var(--flow-worker)]`;
+      case 'fork':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-fork)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-fork)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-fork)_40%,transparent)] border-l-[var(--flow-fork)]`;
+      case 'thought':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-thought)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-thought)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-thought)_40%,transparent)] border-l-[var(--flow-thought)]`;
+      case 'read':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-tool-read)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-tool-read)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-tool-read)_40%,transparent)] border-l-[var(--flow-tool-read)]`;
+      case 'write':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-tool-write)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-tool-write)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-tool-write)_40%,transparent)] border-l-[var(--flow-tool-write)]`;
+      case 'exec':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-tool-exec)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-tool-exec)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-tool-exec)_40%,transparent)] border-l-[var(--flow-tool-exec)]`;
+      case 'tool':
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-tool)_14%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-tool)_22%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-tool)_40%,transparent)] border-l-[var(--flow-tool)]`;
+      case 'turn':
+      case undefined:
+        return `${selected}bg-[color-mix(in_oklch,var(--flow-turn)_13%,transparent)] hover:bg-[color-mix(in_oklch,var(--flow-turn)_21%,transparent)] text-foreground border-[color-mix(in_oklch,var(--flow-turn)_38%,transparent)] border-l-[var(--flow-turn)]`;
     }
   }
 }

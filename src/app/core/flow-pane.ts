@@ -81,6 +81,7 @@ export class FlowPaneState {
   private readonly _composerFocus = signal<ComposerFocusRequest | null>(null);
   private _jumpSeq = 0;
 
+  readonly openSessions = this._openBySession.asReadonly();
   readonly permissionJumpRequest = this._permissionJump.asReadonly();
   readonly rewindRequest = this._rewindRequest.asReadonly();
   readonly threadJumpRequest = this._threadJump.asReadonly();

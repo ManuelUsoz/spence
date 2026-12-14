@@ -6,6 +6,7 @@ import { routes } from './app.routes';
 import { AGENT_INSTALL_OFFER } from './core/agent-install-offer';
 import { BROWSER_PANE_VIEW } from './core/browser-pane';
 import { FLOW_PANE_VIEW, STEP_DETAILS_VIEW } from './core/flow-pane';
+import { WORKERS_PANE_VIEW } from './core/workers-pane';
 import { StepDetails } from './features/session/step-details';
 import { PANEL_DEFINITION, type PanelDefinition } from './core/panel-registry';
 import { PULL_REQUESTS_PAGE_VIEW } from './core/pull-requests-state';
@@ -90,6 +91,7 @@ export const appConfig: ApplicationConfig = {
     { provide: AGENT_INSTALL_OFFER, useValue: AgentInstallOffer },
     { provide: BROWSER_PANE_VIEW, useValue: BrowserPane },
     { provide: FLOW_PANE_VIEW, useValue: FlowPane },
+    { provide: WORKERS_PANE_VIEW, useValue: WorkersPanelHost },
     { provide: STEP_DETAILS_VIEW, useValue: StepDetails },
     { provide: PULL_REQUESTS_PAGE_VIEW, useValue: PullRequestsPage },
     // Register Panel types with the extensible Panel registry (Session covers local, Worker, and Remote Sessions).

@@ -406,7 +406,7 @@ export interface RowClickEvent {
                 [hlmContextMenuTrigger]="workerMenu"
                 [hlmContextMenuTriggerData]="{ $implicit: worker }"
                 [class.bg-sidebar-accent]="worker.active"
-                class="hover:bg-sidebar-accent focus-visible:ring-ring flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-start text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                class="hover:bg-sidebar-accent focus-visible:ring-ring flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-start text-xs transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2 focus-visible:ring-inset"
                 (focus)="roving.focusedKey.set(worker.id)"
                 (keydown)="onRovingKeydown($event, worker.id)"
                 (click)="workerOpen.emit(worker)"

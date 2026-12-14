@@ -43,6 +43,11 @@ export type Language = typeof Language.Type;
 export const Theme = Schema.Literals(['system', 'light', 'dark']).annotate({ identifier: 'Theme' });
 export type Theme = typeof Theme.Type;
 
+/** How a Session workspace is presented: `chat` (thread + composer) or `flow` (Flow canvas + composer). */
+export const ViewMode = Schema.Literals(['chat', 'flow']).annotate({ identifier: 'ViewMode' });
+export type ViewMode = typeof ViewMode.Type;
+export const DEFAULT_VIEW_MODE: ViewMode = 'chat';
+
 /** The Font preset Setting: one named pairing of Titles, Interface and Code fonts. soft-serif is the default. */
 export const FontPreset = Schema.Literals([
   'goeist',
@@ -236,6 +241,8 @@ export const Settings = Schema.Struct({
   pullRequests: Schema.optional(PullRequestSettings),
   language: Language,
   theme: Theme,
+  /** Absent in Settings from a Device that predates View mode; read as `chat`. */
+  viewMode: Schema.optional(ViewMode),
   /** Absent in Settings from a Device that predates Font presets; read as soft-serif. */
   fontPreset: Schema.optional(FontPreset),
   chatBackgroundMode: Schema.optional(ChatBackgroundMode),
@@ -289,6 +296,7 @@ export const SettingsPatch = Schema.Struct({
   pullRequests: Schema.optional(PullRequestSettings),
   language: Schema.optional(Language),
   theme: Schema.optional(Theme),
+  viewMode: Schema.optional(ViewMode),
   fontPreset: Schema.optional(FontPreset),
   chatBackgroundMode: Schema.optional(ChatBackgroundMode),
   chatBackgroundId: Schema.optional(Schema.String),

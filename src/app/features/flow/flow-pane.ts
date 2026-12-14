@@ -199,7 +199,7 @@ const describeContextUsage = (
             Follow live
           </button>
         }
-        @if (canSwitchToBrowser()) {
+        @if (!embedded() && canSwitchToBrowser()) {
           <button
             hlmBtn
             type="button"
@@ -213,33 +213,71 @@ const describeContextUsage = (
             Browser
           </button>
         }
-        <button
-          hlmBtn
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          class="text-muted-foreground size-6"
-          aria-label="Close Flow"
-          i18n-aria-label
-          data-testid="flow-pane-close"
-          (click)="close()"
-        >
-          <svg
-            aria-hidden="true"
-            class="size-3.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+        @if (!embedded()) {
+          <button
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="text-muted-foreground size-6"
+            aria-label="Close Flow"
+            i18n-aria-label
+            data-testid="flow-pane-close"
+            (click)="close()"
           >
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
+            <svg
+              aria-hidden="true"
+              class="size-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        }
       </div>
     </header>
+
+    @if (viewMode() === 'timeline') {
+      <div
+        class="border-border/50 text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-[11px]"
+        data-testid="flow-timeline-legend"
+      >
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-turn)]" aria-hidden="true"></span>
+          <span i18n>Turn</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-worker)]" aria-hidden="true"></span>
+          <span i18n>Worker</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-thought)]" aria-hidden="true"></span>
+          <span i18n>Thinking</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-tool-read)]" aria-hidden="true"></span>
+          <span i18n>Read</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-tool-write)]" aria-hidden="true"></span>
+          <span i18n>Write</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-tool-exec)]" aria-hidden="true"></span>
+          <span i18n>Exec</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-[var(--flow-waiting)]" aria-hidden="true"></span>
+          <span i18n>Waiting</span>
+        </span>
+      </div>
+    }
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       @if (errorReason(); as reason) {
@@ -520,6 +558,7 @@ export class FlowPane {
 
   readonly sessionId = input.required<SessionId>();
   readonly canSwitchToBrowser = input<boolean>(true);
+  readonly embedded = input<boolean>(false);
 
   protected readonly state = signal<SessionFlowState>(emptySessionFlow);
   protected readonly turnState = signal<TurnFlowState>(emptyTurnFlowState);

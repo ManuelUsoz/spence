@@ -170,11 +170,17 @@ export const buildThreadOutline = (
     .outline-panel {
       transform-origin: right center;
       transition:
-        opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+        opacity 150ms var(--ease-out),
+        transform 150ms var(--ease-out);
       @starting-style {
         opacity: 0;
         transform: translateX(4px) scale(0.97);
+      }
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .outline-dot-btn:hover .outline-dot {
+        transform: scale(1.25);
       }
     }
 
@@ -185,6 +191,9 @@ export const buildThreadOutline = (
           opacity: 0;
           transform: none;
         }
+      }
+      .outline-dot-btn:hover .outline-dot {
+        transform: none;
       }
     }
   `,
@@ -307,7 +316,7 @@ export const buildThreadOutline = (
                 @let isActive = isRailEntryActive(entry);
                 <button
                   type="button"
-                  class="group/dot focus-visible:ring-ring flex size-3 items-center justify-center rounded-full outline-none focus-visible:ring-2"
+                  class="outline-dot-btn group/dot focus-visible:ring-ring flex size-3 items-center justify-center rounded-full transition-transform duration-150 ease-[var(--ease-out)] active:scale-90 motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2"
                   data-testid="thread-outline-dot"
                   [attr.data-outline-turn]="entry.turnId"
                   [attr.data-active]="isActive ? 'true' : null"
@@ -316,7 +325,7 @@ export const buildThreadOutline = (
                   (click)="selectAndClose(entry.target)"
                 >
                   <span
-                    class="block size-2 shrink-0 rounded-full transition-[background-color,transform] duration-150 ease-out"
+                    class="outline-dot block size-2 shrink-0 rounded-full transition-[background-color,transform] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none"
                     [class.scale-110]="isActive"
                     [class.bg-primary]="entry.running"
                     [class.bg-destructive]="!entry.running && entry.outcome?._tag === 'failed'"
@@ -349,7 +358,7 @@ export const buildThreadOutline = (
   `,
 })
 export class ThreadOutlineComponent {
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly entries = input.required<ReadonlyArray<ThreadOutlineEntry>>();
@@ -435,7 +444,7 @@ export class ThreadOutlineComponent {
 
   protected onMouseEnter(): void {
     this.clearCloseTimer();
-    this.open.set(true);
+    this.openPanel();
   }
 
   protected onMouseLeave(): void {
@@ -448,7 +457,20 @@ export class ThreadOutlineComponent {
 
   protected onFocusIn(): void {
     this.clearCloseTimer();
+    this.openPanel();
+  }
+
+  private openPanel(): void {
+    const wasOpen = this.open();
     this.open.set(true);
+    if (!wasOpen) {
+      queueMicrotask(() => {
+        const active = this.host.nativeElement.querySelector<HTMLElement>(
+          '[data-testid="thread-outline-panel"] [aria-current="true"]',
+        );
+        active?.scrollIntoView?.({ block: 'nearest' });
+      });
+    }
   }
 
   protected onFocusOut(event: FocusEvent): void {
