@@ -271,143 +271,150 @@ type StepItem = TurnWork['steps'][number];
       </div>
     </div>
 
-    <div class="flex flex-col gap-2" data-testid="receipt-details" [hidden]="!expanded()">
-      @if (files().length > 0) {
-        <div class="flex flex-wrap gap-2">
-          @for (file of files(); track file.path) {
-            @let commentCount = commentsFor(file.path).length;
-            <button
-              type="button"
-              hlmBtn
-              variant="outline"
-              size="sm"
-              class="gap-1.5 font-mono text-xs font-normal"
-              [class.ring-primary]="selectedFile() === file.path"
-              (click)="toggleFile(file.path)"
-              [attr.aria-expanded]="selectedFile() === file.path"
-            >
-              {{ file.name }}
-              <span class="tabular-nums text-muted-foreground">
-                +{{ file.stats.added }} −{{ file.stats.removed }}
-              </span>
-              @if (commentCount > 0) {
-                <span
-                  class="bg-primary/15 text-primary rounded-full px-1.5 font-sans text-[10px] font-medium tabular-nums"
-                  data-testid="receipt-file-comment-count"
-                  >{{ commentCount }}</span
-                >
-              }
-            </button>
-          }
-        </div>
-      }
-
-      @if (selectedFile(); as path) {
-        <div data-testid="file-diff">
-          <app-diff-patch
-            [hunks]="diffFor(path)"
-            [commentable]="true"
-            [comments]="commentsFor(path)"
-            (addComment)="onAddComment(path, $event)"
-            (editComment)="editComment.emit($event)"
-            (removeComment)="removeComment.emit($event)"
-          />
-        </div>
-      }
-
-      @if (work().steps.length > 0 || usageDetail() !== null || contextUsagePair() !== null) {
-        <div hlmTrace class="flex flex-col gap-1">
-          @for (step of work().steps; track step.id) {
-            <div class="flex min-w-0 flex-col">
+    <div
+      class="grid transition-[grid-template-rows,opacity] duration-180 ease-[var(--ease-out)] motion-reduce:transition-none"
+      [class]="expanded() ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
+      [attr.inert]="expanded() ? null : ''"
+      data-testid="receipt-details"
+    >
+      <div class="flex min-h-0 flex-col gap-2 overflow-hidden">
+        @if (files().length > 0) {
+          <div class="flex flex-wrap gap-2">
+            @for (file of files(); track file.path) {
+              @let commentCount = commentsFor(file.path).length;
               <button
                 type="button"
-                hlmTraceLine
-                class="w-full text-left"
-                [status]="stepStatus(step.status)"
-                [attr.aria-expanded]="isStepExpanded(step.id)"
-                [attr.data-slow]="isSlowStep(step) ? 'true' : null"
-                (click)="toggleStep(step.id)"
-                data-testid="receipt-step"
+                hlmBtn
+                variant="outline"
+                size="sm"
+                class="gap-1.5 font-mono text-xs font-normal"
+                [class.ring-primary]="selectedFile() === file.path"
+                (click)="toggleFile(file.path)"
+                [attr.aria-expanded]="selectedFile() === file.path"
               >
-                <ng-icon hlmTraceIcon [name]="stepIconName(step.kind)" />
-                <span
-                  hlmTraceTitle
-                  [class.font-mono]="isMachineTarget(step)"
-                  [class.text-xs]="isMachineTarget(step)"
-                  data-testid="receipt-step-title"
-                  >{{ stepTarget(step) }}</span
-                >
-                @if (permissionMark(step, permissions()); as mark) {
-                  @switch (mark) {
-                    @case ('auto') {
-                      <span class="text-xs" data-testid="receipt-mark" i18n>auto</span>
-                    }
-                    @case ('rejected') {
-                      <span class="text-xs" data-testid="receipt-mark" i18n>rejected</span>
-                    }
-                  }
-                }
-                @if (step.status === 'failed') {
-                  <span class="text-destructive" aria-label="Failed" i18n-aria-label>✕</span>
-                }
-                @if (stepDurationLabel(step); as duration) {
+                {{ file.name }}
+                <span class="tabular-nums text-muted-foreground">
+                  +{{ file.stats.added }} −{{ file.stats.removed }}
+                </span>
+                @if (commentCount > 0) {
                   <span
-                    class="ms-auto shrink-0 tabular-nums"
-                    [class.text-[var(--attention)]]="isSlowStep(step)"
-                    [class.font-medium]="isSlowStep(step)"
-                    [class.bg-[var(--attention)]/10]="isSlowStep(step)"
-                    [class.rounded]="isSlowStep(step)"
-                    [class.px-1.5]="isSlowStep(step)"
-                    [attr.data-slow]="isSlowStep(step) ? 'true' : null"
-                    data-testid="receipt-step-duration"
-                    >{{ duration }}</span
+                    class="bg-primary/15 text-primary rounded-full px-1.5 font-sans text-[10px] font-medium tabular-nums"
+                    data-testid="receipt-file-comment-count"
+                    >{{ commentCount }}</span
                   >
                 }
               </button>
-              @if (isStepExpanded(step.id)) {
-                <app-step-details [step]="step" prefix="receipt-step" />
-              }
-            </div>
-          }
-          @if (usageDetail(); as detail) {
-            <p
-              class="text-muted-foreground pt-1 text-xs tabular-nums"
-              data-testid="receipt-usage-detail"
-            >
-              {{ detail }}
-            </p>
-          }
-          @if (contextUsagePair(); as pair) {
-            <p
-              class="text-muted-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pt-1 text-xs tabular-nums"
-              data-testid="receipt-context-usage"
-            >
-              <span class="whitespace-nowrap">
-                <span i18n>Before Turn</span>: {{ pair.before }}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span class="whitespace-nowrap">
-                <span i18n>Last reported during Turn</span>: {{ pair.after }}
-              </span>
-            </p>
-          }
-        </div>
-      }
-
-      @if (work().thought !== '' && thoughtSeconds() > 0) {
-        <div hlmTrace>
-          <div hlmTraceCollapsible>
-            <button type="button" hlmTraceCollapsibleTrigger hlmTraceLine>
-              <span hlmTraceTitle i18n>Thought {{ thoughtSeconds() }}s</span>
-            </button>
-            <hlm-trace-collapsible-content class="data-[state=closed]:invisible">
-              <p class="whitespace-pre-wrap italic">{{ displayThought() }}</p>
-            </hlm-trace-collapsible-content>
+            }
           </div>
-        </div>
-      }
+        }
 
-      <ng-content />
+        @if (selectedFile(); as path) {
+          <div data-testid="file-diff">
+            <app-diff-patch
+              [hunks]="diffFor(path)"
+              [commentable]="true"
+              [comments]="commentsFor(path)"
+              (addComment)="onAddComment(path, $event)"
+              (editComment)="editComment.emit($event)"
+              (removeComment)="removeComment.emit($event)"
+            />
+          </div>
+        }
+
+        @if (work().steps.length > 0 || usageDetail() !== null || contextUsagePair() !== null) {
+          <div hlmTrace class="flex flex-col gap-1">
+            @for (step of work().steps; track step.id) {
+              <div class="flex min-w-0 flex-col">
+                <button
+                  type="button"
+                  hlmTraceLine
+                  class="w-full text-left"
+                  [status]="stepStatus(step.status)"
+                  [attr.aria-expanded]="isStepExpanded(step.id)"
+                  [attr.data-slow]="isSlowStep(step) ? 'true' : null"
+                  (click)="toggleStep(step.id)"
+                  data-testid="receipt-step"
+                >
+                  <ng-icon hlmTraceIcon [name]="stepIconName(step.kind)" />
+                  <span
+                    hlmTraceTitle
+                    [class.font-mono]="isMachineTarget(step)"
+                    [class.text-xs]="isMachineTarget(step)"
+                    data-testid="receipt-step-title"
+                    >{{ stepTarget(step) }}</span
+                  >
+                  @if (permissionMark(step, permissions()); as mark) {
+                    @switch (mark) {
+                      @case ('auto') {
+                        <span class="text-xs" data-testid="receipt-mark" i18n>auto</span>
+                      }
+                      @case ('rejected') {
+                        <span class="text-xs" data-testid="receipt-mark" i18n>rejected</span>
+                      }
+                    }
+                  }
+                  @if (step.status === 'failed') {
+                    <span class="text-destructive" aria-label="Failed" i18n-aria-label>✕</span>
+                  }
+                  @if (stepDurationLabel(step); as duration) {
+                    <span
+                      class="ms-auto shrink-0 tabular-nums"
+                      [class.text-[var(--attention)]]="isSlowStep(step)"
+                      [class.font-medium]="isSlowStep(step)"
+                      [class.bg-[var(--attention)]/10]="isSlowStep(step)"
+                      [class.rounded]="isSlowStep(step)"
+                      [class.px-1.5]="isSlowStep(step)"
+                      [attr.data-slow]="isSlowStep(step) ? 'true' : null"
+                      data-testid="receipt-step-duration"
+                      >{{ duration }}</span
+                    >
+                  }
+                </button>
+                @if (isStepExpanded(step.id)) {
+                  <app-step-details [step]="step" prefix="receipt-step" />
+                }
+              </div>
+            }
+            @if (usageDetail(); as detail) {
+              <p
+                class="text-muted-foreground pt-1 text-xs tabular-nums"
+                data-testid="receipt-usage-detail"
+              >
+                {{ detail }}
+              </p>
+            }
+            @if (contextUsagePair(); as pair) {
+              <p
+                class="text-muted-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pt-1 text-xs tabular-nums"
+                data-testid="receipt-context-usage"
+              >
+                <span class="whitespace-nowrap">
+                  <span i18n>Before Turn</span>: {{ pair.before }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="whitespace-nowrap">
+                  <span i18n>Last reported during Turn</span>: {{ pair.after }}
+                </span>
+              </p>
+            }
+          </div>
+        }
+
+        @if (work().thought !== '' && thoughtSeconds() > 0) {
+          <div hlmTrace>
+            <div hlmTraceCollapsible>
+              <button type="button" hlmTraceCollapsibleTrigger hlmTraceLine>
+                <span hlmTraceTitle i18n>Thought {{ thoughtSeconds() }}s</span>
+              </button>
+              <hlm-trace-collapsible-content class="data-[state=closed]:invisible">
+                <p class="whitespace-pre-wrap italic">{{ displayThought() }}</p>
+              </hlm-trace-collapsible-content>
+            </div>
+          </div>
+        }
+
+        <ng-content />
+      </div>
     </div>
   `,
 })

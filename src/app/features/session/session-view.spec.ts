@@ -1963,12 +1963,10 @@ describe('SessionView', () => {
     const summary = rec.querySelector<HTMLButtonElement>('[data-testid="receipt-summary"]');
     expect(summary?.textContent).toContain('Edited 1 file');
     expect(summary?.getAttribute('aria-expanded')).toBe('false');
-    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('hidden')).toBe(true);
+    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('inert')).toBe(true);
     summary?.click();
     fixture.detectChanges();
-    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('hidden')).toBe(
-      false,
-    );
+    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('inert')).toBe(false);
     expect(
       rec.querySelector('[data-testid="receipt-details"] [data-testid="workers-line"]')
         ?.textContent,
