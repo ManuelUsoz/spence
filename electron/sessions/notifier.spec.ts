@@ -167,6 +167,7 @@ const stubSessions = (changes: Stream.Stream<SessionChange>) =>
       retryAgent: () => Effect.die('unused'),
       loginAgent: () => Effect.die('unused'),
       archive: () => Effect.die('unused'),
+      closeIdleWorker: () => Effect.succeed(false),
       moveToGroup: () => Effect.void,
       unarchive: () => Effect.die('unused'),
       setPinned: () => Effect.void,

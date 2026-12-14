@@ -769,7 +769,7 @@ function greetingFor(hour: number): string {
                   }
                 } @else if (row.message.role === 'user') {
                   <div
-                    class="group/msg bg-muted relative max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                    class="group/msg bg-muted relative max-w-[82%] self-end rounded-[18px_18px_6px_18px] px-3.5 py-2.5 text-[13.5px] wrap-anywhere whitespace-pre-wrap"
                     [class.ring-2]="activeFindMessageId() === row.message.id"
                     [class.ring-ring]="activeFindMessageId() === row.message.id"
                     data-testid="message-user"
@@ -1285,7 +1285,7 @@ function greetingFor(hour: number): string {
               data-testid="pending-message"
             >
               <div
-                class="bg-muted/70 border-border/60 w-full rounded-[18px_18px_6px_18px] border px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+                class="bg-muted/70 border-border/60 w-full rounded-[18px_18px_6px_18px] border px-3.5 py-2.5 text-[13.5px] wrap-anywhere whitespace-pre-wrap"
               >
                 @if (pending.images.length > 0) {
                   <app-image-strip class="mb-2" [images]="pending.images" />
@@ -1385,7 +1385,7 @@ function greetingFor(hour: number): string {
                       }
                     </div>
                   }
-                  <div class="flex min-w-0 items-center gap-2">
+                  <div class="flex min-w-0 items-start gap-2">
                     @if (editingQueued() === item.id) {
                       <input
                         hlmInput
@@ -1400,7 +1400,7 @@ function greetingFor(hour: number): string {
                       />
                     } @else {
                       <span
-                        class="text-foreground min-w-0 flex-1 whitespace-pre-wrap"
+                        class="text-foreground min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap"
                         [title]="queuedText(item)"
                         >{{ queuedText(item) }}</span
                       >

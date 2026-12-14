@@ -1416,6 +1416,17 @@ export class AppSidebar {
           workers: rows(worker.sessionId, path),
         });
       }
+      result.sort((a, b) => {
+        const rank = (w: SidebarWorkerRow): number => {
+          if (w.needsPermission) return 0;
+          if (w.running === true) return 1;
+          if (someWorker(w.workers, (child) => child.needsPermission || child.running === true)) {
+            return 2;
+          }
+          return 3;
+        };
+        return rank(a) - rank(b);
+      });
       return result;
     };
     return rows(session.id, []);

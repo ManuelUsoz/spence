@@ -54,6 +54,7 @@ type StepItem = TurnWork['steps'][number];
           type="button"
           class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1.5 text-[13px] tabular-nums transition-colors duration-150 ease-[var(--ease-out)]"
           data-testid="receipt-summary"
+          [title]="summaryLine()"
           [attr.aria-expanded]="expanded()"
           (click)="expanded.set(!expanded())"
         >
@@ -261,11 +262,22 @@ type StepItem = TurnWork['steps'][number];
               <circle cx="18" cy="6" r="3" />
               <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3" />
             </svg>
-            @if (forking()) {
-              <span i18n>Forking…</span>
-            } @else {
-              <span i18n>Fork</span>
-            }
+            <span class="inline-grid">
+              <span
+                class="col-start-1 row-start-1"
+                [class.invisible]="!forking()"
+                [attr.aria-hidden]="!forking() ? 'true' : null"
+                i18n
+                >Forking…</span
+              >
+              <span
+                class="col-start-1 row-start-1"
+                [class.invisible]="forking()"
+                [attr.aria-hidden]="forking() ? 'true' : null"
+                i18n
+                >Fork</span
+              >
+            </span>
           </button>
         }
       </div>

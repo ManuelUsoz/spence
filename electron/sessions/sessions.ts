@@ -399,6 +399,8 @@ export interface SessionsShape {
   readonly setTabs: (workspace: WorkspaceState) => Effect.Effect<void>;
   /** Sets `archivedAt`, cancels any running Turn (pending Permission requests become `cancelled`), and closes its Tab. */
   readonly archive: (id: SessionId) => Effect.Effect<void, SessionError>;
+  /** Closes an idle Worker, detaching its Agent session, archiving it, and removing it from its Parent's live Worker list. */
+  readonly closeIdleWorker: (id: SessionId) => Effect.Effect<boolean>;
   /** Clears `archivedAt` on a Session. */
   readonly unarchive: (id: SessionId) => Effect.Effect<void, SessionError>;
   /** Moves one or more persisted Sessions to a Project Custom group, or to Ungrouped (`null`). */
@@ -7037,7 +7039,11 @@ export const layerSessions = Layer.effect(
           const directChildren = () => {
             const list: Array<LiveSession> = [];
             for (const candidate of open.values()) {
-              if (!candidate.deleted && candidate.meta.parentSessionId === id) {
+              if (
+                !candidate.deleted &&
+                candidate.meta.archivedAt === undefined &&
+                candidate.meta.parentSessionId === id
+              ) {
                 list.push(candidate);
               }
             }
@@ -7516,6 +7522,59 @@ export const layerSessions = Layer.effect(
         }
       }
       yield* lifetime.tabClosed(id);
+    });
+
+    const closeIdleWorker = Effect.fn('Sessions.closeIdleWorker')(function* (id: SessionId) {
+      const meta = yield* store.get(id).pipe(Effect.catch(() => Effect.succeed(undefined)));
+      if (
+        meta === undefined ||
+        meta.parentSessionId === undefined ||
+        meta.archivedAt !== undefined
+      ) {
+        return false;
+      }
+      const existing = open.get(id);
+      if (existing !== undefined) {
+        if (
+          existing.running !== undefined ||
+          existing.compacting !== undefined ||
+          existing.permissions.size > 0
+        ) {
+          return false;
+        }
+      }
+      for (const child of open.values()) {
+        if (
+          !child.deleted &&
+          child.meta.parentSessionId === id &&
+          (child.running !== undefined ||
+            child.compacting !== undefined ||
+            child.permissions.size > 0)
+        ) {
+          return false;
+        }
+      }
+      const now = Timestamp.make(yield* Clock.currentTimeMillis);
+      yield* store
+        .updateMeta(id, ({ pinned: _pinned, ...rest }) => ({ ...rest, archivedAt: now }))
+        .pipe(Effect.andThen(store.flush(id)), Effect.ignore);
+      if (existing !== undefined) {
+        existing.meta = { ...existing.meta, archivedAt: now };
+        if (existing.acp !== undefined) {
+          yield* detach(existing, existing.acp);
+        }
+        open.delete(id);
+        yield* PubSub.shutdown(existing.hub);
+      }
+      yield* forgetTab(id);
+      yield* browserService.onTurnEnded(id);
+      const openParent = open.get(meta.parentSessionId);
+      if (openParent !== undefined && !openParent.deleted) {
+        yield* setState(openParent, {
+          workers: (openParent.state.workers ?? []).filter((item) => item.sessionId !== id),
+        });
+      }
+      return true;
     });
 
     const archive = Effect.fn('Sessions.archive')(function* (id: SessionId) {
@@ -8168,6 +8227,7 @@ export const layerSessions = Layer.effect(
       compact,
       startEmptyContext,
       archive,
+      closeIdleWorker,
       unarchive,
       moveToGroup,
       remove,

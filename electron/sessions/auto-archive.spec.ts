@@ -140,6 +140,7 @@ const runAutoArchive = <A, E, R>(options: {
             }
           }),
         moveToGroup: () => Effect.void,
+        closeIdleWorker: () => Effect.succeed(false),
         unarchive: () => Effect.die('unused'),
         setPinned: () => Effect.void,
         countWorkers: () => Effect.die('unused'),

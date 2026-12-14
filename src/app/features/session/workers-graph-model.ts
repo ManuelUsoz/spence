@@ -151,3 +151,22 @@ export const workerBranchTint = (
   index: number,
 ): { readonly stroke: string; readonly surface: string } =>
   WORKER_BRANCH_TINTS[index % WORKER_BRANCH_TINTS.length] ?? DEFAULT_TINT;
+
+const workerStatusRank = (status: WorkerGraphStatus): number => {
+  switch (status) {
+    case 'requiresAction':
+      return 0;
+    case 'running':
+      return 1;
+    case 'done':
+    case 'failed':
+    case 'cancelled':
+      return 2;
+  }
+};
+
+/** Sorts Worker branches stably so active ones (`requiresAction`, `running`) always appear first. */
+export const sortWorkersActiveFirst = (
+  workers: ReadonlyArray<WorkerGraphBranch>,
+): ReadonlyArray<WorkerGraphBranch> =>
+  workers.slice().sort((a, b) => workerStatusRank(a.status) - workerStatusRank(b.status));

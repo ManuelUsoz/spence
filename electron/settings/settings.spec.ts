@@ -44,6 +44,7 @@ const DEFAULTS: SettingsValue = {
   defaultAgent: 'claude',
   autoArchiveDays: null,
   autoCompactIdleMinutes: null,
+  autoCloseIdleWorkerMinutes: 30,
   subagents: 'workers',
   crossProjectAccess: [],
   browserAllowedOrigins: [],

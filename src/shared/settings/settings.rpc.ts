@@ -117,6 +117,15 @@ export type AutoCompactIdleMinutes = typeof AutoCompactIdleMinutes.Type;
 /** The value Auto-compact idle takes when the user turns it on. */
 export const AUTO_COMPACT_IDLE_MINUTES_ON = 30;
 
+/** Minutes a Worker may stay idle before Spence closes it automatically to free resources; `null` is off. */
+export const AutoCloseIdleWorkerMinutes = Schema.NullOr(
+  Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
+).annotate({ identifier: 'AutoCloseIdleWorkerMinutes' });
+export type AutoCloseIdleWorkerMinutes = typeof AutoCloseIdleWorkerMinutes.Type;
+
+/** The value Auto-close idle Workers takes by default and when the user turns it on. */
+export const AUTO_CLOSE_IDLE_WORKER_MINUTES_ON = 30;
+
 /** One Agent's defaults as stored in `settings.json`. */
 export const AgentDefaults = Schema.Struct({
   model: ModelDefault,
@@ -183,6 +192,7 @@ const executionFields = {
   defaultAgent: AgentDefault,
   autoArchiveDays: AutoArchiveDays,
   autoCompactIdleMinutes: Schema.optional(AutoCompactIdleMinutes),
+  autoCloseIdleWorkerMinutes: Schema.optional(AutoCloseIdleWorkerMinutes),
   subagents: SubagentMode,
   agents: Schema.Record(AgentId, AgentSettings),
 };
@@ -270,6 +280,7 @@ const executionPatchFields = {
   defaultAgent: Schema.optional(AgentDefault),
   autoArchiveDays: Schema.optional(AutoArchiveDays),
   autoCompactIdleMinutes: Schema.optional(AutoCompactIdleMinutes),
+  autoCloseIdleWorkerMinutes: Schema.optional(AutoCloseIdleWorkerMinutes),
   subagents: Schema.optional(SubagentMode),
   agents: Schema.optional(
     Schema.Record(

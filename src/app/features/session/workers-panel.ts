@@ -40,6 +40,7 @@ import {
   branchJoinKind,
   emptyWorkersGraphState,
   formatWorkerContext,
+  sortWorkersActiveFirst,
   workerBranchTint,
   workerStepToPillStatus,
   type WorkersGraphState,
@@ -144,7 +145,7 @@ const emptyNestedEntry: NestedWorkersEntry = {
       </div>
     } @else {
       <div
-        class="border-border/60 bg-background/40 relative flex-1 overflow-x-hidden overflow-y-auto rounded-xl border p-3"
+        class="border-border/60 bg-background/40 relative flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border p-3"
         data-testid="workers-branch-graph"
       >
         <!-- Parent Session trunk -->
@@ -163,7 +164,7 @@ const emptyNestedEntry: NestedWorkersEntry = {
 
         <!-- Vertical Worker cards with zero horizontal overflow -->
         <div class="flex min-w-0 flex-col gap-2">
-          @for (worker of workers(); track worker.sessionId; let i = $index) {
+          @for (worker of sortedWorkers(); track worker.sessionId; let i = $index) {
             @let tint = branchTintFor(worker, i);
             @let ctx = contextFor(worker);
             @let join = joinFor(worker);
@@ -201,6 +202,7 @@ const emptyNestedEntry: NestedWorkersEntry = {
                   <span
                     class="min-w-0 flex-1 truncate text-xs font-medium"
                     data-testid="worker-title"
+                    [title]="worker.title"
                     >{{ worker.title }}</span
                   >
                   @if (worker.status === 'requiresAction') {
@@ -277,9 +279,11 @@ const emptyNestedEntry: NestedWorkersEntry = {
                         pillStatus !== 'failed' && pillStatus !== 'running' && pillStatus !== 'done'
                       "
                     ></span>
-                    <span class="min-w-0 flex-1 truncate font-mono text-[11px]">{{
-                      step.label
-                    }}</span>
+                    <span
+                      class="min-w-0 flex-1 truncate font-mono text-[11px]"
+                      [title]="step.label"
+                      >{{ step.label }}</span
+                    >
                   </button>
                 } @empty {
                   <span class="text-muted-foreground px-1 text-xs" i18n>No steps yet</span>
@@ -354,7 +358,11 @@ const emptyNestedEntry: NestedWorkersEntry = {
                     >Loading nested workers…</span
                   >
                 } @else {
-                  @for (nested of nestedState.workers; track nested.sessionId; let ni = $index) {
+                  @for (
+                    nested of sortWorkers(nestedState.workers);
+                    track nested.sessionId;
+                    let ni = $index
+                  ) {
                     @let nestedTint = branchTintFor(nested, i + ni + 1);
                     <div
                       class="flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
@@ -529,8 +537,11 @@ export class WorkersPanel {
     readonly stepId: StepId | null;
   } | null>(null);
 
+  protected readonly sortedWorkers = computed(() => sortWorkersActiveFirst(this.workers()));
+  protected readonly sortWorkers = sortWorkersActiveFirst;
+
   protected readonly activeCell = computed(() => {
-    const list = this.workers();
+    const list = this.sortedWorkers();
     if (list.length === 0) return null;
     const current = this.focusedCell();
     if (current !== null) {
@@ -589,7 +600,7 @@ export class WorkersPanel {
       return;
     }
 
-    const list = this.workers();
+    const list = this.sortedWorkers();
     const rowIndex = list.findIndex((w) => w.sessionId === worker.sessionId);
     if (rowIndex === -1) return;
 
