@@ -1197,10 +1197,6 @@
         <source>Pull request sections</source>
         <target state="translated">Secciones del Pull request</target>
       </trans-unit>
-      <trans-unit id="6492690912049633374" datatype="html">
-        <source> Overview </source>
-        <target state="translated"> Resumen </target>
-      </trans-unit>
       <trans-unit id="4116911651502837995" datatype="html">
         <source>Files</source>
         <target state="translated">Archivos</target>
@@ -1437,6 +1433,10 @@
         <source>Switching…</source>
         <target state="translated">Cambiando…</target>
       </trans-unit>
+      <trans-unit id="2614607010577950577" datatype="html">
+        <source>Overview</source>
+        <target state="translated">Resumen</target>
+      </trans-unit>
       <trans-unit id="5537741395993155396" datatype="html">
         <source>Show output</source>
         <target state="translated">Mostrar salida</target>
@@ -1625,10 +1625,6 @@
         <source> This file diff is large and has been truncated. </source>
         <target state="translated"> Este diff de archivo es grande y se ha truncado. </target>
       </trans-unit>
-      <trans-unit id="1704991989448099469" datatype="html">
-        <source>Rendering diff…</source>
-        <target state="translated">Renderizando diff…</target>
-      </trans-unit>
       <trans-unit id="6649157735639798997" datatype="html">
         <source>Add to review</source>
         <target state="translated">Añadir a la revisión</target>
@@ -1697,9 +1693,9 @@
         <source> Deep review in Session </source>
         <target state="translated"> Revisión profunda en Sesión </target>
       </trans-unit>
-      <trans-unit id="3486642162001620453" datatype="html">
-        <source> Analyzing… </source>
-        <target state="translated"> Analizando… </target>
+      <trans-unit id="5460974362634286697" datatype="html">
+        <source>Analyzing…</source>
+        <target state="translated">Analizando…</target>
       </trans-unit>
       <trans-unit id="3564389286400522469" datatype="html">
         <source>Re-run Meta-review</source>
