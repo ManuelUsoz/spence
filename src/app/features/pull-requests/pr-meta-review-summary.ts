@@ -35,7 +35,7 @@ export type MetaReviewLoadState =
         (expandedChange)="expanded.set($event)"
         class="w-full"
       >
-        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div class="flex min-h-13 flex-wrap items-center justify-between gap-2 px-4 py-3">
           <button
             type="button"
             hlmCollapsibleTrigger
@@ -83,25 +83,42 @@ export type MetaReviewLoadState =
                 Deep review in Session
               </button>
             }
-            @if (state().status === 'running') {
-              <span class="text-muted-foreground text-xs" data-testid="pr-meta-review-running" i18n>
-                Analyzing…
-              </span>
-            } @else if (enabled()) {
+            @if (enabled() || state().status === 'running') {
+              @let running = state().status === 'running';
+              @let loaded = state().status === 'loaded';
               <button
                 hlmBtn
                 type="button"
                 variant="outline"
                 size="sm"
                 class="transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
-                data-testid="pr-meta-review-run"
+                [disabled]="running"
+                [attr.data-testid]="running ? 'pr-meta-review-running' : 'pr-meta-review-run'"
                 (click)="runReview.emit()"
               >
-                @if (state().status === 'loaded') {
-                  <span i18n>Re-run Meta-review</span>
-                } @else {
-                  <span i18n>Run Meta-review</span>
-                }
+                <span class="inline-grid">
+                  <span
+                    class="col-start-1 row-start-1"
+                    [class.invisible]="!running"
+                    [attr.aria-hidden]="!running ? 'true' : null"
+                    i18n
+                    >Analyzing…</span
+                  >
+                  <span
+                    class="col-start-1 row-start-1"
+                    [class.invisible]="running || !loaded"
+                    [attr.aria-hidden]="running || !loaded ? 'true' : null"
+                    i18n
+                    >Re-run Meta-review</span
+                  >
+                  <span
+                    class="col-start-1 row-start-1"
+                    [class.invisible]="running || loaded"
+                    [attr.aria-hidden]="running || loaded ? 'true' : null"
+                    i18n
+                    >Run Meta-review</span
+                  >
+                </span>
               </button>
             }
           </div>
@@ -111,32 +128,33 @@ export type MetaReviewLoadState =
           <div class="border-border/60 border-t px-4 py-3 text-sm">
             @switch (state().status) {
               @case ('idle') {
-                @if (enabled()) {
-                  <p class="text-muted-foreground text-xs" data-testid="pr-meta-review-idle" i18n>
-                    Run a local, private AI Meta-review to summarize this Pull request, prioritize
-                    files, and surface potential issues.
-                  </p>
-                } @else {
-                  <p
-                    class="text-muted-foreground text-xs"
-                    data-testid="pr-meta-review-disabled"
-                    i18n
-                  >
-                    PR Meta-review is disabled in Settings.
-                  </p>
-                }
+                <div class="flex min-h-10 items-center">
+                  @if (enabled()) {
+                    <p class="text-muted-foreground text-xs" data-testid="pr-meta-review-idle" i18n>
+                      Run a local, private AI Meta-review to summarize this Pull request, prioritize
+                      files, and surface potential issues.
+                    </p>
+                  } @else {
+                    <p
+                      class="text-muted-foreground text-xs"
+                      data-testid="pr-meta-review-disabled"
+                      i18n
+                    >
+                      PR Meta-review is disabled in Settings.
+                    </p>
+                  }
+                </div>
               }
               @case ('loading') {
-                <div class="space-y-2" data-testid="pr-meta-review-loading">
+                <div class="min-h-10 space-y-2" data-testid="pr-meta-review-loading">
                   <hlm-skeleton class="h-4 w-3/4" />
                   <hlm-skeleton class="h-4 w-1/2" />
                 </div>
               }
               @case ('running') {
-                <div class="space-y-2" data-testid="pr-meta-review-skeleton">
+                <div class="min-h-10 space-y-2" data-testid="pr-meta-review-skeleton">
                   <hlm-skeleton class="h-4 w-5/6" />
                   <hlm-skeleton class="h-4 w-2/3" />
-                  <hlm-skeleton class="h-4 w-1/2" />
                 </div>
               }
               @case ('failed') {

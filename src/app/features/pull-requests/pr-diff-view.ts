@@ -29,11 +29,12 @@ import type {
 } from '../../../shared/pull-requests/pull-requests.rpc';
 import { PrFindingCard } from './pr-finding-card';
 import type { PrRenderClient } from './pr-render-client';
-import type {
-  HighlightToken,
-  RenderedDiffFile,
-  RenderedDiffLine,
-  WordDiffSegment,
+import {
+  anchorReviewThreads,
+  type HighlightToken,
+  type RenderedDiffFile,
+  type RenderedDiffLine,
+  type WordDiffSegment,
 } from './pr-render';
 
 /**
@@ -137,11 +138,22 @@ export interface DiffCommentSelection {
                       data-testid="pr-diff-review-file"
                       (click)="reviewFile.emit(file.path)"
                     >
-                      @if (reviewing) {
-                        <span i18n>Reviewing…</span>
-                      } @else {
-                        <span i18n>Review this file</span>
-                      }
+                      <span class="inline-grid">
+                        <span
+                          class="col-start-1 row-start-1"
+                          [class.invisible]="!reviewing"
+                          [attr.aria-hidden]="!reviewing ? 'true' : null"
+                          i18n
+                          >Reviewing…</span
+                        >
+                        <span
+                          class="col-start-1 row-start-1"
+                          [class.invisible]="reviewing"
+                          [attr.aria-hidden]="reviewing ? 'true' : null"
+                          i18n
+                          >Review this file</span
+                        >
+                      </span>
                     </button>
                   }
                   <div class="flex items-center gap-2 font-mono text-xs tabular-nums">
@@ -160,7 +172,9 @@ export interface DiffCommentSelection {
                     data-testid="pr-file-viewed-toggle"
                     (click)="onToggleViewed(file.path, viewed)"
                   >
-                    <span aria-hidden="true">{{ viewed ? '✓' : '○' }}</span>
+                    <span class="inline-block w-3 text-center" aria-hidden="true">{{
+                      viewed ? '✓' : '○'
+                    }}</span>
                     <span i18n>Viewed</span>
                   </button>
                 </div>
@@ -645,8 +659,6 @@ export interface DiffCommentSelection {
                         This file diff is large and has been truncated.
                       </p>
                     }
-                  } @else {
-                    <p class="text-muted-foreground px-3 py-2 text-xs" i18n>Rendering diff…</p>
                   }
                 </div>
               }
@@ -766,10 +778,49 @@ export class PrDiffView {
   protected readonly editingCommentBody = signal('');
 
   private readonly expandedPaths = signal<ReadonlySet<string>>(new Set());
-  protected readonly renderedFiles = signal<ReadonlyMap<string, RenderedDiffFile>>(new Map());
+  private readonly highlightedFiles = signal<ReadonlyMap<string, RenderedDiffFile>>(new Map());
   private renderGeneration = 0;
 
   protected readonly files = computed(() => this.diff().files);
+  protected readonly renderedFiles = computed<ReadonlyMap<string, RenderedDiffFile>>(() => {
+    const currentFiles = this.files();
+    const currentThreads = this.threads();
+    const highlighted = this.highlightedFiles();
+    const result = new Map<string, RenderedDiffFile>();
+
+    for (const file of currentFiles) {
+      if (file.noPreviewReason !== undefined) continue;
+      const anchored = anchorReviewThreads(file.path, file.hunks, currentThreads);
+      const hiFile = highlighted.get(file.path);
+      if (hiFile !== undefined && hiFile.hunks.length === anchored.hunks.length) {
+        const mergedHunks = anchored.hunks.map((hunk, hi) => {
+          const hiHunk = hiFile.hunks[hi];
+          if (hiHunk === undefined || hiHunk.lines.length !== hunk.lines.length) return hunk;
+          return {
+            ...hunk,
+            lines: hunk.lines.map((line, li) => {
+              const hiLine = hiHunk.lines[li];
+              if (hiLine === undefined) return line;
+              return { ...line, tokens: hiLine.tokens, wordDiff: hiLine.wordDiff };
+            }),
+          };
+        });
+        result.set(file.path, {
+          path: file.path,
+          hunks: mergedHunks,
+          unanchoredThreads: anchored.unanchoredThreads,
+        });
+      } else {
+        result.set(file.path, {
+          path: file.path,
+          hunks: anchored.hunks,
+          unanchoredThreads: anchored.unanchoredThreads,
+        });
+      }
+    }
+
+    return result;
+  });
   protected readonly totalAdditions = computed(() =>
     this.files().reduce((sum, f) => sum + f.additions, 0),
   );
@@ -780,7 +831,6 @@ export class PrDiffView {
   constructor() {
     effect(() => {
       const currentDiff = this.diff();
-      const currentThreads = this.threads();
       const client = this.renderClient();
       const gen = ++this.renderGeneration;
 
@@ -792,14 +842,14 @@ export class PrDiffView {
           .map((f) => f.path),
       );
       this.expandedPaths.set(initialExpanded);
-      this.renderedFiles.set(new Map());
+      this.highlightedFiles.set(new Map());
       const firstPath = currentDiff.files[0]?.path ?? null;
       this.activeFilePath.set(firstPath);
       this.activeFileChange.emit(firstPath);
 
       for (const file of currentDiff.files) {
         if (!initialExpanded.has(file.path) || file.noPreviewReason !== undefined) continue;
-        void this.renderOneFile(client, file, currentThreads, gen);
+        void this.renderOneFile(client, file, gen);
       }
     });
   }
@@ -845,9 +895,9 @@ export class PrDiffView {
       const next = new Set(current);
       next.add(file.path);
       this.expandedPaths.set(next);
-      const already = untracked(() => this.renderedFiles().get(file.path));
+      const already = untracked(() => this.highlightedFiles().get(file.path));
       if (already === undefined && file.noPreviewReason === undefined) {
-        void this.renderOneFile(this.renderClient(), file, this.threads(), this.renderGeneration);
+        void this.renderOneFile(this.renderClient(), file, this.renderGeneration);
       }
     }
   }
@@ -893,21 +943,20 @@ export class PrDiffView {
     this.activeFilePath.set(file.path);
     this.activeFileChange.emit(file.path);
 
-    const already = untracked(() => this.renderedFiles().get(file.path));
+    const already = untracked(() => this.highlightedFiles().get(file.path));
     if (already === undefined && file.noPreviewReason === undefined) {
-      void this.renderOneFile(this.renderClient(), file, this.threads(), this.renderGeneration);
+      void this.renderOneFile(this.renderClient(), file, this.renderGeneration);
     }
   }
 
   private async renderOneFile(
     client: PrRenderClient,
     file: PullRequestDiffFile,
-    threads: ReadonlyArray<ReviewThread>,
     gen: number,
   ): Promise<void> {
-    const rendered = await client.renderDiffFile(file, threads);
+    const rendered = await client.renderDiffFile(file, []);
     if (gen !== this.renderGeneration) return;
-    this.renderedFiles.update((prev) => {
+    this.highlightedFiles.update((prev) => {
       const next = new Map(prev);
       next.set(file.path, rendered);
       return next;
