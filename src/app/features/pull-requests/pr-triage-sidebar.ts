@@ -59,7 +59,7 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
       />
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto p-2">
+    <div class="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-gutter:stable]">
       @if (filteredCount() === 0) {
         <p
           class="text-muted-foreground px-2 py-4 text-center text-xs"
@@ -81,7 +81,9 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
                 (click)="needsReviewOpen.set(!needsReviewOpen())"
               >
                 <span class="flex items-center gap-1.5">
-                  <span aria-hidden="true">{{ needsReviewOpen() ? '▾' : '▸' }}</span>
+                  <span class="inline-block w-2.5 shrink-0 text-center" aria-hidden="true">{{
+                    needsReviewOpen() ? '▾' : '▸'
+                  }}</span>
                   <span i18n>Needs review</span>
                 </span>
                 <span class="tabular-nums">{{ needsReview().length }}</span>
@@ -113,7 +115,9 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
                 (click)="safeToSkimOpen.set(!safeToSkimOpen())"
               >
                 <span class="flex items-center gap-1.5">
-                  <span aria-hidden="true">{{ safeToSkimOpen() ? '▾' : '▸' }}</span>
+                  <span class="inline-block w-2.5 shrink-0 text-center" aria-hidden="true">{{
+                    safeToSkimOpen() ? '▾' : '▸'
+                  }}</span>
                   <span i18n>Safe to skim</span>
                 </span>
                 <span class="tabular-nums">{{ safeToSkim().length }}</span>
@@ -176,7 +180,7 @@ import type { MetaReviewFile, MetaReviewRecord } from '../../../shared/pull-requ
               dir
             }}</span>
           }
-          <div class="flex items-center justify-between gap-1.5">
+          <div class="flex min-h-4 items-center justify-between gap-1.5">
             <span class="flex items-center gap-1">
               @if (entry.badge; as badge) {
                 <span

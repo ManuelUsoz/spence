@@ -7,7 +7,7 @@ import { layerRemembered } from './remembered';
 import { layerSettings, WindowSettings } from './settings';
 
 /** The window background before the renderer paints, matching `--background` in src/styles.css. */
-const BACKGROUND = { light: '#ffffff', dark: '#0b0d12' } as const;
+const BACKGROUND = { light: '#f8f9fa', dark: '#212529' } as const;
 
 /** The background for the theme in effect now. */
 export const windowBackground = (): string =>

@@ -8,6 +8,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -108,7 +109,7 @@ type DetailLoadState =
           type="button"
           variant="ghost"
           size="sm"
-          class="text-muted-foreground hover:text-foreground -ml-1 h-7 shrink-0 gap-1 rounded-lg px-2 text-xs font-normal transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+          class="text-muted-foreground hover:text-foreground -ml-1 h-7 shrink-0 gap-1 rounded-lg px-2 text-xs font-normal transition-[opacity,transform,color] duration-180 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-[opacity,color] motion-reduce:duration-120 starting:-translate-x-1 starting:opacity-0 motion-reduce:starting:translate-x-0"
           data-testid="pr-list-toggle"
           [attr.aria-expanded]="!listCollapsed()"
           (click)="togglePrList()"
@@ -424,11 +425,23 @@ type DetailLoadState =
       } @else {
         <!-- Unified Master-Detail Frame (ChangesFrame geometry) -->
         <div class="@container flex min-h-0 min-w-0 flex-1" data-testid="pull-requests-view">
-          @if (!listCollapsed()) {
-            <aside
-              class="border-border/60 flex min-h-0 w-full flex-col overflow-y-auto @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r data-[view=viewer]:@max-3xl:hidden"
-              [attr.data-view]="narrowPane()"
-              data-testid="pr-list-pane"
+          <aside
+            class="border-border/60 flex min-h-0 flex-col transition-[width,min-width,max-width,opacity,border-color] ease-[var(--ease-drawer)] motion-reduce:transition-[opacity,border-color] motion-reduce:duration-150 motion-reduce:ease-out data-[view=viewer]:@max-3xl:hidden"
+            [class]="
+              listCollapsed()
+                ? 'pointer-events-none w-0 max-w-0 min-w-0 overflow-hidden border-r-0 opacity-0 duration-200'
+                : 'w-full overflow-y-auto opacity-100 duration-250 @3xl:w-[768px] @3xl:max-w-[50%] @3xl:min-w-[320px] @3xl:shrink-0 @3xl:resize-x @3xl:border-r'
+            "
+            [attr.data-view]="narrowPane()"
+            [attr.data-testid]="listCollapsed() ? null : 'pr-list-pane'"
+            [attr.aria-hidden]="listCollapsed() ? 'true' : null"
+            [attr.inert]="listCollapsed() ? '' : null"
+          >
+            <div
+              class="min-w-0 transition-transform duration-200 ease-[var(--ease-drawer)] [contain:layout_style] motion-reduce:transition-none @3xl:min-w-[320px]"
+              [class]="
+                listCollapsed() ? '-translate-x-3 motion-reduce:translate-x-0' : 'translate-x-0'
+              "
             >
               @if (filteredSummaries().length === 0) {
                 <p class="text-muted-foreground p-6 text-center text-sm" i18n>
@@ -502,12 +515,12 @@ type DetailLoadState =
                   }
                 </ul>
               }
-            </aside>
-          }
+            </div>
+          </aside>
 
           @if (createMode() || selectedNumber() !== null) {
             <section
-              class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto data-[view=list]:@max-3xl:hidden"
+              class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable] data-[view=list]:@max-3xl:hidden"
               [attr.data-view]="narrowPane()"
               data-testid="pr-viewer-pane"
             >
@@ -673,6 +686,7 @@ export class PullRequestsPage {
     resolveMetaReviewSettings(undefined, undefined),
   );
   private metaReviewLoadSeq = 0;
+  private metaReviewKey: string | null = null;
   protected readonly viewedFiles = signal<Readonly<Record<string, ViewedFileEntry>>>({});
   protected readonly merging = signal(false);
   protected readonly autoMergeBusy = signal(false);
@@ -784,7 +798,7 @@ export class PullRequestsPage {
         this.detailLoad.set({ status: 'idle' });
         return;
       }
-      this.fetchPr(pid, num);
+      untracked(() => this.fetchPr(pid, num));
     });
   }
 
@@ -821,20 +835,40 @@ export class PullRequestsPage {
     this.activeTab.set(tab);
     if (tab === 'files') {
       this.listCollapsed.set(true);
-      this.loadMetaReviewForCurrentPr();
+      const pid = this.projectId();
+      const detailState = this.detailLoad();
+      if (pid !== null && detailState.status === 'loaded') {
+        const key = `${pid}:${detailState.value.ref.number}:${detailState.value.headSha}`;
+        if (this.metaReviewKey === key) {
+          const current = this.metaReviewLoad();
+          if (
+            current.status === 'idle' &&
+            this.metaReviewSettings().enabled &&
+            this.metaReviewSettings().autoRunOnOpen
+          ) {
+            this.handleRunMetaReview();
+          }
+          return;
+        }
+      }
+      this.loadMetaReviewForCurrentPr({ allowAutoRun: true });
     } else {
       this.listCollapsed.set(false);
       this.activeFilePath.set(null);
     }
   }
 
-  private loadMetaReviewForCurrentPr(): void {
+  private loadMetaReviewForCurrentPr(options: { readonly allowAutoRun: boolean }): void {
     const pid = this.projectId();
     const detailState = this.detailLoad();
     if (pid === null || detailState.status !== 'loaded') return;
     const detail = detailState.value;
+    const key = `${pid}:${detail.ref.number}:${detail.headSha}`;
+    this.metaReviewKey = key;
     const seq = ++this.metaReviewLoadSeq;
-    this.metaReviewLoad.set({ status: 'loading' });
+    if (this.activeTab() === 'files' && this.metaReviewLoad().status !== 'loaded') {
+      this.metaReviewLoad.set({ status: 'loading' });
+    }
 
     const program = Effect.gen(function* () {
       const api = yield* DesktopApi;
@@ -855,6 +889,9 @@ export class PullRequestsPage {
     void this.runtime.run(program).then((exit) => {
       if (seq !== this.metaReviewLoadSeq) return;
       if (!Exit.isSuccess(exit)) {
+        if (this.metaReviewKey === key) {
+          this.metaReviewKey = null;
+        }
         this.metaReviewLoad.set({ status: 'idle' });
         return;
       }
@@ -868,7 +905,11 @@ export class PullRequestsPage {
           record: result.lookup.latest,
           stale: result.lookup.latest.headSha !== detail.headSha,
         });
-      } else if (result.resolved.enabled && result.resolved.autoRunOnOpen) {
+      } else if (
+        (options.allowAutoRun || this.activeTab() === 'files') &&
+        result.resolved.enabled &&
+        result.resolved.autoRunOnOpen
+      ) {
         this.handleRunMetaReview();
       } else {
         this.metaReviewLoad.set({ status: 'idle' });
@@ -1123,6 +1164,8 @@ export class PullRequestsPage {
     this.detailLoad.set({ status: 'loading' });
     this.diffLoad.set({ status: 'loading' });
     this.viewedFiles.set({});
+    this.metaReviewKey = null;
+    this.metaReviewLoad.set({ status: 'idle' });
     this.lastBaseUpdate.set(null);
     this.postMergeStatus.set(null);
     this.loadViewedFiles(pid, num, seq);
@@ -1144,9 +1187,7 @@ export class PullRequestsPage {
               if (exit.value.state === 'merged') {
                 this.loadPostMergeStatus(pid, exit.value.baseRef, exit.value.headRef);
               }
-              if (this.activeTab() === 'files') {
-                this.loadMetaReviewForCurrentPr();
-              }
+              this.loadMetaReviewForCurrentPr({ allowAutoRun: this.activeTab() === 'files' });
             } else {
               this.detailLoad.set({
                 status: 'failed',

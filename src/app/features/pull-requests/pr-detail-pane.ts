@@ -20,6 +20,7 @@ import { HlmInputImports } from '@ui/input';
 import { HlmKbdImports } from '@ui/kbd';
 import { MarkdownView } from '@ui/markdown';
 import { HlmSelectImports } from '@ui/select';
+import { HlmSkeletonImports } from '@ui/skeleton';
 import { HlmTextareaImports } from '@ui/textarea';
 import { HlmToggleGroupImports } from '@ui/toggle-group';
 import { isAllowedExternalUrl } from '../../../shared/links/link-policy';
@@ -108,6 +109,7 @@ type ConfirmPrompt =
     HlmInputImports,
     HlmKbdImports,
     HlmSelectImports,
+    HlmSkeletonImports,
     HlmTextareaImports,
     HlmToggleGroupImports,
     MarkdownView,
@@ -310,23 +312,27 @@ type ConfirmPrompt =
         role="tab"
         [attr.aria-selected]="activeTab() === 'overview'"
         data-testid="pr-tab-overview"
-        class="-mb-px border-b-2 pb-2.5 text-sm transition-colors outline-none"
+        class="-mb-px border-b-2 pb-2.5 text-sm transition-[color,border-color,transform] duration-160 ease-[var(--ease-out)] outline-none active:scale-[0.97]"
         [class]="
           activeTab() === 'overview'
             ? 'border-foreground text-foreground font-medium'
             : 'text-muted-foreground hover:text-foreground border-transparent'
         "
         (click)="activeTabChange.emit('overview')"
-        i18n
       >
-        Overview
+        <span class="inline-grid">
+          <span class="invisible col-start-1 row-start-1 font-medium" aria-hidden="true">{{
+            overviewTabLabel
+          }}</span>
+          <span class="col-start-1 row-start-1">{{ overviewTabLabel }}</span>
+        </span>
       </button>
       <button
         type="button"
         role="tab"
         [attr.aria-selected]="activeTab() === 'files'"
         data-testid="pr-tab-files"
-        class="-mb-px border-b-2 pb-2.5 text-sm transition-colors outline-none"
+        class="-mb-px border-b-2 pb-2.5 text-sm transition-[color,border-color,transform] duration-160 ease-[var(--ease-out)] outline-none active:scale-[0.97]"
         [class]="
           activeTab() === 'files'
             ? 'border-foreground text-foreground font-medium'
@@ -342,7 +348,7 @@ type ConfirmPrompt =
     </div>
 
     @if (activeTab() === 'overview') {
-      <div role="tabpanel" data-testid="pr-tabpanel-overview" class="space-y-6">
+      <div role="tabpanel" data-testid="pr-tabpanel-overview" class="pr-tab-panel space-y-6">
         @if (editMode()) {
           <div
             class="border-border/60 bg-muted/20 space-y-3 rounded-lg border p-4"
@@ -1295,7 +1301,7 @@ type ConfirmPrompt =
         </section>
       </div>
     } @else {
-      <div role="tabpanel" data-testid="pr-tabpanel-files" class="space-y-4">
+      <div role="tabpanel" data-testid="pr-tabpanel-files" class="pr-tab-panel space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-muted-foreground text-xs" i18n>Changes view</div>
           <hlm-toggle-group
@@ -1319,7 +1325,49 @@ type ConfirmPrompt =
         <section class="space-y-2" data-testid="pr-diff-section">
           @switch (diffState().status) {
             @case ('loading') {
-              <p class="text-muted-foreground text-sm" i18n>Loading changed files…</p>
+              <div
+                class="flex min-h-0 min-w-0 items-start gap-4"
+                data-testid="pr-changes-workspace-loading"
+              >
+                <span class="sr-only" i18n>Loading changed files…</span>
+                <div
+                  class="border-border/60 bg-background w-60 shrink-0 space-y-2.5 rounded-lg border p-2.5"
+                  aria-hidden="true"
+                >
+                  <div class="flex items-center justify-between">
+                    <hlm-skeleton class="h-3.5 w-10" />
+                    <hlm-skeleton class="h-3.5 w-8" />
+                  </div>
+                  <hlm-skeleton class="h-1.5 w-full" />
+                  <hlm-skeleton class="h-7 w-full" />
+                  <div class="space-y-2 pt-1">
+                    <hlm-skeleton class="h-9 w-full" />
+                    <hlm-skeleton class="h-9 w-full" />
+                    <hlm-skeleton class="h-9 w-full" />
+                  </div>
+                </div>
+                <div class="min-w-0 flex-1 space-y-4">
+                  @if (diffMode() === 'guided') {
+                    <app-pr-meta-review-summary
+                      [state]="metaReviewState()"
+                      [enabled]="metaReviewEnabled()"
+                      (runReview)="runMetaReview.emit()"
+                      (deepReview)="deepReviewInSession.emit()"
+                    />
+                  }
+                  <div class="space-y-2" aria-hidden="true">
+                    <div class="border-border/60 bg-card rounded-lg border p-3">
+                      <hlm-skeleton class="h-4 w-56" />
+                    </div>
+                    <div class="border-border/60 bg-card rounded-lg border p-3">
+                      <hlm-skeleton class="h-4 w-44" />
+                    </div>
+                    <div class="border-border/60 bg-card rounded-lg border p-3">
+                      <hlm-skeleton class="h-4 w-64" />
+                    </div>
+                  </div>
+                </div>
+              </div>
             }
             @case ('failed') {
               <div
@@ -1770,6 +1818,7 @@ export class PrDetailPane {
   protected readonly reviewSummaryBody = signal('');
   protected readonly confirmPrompt = signal<ConfirmPrompt | null>(null);
 
+  protected readonly overviewTabLabel = $localize`Overview`;
   protected readonly detailsLabel = $localize`Show output`;
   protected readonly hideDetailsLabel = $localize`Hide output`;
   protected readonly resolvedLabel = $localize`Resolved`;
