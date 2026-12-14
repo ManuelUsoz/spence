@@ -2290,13 +2290,9 @@
         <source>Could not copy Project files.</source>
         <target>No se pudieron copiar los archivos del Proyecto.</target>
       </trans-unit>
-      <trans-unit id="8403109524897047107" datatype="html">
-        <source>Session usage</source>
-        <target state="translated">Uso de la sesión</target>
-      </trans-unit>
-      <trans-unit id="session.contextRing.quotaHeading" datatype="html">
-        <source>Quota</source>
-        <target>Cuota</target>
+      <trans-unit id="404916962229296073" datatype="html">
+        <source>Context and session usage details</source>
+        <target state="translated">Detalles de contexto y uso de la sesión</target>
       </trans-unit>
       <trans-unit id="222333193331530160" datatype="html">
         <source>1 turn</source>
@@ -2315,8 +2311,12 @@
         <target state="translated">Incluye <x id="PH" equiv-text="summary.workerCount"/> Workers</target>
       </trans-unit>
       <trans-unit id="session.contextRing.quotaRemaining" datatype="html">
-        <source><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% left</source>
+        <source><x id="percent" equiv-text="Math.round(remaining)"/>% left</source>
         <target><x id="percent" equiv-text="Math.round(w.remainingPercent)"/>% restante</target>
+      </trans-unit>
+      <trans-unit id="quota.now" datatype="html">
+        <source>now</source>
+        <target state="translated">ahora</target>
       </trans-unit>
       <trans-unit id="session.contextRing.exactValues" datatype="html">
         <source>Exact values: <x id="used" equiv-text="usedExact"/> / <x id="capacity" equiv-text="capExact"/> tokens.</source>
@@ -2342,49 +2342,41 @@
         <source>No report for this Agent context and Model.</source>
         <target>Sin reporte para este contexto de Agente y Modelo.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.unavailableHeadline" datatype="html">
-        <source>Context usage unavailable</source>
-        <target>Uso de contexto no disponible</target>
+      <trans-unit id="session.contextRing.unavailableShort" datatype="html">
+        <source>Unavailable</source>
+        <target state="translated">No disponible</target>
       </trans-unit>
       <trans-unit id="session.contextRing.unavailableAria" datatype="html">
         <source>Context usage unavailable. Reported by <x id="agent" equiv-text="agent"/>.</source>
         <target>Uso de contexto no disponible. Reportado por <x id="agent" equiv-text="agent"/>.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.reportedHeadline" datatype="html">
-        <source><x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> · <x id="percent" equiv-text="pctText"/></source>
-        <target><x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> · <x id="percent" equiv-text="pctText"/></target>
-      </trans-unit>
       <trans-unit id="session.contextRing.reportedAria" datatype="html">
         <source>Context usage: <x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> (<x id="percent" equiv-text="pctText"/>). Reported by <x id="agent" equiv-text="agent"/>.</source>
         <target>Uso de contexto: <x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> (<x id="percent" equiv-text="pctText"/>). Reportado por <x id="agent" equiv-text="agent"/>.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.countOnlyHeadline" datatype="html">
-        <source><x id="used" equiv-text="usedCompact"/> · capacity unknown</source>
-        <target><x id="used" equiv-text="usedCompact"/> · capacidad desconocida</target>
+      <trans-unit id="session.contextRing.capacityUnknownShort" datatype="html">
+        <source>capacity unknown</source>
+        <target state="translated">capacidad desconocida</target>
       </trans-unit>
       <trans-unit id="session.contextRing.countOnlyAria" datatype="html">
         <source>Context usage: <x id="used" equiv-text="usedCompact"/>, capacity unknown. Reported by <x id="agent" equiv-text="agent"/>.</source>
         <target>Uso de contexto: <x id="used" equiv-text="usedCompact"/>, capacidad desconocida. Reportado por <x id="agent" equiv-text="agent"/>.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.historicalWithCapHeadline" datatype="html">
-        <source>Historical · <x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> · <x id="percent" equiv-text="pctText"/></source>
-        <target>Histórico · <x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> · <x id="percent" equiv-text="pctText"/></target>
-      </trans-unit>
       <trans-unit id="session.contextRing.historicalWithCapAria" datatype="html">
         <source>Historical context usage: <x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> (<x id="percent" equiv-text="pctText"/>). Reported by <x id="agent" equiv-text="agent"/>.</source>
         <target>Uso de contexto histórico: <x id="used" equiv-text="usedCompact"/> / <x id="capacity" equiv-text="capCompact"/> (<x id="percent" equiv-text="pctText"/>). Reportado por <x id="agent" equiv-text="agent"/>.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.historicalCountHeadline" datatype="html">
-        <source>Historical · <x id="used" equiv-text="usedCompact"/> · capacity unknown</source>
-        <target>Histórico · <x id="used" equiv-text="usedCompact"/> · capacidad desconocida</target>
+      <trans-unit id="session.contextRing.historicalShort" datatype="html">
+        <source>historical</source>
+        <target state="translated">histórico</target>
       </trans-unit>
       <trans-unit id="session.contextRing.historicalCountAria" datatype="html">
         <source>Historical context usage: <x id="used" equiv-text="usedCompact"/>, capacity unknown. Reported by <x id="agent" equiv-text="agent"/>.</source>
         <target>Uso de contexto histórico: <x id="used" equiv-text="usedCompact"/>, capacidad desconocida. Reportado por <x id="agent" equiv-text="agent"/>.</target>
       </trans-unit>
-      <trans-unit id="session.contextRing.waitingHeadline" datatype="html">
-        <source>Awaiting context report</source>
-        <target>Esperando reporte de contexto</target>
+      <trans-unit id="session.contextRing.waitingShort" datatype="html">
+        <source>Awaiting…</source>
+        <target state="translated">Esperando…</target>
       </trans-unit>
       <trans-unit id="session.contextRing.waitingAria" datatype="html">
         <source>Awaiting context report. Reported by <x id="agent" equiv-text="agent"/>.</source>
@@ -2829,13 +2821,25 @@
         <source>Review Turn diff</source>
         <target state="translated">Revisar diff del Turno</target>
       </trans-unit>
+      <trans-unit id="1306385506151788589" datatype="html">
+        <source>Turn actions</source>
+        <target>Acciones del Turno</target>
+      </trans-unit>
       <trans-unit id="3809009990363562769" datatype="html">
         <source>Open Turn in Flow</source>
         <target state="translated">Abrir Turno en Flujo</target>
       </trans-unit>
-      <trans-unit id="4882037246664310914" datatype="html">
-        <source>{VAR_PLURAL, plural, =1 {1 step} other {<x id="INTERPOLATION"/> steps}}</source>
-        <target>{VAR_PLURAL, plural, =1 {1 paso} other {<x id="INTERPOLATION"/> pasos}}</target>
+      <trans-unit id="2644718968755414439" datatype="html">
+        <source>Resend</source>
+        <target state="translated">Reenviar</target>
+      </trans-unit>
+      <trans-unit id="791963182725681550" datatype="html">
+        <source>Forking…</source>
+        <target state="translated">Bifurcando…</target>
+      </trans-unit>
+      <trans-unit id="6780164167937494915" datatype="html">
+        <source>Fork</source>
+        <target>Bifurcar</target>
       </trans-unit>
       <trans-unit id="7965162081229090037" datatype="html">
         <source>auto</source>
@@ -2857,13 +2861,21 @@
         <source>Thought <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</source>
         <target>Razonamiento <x id="INTERPOLATION" equiv-text="{{ thoughtSeconds() }}"/>s</target>
       </trans-unit>
-      <trans-unit id="4987947040082180128" datatype="html">
-        <source>1 file</source>
-        <target state="translated">1 archivo</target>
+      <trans-unit id="7585826646011739428" datatype="html">
+        <source>Edit</source>
+        <target>Editar</target>
       </trans-unit>
-      <trans-unit id="8587436714660360845" datatype="html">
-        <source><x id="PH" equiv-text="files.length"/> files</source>
-        <target state="translated"><x id="PH" equiv-text="files.length"/> archivos</target>
+      <trans-unit id="5809360580660127032" datatype="html">
+        <source>Copy response</source>
+        <target state="translated">Copiar respuesta</target>
+      </trans-unit>
+      <trans-unit id="1892618246969197541" datatype="html">
+        <source>Edited 1 file</source>
+        <target state="translated">Editó 1 archivo</target>
+      </trans-unit>
+      <trans-unit id="1335163117351273231" datatype="html">
+        <source>Edited <x id="PH" equiv-text="files.length"/> files</source>
+        <target state="translated">Editó <x id="PH" equiv-text="files.length"/> archivos</target>
       </trans-unit>
       <trans-unit id="8010146260265297946" datatype="html">
         <source>1 step</source>
@@ -2872,6 +2884,10 @@
       <trans-unit id="827084152846884316" datatype="html">
         <source><x id="PH" equiv-text="steps"/> steps</source>
         <target state="translated"><x id="PH" equiv-text="steps"/> pasos</target>
+      </trans-unit>
+      <trans-unit id="5548227352388601083" datatype="html">
+        <source>0 steps</source>
+        <target state="translated">0 pasos</target>
       </trans-unit>
       <trans-unit id="3638874745936832136" datatype="html">
         <source> Rewind to this Turn? </source>
@@ -3117,6 +3133,10 @@
         <source> The Agent hit a limit and stopped. </source>
         <target> El Agente llegó a un límite y se detuvo. </target>
       </trans-unit>
+      <trans-unit id="4681510068310503386" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> was stopped.</source>
+        <target><x id="INTERPOLATION"/> se detuvo.</target>
+      </trans-unit>
       <trans-unit id="8459456749551846663" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> stopped unexpectedly</source>
         <target><x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> se detuvo inesperadamente</target>
@@ -3124,10 +3144,6 @@
       <trans-unit id="5028777105388019087" datatype="html">
         <source>Details</source>
         <target>Detalles</target>
-      </trans-unit>
-      <trans-unit id="4681510068310503386" datatype="html">
-        <source><x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> was stopped.</source>
-        <target><x id="INTERPOLATION"/> se detuvo.</target>
       </trans-unit>
       <trans-unit id="8546579372263429097" datatype="html">
         <source>Workflow interrupted</source>
@@ -3151,27 +3167,47 @@
       </trans-unit>
       <trans-unit id="332207092628692294" datatype="html">
         <source><x id="START_BLOCK_IF" equiv-text="@if (
-                    row.fork.forkProjectName !== undefined &amp;&amp;
-                    row.fork.forkProjectId !== undefined &amp;&amp;
-                    row.fork.forkProjectId !== projectId()
-                  ) {"/> Handed off to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ row.fork.forkProjectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> Forked to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
+                      row.fork.forkProjectName !== undefined &amp;&amp;
+                      row.fork.forkProjectId !== undefined &amp;&amp;
+                      row.fork.forkProjectId !== projectId()
+                    ) {"/> Handed off to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ row.fork.forkProjectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> Forked to <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></source>
         <target state="translated"><x id="START_BLOCK_IF" equiv-text="@if (
                     row.fork.forkProjectName !== undefined &amp;&amp;
                     row.fork.forkProjectId !== undefined &amp;&amp;
                     row.fork.forkProjectId !== projectId()
                   ) {"/> Traspasado a <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ row.fork.forkProjectName }}"/> <x id="CLOSE_BLOCK_IF" equiv-text="}"/><x id="START_BLOCK_ELSE" equiv-text="@else {"/> Bifurcado a <x id="INTERPOLATION" equiv-text="{{ row.fork.forkTitle }}"/> <x id="CLOSE_BLOCK_ELSE" equiv-text="}"/></target>
       </trans-unit>
-      <trans-unit id="1306385506151788589" datatype="html">
-        <source>Turn actions</source>
-        <target>Acciones del Turno</target>
+      <trans-unit id="7606672167560356784" datatype="html">
+        <source>Sending…</source>
+        <target state="translated">Enviando…</target>
       </trans-unit>
-      <trans-unit id="791963182725681550" datatype="html">
-        <source>Forking…</source>
-        <target state="translated">Bifurcando…</target>
+      <trans-unit id="7807112961743541438" datatype="html">
+        <source>Steer now</source>
+        <target>Redirigir ahora</target>
       </trans-unit>
-      <trans-unit id="6780164167937494915" datatype="html">
-        <source>Fork</source>
-        <target>Bifurcar</target>
+      <trans-unit id="4611993724282356468" datatype="html">
+        <source>Cancel running Turn and send now</source>
+        <target>Cancelar el turno en curso y enviar ahora</target>
+      </trans-unit>
+      <trans-unit id="8502065112576581103" datatype="html">
+        <source>Move up</source>
+        <target>Subir</target>
+      </trans-unit>
+      <trans-unit id="2207764482815871800" datatype="html">
+        <source>Move down</source>
+        <target>Bajar</target>
+      </trans-unit>
+      <trans-unit id="4814285799071780083" datatype="html">
+        <source>Remove</source>
+        <target>Quitar</target>
+      </trans-unit>
+      <trans-unit id="2541415021616555960" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> queued </source>
+        <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> en cola </target>
+      </trans-unit>
+      <trans-unit id="1689520518421306095" datatype="html">
+        <source>sends after this turn</source>
+        <target state="translated">se envía después de este turno</target>
       </trans-unit>
       <trans-unit id="562599309950026101" datatype="html">
         <source>Start fresh</source>
@@ -3244,38 +3280,6 @@
       <trans-unit id="1597860891767668088" datatype="html">
         <source> New Session </source>
         <target> Nueva Sesión </target>
-      </trans-unit>
-      <trans-unit id="2541415021616555960" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> queued </source>
-        <target state="translated"> <x id="INTERPOLATION" equiv-text="{{ queue().length }}"/> en cola </target>
-      </trans-unit>
-      <trans-unit id="1689520518421306095" datatype="html">
-        <source>sends after this turn</source>
-        <target state="translated">se envía después de este turno</target>
-      </trans-unit>
-      <trans-unit id="7807112961743541438" datatype="html">
-        <source>Steer now</source>
-        <target>Redirigir ahora</target>
-      </trans-unit>
-      <trans-unit id="4611993724282356468" datatype="html">
-        <source>Cancel running Turn and send now</source>
-        <target>Cancelar el turno en curso y enviar ahora</target>
-      </trans-unit>
-      <trans-unit id="7585826646011739428" datatype="html">
-        <source>Edit</source>
-        <target>Editar</target>
-      </trans-unit>
-      <trans-unit id="8502065112576581103" datatype="html">
-        <source>Move up</source>
-        <target>Subir</target>
-      </trans-unit>
-      <trans-unit id="2207764482815871800" datatype="html">
-        <source>Move down</source>
-        <target>Bajar</target>
-      </trans-unit>
-      <trans-unit id="4814285799071780083" datatype="html">
-        <source>Remove</source>
-        <target>Quitar</target>
       </trans-unit>
       <trans-unit id="7741958893026235514" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/> can&apos;t take images. Remove them to send. </source>
@@ -3365,13 +3369,17 @@
         <source> Starting the Agent… </source>
         <target> Iniciando el Agente… </target>
       </trans-unit>
-      <trans-unit id="4983167921431062081" datatype="html">
-        <source> Stopping… </source>
-        <target> Deteniendo… </target>
+      <trans-unit id="7011432236250429875" datatype="html">
+        <source>Force stop Agent</source>
+        <target state="translated">Forzar detención del Agente</target>
       </trans-unit>
-      <trans-unit id="4585934276666295130" datatype="html">
-        <source> Stop </source>
-        <target> Detener </target>
+      <trans-unit id="9145983308058290189" datatype="html">
+        <source>Stopping turn…</source>
+        <target state="translated">Deteniendo turno…</target>
+      </trans-unit>
+      <trans-unit id="8208060036854521330" datatype="html">
+        <source>Stop turn</source>
+        <target state="translated">Detener turno</target>
       </trans-unit>
       <trans-unit id="6490688569532630280" datatype="html">
         <source>Send</source>
@@ -3413,9 +3421,17 @@
         <source>Reconnecting</source>
         <target>Reconectando</target>
       </trans-unit>
-      <trans-unit id="3133539296286953705" datatype="html">
-        <source>Stop</source>
-        <target>Detener</target>
+      <trans-unit id="2724662243951535271" datatype="html">
+        <source>Cancels the current turn</source>
+        <target state="translated">Cancela el turno actual</target>
+      </trans-unit>
+      <trans-unit id="7382087354855974156" datatype="html">
+        <source>Force stop <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/></source>
+        <target state="translated">Forzar detención de <x id="INTERPOLATION" equiv-text="{{ agentName() }}"/></target>
+      </trans-unit>
+      <trans-unit id="3813752048578745831" datatype="html">
+        <source> Terminates the unresponsive Agent process </source>
+        <target state="translated"> Finaliza el proceso del Agente que no responde </target>
       </trans-unit>
       <trans-unit id="1103299628984958400" datatype="html">
         <source>Quote</source>
@@ -3592,6 +3608,14 @@
       <trans-unit id="5297618974215229304" datatype="html">
         <source>Could not send the Message.</source>
         <target>No se pudo enviar el Mensaje.</target>
+      </trans-unit>
+      <trans-unit id="4744137679018693205" datatype="html">
+        <source>Edit in composer</source>
+        <target state="translated">Editar en el compositor</target>
+      </trans-unit>
+      <trans-unit id="3409791352888768254" datatype="html">
+        <source>Could not copy to clipboard.</source>
+        <target state="translated">No se pudo copiar al portapapeles.</target>
       </trans-unit>
       <trans-unit id="1586937051633230673" datatype="html">
         <source>Could not prepare rewind.</source>

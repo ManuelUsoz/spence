@@ -1388,6 +1388,14 @@ export const threadRows = (
 
   const rows: ThreadRow[] = [];
   const emittedTurns = new Set<TurnId>();
+  const endedTurns = new Set<TurnId>();
+  const lastIndexByTurn = new Map<TurnId, number>();
+  for (let i = 0; i < thread.messages.length; i++) {
+    const msg = thread.messages[i];
+    if (msg !== undefined && !hiddenTurnIds.has(msg.turnId)) {
+      lastIndexByTurn.set(msg.turnId, i);
+    }
+  }
   const leadingAsides = asidesByAfterMessage.get(null);
   if (leadingAsides !== undefined) {
     for (const aside of leadingAsides) {
@@ -1439,7 +1447,8 @@ export const threadRows = (
         if (aside.item._tag === 'Notice') rows.push({ type: 'aside', aside });
       }
     }
-    if (isLastMessageOfTurn(thread, i)) {
+    if (lastIndexByTurn.get(message.turnId) === i && !endedTurns.has(message.turnId)) {
+      endedTurns.add(message.turnId);
       appendTurnEndRows(rows, thread, message.turnId, retryByTurn, workersByTurn, forksByTurn);
     }
     if (afterMessageAsides !== undefined) {
@@ -1449,8 +1458,9 @@ export const threadRows = (
     }
   }
   for (const turnId of thread.outcomes.keys()) {
-    if (!emittedTurns.has(turnId) && !hiddenTurnIds.has(turnId)) {
+    if (!emittedTurns.has(turnId) && !hiddenTurnIds.has(turnId) && !endedTurns.has(turnId)) {
       emittedTurns.add(turnId);
+      endedTurns.add(turnId);
       appendTurnEndRows(rows, thread, turnId, retryByTurn, workersByTurn, forksByTurn);
     }
   }
