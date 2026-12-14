@@ -198,7 +198,8 @@ export const buildThreadOutline = (
     }
   `,
   host: {
-    class: 'pointer-events-none absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col items-end',
+    class:
+      'pointer-events-none absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col items-end',
     '(document:keydown.escape)': 'onEscape()',
     '(document:pointerdown)': 'onDocumentPointerDown($event)',
   },

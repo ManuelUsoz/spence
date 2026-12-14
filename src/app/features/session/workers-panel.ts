@@ -198,9 +198,11 @@ const emptyNestedEntry: NestedWorkersEntry = {
                     [name]="worker.agentName ?? worker.title"
                     size="sm"
                   />
-                  <span class="min-w-0 flex-1 truncate text-xs font-medium" data-testid="worker-title">{{
-                    worker.title
-                  }}</span>
+                  <span
+                    class="min-w-0 flex-1 truncate text-xs font-medium"
+                    data-testid="worker-title"
+                    >{{ worker.title }}</span
+                  >
                   @if (worker.status === 'requiresAction') {
                     <span
                       aria-hidden="true"
@@ -227,9 +229,11 @@ const emptyNestedEntry: NestedWorkersEntry = {
                 >
                   <span class="truncate">{{ meta(worker) }}</span>
                   @if (ctx.label) {
-                    <span class="shrink-0 font-mono text-[10px]" data-testid="worker-context-tokens">{{
-                      ctx.label
-                    }}</span>
+                    <span
+                      class="shrink-0 font-mono text-[10px]"
+                      data-testid="worker-context-tokens"
+                      >{{ ctx.label }}</span
+                    >
                   }
                 </span>
                 @if (ctx.ratio !== null) {
@@ -273,7 +277,9 @@ const emptyNestedEntry: NestedWorkersEntry = {
                         pillStatus !== 'failed' && pillStatus !== 'running' && pillStatus !== 'done'
                       "
                     ></span>
-                    <span class="min-w-0 flex-1 truncate font-mono text-[11px]">{{ step.label }}</span>
+                    <span class="min-w-0 flex-1 truncate font-mono text-[11px]">{{
+                      step.label
+                    }}</span>
                   </button>
                 } @empty {
                   <span class="text-muted-foreground px-1 text-xs" i18n>No steps yet</span>

@@ -44,7 +44,10 @@ export class WorkersPaneState {
         let changed = false;
         const next = new Map(current);
         for (const [sessionId, state] of states) {
-          if (current.get(sessionId) === true && (state.open || state.control._tag === 'handoffWaiting')) {
+          if (
+            current.get(sessionId) === true &&
+            (state.open || state.control._tag === 'handoffWaiting')
+          ) {
             next.set(sessionId, false);
             changed = true;
           }

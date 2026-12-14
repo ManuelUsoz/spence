@@ -30,7 +30,12 @@ import {
   findProject,
   MAX_PANES_PER_TAB,
 } from '../../../shared/tabs/workspace-layout';
-import { PanelId, type WorkspacePanel, type WorkspaceTab } from '../../../shared/tabs/tabs.rpc';
+import {
+  PanelId,
+  type PaneId,
+  type WorkspacePanel,
+  type WorkspaceTab,
+} from '../../../shared/tabs/tabs.rpc';
 import { BROWSER_PANE_VIEW, BrowserPaneState } from '../../core/browser-pane';
 import { FLOW_PANE_VIEW, FlowPaneState } from '../../core/flow-pane';
 import { ViewModeState } from '../../core/view-mode';

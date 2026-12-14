@@ -1,12 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckpointId, type RewindCheckpointSummary } from '../../../shared/sessions/rewind.rpc';
-import {
-  CompactionId,
-  MessageId,
-  SessionId,
-  TurnId,
-} from '../../../shared/sessions/sessions.rpc';
+import { CompactionId, MessageId, SessionId, TurnId } from '../../../shared/sessions/sessions.rpc';
 import { emptyThread, type Thread } from './thread';
 import {
   buildThreadOutline,
@@ -240,10 +235,7 @@ describe('ThreadOutlineComponent', () => {
     vi.useRealTimers();
   });
 
-  const makeTurn = (
-    num: number,
-    label: string,
-  ): Extract<ThreadOutlineEntry, { kind: 'turn' }> => {
+  const makeTurn = (num: number, label: string): Extract<ThreadOutlineEntry, { kind: 'turn' }> => {
     const turnId = TurnId.make(`t-${num}`);
     const messageId = MessageId.make(`m-${num}`);
     return {

@@ -38,6 +38,7 @@ const DEFAULTS: SettingsValue = {
   contextNudgeThreshold: DEFAULT_CONTEXT_NUDGE_THRESHOLD,
   contextPolicy: DEFAULT_CONTEXT_POLICY,
   sidebarGrouping: 'time',
+  viewMode: 'chat',
   projectOrder: { by: 'lastUsed', direction: 'desc' },
   defaultPermissionMode: 'auto',
   defaultAgent: 'claude',
