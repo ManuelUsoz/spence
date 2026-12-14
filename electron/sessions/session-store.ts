@@ -457,7 +457,7 @@ const workerSummariesByParent = (metas: ReadonlyArray<SessionMeta>) => {
   const children = new Map<SessionId, Array<SessionWorkerSummary>>();
   for (const meta of metas) {
     const parentSessionId = meta.parentSessionId;
-    if (parentSessionId === undefined) continue;
+    if (parentSessionId === undefined || meta.archivedAt !== undefined) continue;
     const siblings = children.get(parentSessionId) ?? [];
     siblings.push({
       sessionId: meta.id,

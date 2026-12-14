@@ -158,7 +158,7 @@ const matchesModel = (window: QuotaWindow, modelId: string | null | undefined): 
       <div
         role="tooltip"
         data-testid="context-ring-popover"
-        class="bg-popover text-popover-foreground border-border absolute right-0 bottom-full z-50 mb-2.5 w-[268px] origin-bottom-right rounded-2xl border p-3.5 text-left font-sans shadow-xl transition-[opacity,transform] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none starting:scale-95 starting:opacity-0"
+        class="bg-popover text-popover-foreground border-border absolute right-0 bottom-full z-50 mb-2.5 w-[268px] max-w-[calc(100vw-2rem)] origin-bottom-right rounded-2xl border p-3.5 text-left font-sans shadow-xl transition-[opacity,transform] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none starting:scale-95 starting:opacity-0"
       >
         <div class="flex flex-col gap-3">
           <div class="flex flex-col gap-1.5" data-testid="context-ring-context-meter">
@@ -232,7 +232,7 @@ const matchesModel = (window: QuotaWindow, modelId: string | null | undefined): 
           class="border-border/70 mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-[11px] text-muted-foreground tabular-nums"
           data-testid="context-ring-session-usage"
         >
-          <span class="min-w-0 truncate">
+          <span class="min-w-0 truncate" [title]="sessionSummaryLine() ?? model().provenance">
             @if (sessionSummaryLine(); as line) {
               {{ line }}
             } @else {
@@ -241,7 +241,7 @@ const matchesModel = (window: QuotaWindow, modelId: string | null | undefined): 
           </span>
           <button
             type="button"
-            class="text-muted-foreground hover:text-foreground inline-flex size-4 shrink-0 items-center justify-center rounded-full transition-colors"
+            class="text-muted-foreground hover:text-foreground inline-flex size-4 shrink-0 items-center justify-center rounded-full transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:scale-100"
             data-testid="context-ring-info"
             aria-label="Context and session usage details"
             i18n-aria-label

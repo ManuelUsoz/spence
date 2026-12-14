@@ -11,6 +11,7 @@ import {
   branchJoinKind,
   emptyWorkersGraphState,
   formatWorkerContext,
+  sortWorkersActiveFirst,
   workerStepToPillStatus,
 } from './workers-graph-model';
 
@@ -91,5 +92,32 @@ describe('workers-graph-model', () => {
         hasPendingPermission: true,
       }),
     ).toBe('warning');
+  });
+
+  it('sorts active workers (requiresAction, running) before idle/finished workers stably', () => {
+    const mk = (id: string, status: 'done' | 'running' | 'failed' | 'requiresAction') => ({
+      sessionId: SessionId.make(id),
+      parentSessionId: SessionId.make('parent'),
+      title: id,
+      status,
+      createdAt: 1000,
+      startedAt: 1000,
+      steps: [],
+      nestedWorkerCount: 0,
+    });
+    const done1 = mk('w-done-1', 'done');
+    const running1 = mk('w-run-1', 'running');
+    const failed1 = mk('w-fail-1', 'failed');
+    const action1 = mk('w-act-1', 'requiresAction');
+    const running2 = mk('w-run-2', 'running');
+
+    const sorted = sortWorkersActiveFirst([done1, running1, failed1, action1, running2]);
+    expect(sorted.map((w) => w.sessionId)).toEqual([
+      action1.sessionId,
+      running1.sessionId,
+      running2.sessionId,
+      done1.sessionId,
+      failed1.sessionId,
+    ]);
   });
 });

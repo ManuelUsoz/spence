@@ -6090,6 +6090,18 @@
         <source>min</source>
         <target state="translated">min</target>
       </trans-unit>
+      <trans-unit id="8412289578592886425" datatype="html">
+        <source>Close idle Workers</source>
+        <target state="translated">Cerrar Workers inactivos</target>
+      </trans-unit>
+      <trans-unit id="1497883548625568494" datatype="html">
+        <source>Automatically close idle Workers after this period of inactivity to free resources.</source>
+        <target state="translated">Cierra automáticamente los Workers inactivos tras este período de inactividad para liberar recursos.</target>
+      </trans-unit>
+      <trans-unit id="4969720294854483077" datatype="html">
+        <source>Minutes idle before closing Workers</source>
+        <target state="translated">Minutos de inactividad antes de cerrar Workers</target>
+      </trans-unit>
       <trans-unit id="4265784688286854399" datatype="html">
         <source>Could not change the setting.</source>
         <target>No se pudo cambiar el ajuste.</target>

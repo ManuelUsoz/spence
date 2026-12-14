@@ -7,6 +7,7 @@ import { Schema } from 'effect';
 import { PermissionMode } from '../../../../shared/projects/projects.rpc';
 import {
   AUTO_ARCHIVE_DAYS_ON,
+  AUTO_CLOSE_IDLE_WORKER_MINUTES_ON,
   AUTO_COMPACT_IDLE_MINUTES_ON,
   SubagentMode,
 } from '../../../../shared/settings/settings.rpc';
@@ -231,6 +232,48 @@ const isAutoCompactIdleMinutes = (minutes: number): boolean =>
           "
         />
       </app-settings-row>
+
+      <app-settings-row
+        label="Close idle Workers"
+        i18n-label
+        hint="Automatically close idle Workers after this period of inactivity to free resources."
+        i18n-hint
+        controlId="settings-auto-close-idle-workers"
+      >
+        @if (
+          current.settings.autoCloseIdleWorkerMinutes !== null &&
+          current.settings.autoCloseIdleWorkerMinutes !== undefined
+        ) {
+          <span class="flex items-center gap-2">
+            <input
+              hlmInput
+              type="number"
+              min="5"
+              step="1"
+              class="h-8 w-20 tabular-nums"
+              data-testid="settings-auto-close-idle-workers-minutes"
+              aria-label="Minutes idle before closing Workers"
+              i18n-aria-label
+              [value]="current.settings.autoCloseIdleWorkerMinutes"
+              (change)="onAutoCloseIdleWorkerMinutes($event)"
+            />
+            <span class="text-muted-foreground" i18n>min</span>
+          </span>
+        }
+        <hlm-switch
+          inputId="settings-auto-close-idle-workers"
+          data-testid="settings-auto-close-idle-workers"
+          [checked]="
+            current.settings.autoCloseIdleWorkerMinutes !== null &&
+            current.settings.autoCloseIdleWorkerMinutes !== undefined
+          "
+          (checkedChange)="
+            store.changeExecution({
+              autoCloseIdleWorkerMinutes: $event ? autoCloseIdleWorkersOn : null,
+            })
+          "
+        />
+      </app-settings-row>
     }
   `,
 })
@@ -255,6 +298,7 @@ export class SettingsSessions {
   }
   protected readonly autoArchiveOn = AUTO_ARCHIVE_DAYS_ON;
   protected readonly autoCompactIdleOn = AUTO_COMPACT_IDLE_MINUTES_ON;
+  protected readonly autoCloseIdleWorkersOn = AUTO_CLOSE_IDLE_WORKER_MINUTES_ON;
 
   protected onDefaultAgent(value: unknown): void {
     if (typeof value === 'string' && value !== '')
@@ -278,6 +322,13 @@ export class SettingsSessions {
     const minutes = Number((event.target as HTMLInputElement).value);
     if (isAutoCompactIdleMinutes(minutes)) {
       void this.store.changeExecution({ autoCompactIdleMinutes: minutes });
+    }
+  }
+
+  protected onAutoCloseIdleWorkerMinutes(event: Event): void {
+    const minutes = Number((event.target as HTMLInputElement).value);
+    if (isAutoCompactIdleMinutes(minutes)) {
+      void this.store.changeExecution({ autoCloseIdleWorkerMinutes: minutes });
     }
   }
 }
