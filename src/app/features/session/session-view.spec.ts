@@ -1856,7 +1856,7 @@ describe('SessionView', () => {
     expect(ticker(fixture)).toBeNull();
     expect(
       receipt(fixture)
-        ?.querySelector('[hlmTraceCollapsibleTrigger]')
+        ?.querySelector('[data-testid="receipt-summary"]')
         ?.getAttribute('aria-expanded'),
     ).toBe('false');
 
@@ -1961,16 +1961,12 @@ describe('SessionView', () => {
     await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
     const rec = receipt(fixture)!;
     const summary = rec.querySelector<HTMLButtonElement>('[data-testid="receipt-summary"]');
-    expect(summary?.textContent).toContain('1 file');
-    expect(summary?.textContent).toContain('+1');
-    expect(summary?.textContent).toContain('1 step');
+    expect(summary?.textContent).toContain('Edited 1 file');
     expect(summary?.getAttribute('aria-expanded')).toBe('false');
-    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('hidden')).toBe(true);
+    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('inert')).toBe(true);
     summary?.click();
     fixture.detectChanges();
-    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('hidden')).toBe(
-      false,
-    );
+    expect(rec.querySelector('[data-testid="receipt-details"]')?.hasAttribute('inert')).toBe(false);
     expect(
       rec.querySelector('[data-testid="receipt-details"] [data-testid="workers-line"]')
         ?.textContent,
@@ -2023,12 +2019,12 @@ describe('SessionView', () => {
     await vi.waitFor(() => expect(receipt(fixture)).not.toBeNull());
     const rec = receipt(fixture)!;
 
-    // "N steps" trigger starts collapsed by default.
-    const stepsTrigger = rec.querySelector<HTMLButtonElement>('[hlmTraceCollapsibleTrigger]');
-    expect(stepsTrigger?.getAttribute('aria-expanded')).toBe('false');
-    stepsTrigger?.click();
+    // Receipt summary starts collapsed by default; clicking it reveals the steps directly.
+    const summaryTrigger = rec.querySelector<HTMLButtonElement>('[data-testid="receipt-summary"]');
+    expect(summaryTrigger?.getAttribute('aria-expanded')).toBe('false');
+    summaryTrigger?.click();
     fixture.detectChanges();
-    expect(stepsTrigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(summaryTrigger?.getAttribute('aria-expanded')).toBe('true');
 
     // Step rows start collapsed, show tabular-nums durations, and highlight >= 10s steps.
     const stepRows = [...rec.querySelectorAll<HTMLButtonElement>('[data-testid="receipt-step"]')];
@@ -3680,7 +3676,7 @@ describe('SessionView', () => {
 
   describe('Context usage ring', () => {
     const tooltipText = () =>
-      document.querySelector('.cdk-overlay-container [role="tooltip"]')?.textContent ?? '';
+      document.querySelector('[data-testid="context-ring-popover"]')?.textContent ?? '';
 
     it('renders neutral dotted ring and hover tooltip when unavailable', async () => {
       const queue = Effect.runSync(Queue.unbounded<SessionStreamItem>());
@@ -3699,10 +3695,10 @@ describe('SessionView', () => {
 
       ring.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
       fixture.detectChanges();
-      await vi.waitFor(() => expect(tooltipText()).toContain('Context usage unavailable'));
-      expect(tooltipText()).toContain('No report for this Agent context and Model.');
-      expect(tooltipText()).toContain('Reported by Claude.');
-      expect(tooltipText()).toContain('Latest report; not a live counter.');
+      await vi.waitFor(() => {
+        expect(tooltipText()).toContain('Unavailable');
+        expect(tooltipText()).toContain('Reported by Claude.');
+      });
     });
 
     it('renders measured arc, 2-decimal percentage on focus, and un-clamped over-capacity details', async () => {
@@ -3724,17 +3720,16 @@ describe('SessionView', () => {
       const arc = byTestId(fixture, 'context-ring-arc');
       expect(arc.getAttribute('stroke-dashoffset')).toBe('88');
       expect(arc.classList.contains('text-destructive')).toBe(false);
-      expect(ring.getAttribute('aria-label')).toContain('24.00k / 200.00k');
-      expect(ring.getAttribute('aria-label')).toContain('12.00%');
+      expect(ring.getAttribute('aria-label')).toContain('24k / 200k');
+      expect(ring.getAttribute('aria-label')).toContain('12%');
 
       ring.dispatchEvent(new Event('focus'));
       fixture.detectChanges();
-      await vi.waitFor(() => expect(tooltipText()).toContain('24.00k / 200.00k · 12.00%'));
-      expect(tooltipText()).toContain('Exact values: 24,000 / 200,000 tokens.');
+      await vi.waitFor(() => expect(tooltipText()).toContain('12%'));
+      expect(tooltipText()).toContain('24k / 200k');
       expect(tooltipText()).toContain('Reported by Claude.');
-      expect(tooltipText()).toContain('Latest report; not a live counter.');
 
-      // Over capacity: SVG arc caps at 100% (offset 0) with destructive token; details keep 105.00%
+      // Over capacity: SVG arc caps at 100% (offset 0) with destructive token; details keep 105%
       Queue.offerAllUnsafe(queue, [
         liveWith({
           agentName: 'Claude',
@@ -3747,8 +3742,8 @@ describe('SessionView', () => {
       expect(byTestId(fixture, 'context-ring-arc').classList.contains('text-destructive')).toBe(
         true,
       );
-      expect(tooltipText()).toContain('210.00k / 200.00k · 105.00%');
-      expect(tooltipText()).toContain('Exact values: 210,000 / 200,000 tokens.');
+      expect(tooltipText()).toContain('105%');
+      expect(tooltipText()).toContain('210k / 200k');
     });
 
     it('renders countOnly, historical, and waiting states distinctly', async () => {
@@ -3774,9 +3769,8 @@ describe('SessionView', () => {
 
       ring.dispatchEvent(new Event('focus'));
       fixture.detectChanges();
-      await vi.waitFor(() => expect(tooltipText()).toContain('12.50k · capacity unknown'));
-      expect(tooltipText()).toContain('Exact count: 12,500 tokens. Capacity not reported.');
-      expect(tooltipText()).toContain('Latest report; not a live counter.');
+      await vi.waitFor(() => expect(tooltipText()).toContain('12.5k'));
+      expect(tooltipText()).toContain('capacity unknown');
 
       // historical
       Queue.offerAllUnsafe(queue, [
@@ -3785,14 +3779,10 @@ describe('SessionView', () => {
           contextUsage: { _tag: 'historical', used: 24_000, capacity: 200_000 },
         }),
       ]);
-      await vi.waitFor(() =>
-        expect(tooltipText()).toContain('Historical · 24.00k / 200.00k · 12.00%'),
-      );
+      await vi.waitFor(() => expect(tooltipText()).toContain('24k / 200k'));
       expect(byTestId(fixture, 'context-ring-track').getAttribute('stroke-dasharray')).toBe('2 3');
       expect(root(fixture).querySelector('[data-testid="context-ring-arc"]')).toBeNull();
       expect(ring.textContent?.trim()).toBe('?');
-      expect(tooltipText()).toContain('Exact values: 24,000 / 200,000 tokens.');
-      expect(tooltipText()).toContain('Historical reading; waiting for a new report.');
 
       // historical (count only)
       Queue.offerAllUnsafe(queue, [
@@ -3801,10 +3791,8 @@ describe('SessionView', () => {
           contextUsage: { _tag: 'historical', used: 12_500 },
         }),
       ]);
-      await vi.waitFor(() =>
-        expect(tooltipText()).toContain('Historical · 12.50k · capacity unknown'),
-      );
-      expect(tooltipText()).toContain('Exact count: 12,500 tokens. Capacity not reported.');
+      await vi.waitFor(() => expect(tooltipText()).toContain('12.5k'));
+      expect(tooltipText()).toContain('historical');
 
       // waiting (with prior reading)
       Queue.offerAllUnsafe(queue, [
@@ -3813,12 +3801,10 @@ describe('SessionView', () => {
           contextUsage: { _tag: 'waiting', prior: { used: 24_000, capacity: 200_000 } },
         }),
       ]);
-      await vi.waitFor(() => expect(tooltipText()).toContain('Awaiting context report'));
+      await vi.waitFor(() => expect(tooltipText()).toContain('Awaiting…'));
       expect(byTestId(fixture, 'context-ring-track').getAttribute('stroke-dasharray')).toBe('2 3');
       expect(root(fixture).querySelector('[data-testid="context-ring-arc"]')).toBeNull();
       expect(ring.textContent?.trim()).toBe('…');
-      expect(tooltipText()).toContain('Exact values: 24,000 / 200,000 tokens.');
-      expect(tooltipText()).toContain('Historical reading; waiting for a new report.');
 
       // waiting (without prior reading)
       Queue.offerAllUnsafe(queue, [
@@ -3827,9 +3813,7 @@ describe('SessionView', () => {
           contextUsage: { _tag: 'waiting' },
         }),
       ]);
-      await vi.waitFor(() =>
-        expect(tooltipText()).toContain('No report for this Agent context and Model.'),
-      );
+      await vi.waitFor(() => expect(tooltipText()).toContain('Awaiting…'));
       expect(ring.textContent?.trim()).toBe('…');
     });
   });
@@ -4476,13 +4460,13 @@ describe('SessionView', () => {
       fixture.detectChanges();
       expect(root(fixture).querySelectorAll('[data-testid="queued-message"]')).toHaveLength(2);
     });
-    const composerCard = byTestId(fixture, 'composer-card');
-    const queuePanel = composerCard.querySelector('[data-testid="queue"]');
+    const threadEl = byTestId(fixture, 'thread');
+    const queuePanel = threadEl.querySelector('[data-testid="queue"]');
     expect(queuePanel).not.toBeNull();
     expect(queuePanel?.querySelector('[data-testid="queue-count"]')?.textContent?.trim()).toBe(
       '2 queued',
     );
-    const rows = composerCard.querySelectorAll<HTMLElement>('[data-testid="queued-message"]');
+    const rows = threadEl.querySelectorAll<HTMLElement>('[data-testid="queued-message"]');
     expect(rows[0]?.textContent).toContain('first');
     expect(rows[1]?.textContent).toContain('second');
 

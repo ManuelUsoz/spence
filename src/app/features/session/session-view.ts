@@ -1115,41 +1115,50 @@ function greetingFor(hour: number): string {
                     </p>
                   }
                   @case ('failed') {
-                    <div
-                      class="text-destructive bg-destructive/10 text-sm whitespace-pre-wrap rounded-md px-3 py-2"
-                      data-testid="outcome"
-                      [attr.data-turn-id]="row.turnId"
-                    >
-                      @if (row.outcome.reason === 'agentStopped') {
-                        <span i18n>{{ agentName() }} stopped unexpectedly</span>
-                        <details>
-                          <summary i18n>Details</summary>
-                          <pre class="font-mono text-xs">{{ row.outcome.detail }}</pre>
-                          <button
-                            hlmBtn
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            (click)="onOpenAgentLog()"
-                            i18n
-                          >
-                            Open log
-                          </button>
-                        </details>
-                      } @else if (row.outcome.reason === 'interrupted') {
-                        @if (row.outcome.detail === stopAgentInterruptedDetail) {
-                          <span i18n>{{ agentName() }} was stopped.</span>
-                        } @else {
+                    @if (
+                      row.outcome.reason === 'interrupted' &&
+                      row.outcome.detail === stopAgentInterruptedDetail
+                    ) {
+                      <p
+                        class="text-muted-foreground text-sm"
+                        data-testid="outcome"
+                        [attr.data-turn-id]="row.turnId"
+                      >
+                        <span i18n>{{ agentName() }} was stopped.</span>
+                      </p>
+                    } @else {
+                      <div
+                        class="text-destructive bg-destructive/10 text-sm whitespace-pre-wrap rounded-md px-3 py-2"
+                        data-testid="outcome"
+                        [attr.data-turn-id]="row.turnId"
+                      >
+                        @if (row.outcome.reason === 'agentStopped') {
+                          <span i18n>{{ agentName() }} stopped unexpectedly</span>
+                          <details>
+                            <summary i18n>Details</summary>
+                            <pre class="font-mono text-xs">{{ row.outcome.detail }}</pre>
+                            <button
+                              hlmBtn
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              (click)="onOpenAgentLog()"
+                              i18n
+                            >
+                              Open log
+                            </button>
+                          </details>
+                        } @else if (row.outcome.reason === 'interrupted') {
                           @if (row.outcome.detail === workflowInterruptedDetail) {
                             <span i18n>Workflow interrupted</span>
                           } @else {
                             <span i18n>Spence closed while the Turn was running</span>
                           }
+                        } @else {
+                          {{ row.outcome.detail }}
                         }
-                      } @else {
-                        {{ row.outcome.detail }}
-                      }
-                    </div>
+                      </div>
+                    }
                   }
                 }
                 @if (lastTurnRecovery(); as recovery) {
@@ -1210,9 +1219,21 @@ function greetingFor(hour: number): string {
                     [permissions]="thread().permissions"
                     [turnId]="row.turnId"
                     [comments]="attachedDiffComments()"
+                    [canCopy]="turnHasResponse(row.turnId)"
+                    [copied]="copiedTurnId() === row.turnId"
+                    [canResend]="turnHasUserPrompt(row.turnId)"
+                    [canEdit]="turnHasUserPrompt(row.turnId)"
+                    [editLabel]="turnEditLabel(row.turnId)"
+                    [canFork]="canFork() && lastFinishedTurnId() === row.turnId"
+                    [forking]="forking()"
+                    [busy]="running() || sending() || rewindBusy()"
                     [attr.data-turn-id]="row.turnId"
                     (openFlow)="openTurnInFlow(row.turnId, false)"
                     (openDiff)="openDiffForTurn(row.turnId)"
+                    (copyTurn)="copyTurnResponse(row.turnId)"
+                    (resendTurn)="resendTurn(row.turnId)"
+                    (editTurn)="editTurn(row.turnId)"
+                    (forkTurn)="forkSession()"
                     (addComment)="onAddDiffComment($event)"
                     (editComment)="onEditDiffComment($event)"
                     (removeComment)="onRemoveDiffComment($event)"
@@ -1258,7 +1279,287 @@ function greetingFor(hour: number): string {
               }
             }
           }
-          @if (canFork()) {
+          @if (visiblePendingSend(); as pending) {
+            <div
+              class="flex max-w-[82%] flex-col items-end gap-1 self-end transition-[opacity,transform] duration-150 ease-[var(--ease-out)] starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+              data-testid="pending-message"
+            >
+              <div
+                class="bg-muted/70 border-border/60 w-full rounded-[18px_18px_6px_18px] border px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap"
+              >
+                @if (pending.images.length > 0) {
+                  <app-image-strip class="mb-2" [images]="pending.images" />
+                }
+                @if (pending.quotes.length > 0) {
+                  <div class="mb-2 flex flex-col gap-1.5">
+                    @for (quote of pending.quotes; track $index) {
+                      <blockquote
+                        class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2.5 py-1 text-xs break-words whitespace-pre-wrap"
+                      >
+                        {{ quote.text }}
+                      </blockquote>
+                    }
+                  </div>
+                }
+                {{ pending.text }}
+              </div>
+              <div
+                class="text-muted-foreground flex items-center gap-1.5 pe-1 text-xs"
+                role="status"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-3 shrink-0 motion-safe:animate-spin"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                >
+                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                </svg>
+                <span i18n>Sending…</span>
+              </div>
+            </div>
+          }
+          @if (queue().length > 0) {
+            <div class="flex flex-col items-end gap-2" data-testid="queue">
+              @for (item of queue(); track item.id; let i = $index) {
+                <div
+                  class="group/queue-item bg-muted/60 border-border/80 flex max-w-[82%] flex-col gap-1.5 self-end rounded-[18px_18px_6px_18px] border border-dashed px-3.5 py-2.5 text-[13.5px] transition-[opacity,transform,background-color] duration-150 ease-[var(--ease-out)] starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+                  [class.bg-muted/80]="editingQueued() === item.id"
+                  [class.ring-1]="dragOverQueueId() === item.id"
+                  [class.ring-primary/50]="dragOverQueueId() === item.id"
+                  [class.opacity-50]="draggedQueueId() === item.id"
+                  data-testid="queued-message"
+                  [attr.data-queue-id]="item.id"
+                  [attr.draggable]="queue().length > 1 && editingQueued() !== item.id"
+                  (dragstart)="onQueueDragStart($event, item.id)"
+                  (dragover)="onQueueDragOver($event, item.id)"
+                  (dragleave)="onQueueDragLeave(item.id)"
+                  (drop)="onQueueDrop($event, item.id)"
+                  (dragend)="onQueueDragEnd()"
+                >
+                  @if (queuedImages(item).length > 0) {
+                    <app-image-strip [images]="queuedImages(item)" />
+                  }
+                  @if (queuedIssues(item).length > 0) {
+                    <div class="flex flex-wrap gap-1.5" data-testid="queue-issue-pills">
+                      @for (part of queuedIssues(item); track $index) {
+                        <button
+                          type="button"
+                          class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs"
+                          data-testid="queue-issue-pill"
+                          [title]="part.state"
+                          (click)="openIssuePart(part)"
+                        >
+                          <span class="truncate">{{ issuePartLabel(part) }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                  @if (queuedPullRequests(item).length > 0) {
+                    <div class="flex flex-wrap gap-1.5" data-testid="queue-pr-pills">
+                      @for (part of queuedPullRequests(item); track $index) {
+                        <button
+                          type="button"
+                          class="bg-background/80 hover:bg-background border-border/70 text-foreground inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors"
+                          data-testid="queue-pr-pill"
+                          [title]="prAttachmentTooltip(part)"
+                          (click)="openPrPart(part)"
+                        >
+                          <span class="truncate">{{ prAttachmentLabel(part) }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                  @if (queuedQuotes(item).length > 0) {
+                    <div class="flex w-full flex-col gap-1" data-testid="queue-quotes">
+                      @for (quote of queuedQuotes(item); track $index) {
+                        <blockquote
+                          class="border-foreground/25 bg-background/50 text-muted-foreground rounded-r-md border-s-2 px-2 py-1 text-left text-xs break-words whitespace-pre-wrap"
+                          data-testid="queue-quote"
+                        >
+                          {{ quote.text }}
+                        </blockquote>
+                      }
+                    </div>
+                  }
+                  <div class="flex min-w-0 items-center gap-2">
+                    @if (editingQueued() === item.id) {
+                      <input
+                        hlmInput
+                        data-testid="queue-edit-input"
+                        class="h-7 min-w-[12rem] flex-1 text-sm"
+                        [value]="queuedText(item)"
+                        (keydown.enter)="
+                          $event.preventDefault(); commitQueuedEdit(item, $any($event.target).value)
+                        "
+                        (keydown.escape)="editingQueued.set(null)"
+                        (blur)="commitQueuedEdit(item, $any($event.target).value)"
+                      />
+                    } @else {
+                      <span
+                        class="text-foreground min-w-0 flex-1 whitespace-pre-wrap"
+                        [title]="queuedText(item)"
+                        >{{ queuedText(item) }}</span
+                      >
+                    }
+                    <div class="flex shrink-0 items-center gap-0.5">
+                      @if (editingQueued() !== item.id && running()) {
+                        <button
+                          type="button"
+                          class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-[opacity,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none motion-reduce:active:scale-100"
+                          data-testid="queue-steer"
+                          [disabled]="sending()"
+                          (click)="promoteQueuedToSteer(item)"
+                          aria-label="Steer now"
+                          i18n-aria-label
+                          title="Cancel running Turn and send now"
+                          i18n-title
+                        >
+                          <svg
+                            aria-hidden="true"
+                            class="size-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+                          </svg>
+                        </button>
+                      }
+                      @if (editingQueued() !== item.id) {
+                        <button
+                          type="button"
+                          class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-[opacity,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100"
+                          data-testid="queue-edit"
+                          (click)="editingQueued.set(item.id)"
+                          aria-label="Edit"
+                          i18n-aria-label
+                        >
+                          <svg
+                            aria-hidden="true"
+                            class="size-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                          </svg>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-[opacity,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none motion-reduce:active:scale-100"
+                        data-testid="queue-up"
+                        [disabled]="i === 0"
+                        (click)="moveQueued(item.id, -1)"
+                        aria-label="Move up"
+                        i18n-aria-label
+                      >
+                        <svg
+                          aria-hidden="true"
+                          class="size-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M12 19V5" />
+                          <path d="m5 12 7-7 7 7" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md opacity-0 transition-[opacity,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] group-focus-within/queue-item:opacity-100 group-hover/queue-item:opacity-100 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none motion-reduce:active:scale-100"
+                        data-testid="queue-down"
+                        [disabled]="i === queue().length - 1"
+                        (click)="moveQueued(item.id, 1)"
+                        aria-label="Move down"
+                        i18n-aria-label
+                      >
+                        <svg
+                          aria-hidden="true"
+                          class="size-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M12 5v14" />
+                          <path d="m19 12-7 7-7-7" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="text-muted-foreground hover:text-foreground inline-flex size-6 items-center justify-center rounded-md transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+                        data-testid="queue-remove"
+                        (click)="removeQueued(item.id)"
+                        aria-label="Remove"
+                        i18n-aria-label
+                      >
+                        <svg
+                          aria-hidden="true"
+                          class="size-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M18 6 6 18" />
+                          <path d="m6 6 12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              }
+              <div class="text-muted-foreground flex items-center gap-2 pe-1 text-xs">
+                <svg
+                  aria-hidden="true"
+                  class="size-3 shrink-0 motion-safe:animate-spin"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                >
+                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                </svg>
+                <span
+                  class="text-foreground font-medium tabular-nums"
+                  data-testid="queue-count"
+                  i18n
+                >
+                  {{ queue().length }} queued
+                </span>
+                <span i18n>sends after this turn</span>
+                <button
+                  type="button"
+                  class="text-muted-foreground hover:text-foreground cursor-pointer text-xs underline-offset-2 transition-colors hover:underline"
+                  data-testid="clear-queue"
+                  (click)="clearQueued()"
+                  i18n
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          }
+          @if (canFork() && lastFinishedTurnId() === null) {
             <div
               class="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100"
               [class.opacity-100]="forking()"
@@ -1656,7 +1957,7 @@ function greetingFor(hour: number): string {
                 class="composer-border-beam pointer-events-none absolute -inset-px z-10 rounded-[20px]"
               ></div>
             }
-            @if (queue().length > 0) {
+            @if (flowModeActive() && queue().length > 0) {
               <div
                 class="border-border/60 -mx-3 -mt-3 mb-1 flex flex-col gap-1 border-b px-3 pt-2.5 pb-2"
                 data-testid="queue"
@@ -2694,35 +2995,76 @@ function greetingFor(hour: number): string {
                       hlmBtn
                       type="button"
                       variant="destructive"
+                      size="icon"
+                      class="rounded-full transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                       data-testid="stop-agent"
+                      aria-label="Force stop Agent"
+                      i18n-aria-label
+                      [hlmTooltip]="stopAgentTip"
                       [disabled]="stoppingAgent()"
                       (click)="onStopAgentClick()"
-                      i18n
                     >
-                      Stop Agent
+                      <svg
+                        aria-hidden="true"
+                        class="size-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="m15 9-6 6" />
+                        <path d="m9 9 6 6" />
+                        <path d="M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86z" />
+                      </svg>
                     </button>
                   } @else if (stopAgentWaiting()) {
                     <button
                       hlmBtn
                       type="button"
                       variant="outline"
+                      size="icon"
+                      class="rounded-full"
                       data-testid="stop-waiting"
+                      aria-label="Stopping turn…"
+                      i18n-aria-label
+                      [hlmTooltip]="stopWaitingTip"
                       disabled
-                      i18n
                     >
-                      Stopping…
+                      <svg
+                        aria-hidden="true"
+                        class="size-4 motion-safe:animate-spin"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      >
+                        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                      </svg>
                     </button>
                   } @else {
                     <button
                       hlmBtn
                       type="button"
                       variant="outline"
+                      size="icon"
+                      class="rounded-full transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
                       data-testid="stop"
+                      aria-label="Stop turn"
+                      i18n-aria-label
                       [hlmTooltip]="stopTip"
                       (click)="stop()"
-                      i18n
                     >
-                      Stop
+                      <svg
+                        aria-hidden="true"
+                        class="size-3.5"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                      >
+                        <rect x="6" y="6" width="12" height="12" rx="2.5" />
+                      </svg>
                     </button>
                   }
                 }
@@ -2899,10 +3241,26 @@ function greetingFor(hour: number): string {
     </ng-template>
 
     <ng-template #stopTip>
-      <span class="inline-flex items-center gap-1.5">
-        <span i18n>Stop</span>
-        <kbd hlmKbd class="font-mono font-normal">{{ keymap.format({ key: 'Escape' }) }}</kbd>
-      </span>
+      <div class="flex flex-col gap-0.5 text-left">
+        <span class="inline-flex items-center gap-1.5 font-medium">
+          <span i18n>Stop turn</span>
+          <kbd hlmKbd class="font-mono font-normal">{{ keymap.format({ key: 'Escape' }) }}</kbd>
+        </span>
+        <span class="text-background/75 text-[11px]" i18n>Cancels the current turn</span>
+      </div>
+    </ng-template>
+
+    <ng-template #stopWaitingTip>
+      <span i18n>Stopping turn…</span>
+    </ng-template>
+
+    <ng-template #stopAgentTip>
+      <div class="flex flex-col gap-0.5 text-left">
+        <span class="font-medium" i18n>Force stop {{ agentName() }}</span>
+        <span class="text-background/75 text-[11px]" i18n>
+          Terminates the unresponsive Agent process
+        </span>
+      </div>
     </ng-template>
 
     @if (selectionQuote(); as sel) {
@@ -3142,6 +3500,37 @@ export class SessionView implements OnInit {
   protected readonly expandedPastes = signal<ReadonlySet<string>>(new Set());
   protected readonly expandedLongMessages = signal<ReadonlySet<MessageId>>(new Set());
   protected readonly copiedMessageId = signal<MessageId | null>(null);
+  protected readonly copiedTurnId = signal<TurnId | null>(null);
+  private copyTurnTimer: ReturnType<typeof setTimeout> | undefined;
+  protected readonly lastFinishedTurnId = computed<TurnId | null>(() => {
+    const allRows = this.rows();
+    for (let i = allRows.length - 1; i >= 0; i--) {
+      const row = allRows[i];
+      if (row?.type === 'receipt') return row.turnId;
+    }
+    return null;
+  });
+  protected readonly pendingSend = signal<{
+    readonly text: string;
+    readonly images: ReadonlyArray<Attached>;
+    readonly quotes: ReadonlyArray<ComposerQuote>;
+    readonly pullRequests: ReadonlyArray<ComposerPullRequestAttachment>;
+    readonly issues: ReadonlyArray<IssueRef>;
+    readonly contexts: ReadonlyArray<ComposerContextAttachment>;
+    readonly turnId: TurnId | null;
+  } | null>(null);
+  protected readonly visiblePendingSend = computed(() => {
+    const pending = this.pendingSend();
+    if (pending === null) return null;
+    if (
+      pending.turnId !== null &&
+      (this.thread().messages.some((m) => m.turnId === pending.turnId && m.role === 'user') ||
+        this.thread().outcomes.has(pending.turnId))
+    ) {
+      return null;
+    }
+    return pending;
+  });
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
   private pasteSeq = 0;
   protected readonly copyMessageLabel = $localize`Copy message`;
@@ -6523,8 +6912,11 @@ export class SessionView implements OnInit {
     const status = this.composerStatus();
     if (recovery !== undefined && status === undefined) return;
 
+    const contexts = this.attachedContexts();
+    const needsPrep =
+      status !== undefined && (status.requiresPreparation() || recovery !== undefined);
     this.sending.set(true);
-    if (status !== undefined && (status.requiresPreparation() || recovery !== undefined)) {
+    if (needsPrep && status !== undefined) {
       const prepared = await preparation.run(sessionId, submission, () =>
         status.prepare(trimmed, recovery, this.aborts.signal),
       );
@@ -6534,8 +6926,19 @@ export class SessionView implements OnInit {
         return;
       }
       preparation.consume(sessionId);
+    } else {
+      this.pendingSend.set({
+        text: trimmed,
+        images,
+        quotes,
+        pullRequests,
+        issues,
+        contexts,
+        turnId: null,
+      });
+      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments, contexts);
+      this.scrollToBottom();
     }
-    const contexts = this.attachedContexts();
     const exit = await this.runtime.run(
       sendPrompt(sessionId, parts, workflow, undefined, pullRequests, issues, contexts),
       { signal: this.aborts.signal },
@@ -6543,12 +6946,39 @@ export class SessionView implements OnInit {
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
       this.sentTurn = exit.value;
-      this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments, contexts);
+      if (needsPrep) {
+        this.consumeDraft(
+          text,
+          images,
+          pullRequests,
+          issues,
+          quotes,
+          pastes,
+          diffComments,
+          contexts,
+        );
+      } else {
+        this.pendingSend.update((current) =>
+          current === null ? null : { ...current, turnId: exit.value },
+        );
+      }
       this.messageSent.emit(this.sessionId());
       if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
+        this.pendingSend.set(null);
         this.restoreFailedTurn(exit.value);
       }
       return;
+    }
+    this.pendingSend.set(null);
+    if (!needsPrep && this.draft() === '' && this.images().length === 0) {
+      this.draft.set(text);
+      this.images.set(images);
+      this.attachedPullRequests.set(pullRequests);
+      this.attachedIssues.set(issues);
+      this.attachedContexts.set(contexts);
+      this.attachedQuotes.set(quotes);
+      this.attachedPastes.set(pastes);
+      this.attachedDiffComments.set(diffComments ?? []);
     }
     if (!this.aborts.signal.aborted) {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
@@ -6681,7 +7111,10 @@ export class SessionView implements OnInit {
   protected editAndResendLastTurn(): void {
     const recovery = this.lastTurnRecovery();
     if (recovery === null || !recovery.canEditAndResend || this.sending()) return;
-    const message = recovery.message;
+    this.populateComposerFromMessage(recovery.message);
+  }
+
+  private populateComposerFromMessage(message: ThreadMessage): void {
     this.historyIndex = null;
     this.historyStash = '';
     this.images.set(
@@ -6700,6 +7133,105 @@ export class SessionView implements OnInit {
     this.attachedPullRequests.set(this.pullRequestsFromParts(message.pullRequests));
     this.applyComposerText(message.text);
     this.composerInput()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  private userMessageForTurn(turnId: TurnId): ThreadMessage | undefined {
+    return this.thread().messages.find(
+      (msg) => msg.turnId === turnId && msg.role === 'user' && !msg.steer,
+    );
+  }
+
+  protected turnHasResponse(turnId: TurnId): boolean {
+    return this.thread().messages.some(
+      (msg) => msg.turnId === turnId && msg.role === 'agent' && msg.text.trim() !== '',
+    );
+  }
+
+  protected turnHasUserPrompt(turnId: TurnId): boolean {
+    return this.userMessageForTurn(turnId) !== undefined;
+  }
+
+  protected turnEditLabel(turnId: TurnId): string {
+    const msg = this.userMessageForTurn(turnId);
+    if (msg !== undefined && this.canRewindTurn(msg)) {
+      return this.editAndRewindLabel;
+    }
+    return $localize`Edit in composer`;
+  }
+
+  protected async copyTurnResponse(turnId: TurnId): Promise<void> {
+    const text = this.thread()
+      .messages.filter(
+        (msg) => msg.turnId === turnId && msg.role === 'agent' && msg.text.trim() !== '',
+      )
+      .map((msg) => msg.text)
+      .join('\n\n');
+    if (text === '') return;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedTurnId.set(turnId);
+      clearTimeout(this.copyTurnTimer);
+      this.copyTurnTimer = setTimeout(() => {
+        if (this.copiedTurnId() === turnId) this.copiedTurnId.set(null);
+      }, 1500);
+    } catch {
+      toast.error($localize`Could not copy to clipboard.`);
+    }
+  }
+
+  protected async resendTurn(turnId: TurnId): Promise<void> {
+    if (this.running() || this.sending()) return;
+    const message = this.userMessageForTurn(turnId);
+    if (message === undefined) return;
+    const parts: Array<MessagePart> = [
+      ...message.images.map((image) => ({
+        _tag: 'image' as const,
+        mimeType: image.mimeType,
+        data: image.data,
+      })),
+      ...message.quotes.map((quote) => ({
+        _tag: 'quote' as const,
+        text: quote.text,
+        ...(quote.messageId === undefined ? {} : { messageId: quote.messageId }),
+      })),
+    ];
+    if (message.text.trim() !== '') {
+      parts.push({ _tag: 'text', text: message.text });
+    }
+    const pullRequests = this.pullRequestsFromParts(message.pullRequests);
+    this.sending.set(true);
+    const exit = await this.runtime.run(
+      sendPrompt(this.sessionId(), parts, undefined, undefined, pullRequests),
+      { signal: this.aborts.signal },
+    );
+    this.sending.set(false);
+    if (Exit.isSuccess(exit)) {
+      this.sentTurn = exit.value;
+      this.messageSent.emit(this.sessionId());
+      if (this.thread().outcomes.get(exit.value)?._tag === 'failed') {
+        this.restoreFailedTurn(exit.value);
+      }
+      return;
+    }
+    if (!this.aborts.signal.aborted) {
+      const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+      if (failure?._tag === 'SessionError' && failure.reason === 'PullRequestUnavailable') {
+        toast.error(failure.detail);
+      } else {
+        toast.error($localize`Could not send the Message.`);
+      }
+    }
+  }
+
+  protected editTurn(turnId: TurnId): void {
+    if (this.running() || this.sending() || this.rewindBusy()) return;
+    const message = this.userMessageForTurn(turnId);
+    if (message === undefined) return;
+    if (this.canRewindTurn(message)) {
+      void this.startRewind(turnId);
+      return;
+    }
+    this.populateComposerFromMessage(message);
   }
 
   protected canRewindTurn(message: ThreadMessage): boolean {
@@ -6873,6 +7405,7 @@ export class SessionView implements OnInit {
     this.sending.set(false);
     if (Exit.isSuccess(exit)) {
       this.consumeDraft(text, images, pullRequests, issues, quotes, pastes, diffComments, contexts);
+      this.scrollToBottom();
       return;
     }
     if (!this.aborts.signal.aborted) {

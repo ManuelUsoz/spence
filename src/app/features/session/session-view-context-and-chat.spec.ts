@@ -323,19 +323,19 @@ describe('SessionView context management & chat polish', () => {
     });
     await flush(fixture);
 
-    const summary = fixture.nativeElement.querySelector('[data-testid="receipt-usage"]');
-    expect(summary?.textContent).toContain('1.5k tok');
-    expect(summary?.textContent).toContain('$0.0045');
+    const summary = fixture.nativeElement.querySelector('[data-testid="receipt-summary"]');
+    expect(summary?.textContent).not.toContain('tok');
+    expect(summary?.textContent).not.toContain('$');
 
-    const trigger = fixture.nativeElement.querySelector('[hlmTraceCollapsibleTrigger]');
-    if (!(trigger instanceof HTMLButtonElement)) throw new Error('Expected receipt trigger');
-    trigger.click();
+    if (!(summary instanceof HTMLButtonElement)) throw new Error('Expected receipt summary');
+    summary.click();
     fixture.detectChanges();
 
     const detail = fixture.nativeElement.querySelector('[data-testid="receipt-usage-detail"]');
     expect(detail?.textContent).toContain('1,200 in');
     expect(detail?.textContent).toContain('300 out');
     expect(detail?.textContent).toContain('400 cached');
+    expect(detail?.textContent).toContain('$0.0045');
   });
 
   it('shows context-threshold nudge when usage crosses threshold, compacts, and dismisses', async () => {
@@ -902,14 +902,14 @@ describe('SessionView context management & chat polish', () => {
       fixture.nativeElement.querySelectorAll('[data-testid="receipt-summary"]'),
     );
     expect(summaries).toHaveLength(3);
-    expect(summaries[0]?.textContent).toContain('00:15');
-    expect(summaries[0]?.textContent).toContain('0 tok');
-    expect(summaries[0]?.textContent).toContain('$0.00');
+    expect(summaries[0]?.textContent).toContain('15s');
+    expect(summaries[0]?.textContent).not.toContain('tok');
+    expect(summaries[0]?.textContent).not.toContain('$');
 
-    expect(summaries[1]?.textContent).toContain('00:05');
-    expect(summaries[1]?.textContent).toContain('$0.02');
+    expect(summaries[1]?.textContent).toContain('5s');
+    expect(summaries[1]?.textContent).not.toContain('$');
 
-    expect(summaries[2]?.textContent).toContain('00:03');
+    expect(summaries[2]?.textContent).toContain('3s');
     expect(summaries[2]?.textContent).not.toContain('tok');
     expect(summaries[2]?.textContent).not.toContain('$');
 

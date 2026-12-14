@@ -146,10 +146,10 @@ describe('ContextRing Quota integration', () => {
     const rows = Array.from(document.querySelectorAll('[data-testid="context-ring-quota-window"]'));
     expect(rows[0]?.textContent).toContain('5-hour');
     expect(rows[0]?.textContent).toContain('34% left');
-    expect(rows[0]?.textContent).toContain('Resets in');
+    expect(rows[0]?.getAttribute('title')).toContain('Resets in');
     expect(rows[1]?.textContent).toContain('7-day');
     expect(rows[1]?.textContent).toContain('72% left');
-    expect(tooltipContainer()?.textContent).toContain('24.00k / 200.00k');
+    expect(tooltipContainer()?.textContent).toContain('24k / 200k');
   });
 
   it('filters Model-scoped windows to the active Model alongside all-scope windows', async () => {
@@ -223,7 +223,7 @@ describe('ContextRing Quota integration', () => {
     });
 
     const tip = tooltipContainer();
-    expect(tip?.textContent).toContain('Context usage unavailable');
+    expect(tip?.textContent).toContain('Unavailable');
     expect(tip?.textContent).toContain('5-hour');
     expect(tip?.textContent).toContain('80% left');
   });

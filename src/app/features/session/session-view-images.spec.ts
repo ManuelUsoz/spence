@@ -226,7 +226,7 @@ describe('SessionView Images', () => {
         ],
       ]),
     );
-    await vi.waitFor(() => expect(all(fixture, 'image-thumbnail').length).toBe(0));
+    await vi.waitFor(() => expect(all(fixture, 'composer-images').length).toBe(0));
   });
 
   it('removes an attached Image with its ×', async () => {
@@ -359,7 +359,7 @@ describe('SessionView Images', () => {
     type(fixture, 'Look');
     sendButton(fixture).click();
     await vi.waitFor(() => expect(served.prompts.length).toBe(1));
-    await vi.waitFor(() => expect(all(fixture, 'image-thumbnail').length).toBe(0));
+    await vi.waitFor(() => expect(all(fixture, 'composer-images').length).toBe(0));
 
     Queue.offerAllUnsafe(queue, [
       event({ _tag: 'TurnStarted', turnId, permissionMode: 'auto' }),
