@@ -1264,6 +1264,21 @@ export const parityMatrix: ReadonlyArray<ParityRow> = [
     },
   },
   {
+    id: 'window-frame',
+    title: 'window controls in the topbar (minimize, maximize, close)',
+    covers: rpc(
+      'Window.minimize',
+      'Window.toggleMaximize',
+      'Window.close',
+      'Window.state',
+      'Window.changes',
+    ),
+    parity: {
+      _tag: 'LocalOnly',
+      why: 'The native window of the Device in front of the person.',
+    },
+  },
+  {
     id: 'local-editor',
     title: 'open a Session folder in VS Code',
     covers: rpc('SourceControl.openEditor'),

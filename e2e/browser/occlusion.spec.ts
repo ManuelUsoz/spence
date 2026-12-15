@@ -98,20 +98,13 @@ test('overlays, tooltips, and full-page views remain visible and clickable over 
     await expect.poll(() => attachedWebViewCount(spence.app)).toBe(1);
     await expect(page.getByTestId('browser-occluded-frame')).toHaveCount(0);
 
-    // Browser overflow menu and Split menu also occlude and restore on Escape.
+    // Browser overflow menu also occludes and restores on Escape.
     await page.getByTestId('browser-more').click();
     await expect(page.getByTestId('browser-more-menu')).toBeVisible();
     await expect(page.getByTestId('browser-devtools')).toBeEnabled();
     await expect.poll(() => attachedWebViewCount(spence.app)).toBe(0);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('browser-more-menu')).toHaveCount(0);
-    await expect.poll(() => attachedWebViewCount(spence.app)).toBe(1);
-
-    await page.getByTestId('panel-split-trigger').click();
-    await expect(page.getByTestId('panel-split-menu')).toBeVisible();
-    await expect.poll(() => attachedWebViewCount(spence.app)).toBe(0);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('panel-split-menu')).toHaveCount(0);
     await expect.poll(() => attachedWebViewCount(spence.app)).toBe(1);
 
     // 3. Project menu Settings opens Settings > Projects, hiding Browser until returning.
@@ -144,11 +137,11 @@ test('overlays, tooltips, and full-page views remain visible and clickable over 
     await expect(page.getByTestId('shell-split')).toBeVisible();
     await expect.poll(() => attachedWebViewCount(spence.app)).toBe(1);
 
-    // 6. Opening Changes split Panel keeps the Session's Browser attached beside PaneTree, and closing restores 1-up.
+    // 6. Opening Changes overlay keeps the Session's Browser attached, and closing returns to the Session Pane.
     await page.getByTestId('open-changes').click();
-    await expect(page.getByTestId('pane-view')).toHaveCount(2);
+    await expect(page.getByTestId('tab-overlay-header')).toBeVisible();
     await expect.poll(() => attachedWebViewCount(spence.app)).toBe(1);
-    await page.getByTestId('panel-close').nth(1).click();
+    await page.getByTestId('tab-overlay-back').click();
     await expect(page.getByTestId('pane-view')).toHaveCount(1);
     await expect.poll(() => attachedWebViewCount(spence.app)).toBe(1);
 

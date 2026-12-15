@@ -38,16 +38,13 @@ import { ProjectsState } from './projects-state';
       </div>
     }
     <app-panel-header
-      class="absolute inset-x-0 top-0 z-20"
-      [class.pointer-events-none]="!isSplit()"
+      class="pointer-events-none absolute inset-x-0 top-0 z-20"
       [tabId]="tabId()"
       [panel]="panel()"
       [paneId]="paneId()"
       [projectId]="projectId()"
       [projectName]="projectName()"
       [focused]="focused()"
-      [canSplit]="canSplit()"
-      [isSplit]="isSplit()"
     />
     <div
       class="relative z-10 min-h-0 flex-1 overflow-y-auto pt-12 pb-4"
@@ -72,8 +69,6 @@ export class PanelFrame {
   readonly projectId = input.required<ProjectId>();
   readonly projectName = input('');
   readonly focused = input(true);
-  readonly canSplit = input(true);
-  readonly isSplit = input(false);
 
   protected readonly wallpaper = computed(() => this.tabs.panelWallpaper(this.panel()));
   protected readonly device = computed(

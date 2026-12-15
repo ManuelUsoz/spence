@@ -264,11 +264,165 @@ export const migrateV2ToV3 = (body: unknown): unknown => {
   };
 };
 
+const collectReachableLeaves = (
+  rootPaneId: unknown,
+  nodes: ReadonlyArray<RawV2Node>,
+): ReadonlyArray<RawV2Node> => {
+  if (typeof rootPaneId !== 'string') return [];
+  const byId = new Map<string, RawV2Node>();
+  for (const node of nodes) {
+    if (typeof node.id === 'string') byId.set(node.id, node);
+  }
+  const visited = new Set<string>();
+  const leaves: Array<RawV2Node> = [];
+  const visit = (id: string): void => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const node = byId.get(id);
+    if (node === undefined) return;
+    if (node._tag === 'Leaf') {
+      leaves.push(node);
+      return;
+    }
+    if (node._tag === 'Split') {
+      if (typeof node.first === 'string') visit(node.first);
+      if (typeof node.second === 'string') visit(node.second);
+    }
+  };
+  visit(rootPaneId);
+  return leaves;
+};
+
+const migrateV3Workspace = (raw: unknown): unknown => {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const ws = raw as { readonly projects?: unknown; readonly [key: string]: unknown };
+  if (!Array.isArray(ws.projects)) return raw;
+
+  const projects = (ws.projects as ReadonlyArray<RawV2Project>).map((project) => {
+    if (!Array.isArray(project.tabs)) return project;
+    const usedTabIds = new Set(
+      project.tabs.map((tab) => (typeof tab.id === 'string' ? tab.id : '')).filter(Boolean),
+    );
+    const seenSessions = new Set<string>();
+    const nextTabs: Array<RawV2Tab> = [];
+    const promotedTabs: Array<RawV2Tab> = [];
+
+    for (const tab of project.tabs) {
+      const nodes = tab.layout?.nodes;
+      if (!Array.isArray(nodes)) {
+        nextTabs.push(tab);
+        continue;
+      }
+      const leaves = collectReachableLeaves(tab.layout?.rootPaneId, nodes).filter(
+        (leaf) => Array.isArray(leaf.panels) && leaf.panels.length > 0,
+      );
+      if (leaves.length === 0) continue;
+
+      const survivingLeaf =
+        leaves.find((leaf) =>
+          (leaf.panels ?? []).some((panel) => panel.id === tab.focusedPanelId),
+        ) ?? leaves[0];
+      if (survivingLeaf === undefined || typeof survivingLeaf.id !== 'string') continue;
+
+      const primaryPanel =
+        (survivingLeaf.panels ?? []).find((panel) => panel.id === tab.focusedPanelId) ??
+        survivingLeaf.panels?.[0];
+      if (primaryPanel === undefined) continue;
+
+      if (
+        primaryPanel.spec?._tag === 'Session' &&
+        typeof primaryPanel.spec.sessionId === 'string'
+      ) {
+        seenSessions.add(primaryPanel.spec.sessionId);
+      }
+
+      nextTabs.push({
+        ...tab,
+        focusedPanelId: primaryPanel.id,
+        layout: {
+          rootPaneId: survivingLeaf.id,
+          nodes: [{ _tag: 'Leaf', id: survivingLeaf.id, panels: [primaryPanel] }],
+        },
+      });
+
+      for (const leaf of leaves) {
+        if (leaf === survivingLeaf) continue;
+        const extra = leaf.panels?.[0];
+        if (extra === undefined) continue;
+        const sid = extra.spec?.sessionId;
+        if (
+          extra.spec?._tag === 'Session' &&
+          extra.spec.draft !== true &&
+          typeof sid === 'string' &&
+          !seenSessions.has(sid) &&
+          typeof extra.id === 'string'
+        ) {
+          seenSessions.add(sid);
+          let tabId = `migrated:${extra.id}`;
+          let n = 1;
+          while (usedTabIds.has(tabId)) {
+            tabId = `migrated:${extra.id}:${n}`;
+            n += 1;
+          }
+          usedTabIds.add(tabId);
+          const paneId = typeof leaf.id === 'string' ? leaf.id : `migrated-pane:${extra.id}`;
+          promotedTabs.push({
+            id: tabId,
+            focusedPanelId: extra.id,
+            layout: {
+              rootPaneId: paneId,
+              nodes: [{ _tag: 'Leaf', id: paneId, panels: [extra] }],
+            },
+          });
+        }
+      }
+    }
+
+    const tabs = [...nextTabs, ...promotedTabs];
+    const activeValid = tabs.some((t) => t.id === project.activeTabId);
+    const nextActiveTabId = activeValid ? project.activeTabId : tabs[0]?.id;
+    return {
+      ...project,
+      tabs,
+      ...(nextActiveTabId === undefined ? {} : { activeTabId: nextActiveTabId }),
+    };
+  });
+
+  return {
+    ...ws,
+    projects: projects.filter((p) => !Array.isArray(p.tabs) || p.tabs.length > 0),
+  };
+};
+
+/** Forward-only v3 -> v4 migration: flattens split Pane trees into single-Pane Tabs and promotes sibling split Sessions into Tabs. */
+export const migrateV3ToV4 = (body: unknown): unknown => {
+  if (typeof body !== 'object' || body === null) return body;
+  const typed = body as {
+    readonly workspace?: unknown;
+    readonly remoteWorkspace?: { readonly workspace?: unknown; readonly [key: string]: unknown };
+    readonly [key: string]: unknown;
+  };
+  return {
+    ...typed,
+    ...(typed.workspace === undefined ? {} : { workspace: migrateV3Workspace(typed.workspace) }),
+    ...(typed.remoteWorkspace === undefined
+      ? {}
+      : {
+          remoteWorkspace: {
+            ...typed.remoteWorkspace,
+            ...(typed.remoteWorkspace.workspace === undefined
+              ? {}
+              : { workspace: migrateV3Workspace(typed.remoteWorkspace.workspace) }),
+          },
+        }),
+  };
+};
+
 /** `<userData>/spence/state.json`. */
 export const StateFile: VersionedFile<State> = {
   file: 'state.json',
-  version: 3,
-  migrations: [migrateV1ToV2, migrateV2ToV3],
+  version: 4,
+  migrations: [migrateV1ToV2, migrateV2ToV3, migrateV3ToV4],
   schema: State,
   initial: () => ({ agents: {} }),
 };

@@ -34,7 +34,7 @@ const readState = (root: string) =>
   );
 
 describe('Remembered', () => {
-  it.effect('starts empty and persists WorkspaceState at state.json version 3', () =>
+  it.effect('starts empty and persists WorkspaceState at state.json version 4', () =>
     withRemembered(({ root }) =>
       Effect.gen(function* () {
         const remembered = yield* Remembered;
@@ -77,7 +77,7 @@ describe('Remembered', () => {
         yield* remembered.rememberWorkspace(workspace);
         expect(yield* remembered.workspace).toEqual(workspace);
         expect(yield* readState(root)).toMatchObject({
-          version: 3,
+          version: 4,
           workspace,
         });
       }),
@@ -107,7 +107,7 @@ describe('Remembered', () => {
 
           const migratedFile = yield* readState(root);
           expect(migratedFile).toMatchObject({
-            version: 3,
+            version: 4,
             lastAgent: claude,
             legacyTabs: { open: [s1, s2], active: s2 },
           });
@@ -220,7 +220,154 @@ describe('Remembered', () => {
           });
 
           const saved = yield* readState(root);
-          expect(saved).toMatchObject({ version: 3 });
+          expect(saved).toMatchObject({ version: 4 });
+        }),
+      ),
+  );
+
+  it.effect(
+    'migrates v3 state.json split trees into single-Pane Tabs, preserving focused Panel and promoting sibling split Sessions',
+    () =>
+      withRemembered(({ root }) =>
+        Effect.gen(function* () {
+          const p1 = ProjectId.make('p1');
+          const s1 = SessionId.make('s1');
+          const s2 = SessionId.make('s2');
+          const s3 = SessionId.make('s3');
+          const sDraft = SessionId.make('s-draft');
+          yield* putState(root, {
+            version: 3,
+            agents: {},
+            workspace: {
+              activeProjectId: p1,
+              projects: [
+                {
+                  projectId: p1,
+                  activeTabId: 't1',
+                  tabs: [
+                    {
+                      id: 't1',
+                      focusedPanelId: 'pan-2',
+                      layout: {
+                        rootPaneId: 'split-root',
+                        nodes: [
+                          {
+                            _tag: 'Split',
+                            id: 'split-root',
+                            direction: 'horizontal',
+                            ratio: 0.4,
+                            first: 'pane-1',
+                            second: 'split-right',
+                          },
+                          {
+                            _tag: 'Split',
+                            id: 'split-right',
+                            direction: 'vertical',
+                            ratio: 0.5,
+                            first: 'pane-2',
+                            second: 'pane-draft',
+                          },
+                          {
+                            _tag: 'Leaf',
+                            id: 'pane-1',
+                            panels: [{ id: 'pan-1', spec: { _tag: 'Session', sessionId: s1 } }],
+                          },
+                          {
+                            _tag: 'Leaf',
+                            id: 'pane-2',
+                            panels: [{ id: 'pan-2', spec: { _tag: 'Session', sessionId: s2 } }],
+                          },
+                          {
+                            _tag: 'Leaf',
+                            id: 'pane-draft',
+                            panels: [
+                              {
+                                id: 'pan-draft',
+                                spec: { _tag: 'Session', sessionId: sDraft, draft: true },
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+            remoteWorkspace: {
+              workspace: {
+                projects: [
+                  {
+                    projectId: p1,
+                    activeTabId: 'rt1',
+                    tabs: [
+                      {
+                        id: 'rt1',
+                        focusedPanelId: 'rpan-1',
+                        layout: {
+                          rootPaneId: 'rsplit',
+                          nodes: [
+                            {
+                              _tag: 'Split',
+                              id: 'rsplit',
+                              direction: 'horizontal',
+                              ratio: 0.5,
+                              first: 'rpane-1',
+                              second: 'rpane-2',
+                            },
+                            {
+                              _tag: 'Leaf',
+                              id: 'rpane-1',
+                              panels: [{ id: 'rpan-1', spec: { _tag: 'Session', sessionId: s1 } }],
+                            },
+                            {
+                              _tag: 'Leaf',
+                              id: 'rpane-2',
+                              panels: [{ id: 'rpan-2', spec: { _tag: 'Session', sessionId: s3 } }],
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+              sessions: [],
+            },
+          });
+
+          const remembered = yield* Remembered;
+          const ws = yield* remembered.workspace;
+          const tabs = ws?.projects[0]?.tabs ?? [];
+          expect(tabs).toHaveLength(2);
+          expect(tabs[0]?.id).toBe('t1');
+          expect(tabs[0]?.focusedPanelId).toBe('pan-2');
+          expect(tabs[0]?.layout).toEqual({
+            rootPaneId: 'pane-2',
+            nodes: [
+              {
+                _tag: 'Leaf',
+                id: 'pane-2',
+                panels: [{ id: 'pan-2', spec: { _tag: 'Session', sessionId: s2 } }],
+              },
+            ],
+          });
+          expect(tabs[1]?.layout.nodes[0]).toMatchObject({
+            _tag: 'Leaf',
+            panels: [{ id: 'pan-1', spec: { _tag: 'Session', sessionId: s1 } }],
+          });
+
+          const remote = yield* remembered.remoteWorkspace;
+          const remoteTabs = remote.workspace.projects[0]?.tabs ?? [];
+          expect(remoteTabs).toHaveLength(2);
+          expect(remoteTabs[0]?.layout.rootPaneId).toBe('rpane-1');
+          expect(remoteTabs[1]?.layout.nodes[0]).toMatchObject({
+            _tag: 'Leaf',
+            panels: [{ id: 'rpan-2', spec: { _tag: 'Session', sessionId: s3 } }],
+          });
+
+          const saved = yield* readState(root);
+          expect(saved).toMatchObject({ version: 4 });
         }),
       ),
   );

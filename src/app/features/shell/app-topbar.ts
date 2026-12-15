@@ -15,11 +15,14 @@ import { AppProjectSwitcher } from './project-switcher';
 import { type DeviceProject, ProjectsState } from './projects-state';
 import { SettingsState } from './settings-state';
 import { TabStrip } from './tab-strip';
+import { WindowControls, WindowFrame } from './window-controls';
 
 /**
  * Unified topbar above the workspace rail, sidebar, and main pane:
  * left side houses the brand mark, Project switcher, New Session button, and sidebar toggle;
- * right side houses the per-Project Tab strip, Settings breadcrumb header, or Host chip.
+ * right side houses the per-Project Tab strip, Settings breadcrumb header, or Host chip, then the window controls.
+ * It is the window's title bar: its empty space drags the window (`data-window-drag`, see src/styles.css) and
+ * double-clicking it maximizes; on macOS it leaves room at the left for the native traffic lights.
  */
 @Component({
   selector: 'app-topbar',
@@ -31,11 +34,17 @@ import { TabStrip } from './tab-strip';
     AppProjectSwitcher,
     HostChip,
     TabStrip,
+    WindowControls,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block shrink-0' },
   template: `
-    <header data-testid="app-topbar" class="flex h-(--topbar-height) min-w-0 items-center">
+    <header
+      data-testid="app-topbar"
+      data-window-drag
+      class="flex h-(--topbar-height) min-w-0 items-center"
+      [class]="{ 'pl-[72px]': frame.nativeControls(), 'pr-1.5': frame.drawsControls() }"
+    >
       <div
         data-testid="topbar-left"
         class="flex h-full w-[calc(var(--workspace-rail-width)+var(--sidebar-width))] shrink-0 items-center gap-1.5 pr-2"
@@ -153,6 +162,8 @@ import { TabStrip } from './tab-strip';
           <app-host-chip />
         }
       </div>
+
+      <app-window-controls />
     </header>
 
     <ng-template #newSessionTip>
@@ -166,6 +177,7 @@ import { TabStrip } from './tab-strip';
 export class AppTopbar {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly keymap = inject(Keymap);
+  protected readonly frame = inject(WindowFrame);
   protected readonly settings = inject(SettingsState);
   protected readonly issuesState = inject(IssuesState);
   protected readonly worktreesPageState = inject(WorktreesPageState);

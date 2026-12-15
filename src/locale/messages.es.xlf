@@ -4066,9 +4066,9 @@
         <source> Could not load Sessions. </source>
         <target> No se pudieron cargar las Sesiones. </target>
       </trans-unit>
-      <trans-unit id="4817791097256096566" datatype="html">
-        <source> No Sessions in <x id="INTERPOLATION" equiv-text="{{ project.name }}"/> yet. </source>
-        <target> Aún no hay Sesiones en <x id="INTERPOLATION" equiv-text="{{ project.name }}"/>. </target>
+      <trans-unit id="4433190509478927372" datatype="html">
+        <source> No Sessions yet </source>
+        <target state="translated"> Aún no hay Sesiones </target>
       </trans-unit>
       <trans-unit id="7169152346779544128" datatype="html">
         <source> No Sessions match. </source>
@@ -4154,17 +4154,17 @@
         <source><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sessions</source>
         <target state="translated"><x id="project" equiv-text="project.name"/> (<x id="device" equiv-text="device"/>) — Sesiones</target>
       </trans-unit>
-      <trans-unit id="3812774558992533882" datatype="html">
-        <source> No open Tabs in <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>. </source>
-        <target> No hay Pestañas abiertas en <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>. </target>
+      <trans-unit id="1350536141853028386" datatype="html">
+        <source>Start a new Session</source>
+        <target state="translated">Inicia una nueva Sesión</target>
       </trans-unit>
-      <trans-unit id="4808206539744324619" datatype="html">
-        <source> Open a new Tab or pick a recent Session to continue. </source>
-        <target> Abre una Pestaña nueva o elige una Sesión reciente para continuar. </target>
+      <trans-unit id="6543055501965404516" datatype="html">
+        <source> Ask an Agent to work in <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>. </source>
+        <target state="translated"> Pídele a un Agente que trabaje en <x id="INTERPOLATION" equiv-text="{{ project().name }}"/>. </target>
       </trans-unit>
-      <trans-unit id="672413176610067158" datatype="html">
-        <source>New Tab</source>
-        <target>Nueva Pestaña</target>
+      <trans-unit id="8991501419127347276" datatype="html">
+        <source> or pick a recent Session below </source>
+        <target state="translated"> o elige una Sesión reciente abajo </target>
       </trans-unit>
       <trans-unit id="8403244327316578481" datatype="html">
         <source> Loading recent Sessions… </source>
@@ -4374,10 +4374,6 @@
         <source>View usage</source>
         <target>Ver uso</target>
       </trans-unit>
-      <trans-unit id="2021347152084730854" datatype="html">
-        <source>Resize Panes</source>
-        <target>Cambiar tamaño de paneles</target>
-      </trans-unit>
       <trans-unit id="8736055885683804485" datatype="html">
         <source>Back to the parent Session</source>
         <target>Volver a la sesión principal</target>
@@ -4394,45 +4390,9 @@
         <source>Parent needs you</source>
         <target>El principal te necesita</target>
       </trans-unit>
-      <trans-unit id="4565117897218255542" datatype="html">
-        <source>This Session runs on <x id="INTERPOLATION" equiv-text="{{ device }}"/></source>
-        <target state="translated">Esta Sesión se ejecuta en <x id="INTERPOLATION" equiv-text="{{ device }}"/></target>
-      </trans-unit>
-      <trans-unit id="3875191941450106975" datatype="html">
-        <source>Toggle Flow</source>
-        <target state="translated">Mostrar u ocultar Flujo</target>
-      </trans-unit>
-      <trans-unit id="5855712980171403039" datatype="html">
-        <source>Browser</source>
-        <target state="translated">Navegador</target>
-      </trans-unit>
-      <trans-unit id="4310732491366802982" datatype="html">
-        <source>Split Pane</source>
-        <target>Dividir panel</target>
-      </trans-unit>
       <trans-unit id="6156853719796909704" datatype="html">
         <source>Close Panel</source>
         <target>Cerrar Panel</target>
-      </trans-unit>
-      <trans-unit id="1030524307110446046" datatype="html">
-        <source>Split right</source>
-        <target>Dividir a la derecha</target>
-      </trans-unit>
-      <trans-unit id="4204411255005393029" datatype="html">
-        <source>Up to 4 Panes per Tab</source>
-        <target>Hasta 4 paneles por Pestaña</target>
-      </trans-unit>
-      <trans-unit id="2721152623048314048" datatype="html">
-        <source>Split down</source>
-        <target>Dividir hacia abajo</target>
-      </trans-unit>
-      <trans-unit id="4390069208338134773" datatype="html">
-        <source>Browser is not available for remote Sessions</source>
-        <target state="translated">El Navegador no está disponible para Sesiones remotas</target>
-      </trans-unit>
-      <trans-unit id="5757858480934465593" datatype="html">
-        <source>Toggle Browser</source>
-        <target state="translated">Mostrar u ocultar el Navegador</target>
       </trans-unit>
       <trans-unit id="7385280764508722387" datatype="html">
         <source>Session actions</source>
@@ -4556,6 +4516,30 @@
         <source>Could not remove the Project.</source>
         <target>No se pudo quitar el Proyecto.</target>
       </trans-unit>
+      <trans-unit id="5591896759730635375" datatype="html">
+        <source>Workspace panels</source>
+        <target state="translated">Paneles del espacio de trabajo</target>
+      </trans-unit>
+      <trans-unit id="5855712980171403039" datatype="html">
+        <source>Browser</source>
+        <target state="translated">Navegador</target>
+      </trans-unit>
+      <trans-unit id="6982723104102109183" datatype="html">
+        <source>Open in VS Code</source>
+        <target state="translated">Abrir en VS Code</target>
+      </trans-unit>
+      <trans-unit id="4390069208338134773" datatype="html">
+        <source>Browser is not available for remote Sessions</source>
+        <target state="translated">El Navegador no está disponible para Sesiones remotas</target>
+      </trans-unit>
+      <trans-unit id="7271371196468688026" datatype="html">
+        <source>Open in VS Code is available for local Sessions only</source>
+        <target state="translated">Abrir en VS Code solo está disponible para Sesiones locales</target>
+      </trans-unit>
+      <trans-unit id="6348984665743492169" datatype="html">
+        <source>Could not open VS Code.</source>
+        <target state="translated">No se pudo abrir VS Code.</target>
+      </trans-unit>
       <trans-unit id="5110193488847425363" datatype="html">
         <source>That Device is offline. Nothing was sent.</source>
         <target state="translated">Ese Dispositivo no tiene conexión. No se envió nada.</target>
@@ -4645,10 +4629,6 @@
         <source> Open in new Tab </source>
         <target> Abrir en nueva Pestaña </target>
       </trans-unit>
-      <trans-unit id="6266177548787667267" datatype="html">
-        <source>Open in split</source>
-        <target>Abrir en división</target>
-      </trans-unit>
       <trans-unit id="6041115344061899387" datatype="html">
         <source>Rename</source>
         <target>Renombrar</target>
@@ -4732,10 +4712,6 @@
       <trans-unit id="1888220926258250478" datatype="html">
         <source>Divide and conquer</source>
         <target state="translated">Dividir y conquistar</target>
-      </trans-unit>
-      <trans-unit id="988139444254355992" datatype="html">
-        <source> Open in split </source>
-        <target> Abrir en panel dividido </target>
       </trans-unit>
       <trans-unit id="7100639158283019499" datatype="html">
         <source> Unarchive all (<x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;tabular-nums&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ archived().length }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span
@@ -5534,6 +5510,10 @@
         <source>Could not disconnect Azure DevOps. Try again.</source>
         <target>No se pudo desconectar Azure DevOps. Inténtalo de nuevo.</target>
       </trans-unit>
+      <trans-unit id="672413176610067158" datatype="html">
+        <source>New Tab</source>
+        <target>Nueva Pestaña</target>
+      </trans-unit>
       <trans-unit id="1762579199463627317" datatype="html">
         <source>Open Settings</source>
         <target>Abrir Ajustes</target>
@@ -5549,6 +5529,10 @@
       <trans-unit id="4453182820561300314" datatype="html">
         <source>Switch between Ask and Auto</source>
         <target>Alternar entre Preguntar y Auto</target>
+      </trans-unit>
+      <trans-unit id="3875191941450106975" datatype="html">
+        <source>Toggle Flow</source>
+        <target state="translated">Mostrar u ocultar Flujo</target>
       </trans-unit>
       <trans-unit id="39154752143737820" datatype="html">
         <source>Send a message during a Turn</source>
@@ -6166,6 +6150,10 @@
         <source>Select a Project to view Issues.</source>
         <target state="translated">Selecciona un proyecto para ver sus incidencias.</target>
       </trans-unit>
+      <trans-unit id="7454814429687866810" datatype="html">
+        <source>Close Changes</source>
+        <target state="translated">Cerrar Cambios</target>
+      </trans-unit>
       <trans-unit id="4974293160385705899" datatype="html">
         <source>No Projects yet</source>
         <target state="translated">Todavía no hay Proyectos</target>
@@ -6177,6 +6165,26 @@
       <trans-unit id="2983140885633547322" datatype="html">
         <source> Add Project </source>
         <target state="translated"> Agregar Proyecto </target>
+      </trans-unit>
+      <trans-unit id="8427637371425090103" datatype="html">
+        <source>Status bar</source>
+        <target state="translated">Barra de estado</target>
+      </trans-unit>
+      <trans-unit id="3489203600912379870" datatype="html">
+        <source>This device</source>
+        <target state="translated">Este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="2276529012859140651" datatype="html">
+        <source>Connected to <x id="device" equiv-text="this.deviceName()"/></source>
+        <target state="translated">Conectado a <x id="device" equiv-text="this.deviceName()"/></target>
+      </trans-unit>
+      <trans-unit id="7940791394506210795" datatype="html">
+        <source><x id="device" equiv-text="this.deviceName()"/> is offline</source>
+        <target state="translated"><x id="device" equiv-text="this.deviceName()"/> está sin conexión</target>
+      </trans-unit>
+      <trans-unit id="7254328096127292080" datatype="html">
+        <source>Changes: <x id="added" equiv-text="additions"/> added, <x id="removed" equiv-text="deletions"/> removed</source>
+        <target state="translated">Cambios: <x id="added" equiv-text="additions"/> añadidas, <x id="removed" equiv-text="deletions"/> eliminadas</target>
       </trans-unit>
       <trans-unit id="7214084903273959260" datatype="html">
         <source>Project Tabs</source>
@@ -6385,6 +6393,14 @@
       <trans-unit id="usage.staleFailed" datatype="html">
         <source>Refresh failed — cached from <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></source>
         <target>Error al actualizar — en caché desde <x id="time" equiv-text="time"/><x id="retryPart" equiv-text="retryPart"/></target>
+      </trans-unit>
+      <trans-unit id="9050763865008211915" datatype="html">
+        <source>Minimize</source>
+        <target state="translated">Minimizar</target>
+      </trans-unit>
+      <trans-unit id="5427585391249152016" datatype="html">
+        <source>Maximize</source>
+        <target state="translated">Maximizar</target>
       </trans-unit>
       <trans-unit id="2244471832629453998" datatype="html">
         <source>Workspace</source>

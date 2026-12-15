@@ -122,78 +122,6 @@ test('per-Project Tab strips switch independently while keeping background Tabs 
   await expect(page.getByTestId('stop')).toBeHidden();
 });
 
-test('splits up to 4 Panes, disables splitting at cap, and resizes Pane dividers with pointer drag', async ({
-  spence,
-}) => {
-  const page = spence.page;
-
-  await page.getByTestId('add-project').click();
-  await page.getByTestId('new-tab').click();
-  await createKeptSessionInCurrentTab(page, 'echo:Main', 'Main');
-
-  // Split into 2x2 = 4 Panes.
-  await page.getByTestId('panel-split-trigger').first().click();
-  await page.getByTestId('panel-split-right').click();
-  await expect(page.getByTestId('pane-view')).toHaveCount(2);
-
-  await page.getByTestId('panel-split-trigger').nth(0).click();
-  await page.getByTestId('panel-split-down').click();
-  await expect(page.getByTestId('pane-view')).toHaveCount(3);
-
-  await page.getByTestId('panel-split-trigger').nth(2).click();
-  await page.getByTestId('panel-split-down').click();
-  await expect(page.getByTestId('pane-view')).toHaveCount(4);
-
-  // At 4 Panes, Split right / Split down are disabled with an explanation.
-  await page.getByTestId('panel-split-trigger').first().click();
-  await expect(page.getByTestId('panel-split-right')).toBeDisabled();
-  await expect(page.getByTestId('panel-split-down')).toBeDisabled();
-  await expect(page.getByTestId('panel-split-reason').first()).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  // Drag horizontal Pane divider right by 90px and verify branch widths change.
-  const hDivider = page.locator('[data-testid="pane-resize-divider"][data-direction="horizontal"]');
-  const rootBranches = page
-    .locator('[data-testid="pane-split"][data-direction="horizontal"]')
-    .first()
-    .locator('> [data-testid="pane-branch"]');
-  const firstBefore = await rootBranches.nth(0).boundingBox();
-  const secondBefore = await rootBranches.nth(1).boundingBox();
-  if (firstBefore === null || secondBefore === null) throw new Error('Missing pane branches');
-
-  const hCenter = await boxCenter(hDivider);
-  await dragBetween(page, hCenter, { x: hCenter.x + 90, y: hCenter.y });
-
-  const firstAfter = await rootBranches.nth(0).boundingBox();
-  const secondAfter = await rootBranches.nth(1).boundingBox();
-  if (firstAfter === null || secondAfter === null) throw new Error('Missing resized branches');
-  expect(firstAfter.width).toBeGreaterThan(firstBefore.width + 40);
-  expect(secondAfter.width).toBeLessThan(secondBefore.width - 40);
-
-  // Drag first vertical Pane divider down by 55px and verify branch heights change.
-  const vDivider = page
-    .locator('[data-testid="pane-resize-divider"][data-direction="vertical"]')
-    .first();
-  const vBranches = page
-    .locator('[data-testid="pane-split"][data-direction="vertical"]')
-    .first()
-    .locator('> [data-testid="pane-branch"]');
-  const topBefore = await vBranches.nth(0).boundingBox();
-  const bottomBefore = await vBranches.nth(1).boundingBox();
-  if (topBefore === null || bottomBefore === null) throw new Error('Missing vertical branches');
-
-  const vCenter = await boxCenter(vDivider);
-  await dragBetween(page, vCenter, { x: vCenter.x, y: vCenter.y + 55 });
-
-  const topAfter = await vBranches.nth(0).boundingBox();
-  const bottomAfter = await vBranches.nth(1).boundingBox();
-  if (topAfter === null || bottomAfter === null) throw new Error('Missing resized vertical');
-  expect(topAfter.height).toBeGreaterThan(topBefore.height + 25);
-  expect(bottomAfter.height).toBeLessThan(bottomBefore.height - 25);
-
-  await spence.shot('workspace-split-panes', { mask: [page.getByTestId('project-path')] });
-});
-
 test('opens Windows-style Ctrl+Tab MRU switcher and respects Chat background mode settings', async ({
   spence,
 }) => {
@@ -238,9 +166,7 @@ test('opens Windows-style Ctrl+Tab MRU switcher and respects Chat background mod
   await expect(page.getByTestId('session-wallpaper')).toHaveCount(0);
 });
 
-test('supports real pointer drag-and-drop for Tab strip reordering and Panel split/stack moves', async ({
-  spence,
-}) => {
+test('supports real pointer drag-and-drop for Tab strip reordering', async ({ spence }) => {
   const page = spence.page;
 
   await page.getByTestId('add-project').click();
@@ -256,67 +182,6 @@ test('supports real pointer drag-and-drop for Tab strip reordering and Panel spl
   const lastTabCenter = await boxCenter(page.getByTestId('tab-item').nth(2));
   await dragBetween(page, firstTabCenter, lastTabCenter);
   await expect(page.getByTestId('tab-title')).toHaveText(['echo:Two', 'echo:Three', 'echo:One']);
-
-  // Split the active Tab right -> 2 horizontal Panes.
-  await page.getByTestId('panel-split-trigger').click();
-  await page.getByTestId('panel-split-right').click();
-  await expect(page.getByTestId('pane-view')).toHaveCount(2);
-  await expect(page.locator('[data-testid="pane-split"][data-direction="horizontal"]')).toHaveCount(
-    1,
-  );
-
-  // Drag Pane 2's Panel header onto Pane 1's bottom edge -> converts to vertical split (source collapses).
-  const pane0Box = await page.getByTestId('pane-view').nth(0).boundingBox();
-  if (pane0Box === null) throw new Error('Missing target pane');
-  const pane1HeaderTitle = page.getByTestId('pane-view').nth(1).getByTestId('panel-title');
-  await dragBetween(
-    page,
-    await boxCenter(pane1HeaderTitle),
-    { x: pane0Box.x + pane0Box.width * 0.5, y: pane0Box.y + pane0Box.height * 0.88 },
-    async () => {
-      await expect(
-        page.locator('[data-testid="pane-drop-zone"][data-drop-zone="bottom"]'),
-      ).toBeVisible();
-    },
-  );
-  await expect(page.getByTestId('pane-view')).toHaveCount(2);
-  await expect(page.locator('[data-testid="pane-split"][data-direction="vertical"]')).toHaveCount(
-    1,
-  );
-
-  // Drag Pane 2's Panel header onto Pane 1's center -> swaps the two Panes cleanly.
-  const firstPanelId = await page
-    .getByTestId('pane-view')
-    .nth(0)
-    .getByTestId('panel-frame')
-    .getAttribute('data-panel-id');
-  const secondPanelId = await page
-    .getByTestId('pane-view')
-    .nth(1)
-    .getByTestId('panel-frame')
-    .getAttribute('data-panel-id');
-  const topPaneBox = await page.getByTestId('pane-view').nth(0).boundingBox();
-  if (topPaneBox === null) throw new Error('Missing top pane');
-  const bottomHeaderTitle = page.getByTestId('pane-view').nth(1).getByTestId('panel-title');
-  await dragBetween(
-    page,
-    await boxCenter(bottomHeaderTitle),
-    { x: topPaneBox.x + topPaneBox.width * 0.5, y: topPaneBox.y + topPaneBox.height * 0.5 },
-    async () => {
-      await expect(
-        page.locator('[data-testid="pane-drop-zone"][data-drop-zone="center"]'),
-      ).toBeVisible();
-    },
-  );
-  await expect(page.getByTestId('pane-view')).toHaveCount(2);
-  await expect(page.getByTestId('pane-view').nth(0).getByTestId('panel-frame')).toHaveAttribute(
-    'data-panel-id',
-    secondPanelId!,
-  );
-  await expect(page.getByTestId('pane-view').nth(1).getByTestId('panel-frame')).toHaveAttribute(
-    'data-panel-id',
-    firstPanelId!,
-  );
 });
 
 test('opens full-Tab Changes and Workers overlays, re-binds via picker, and opens the Worker in its parent Pane', async ({
@@ -386,7 +251,7 @@ testWithWallpapers(
 
     await page.getByTestId('add-project').click();
 
-    // Tab 1 in demo-project: two split kept Sessions with custom Tab title.
+    // Tab 1 in demo-project: kept Session with custom Tab title.
     await page.getByTestId('new-tab').click();
     await createKeptSessionInCurrentTab(page, 'echo:Primary Session', 'Primary Session');
     await page.getByTestId('tab-item').first().dblclick();
@@ -394,35 +259,14 @@ testWithWallpapers(
     await page.getByTestId('tab-rename-input').press('Enter');
     await expect(page.getByTestId('tab-title').first()).toHaveText('Pinned Layout');
 
-    await page.getByTestId('panel-split-trigger').click();
-    await page.getByTestId('panel-split-right').click();
-    await expect(page.getByTestId('pane-view')).toHaveCount(2);
-    const rightComposer = page.getByTestId('pane-view').nth(1).getByTestId('composer-input');
-    await expect(rightComposer).toBeVisible();
-    await rightComposer.fill('echo:Secondary Session');
-    await expect(page.getByTestId('pane-view').nth(1).getByTestId('send')).toBeEnabled();
-    await rightComposer.press('Enter');
-    await expect(
-      page.getByTestId('pane-view').nth(1).getByTestId('message-agent').last(),
-    ).toContainText('Secondary Session');
+    // Tab 2 in demo-project: second kept Session.
+    await page.getByTestId('new-tab').click();
+    await createKeptSessionInCurrentTab(page, 'echo:Secondary Session', 'Secondary Session');
 
-    // Resize the horizontal split divider so ratio is clearly non-default (< 0.45).
-    const hDivider = page.locator(
-      '[data-testid="pane-resize-divider"][data-direction="horizontal"]',
-    );
-    const hCenter = await boxCenter(hDivider);
-    await dragBetween(page, hCenter, { x: hCenter.x - 100, y: hCenter.y });
-
-    const preSplitBox = await page.getByTestId('pane-split').first().boundingBox();
-    const preFirstPaneBox = await page.getByTestId('pane-view').nth(0).boundingBox();
-    if (preSplitBox === null || preFirstPaneBox === null) throw new Error('Missing split boxes');
-    const preLeftRatio = preFirstPaneBox.width / preSplitBox.width;
-    expect(preLeftRatio).toBeLessThan(0.45);
-
-    // Tab 2 in demo-project: unsent draft (must be dropped on restart).
+    // Tab 3 in demo-project: unsent draft (must be dropped on restart).
     await page.getByTestId('new-tab').click();
     await page.getByTestId('composer-input').fill('unsent draft before restart');
-    await expect(page.getByTestId('tab-item')).toHaveCount(2);
+    await expect(page.getByTestId('tab-item')).toHaveCount(3);
 
     // Project 2: kept Session Tab.
     await spence.pickNext('second-project');
@@ -467,15 +311,12 @@ testWithWallpapers(
           const ws = parsed.workspace;
           if (ws?.projects?.length !== 2) return false;
           const activeProj = ws.projects.find((p) => p.projectId === ws.activeProjectId);
-          if (activeProj === undefined || activeProj.tabs.length !== 1) return false;
+          if (activeProj === undefined || activeProj.tabs.length !== 2) return false;
           const tab1 = activeProj.tabs[0];
           if (tab1 === undefined || tab1.customTitle !== 'Pinned Layout') return false;
           if (activeProj.activeTabId !== tab1.id) return false;
-          const hasSplit = tab1.layout.nodes.some(
-            (n) => n._tag === 'Split' && n.ratio !== undefined && n.ratio < 0.45,
-          );
           const hasWallpapers = Object.keys(ws.sessionWallpapers ?? {}).length >= 3;
-          return hasSplit && hasWallpapers;
+          return hasWallpapers;
         } catch {
           return false;
         }
@@ -500,23 +341,15 @@ testWithWallpapers(
     const restartedPage = await restarted.firstWindow();
     await restartedPage.waitForLoadState('domcontentloaded');
 
-    // Active Project, kept Tab, custom title, and dropped draft.
+    // Active Project, kept Tabs, custom title, and dropped draft.
     await expect(restartedPage.getByTestId('current-project')).toContainText('demo-project');
-    await expect(restartedPage.getByTestId('tab-item')).toHaveCount(1);
-    await expect(restartedPage.getByTestId('tab-title')).toHaveText('Pinned Layout');
-
-    // Split Panes and ratio restored without stacks.
-    await expect(restartedPage.getByTestId('pane-view')).toHaveCount(2);
-    await expect(restartedPage.getByTestId('panel-title')).toHaveText([
-      'echo:Primary Session',
+    await expect(restartedPage.getByTestId('tab-item')).toHaveCount(2);
+    await expect(restartedPage.getByTestId('tab-title')).toHaveText([
+      'Pinned Layout',
       'echo:Secondary Session',
     ]);
-
-    const postSplitBox = await restartedPage.getByTestId('pane-split').first().boundingBox();
-    const postFirstPaneBox = await restartedPage.getByTestId('pane-view').nth(0).boundingBox();
-    if (postSplitBox === null || postFirstPaneBox === null) throw new Error('Missing post split');
-    const postLeftRatio = postFirstPaneBox.width / postSplitBox.width;
-    expect(Math.abs(postLeftRatio - preLeftRatio)).toBeLessThan(0.03);
+    await expect(restartedPage.getByTestId('pane-view')).toHaveCount(1);
+    await expect(restartedPage.getByTestId('panel-title')).toHaveText('echo:Primary Session');
 
     await expect(restartedPage).toHaveScreenshot(spence.shotFile('workspace-restored'), {
       mask: [restartedPage.getByTestId('project-path')],
@@ -526,9 +359,10 @@ testWithWallpapers(
     await restartedPage.getByTestId('chat-bg-different').click();
     await expect(restartedPage.getByTestId('chat-bg-gallery')).toBeVisible();
     await restartedPage.keyboard.press('Escape');
-    const wallpapers = restartedPage.getByTestId('session-wallpaper');
-    await expect(wallpapers.nth(0)).toHaveAttribute('data-wallpaper-id', 'custom-one');
-    await expect(wallpapers.nth(1)).toHaveAttribute('data-wallpaper-id', 'custom-two');
+    await expect(restartedPage.getByTestId('session-wallpaper').first()).toHaveAttribute(
+      'data-wallpaper-id',
+      'custom-one',
+    );
 
     // Project B's Tab also restored across restart.
     await restartedPage.getByTestId('current-project').click();

@@ -5,51 +5,27 @@ import { SessionId } from '../sessions/sessions.rpc';
 import { PaneId, PanelId, TabId, type WorkspaceState } from './tabs.rpc';
 import {
   EMPTY_WORKSPACE,
-  MAX_PANES_PER_TAB,
-  MAX_SPLIT_RATIO,
-  MIN_SPLIT_RATIO,
   activateTab,
-  allTabLeaves,
   allTabPanels,
   allWorkspaceSessionIds,
   attachDraftSession,
-  canSplitDrop,
   closePanel,
   closeTab,
   createSinglePaneTab,
   findSessionPanel,
-  focusPanel,
-  movePanelToSplit,
   normalizeWorkspace,
   openDraftTab,
-  openSessionInSplit,
   openSessionTab,
-  paneCount,
   promoteDraftSession,
   pruneProject,
   pruneSession,
   renameTab,
   reorderTabs,
   setSessionWallpaperInWorkspace,
-  splitPane,
   stripDrafts,
-  swapPanePanels,
-  swapPanelToPane,
   visibleSessionIds,
   visibleSessionTargets,
 } from './workspace-layout';
-
-const makeSplitIds = () => {
-  let next = 0;
-  return () => {
-    next += 1;
-    return {
-      splitPaneId: PaneId.make(`split-${next}`),
-      newPaneId: PaneId.make(`split-pane-${next}`),
-      panelId: PanelId.make(`split-panel-${next}`),
-    };
-  };
-};
 
 const p1 = ProjectId.make('p1');
 const p2 = ProjectId.make('p2');
@@ -104,67 +80,6 @@ describe('workspace-layout', () => {
     });
     expect(visibleSessionTargets(remote.workspace)).toEqual([{ device: studio, sessionId: s3 }]);
     expect(visibleSessionTargets(refocused.workspace)).toEqual([{ sessionId: s1 }]);
-  });
-
-  it('focuses an already-open Session Panel across split Panes and Tabs without duplicating', () => {
-    const tabId = TabId.make('t1');
-    const splitId = PaneId.make('split-1');
-    const pane1 = PaneId.make('pane-1');
-    const pane2 = PaneId.make('pane-2');
-    const panelA = PanelId.make('panel-a');
-    const panelB = PanelId.make('panel-b');
-    const initial: WorkspaceState = {
-      activeProjectId: p1,
-      projects: [
-        {
-          projectId: p1,
-          activeTabId: tabId,
-          tabs: [
-            {
-              id: tabId,
-              focusedPanelId: panelA,
-              layout: {
-                rootPaneId: splitId,
-                nodes: [
-                  {
-                    _tag: 'Split',
-                    id: splitId,
-                    direction: 'horizontal',
-                    ratio: 0.5,
-                    first: pane1,
-                    second: pane2,
-                  },
-                  {
-                    _tag: 'Leaf',
-                    id: pane1,
-                    panels: [{ id: panelA, spec: { _tag: 'Session', sessionId: s1 } }],
-                  },
-                  {
-                    _tag: 'Leaf',
-                    id: pane2,
-                    panels: [{ id: panelB, spec: { _tag: 'Session', sessionId: s2 } }],
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    };
-
-    expect(visibleSessionIds(initial)).toEqual(new Set([s1, s2]));
-    const reopened = openSessionTab(initial, {
-      projectId: p1,
-      sessionId: s2,
-      createIds: makeIds(),
-    });
-    expect(reopened.created).toBe(false);
-    expect(reopened.panelId).toBe(panelB);
-    expect(visibleSessionIds(reopened.workspace)).toEqual(new Set([s1, s2]));
-    expect(reopened.workspace.projects[0]?.tabs[0]?.focusedPanelId).toBe(panelB);
-
-    const refocusedA = focusPanel(reopened.workspace, panelA);
-    expect(refocusedA.projects[0]?.tabs[0]?.focusedPanelId).toBe(panelA);
   });
 
   it('opens new draft Tabs on demand vs reusing an existing Project draft, and attaches/promotes drafts', () => {
@@ -238,13 +153,10 @@ describe('workspace-layout', () => {
     expect(ws.activeProjectId).toBe(p1);
   });
 
-  it('closing a Panel collapses empty Panes/Splits and closes empty Tabs', () => {
+  it('closing a Panel closes empty Tabs', () => {
     const tabId = TabId.make('t1');
-    const splitId = PaneId.make('split');
     const pane1 = PaneId.make('pane-1');
-    const pane2 = PaneId.make('pane-2');
     const pA = PanelId.make('pa');
-    const pC = PanelId.make('pc');
 
     const initial: WorkspaceState = {
       activeProjectId: p1,
@@ -253,91 +165,40 @@ describe('workspace-layout', () => {
           projectId: p1,
           activeTabId: tabId,
           tabs: [
-            {
-              id: tabId,
-              focusedPanelId: pA,
-              layout: {
-                rootPaneId: splitId,
-                nodes: [
-                  {
-                    _tag: 'Split',
-                    id: splitId,
-                    direction: 'horizontal',
-                    ratio: 0.5,
-                    first: pane1,
-                    second: pane2,
-                  },
-                  {
-                    _tag: 'Leaf',
-                    id: pane1,
-                    panels: [{ id: pA, spec: { _tag: 'Session', sessionId: s1 } }],
-                  },
-                  {
-                    _tag: 'Leaf',
-                    id: pane2,
-                    panels: [{ id: pC, spec: { _tag: 'Session', sessionId: s2 } }],
-                  },
-                ],
-              },
-            },
+            createSinglePaneTab({
+              tabId,
+              paneId: pane1,
+              panelId: pA,
+              spec: { _tag: 'Session', sessionId: s1 },
+            }),
           ],
         },
       ],
     };
 
-    // Closing pA removes pane1 and collapses the Split into pane2 as the root.
-    const afterCloseA = closePanel(initial, pA);
-    const tabAfterA = afterCloseA.projects[0]!.tabs[0]!;
-    expect(tabAfterA.layout.rootPaneId).toBe(pane2);
-    expect(tabAfterA.layout.nodes).toHaveLength(1);
-    expect(tabAfterA.focusedPanelId).toBe(pC);
-
-    // Closing pC closes the now-empty Tab.
-    const afterCloseC = closePanel(afterCloseA, pC);
-    expect(afterCloseC.projects).toEqual([]);
+    const afterClose = closePanel(initial, pA);
+    expect(afterClose.projects).toEqual([]);
   });
 
   it('prunes deleted Sessions, sessionWallpapers, drafts, and removed Projects cleanly', () => {
-    const splitId = PaneId.make('split');
-    const pane1 = PaneId.make('pane-1');
-    const pane2 = PaneId.make('pane-2');
     const tab1 = createSinglePaneTab({
       tabId: TabId.make('t1'),
       paneId: PaneId.make('pane-single'),
       panelId: PanelId.make('panel-draft'),
       spec: { _tag: 'Session', sessionId: s3, draft: true },
     });
-    const tab2 = {
-      id: TabId.make('t2'),
-      focusedPanelId: PanelId.make('p-s1'),
-      layout: {
-        rootPaneId: splitId,
-        nodes: [
-          {
-            _tag: 'Split' as const,
-            id: splitId,
-            direction: 'vertical' as const,
-            ratio: 0.5,
-            first: pane1,
-            second: pane2,
-          },
-          {
-            _tag: 'Leaf' as const,
-            id: pane1,
-            panels: [
-              { id: PanelId.make('p-s1'), spec: { _tag: 'Session' as const, sessionId: s1 } },
-            ],
-          },
-          {
-            _tag: 'Leaf' as const,
-            id: pane2,
-            panels: [
-              { id: PanelId.make('p-s2'), spec: { _tag: 'Session' as const, sessionId: s2 } },
-            ],
-          },
-        ],
-      },
-    };
+    const tab2 = createSinglePaneTab({
+      tabId: TabId.make('t2'),
+      paneId: PaneId.make('pane-1'),
+      panelId: PanelId.make('p-s1'),
+      spec: { _tag: 'Session', sessionId: s1 },
+    });
+    const tab2b = createSinglePaneTab({
+      tabId: TabId.make('t2b'),
+      paneId: PaneId.make('pane-2'),
+      panelId: PanelId.make('p-s2'),
+      spec: { _tag: 'Session', sessionId: s2 },
+    });
     const s4 = SessionId.make('s4');
     const ws: WorkspaceState = {
       activeProjectId: p1,
@@ -348,7 +209,7 @@ describe('workspace-layout', () => {
         [s4]: 'emerald-halftone',
       },
       projects: [
-        { projectId: p1, activeTabId: tab1.id, tabs: [tab1, tab2] },
+        { projectId: p1, activeTabId: tab1.id, tabs: [tab1, tab2, tab2b] },
         {
           projectId: p2,
           activeTabId: TabId.make('t3'),
@@ -364,20 +225,16 @@ describe('workspace-layout', () => {
       ],
     };
 
-    // Pruning s1 removes Session s1, collapses split -> pane2, and removes s1's wallpaper entry.
+    // Pruning s1 removes Session s1's Tab and removes s1's wallpaper entry.
     const prunedS1 = pruneSession(ws, s1);
-    const remainingTab2 = prunedS1.projects[0]?.tabs.find((t) => t.id === tab2.id);
-    expect(remainingTab2?.layout.rootPaneId).toBe(pane2);
-    expect(allTabPanels(remainingTab2!).map((p) => p.spec)).toEqual([
-      { _tag: 'Session', sessionId: s2 },
-    ]);
+    expect(prunedS1.projects[0]?.tabs.map((t) => t.id)).toEqual([tab1.id, tab2b.id]);
     expect(prunedS1.sessionWallpapers?.[s1]).toBeUndefined();
     expect(prunedS1.sessionWallpapers?.[s2]).toBe('amber-halftone');
 
-    // Stripping drafts drops tab1 (sole draft panel) and shifts activeTabId to tab2 while cleaning draft wallpapers.
+    // Stripping drafts drops tab1 (sole draft panel) and shifts activeTabId to tab2b while cleaning draft wallpapers.
     const stripped = stripDrafts(prunedS1, (id) => id === undefined || id === s3);
-    expect(stripped.projects[0]?.tabs.map((t) => t.id)).toEqual([tab2.id]);
-    expect(stripped.projects[0]?.activeTabId).toBe(tab2.id);
+    expect(stripped.projects[0]?.tabs.map((t) => t.id)).toEqual([tab2b.id]);
+    expect(stripped.projects[0]?.activeTabId).toBe(tab2b.id);
     expect(stripped.sessionWallpapers?.[s3]).toBeUndefined();
     expect(stripped.sessionWallpapers?.[s4]).toBe('emerald-halftone');
 
@@ -387,9 +244,7 @@ describe('workspace-layout', () => {
     expect(prunedP1.activeProjectId).toBe(p2);
   });
 
-  it('normalizes ratios, duplicates, unreachable nodes, 1-Panel-per-Leaf (promoting stacked Sessions), and legacy aux Panels', () => {
-    const root = PaneId.make('root');
-    const orphan = PaneId.make('orphan');
+  it('normalizes duplicates, 1-Panel-per-Leaf (promoting stacked Sessions), and legacy aux Panels', () => {
     const leaf1 = PaneId.make('leaf1');
     const leaf2 = PaneId.make('leaf2');
     const malformed: WorkspaceState = {
@@ -403,16 +258,8 @@ describe('workspace-layout', () => {
               id: TabId.make('t1'),
               focusedPanelId: PanelId.make('nonexistent'),
               layout: {
-                rootPaneId: root,
+                rootPaneId: leaf1,
                 nodes: [
-                  {
-                    _tag: 'Split',
-                    id: root,
-                    direction: 'horizontal',
-                    ratio: 0.99,
-                    first: leaf1,
-                    second: leaf2,
-                  },
                   {
                     _tag: 'Leaf',
                     id: leaf1,
@@ -441,16 +288,6 @@ describe('workspace-layout', () => {
                       },
                     ],
                   },
-                  {
-                    _tag: 'Leaf',
-                    id: orphan,
-                    panels: [
-                      {
-                        id: PanelId.make('p4'),
-                        spec: { _tag: 'Session', sessionId: s2 },
-                      },
-                    ],
-                  },
                 ],
               },
             },
@@ -469,125 +306,6 @@ describe('workspace-layout', () => {
     expect(allTabPanels(tabs[0]!).map((p) => p.spec)).toEqual([{ _tag: 'Session', sessionId: s1 }]);
     expect(tabs[0]!.focusedPanelId).toBe(PanelId.make('p1'));
     expect(allTabPanels(tabs[1]!).map((p) => p.spec)).toEqual([{ _tag: 'Session', sessionId: s3 }]);
-
-    // Also verify split ratio clamping.
-    const clamped = normalizeWorkspace({
-      activeProjectId: p1,
-      projects: [
-        {
-          projectId: p1,
-          tabs: [
-            {
-              id: TabId.make('t1'),
-              focusedPanelId: PanelId.make('pa'),
-              layout: {
-                rootPaneId: root,
-                nodes: [
-                  {
-                    _tag: 'Split',
-                    id: root,
-                    direction: 'horizontal',
-                    ratio: 0.02,
-                    first: leaf1,
-                    second: leaf2,
-                  },
-                  {
-                    _tag: 'Leaf',
-                    id: leaf1,
-                    panels: [{ id: PanelId.make('pa'), spec: { _tag: 'Session', sessionId: s1 } }],
-                  },
-                  {
-                    _tag: 'Leaf',
-                    id: leaf2,
-                    panels: [{ id: PanelId.make('pb'), spec: { _tag: 'Session', sessionId: s2 } }],
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    });
-    const splitNode = clamped.projects[0]!.tabs[0]!.layout.nodes[0]!;
-    expect(splitNode._tag).toBe('Split');
-    if (splitNode._tag === 'Split') {
-      expect(splitNode.ratio).toBe(MIN_SPLIT_RATIO);
-    }
-    expect(MAX_SPLIT_RATIO).toBe(0.85);
-  });
-
-  it('opens Sessions in split Panes via openSessionInSplit (splitting under 4 Panes, opening a Tab at 4, and focusing existing)', () => {
-    const createIds = makeIds();
-    const createSplitIds = makeSplitIds();
-    const s4 = SessionId.make('s4');
-    const s5 = SessionId.make('s5');
-
-    // Without an active Tab in Project, openSessionInSplit creates a fresh Tab.
-    const first = openSessionInSplit(EMPTY_WORKSPACE, {
-      projectId: p1,
-      sessionId: s1,
-      createTabIds: createIds,
-      createSplitIds,
-    });
-    expect(first.created).toBe(true);
-    expect(first.capped).toBe(false);
-    expect(first.workspace.projects[0]?.tabs).toHaveLength(1);
-
-    // Splitting into the active Tab adds s2 side-by-side.
-    const split2 = openSessionInSplit(first.workspace, {
-      projectId: p1,
-      sessionId: s2,
-      createTabIds: createIds,
-      createSplitIds,
-    });
-    expect(split2.created).toBe(true);
-    expect(split2.tabId).toBe(first.tabId);
-    expect(paneCount(split2.tab!)).toBe(2);
-
-    const split3 = openSessionInSplit(split2.workspace, {
-      projectId: p1,
-      sessionId: s3,
-      side: 'bottom',
-      createTabIds: createIds,
-      createSplitIds,
-    });
-    expect(paneCount(split3.tab!)).toBe(3);
-
-    const split4 = openSessionInSplit(split3.workspace, {
-      projectId: p1,
-      sessionId: s4,
-      createTabIds: createIds,
-      createSplitIds,
-    });
-    expect(paneCount(split4.tab!)).toBe(MAX_PANES_PER_TAB);
-
-    // At MAX_PANES_PER_TAB, openSessionInSplit returns capped: true and does not exceed 4 Panes.
-    const fifth = openSessionInSplit(split4.workspace, {
-      projectId: p1,
-      sessionId: s5,
-      createTabIds: createIds,
-      createSplitIds,
-    });
-    expect(fifth.created).toBe(false);
-    expect(fifth.capped).toBe(true);
-    expect(paneCount(fifth.workspace.projects[0]!.tabs[0]!)).toBe(MAX_PANES_PER_TAB);
-
-    // Re-opening an already open Session in another Project focuses it without duplicating.
-    const withP2 = openSessionTab(fifth.workspace, {
-      projectId: p2,
-      sessionId: SessionId.make('s-p2'),
-      createIds,
-    }).workspace;
-    const focusedS2 = openSessionInSplit(withP2, {
-      projectId: p2,
-      sessionId: s2,
-      createTabIds: createIds,
-      createSplitIds,
-    });
-    expect(focusedS2.created).toBe(false);
-    expect(focusedS2.capped).toBe(false);
-    expect(focusedS2.workspace.activeProjectId).toBe(p1);
-    expect(focusedS2.panelId).toBe(split2.panelId);
   });
 
   it('replaces a Session in its Pane while preserving existing Session uniqueness', () => {
@@ -622,98 +340,8 @@ describe('workspace-layout', () => {
     expect(findSessionPanel(alreadyOpen.workspace, s2)?.panel.id).toBe(worker.panelId);
   });
 
-  it('moves a Panel to split another Pane edge and swaps two Panes on center drop cleanly', () => {
-    const createIds = makeIds();
-    const createSplitIds = makeSplitIds();
-    const s4 = SessionId.make('s4');
-
-    const first = openSessionTab(EMPTY_WORKSPACE, { projectId: p1, sessionId: s1, createIds });
-    const pane1 = allTabLeaves(first.tab)[0]!.id;
-    const split2 = splitPane(first.workspace, {
-      paneId: pane1,
-      side: 'right',
-      spec: { _tag: 'Session', sessionId: s2 },
-      createIds: createSplitIds,
-    });
-    const pane2 = split2.paneId!;
-    const p1Panel = first.panelId;
-    const p2Panel = split2.panelId!;
-
-    // Dragging a lone Panel onto its own Pane is a no-op (both split and swap).
-    const tab2 = split2.workspace.projects[0]!.tabs[0]!;
-    expect(canSplitDrop(tab2, pane1, pane1)).toBe(false);
-    expect(canSplitDrop(tab2, pane1, pane2)).toBe(true);
-    expect(
-      movePanelToSplit(split2.workspace, {
-        panelId: p1Panel,
-        targetPaneId: pane1,
-        side: 'bottom',
-        createSplitIds,
-      }),
-    ).toBe(split2.workspace);
-    expect(
-      swapPanelToPane(split2.workspace, {
-        panelId: p1Panel,
-        targetPaneId: pane1,
-      }),
-    ).toBe(split2.workspace);
-
-    // Moving p2Panel onto 'top' of pane1 keeps 2 Panes while swapping orientation cleanly.
-    const moved = movePanelToSplit(split2.workspace, {
-      panelId: p2Panel,
-      targetPaneId: pane1,
-      side: 'top',
-      createSplitIds,
-    });
-    const tabAfterMove = moved.projects[0]!.tabs[0]!;
-    expect(paneCount(tabAfterMove)).toBe(2);
-    expect(tabAfterMove.focusedPanelId).toBe(p2Panel);
-    const leaves = allTabLeaves(tabAfterMove);
-    const newPane2 = leaves.find((l) => l.panels[0]?.id === p2Panel)!.id;
-
-    // Add s3 and s4 so paneCount === 4; moving any Pane's lone Panel still succeeds because source collapses.
-    const with3 = splitPane(moved, {
-      paneId: pane1,
-      side: 'right',
-      spec: { _tag: 'Session', sessionId: s3 },
-      createIds: createSplitIds,
-    });
-    const with4 = splitPane(with3.workspace, {
-      paneId: newPane2,
-      side: 'left',
-      spec: { _tag: 'Session', sessionId: s4 },
-      createIds: createSplitIds,
-    });
-    const tabWith4 = with4.workspace.projects[0]!.tabs[0]!;
-    expect(paneCount(tabWith4)).toBe(4);
-    expect(canSplitDrop(tabWith4, pane1, newPane2)).toBe(true);
-    const reorderedSplit = movePanelToSplit(with4.workspace, {
-      panelId: p1Panel,
-      targetPaneId: newPane2,
-      side: 'bottom',
-      createSplitIds,
-    });
-    expect(paneCount(reorderedSplit.projects[0]!.tabs[0]!)).toBe(4);
-
-    // swapPanelToPane and swapPanePanels exchange the Panels inside two Panes while leaving layout tree shape untouched.
-    const paneForP1 = findSessionPanel(reorderedSplit, s1)!.pane.id;
-    const paneForS3 = findSessionPanel(reorderedSplit, s3)!.pane.id;
-    const swapped = swapPanelToPane(reorderedSplit, {
-      panelId: p1Panel,
-      targetPaneId: paneForS3,
-    });
-    expect(findSessionPanel(swapped, s1)?.pane.id).toBe(paneForS3);
-    expect(findSessionPanel(swapped, s3)?.pane.id).toBe(paneForP1);
-    expect(swapped.projects[0]!.tabs[0]!.focusedPanelId).toBe(p1Panel);
-
-    const swappedBack = swapPanePanels(swapped, paneForS3, paneForP1);
-    expect(findSessionPanel(swappedBack, s1)?.pane.id).toBe(paneForP1);
-    expect(findSessionPanel(swappedBack, s3)?.pane.id).toBe(paneForS3);
-  });
-
   it('stores per-session wallpapers and preserves sessionWallpapers across layout transforms', () => {
     const createIds = makeIds();
-    const createSplitIds = makeSplitIds();
     const first = openSessionTab(EMPTY_WORKSPACE, { projectId: p1, sessionId: s1, createIds });
     const withBg = setSessionWallpaperInWorkspace(first.workspace, s1, 'cobalt-halftone');
     expect(withBg.sessionWallpapers).toEqual({ [s1]: 'cobalt-halftone' });
@@ -721,13 +349,12 @@ describe('workspace-layout', () => {
     expect(setSessionWallpaperInWorkspace(withBg, s1, 'cobalt-halftone')).toBe(withBg);
 
     const updatedBg = setSessionWallpaperInWorkspace(withBg, s2, 'rose-halftone');
-    const afterSplit = splitPane(updatedBg, {
-      paneId: allTabLeaves(first.tab)[0]!.id,
-      side: 'right',
-      spec: { _tag: 'Session', sessionId: s2 },
-      createIds: createSplitIds,
+    const afterOpen = openSessionTab(updatedBg, {
+      projectId: p1,
+      sessionId: s2,
+      createIds,
     }).workspace;
-    expect(afterSplit.sessionWallpapers).toEqual({
+    expect(afterOpen.sessionWallpapers).toEqual({
       [s1]: 'cobalt-halftone',
       [s2]: 'rose-halftone',
     });

@@ -7,9 +7,12 @@ import {
   input,
   resource,
 } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { phosphorChatCircle } from '@ng-icons/phosphor-icons/regular';
 import { ActivityMark } from '@ui/activity-mark';
 import { HlmButtonImports } from '@ui/button';
 import { HlmKbdImports } from '@ui/kbd';
+import { ListViewEmpty } from '@ui/list-view-empty';
 import { Effect } from 'effect';
 import type { Project, ProjectId } from '../../../shared/projects/projects.rpc';
 import type { SessionSummary } from '../../../shared/sessions/sessions.rpc';
@@ -18,6 +21,7 @@ import { ChatBackgrounds } from '../../core/chat-backgrounds';
 import { EffectRuntime } from '../../core/effect-runtime';
 import { Keymap } from '../../core/keymap';
 import { Tabs, titleOf } from '../../core/tabs';
+import { ProjectsState } from './projects-state';
 import { listed, sessionTitle, shortAge } from './session-groups';
 import { SessionsState } from './sessions-state';
 
@@ -34,12 +38,13 @@ const listProjectSessions = Effect.fnUntraced(function* (projectId: ProjectId) {
 });
 
 /**
- * Quiet empty workspace state shown when the active Project has 0 open Tabs, offering quick actions to open a new
- * Tab or jump straight into a recent Session in that Project.
+ * Quiet empty workspace state shown when the active Project has 0 open Tabs: invites the user to start a new Session
+ * (the same action as the topbar's New Session, Ctrl+N) or jump straight into a recent Session in that Project.
  */
 @Component({
   selector: 'app-empty-workspace',
-  imports: [ActivityMark, HlmButtonImports, HlmKbdImports],
+  imports: [ActivityMark, HlmButtonImports, HlmKbdImports, ListViewEmpty, NgIcon],
+  providers: [provideIcons({ phosphorChatCircle })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
@@ -61,21 +66,24 @@ const listProjectSessions = Effect.fnUntraced(function* (projectId: ProjectId) {
       class="relative flex w-full max-w-md flex-col items-center text-center"
       data-testid="empty-workspace"
     >
-      <h2 class="font-display text-foreground text-xl" data-testid="empty-workspace-heading" i18n>
-        No open Tabs in {{ project().name }}.
-      </h2>
-      <p class="text-muted-foreground mt-1.5 text-sm" i18n>
-        Open a new Tab or pick a recent Session to continue.
-      </p>
-
-      <div class="mt-5 flex items-center gap-2">
-        <button hlmBtn type="button" data-testid="empty-new-tab" (click)="newTab()">
-          <span i18n>New Tab</span>
+      <app-list-view-empty class="w-full flex-none py-0">
+        <ng-icon empty-icon name="phosphorChatCircle" size="22" aria-hidden="true" />
+        <span empty-title data-testid="empty-workspace-heading" i18n>Start a new Session</span>
+        <p empty-description class="text-muted-foreground text-sm" i18n>
+          Ask an Agent to work in {{ project().name }}.
+        </p>
+        <button hlmBtn type="button" data-testid="empty-new-tab" (click)="newSession()">
+          <span i18n>New Session</span>
           <kbd hlmKbd class="font-mono font-normal opacity-80">{{
-            keymap.format({ mod: true, key: 't' })
+            keymap.format({ mod: true, key: 'n' })
           }}</kbd>
         </button>
-      </div>
+        @if (recent().length > 0) {
+          <p class="text-muted-foreground text-xs" data-testid="empty-workspace-pick-hint" i18n>
+            or pick a recent Session below
+          </p>
+        }
+      </app-list-view-empty>
 
       @switch (recentState().status) {
         @case ('loading') {
@@ -134,6 +142,7 @@ export class EmptyWorkspace {
   private readonly runtime = inject(EffectRuntime);
   private readonly tabs = inject(Tabs);
   private readonly sessionsState = inject(SessionsState);
+  private readonly projects = inject(ProjectsState);
   protected readonly keymap = inject(Keymap);
   private readonly locale = inject(LOCALE_ID);
 
@@ -175,8 +184,10 @@ export class EmptyWorkspace {
     return state.status === 'loaded' ? state.sessions : [];
   });
 
-  protected newTab(): void {
-    this.tabs.newTab(this.project().id);
+  /** Same action as the topbar's New Session (Ctrl+N): reuse the Project's draft Tab or open one. */
+  protected newSession(): void {
+    const id = this.project().id;
+    this.tabs.startDraft(id, this.projects.deviceOf(id));
   }
 
   protected openSession(session: SessionSummary): void {

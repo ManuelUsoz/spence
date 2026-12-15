@@ -5,6 +5,7 @@ import { provideHlmSidebarConfig } from '@ui/sidebar';
 import { routes } from './app.routes';
 import { AGENT_INSTALL_OFFER } from './core/agent-install-offer';
 import { BROWSER_PANE_VIEW } from './core/browser-pane';
+import { CHANGES_PANE_VIEW } from './core/changes-pane';
 import { FLOW_PANE_VIEW, STEP_DETAILS_VIEW } from './core/flow-pane';
 import { WORKERS_PANE_VIEW } from './core/workers-pane';
 import { StepDetails } from './features/session/step-details';
@@ -90,6 +91,7 @@ export const appConfig: ApplicationConfig = {
     provideHlmSidebarConfig({ defaultOpen: false }),
     { provide: AGENT_INSTALL_OFFER, useValue: AgentInstallOffer },
     { provide: BROWSER_PANE_VIEW, useValue: BrowserPane },
+    { provide: CHANGES_PANE_VIEW, useValue: ChangesPage },
     { provide: FLOW_PANE_VIEW, useValue: FlowPane },
     { provide: WORKERS_PANE_VIEW, useValue: WorkersPanelHost },
     { provide: STEP_DETAILS_VIEW, useValue: StepDetails },

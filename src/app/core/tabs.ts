@@ -25,7 +25,6 @@ import {
   PaneId,
   PanelId,
   TabId,
-  type PanelSpec,
   type RestoredSessionInfo,
   type RestoredWorkspace,
   type TabActivation,
@@ -43,7 +42,6 @@ import {
   allTabPanels,
   allWorkspaceSessionIds,
   attachDraftSession,
-  canSplitDrop,
   closePanel as closePanelLayout,
   closeTab as closeTabLayout,
   findDraftPanel,
@@ -54,13 +52,9 @@ import {
   findTab,
   focusPanel as focusPanelLayout,
   focusedPanelOf,
-  movePanelToSplit as movePanelToSplitLayout,
   normalizeWorkspace,
   openDraftTab,
-  openSessionInSplit as openSessionInSplitLayout,
   openSessionTab,
-  MAX_PANES_PER_TAB,
-  paneCount as paneCountOfTab,
   promoteDraftSession,
   pruneProject,
   pruneSession,
@@ -69,12 +63,7 @@ import {
   reorderTabs as reorderTabsLayout,
   resetDraftSession,
   setSessionWallpaperInWorkspace,
-  setSplitRatio as setSplitRatioLayout,
-  splitPane as splitPaneLayout,
-  swapPanelToPane as swapPanelToPaneLayout,
   switchProject as switchProjectLayout,
-  type SplitIdsFactory,
-  type SplitSide,
   type TabIdsFactory,
 } from '../../shared/tabs/workspace-layout';
 import { ChatBackgrounds, type WallpaperItem } from './chat-backgrounds';
@@ -811,94 +800,6 @@ export class Tabs {
     this.commitWorkspace(next);
   }
 
-  /** Returns the number of Leaf Panes in `tab`. */
-  paneCount(tab: WorkspaceTab): number {
-    return paneCountOfTab(tab);
-  }
-
-  /**
-   * Splits `paneId` along `side`, placing a new Pane holding `spec` (a fresh draft Session by default)
-   * beside it. Respects `MAX_PANES_PER_TAB` (4) and max-1-Panel-per-Session uniqueness.
-   */
-  splitPane(
-    paneId: PaneId,
-    side: SplitSide,
-    spec: PanelSpec = { _tag: 'Session', draft: true },
-  ): PanelId | null {
-    const current = this._workspace();
-    const result = splitPaneLayout(current, {
-      paneId,
-      side,
-      spec,
-      createIds: () => this.createSplitIds(),
-    });
-    if (result.panelId === undefined) return null;
-    if (result.workspace !== current) {
-      this.commitWorkspace(result.workspace);
-    }
-    this.bumpActivation();
-    return result.panelId;
-  }
-
-  /**
-   * Opens `session` in a split of its Project's active Tab (or focuses it if already open).
-   * Returns `null` without mutating when the active Tab already has 4 Panes and `session` is not open.
-   */
-  openSessionInSplit(session: OpenSession, side: SplitSide = 'right'): WorkspaceTab | null {
-    this.rememberSessionMeta(session);
-    const result = openSessionInSplitLayout(this._workspace(), {
-      projectId: session.projectId,
-      sessionId: session.id,
-      side,
-      createTabIds: () => this.createIds(),
-      createSplitIds: () => this.createSplitIds(),
-    });
-    if (result.capped || result.tab === undefined) return null;
-    this.clearOverlayForTab(result.tab.id, false);
-    this.commitWorkspace(result.workspace);
-    this.bumpActivation();
-    return result.tab;
-  }
-
-  /** Updates `splitPaneId`'s ratio in `tabId` (clamped to `[0.15, 0.85]`) and persists via `Tabs.update`. */
-  setSplitRatio(tabId: TabId, splitPaneId: PaneId, ratio: number): void {
-    const current = this._workspace();
-    const next = setSplitRatioLayout(current, tabId, splitPaneId, ratio);
-    if (next === current) return;
-    this.commitWorkspace(next);
-  }
-
-  /** Returns whether dropping a Panel from `sourcePaneId` onto a split edge of `targetPaneId` is allowed. */
-  canDropSplit(tabId: TabId, sourcePaneId: PaneId, targetPaneId: PaneId): boolean {
-    const tab = findTab(this._workspace(), tabId)?.tab;
-    return tab !== undefined && canSplitDrop(tab, sourcePaneId, targetPaneId);
-  }
-
-  /** Moves `panelId` into a new split on `side` of `targetPaneId` within its Tab and persists via `Tabs.update`. */
-  movePanelToSplit(panelId: PanelId, targetPaneId: PaneId, side: SplitSide): boolean {
-    const current = this._workspace();
-    const next = movePanelToSplitLayout(current, {
-      panelId,
-      targetPaneId,
-      side,
-      createSplitIds: () => this.createSplitIds(),
-    });
-    if (next === current) return false;
-    this.commitWorkspace(next);
-    this.bumpActivation();
-    return true;
-  }
-
-  /** Swaps `panelId`'s Pane contents with `targetPaneId` within its Tab and persists via `Tabs.update`. */
-  swapPanelToPane(panelId: PanelId, targetPaneId: PaneId): boolean {
-    const current = this._workspace();
-    const next = swapPanelToPaneLayout(current, { panelId, targetPaneId });
-    if (next === current) return false;
-    this.commitWorkspace(next);
-    this.bumpActivation();
-    return true;
-  }
-
   /** Reorders `fromTabId` to `toTabId`'s position within `projectId`'s Tab strip and persists via `Tabs.update`. */
   reorderTabs(projectId: ProjectId, fromTabId: TabId, toTabId: TabId): boolean {
     const current = this._workspace();
@@ -994,30 +895,6 @@ export class Tabs {
       if (source !== undefined) return source;
     }
     return undefined;
-  }
-
-  canOpenWorkerInSplit(
-    worker: SessionId,
-    projectId: ProjectId,
-    ancestors: ReadonlyArray<SessionId>,
-  ): boolean {
-    const source = this.workerSource(projectId, ancestors);
-    return (
-      this.isOpen(worker) ||
-      (source !== undefined && this.paneCount(source.tab) < MAX_PANES_PER_TAB)
-    );
-  }
-
-  openWorkerInSplit(worker: OpenSession, ancestors: ReadonlyArray<SessionId>): void {
-    if (this.isOpen(worker.id)) {
-      this.open(worker);
-      return;
-    }
-    const source = this.workerSource(worker.projectId, ancestors);
-    if (source === undefined || this.paneCount(source.tab) >= MAX_PANES_PER_TAB) return;
-    this.rememberSessionMeta(worker);
-    this.clearOverlayForTab(source.tab.id, false);
-    this.splitPane(source.pane.id, 'right', { _tag: 'Session', sessionId: worker.id });
   }
 
   saveThreadPosition(sessionId: SessionId, position: ThreadPosition): void {
@@ -1421,17 +1298,6 @@ export class Tabs {
     return {
       tabId: TabId.make(`tab:${suffix}`),
       paneId: PaneId.make(`pane:${suffix}`),
-      panelId: PanelId.make(`panel:${suffix}`),
-    };
-  }
-
-  private createSplitIds(): SplitIdsFactory {
-    const seq = this.nextId;
-    this.nextId += 1;
-    const suffix = `${seq}-${createUuid()}`;
-    return {
-      splitPaneId: PaneId.make(`split:${suffix}`),
-      newPaneId: PaneId.make(`pane:${suffix}`),
       panelId: PanelId.make(`panel:${suffix}`),
     };
   }

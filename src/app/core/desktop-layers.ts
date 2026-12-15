@@ -28,6 +28,7 @@ import { FilesRpcs } from '../../shared/files/files.rpc';
 import { FoldersRpcs } from '../../shared/folders/folders.rpc';
 import { TerminalsRpcs } from '../../shared/terminals/terminals.rpc';
 import { TabsRpcs } from '../../shared/tabs/tabs.rpc';
+import { WindowRpcs } from '../../shared/window/window.rpc';
 import { layerClientProtocol } from '../../shared/rpc/message-port-protocol';
 import { DesktopApi } from './desktop-api';
 import type { DesktopBridgeError } from './desktop-error';
@@ -413,6 +414,15 @@ export const layerQuotaUnused = QuotaRpcs.toLayer({
   'Quota.forAgent': () => Effect.die('Quota.forAgent is not served in this test'),
 });
 
+/** Window handlers that die (its `changes` stay silent): lets tests of other domains build `DesktopRpcs`. */
+export const layerWindowUnused = WindowRpcs.toLayer({
+  'Window.minimize': () => Effect.die('Window.minimize is not served in this test'),
+  'Window.toggleMaximize': () => Effect.die('Window.toggleMaximize is not served in this test'),
+  'Window.close': () => Effect.die('Window.close is not served in this test'),
+  'Window.state': () => Effect.die('Window.state is not served in this test'),
+  'Window.changes': () => Stream.empty,
+});
+
 /** Every domain's `layerXUnused`; the handlers a test passes replace the ones it exercises. */
 const layerUnusedHandlers = Layer.mergeAll(
   DebugBundleRpcs.toLayer({
@@ -446,6 +456,7 @@ const layerUnusedHandlers = Layer.mergeAll(
   layerPullRequestsUnused,
   layerTerminalsUnused,
   layerQuotaUnused,
+  layerWindowUnused,
   IssueTrackersRpcs.toLayer({
     'IssueTrackers.listIssues': () => Effect.die('unused'),
     'IssueTrackers.lookupByKey': () => Effect.die('unused'),

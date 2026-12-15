@@ -21,6 +21,7 @@ import { ExecutionSettingsRpcs, SettingsRpcs } from '../settings/settings.rpc';
 import { SourceControlEditorRpcs, SourceControlRpcs } from '../source-control/source-control.rpc';
 import { TerminalsRpcs } from '../terminals/terminals.rpc';
 import { TabsRpcs } from '../tabs/tabs.rpc';
+import { WindowRpcs } from '../window/window.rpc';
 import { WorktreesRpcs } from '../worktrees/worktrees.rpc';
 
 /** The single RPC contract between renderer and main. Merge new domain groups here. */
@@ -49,4 +50,5 @@ export const DesktopRpcs = AppInfoRpcs.merge(AgentsRpcs)
   .merge(PullRequestsRpcs)
   .merge(IssueTrackersRpcs)
   .merge(TerminalsRpcs)
-  .merge(QuotaRpcs);
+  .merge(QuotaRpcs)
+  .merge(WindowRpcs);

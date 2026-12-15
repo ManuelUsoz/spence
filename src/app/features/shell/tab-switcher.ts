@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,13 +12,8 @@ import { HlmBadgeImports } from '@ui/badge';
 import { HlmKbdImports } from '@ui/kbd';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
 import { maxSessionStatus, type SessionStatus } from '../../../shared/sessions/sessions.rpc';
-import type {
-  PaneId,
-  PaneLayout,
-  PaneNode,
-  TabId,
-  WorkspaceTab,
-} from '../../../shared/tabs/tabs.rpc';
+import type { TabId, WorkspaceTab } from '../../../shared/tabs/tabs.rpc';
+import { focusedPanelOf } from '../../../shared/tabs/workspace-layout';
 import { Keymap } from '../../core/keymap';
 import { Tabs } from '../../core/tabs';
 import { ProjectsState } from './projects-state';
@@ -33,7 +27,7 @@ import { SessionsState } from './sessions-state';
  */
 @Component({
   selector: 'app-tab-switcher',
-  imports: [ActivityMark, HlmBadgeImports, HlmKbdImports, NgTemplateOutlet],
+  imports: [ActivityMark, HlmBadgeImports, HlmKbdImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open()) {
@@ -150,15 +144,26 @@ import { SessionsState } from './sessions-state';
                   class="border-border/50 bg-background/80 flex h-24 w-full overflow-hidden rounded-lg border p-1"
                   data-testid="tab-switcher-preview"
                 >
-                  <ng-container
-                    *ngTemplateOutlet="
-                      miniNode;
-                      context: {
-                        $implicit: tab.layout.rootPaneId,
-                        nodeMap: nodeMapFor(tab.layout),
-                      }
-                    "
-                  />
+                  @let panel = previewPanel(tab);
+                  @let wp = panel ? tabs.panelWallpaper(panel) : null;
+                  <div
+                    class="border-border/50 bg-muted/40 relative flex min-h-0 min-w-0 flex-1 items-end overflow-hidden rounded-md border p-1.5"
+                    [attr.data-wallpaper-id]="wp?.id ?? null"
+                  >
+                    @if (wp) {
+                      <img
+                        [src]="wp.url"
+                        alt=""
+                        class="absolute inset-0 h-full w-full object-cover"
+                      />
+                      <div class="session-wallpaper-scrim absolute inset-0"></div>
+                    }
+                    <span
+                      class="text-foreground/90 relative z-10 truncate text-[10px] leading-tight font-medium"
+                    >
+                      {{ panel ? (tabs.panelTitle(panel) ?? untitledLabel) : '' }}
+                    </span>
+                  </div>
                 </div>
               </button>
             } @empty {
@@ -196,55 +201,6 @@ import { SessionsState } from './sessions-state';
           }
         </div>
       </div>
-
-      <ng-template #miniNode let-nodeId let-nodeMap="nodeMap">
-        @if (nodeOf(nodeMap, nodeId); as node) {
-          @if (node._tag === 'Split') {
-            <div
-              class="flex min-h-0 min-w-0 flex-1 gap-1"
-              [class.flex-row]="node.direction === 'horizontal'"
-              [class.flex-col]="node.direction === 'vertical'"
-            >
-              <div
-                class="flex min-h-0 min-w-0 overflow-hidden"
-                [style.flex]="flexStyle(node.ratio)"
-              >
-                <ng-container
-                  *ngTemplateOutlet="miniNode; context: { $implicit: node.first, nodeMap: nodeMap }"
-                />
-              </div>
-              <div
-                class="flex min-h-0 min-w-0 overflow-hidden"
-                [style.flex]="flexStyle(1 - node.ratio)"
-              >
-                <ng-container
-                  *ngTemplateOutlet="
-                    miniNode;
-                    context: { $implicit: node.second, nodeMap: nodeMap }
-                  "
-                />
-              </div>
-            </div>
-          } @else {
-            @let panel = node.panels[0];
-            @let wp = panel ? tabs.panelWallpaper(panel) : null;
-            <div
-              class="border-border/50 bg-muted/40 relative flex min-h-0 min-w-0 flex-1 items-end overflow-hidden rounded-md border p-1.5"
-              [attr.data-wallpaper-id]="wp?.id ?? null"
-            >
-              @if (wp) {
-                <img [src]="wp.url" alt="" class="absolute inset-0 h-full w-full object-cover" />
-                <div class="session-wallpaper-scrim absolute inset-0"></div>
-              }
-              <span
-                class="text-foreground/90 relative z-10 truncate text-[10px] leading-tight font-medium"
-              >
-                {{ panel ? (tabs.panelTitle(panel) ?? untitledLabel) : '' }}
-              </span>
-            </div>
-          }
-        }
-      </ng-template>
     }
   `,
 })
@@ -417,15 +373,7 @@ export class TabSwitcher {
     this.selectedIndex.set(0);
   }
 
-  protected nodeMapFor(layout: PaneLayout): ReadonlyMap<PaneId, PaneNode> {
-    return new Map(layout.nodes.map((node) => [node.id, node]));
-  }
-
-  protected nodeOf(nodeMap: ReadonlyMap<PaneId, PaneNode>, paneId: PaneId): PaneNode | undefined {
-    return nodeMap.get(paneId);
-  }
-
-  protected flexStyle(ratio: number): string {
-    return `${ratio} 1 0%`;
+  protected previewPanel(tab: WorkspaceTab) {
+    return focusedPanelOf(tab);
   }
 }

@@ -28,6 +28,7 @@ import { layerExecutionSettingsHandlers, layerSettingsHandlers } from './setting
 import { layerSourceControlEditorHandlers, layerSourceControlHandlers } from './source-control';
 import { layerTabsHandlers } from './tabs';
 import { layerTerminalsHandlers } from './terminals';
+import { layerWindowHandlers } from './window';
 import { layerWorktreesHandlers } from './worktrees';
 
 /** The Local device's handlers for `DeviceScopedRpcs`: what the window and Paired devices both reach. */
@@ -67,6 +68,7 @@ export const layerDesktopHandlers = Layer.mergeAll(
   layerSessionRewindHandlers,
   layerSessionUsageHandlers,
   layerTerminalsHandlers,
+  layerWindowHandlers,
   relayRemoteAssets(routeToDevices(DeviceScopedRpcs)(layerDeviceScopedHandlers)),
 );
 

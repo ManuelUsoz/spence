@@ -36,6 +36,8 @@ export class WorkersPaneState {
     new Map(),
   );
 
+  readonly openSessions = this._openBySession.asReadonly();
+
   constructor() {
     effect(() => {
       const states = this.browser.states();

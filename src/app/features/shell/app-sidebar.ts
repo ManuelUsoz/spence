@@ -48,7 +48,7 @@ import {
   DEFAULT_SIDEBAR_GROUPING,
   type SidebarGroupingMode,
 } from '../../../shared/settings/settings.rpc';
-import { allTabPanels, MAX_PANES_PER_TAB } from '../../../shared/tabs/workspace-layout';
+import { allTabPanels } from '../../../shared/tabs/workspace-layout';
 import { DesktopApi } from '../../core/desktop-api';
 import { onDevice } from '../../core/device-scope';
 import { EffectRuntime } from '../../core/effect-runtime';
@@ -292,7 +292,7 @@ const displayTitle = (
   template: `
     <hlm-sidebar
       collapsible="offcanvas"
-      sidebarContainerClass="border-sidebar-border top-(--topbar-height)! h-[calc(100svh-var(--topbar-height))]! overflow-hidden rounded-tl-xl border-t border-l data-[side=left]:left-(--workspace-rail-width)! data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]! [&>[data-slot=sidebar-inner]]:bg-background"
+      sidebarContainerClass="border-sidebar-border top-(--topbar-height)! h-[calc(100svh-var(--topbar-height)-var(--statusbar-height))]! overflow-hidden rounded-l-xl border-t border-b border-l data-[side=left]:left-(--workspace-rail-width)! data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--workspace-rail-width)-var(--sidebar-width))]! [&>[data-slot=sidebar-inner]]:bg-background"
       srOnlySheetTitle="Sidebar"
       i18n-srOnlySheetTitle
       srOnlySheetDescription="Displays the mobile sidebar."
@@ -562,7 +562,6 @@ const displayTitle = (
                 (menuCreateGroupAndMove)="createGroupAndMoveFromRow($event)"
                 (rowClick)="onRowClick($event)"
                 (workerOpen)="openSidebarWorker($event, project.id)"
-                (workerOpenInSplit)="openSidebarWorker($event, project.id, true)"
                 (toggleSelect)="toggleSelect($event, project.id)"
                 (extendSelection)="extendSelection($event, project.id)"
                 (deleteKey)="archiveFromDelete($event)"
@@ -572,7 +571,6 @@ const displayTitle = (
                 (clearSelection)="clearSelection()"
                 (menuOpen)="openSession($event.id)"
                 (menuOpenInNewTab)="openSession($event.id)"
-                (menuOpenInSplit)="openSessionInSplit($event.id)"
                 (menuTogglePin)="togglePinFromRow($event)"
                 (menuArchive)="archiveFromRow($event)"
                 (menuUnarchive)="unarchiveFromRow($event)"
@@ -583,11 +581,11 @@ const displayTitle = (
               @if (groups().length === 0 && archivedRows().length === 0) {
                 @if (query().trim() === '') {
                   <p
-                    class="font-display text-muted-foreground px-2 py-6 text-center text-xl"
+                    class="text-muted-foreground px-2 py-3 text-sm"
                     data-testid="sessions-empty"
                     i18n
                   >
-                    No Sessions in {{ project.name }} yet.
+                    No Sessions yet
                   </p>
                 } @else {
                   <p
@@ -1284,8 +1282,6 @@ export class AppSidebar {
     const query = this.query().trim().toLocaleLowerCase(this.locale);
     const active = this.tabs.highlighted();
     const selected = this.selectedIds();
-    const activeTab = this.tabs.activeTab();
-    const canSplitActive = activeTab === null || this.tabs.paneCount(activeTab) < MAX_PANES_PER_TAB;
     const project = this.current();
     const projectId = project?.id;
     const worktrees = this.currentWorktrees();
@@ -1302,7 +1298,7 @@ export class AppSidebar {
     return summaries.flatMap((session): DatedRow[] => {
       const live = this.tabs.liveState(session.id);
       const resolved = displayTitle(session, live);
-      const workers = projectId === undefined ? [] : this.workerRows(session, projectId);
+      const workers = projectId === undefined ? [] : this.workerRows(session);
       const matches = (title: string): boolean =>
         title.toLocaleLowerCase(this.locale).includes(query);
       const wtLabel = worktreeLabelOf(session.cwd);
@@ -1338,7 +1334,6 @@ export class AppSidebar {
         selected: selected.has(session.id),
         archived: isArchived,
         ...(session.pinned === true && !isArchived ? { pinned: true } : {}),
-        canOpenInSplit: canSplitActive || this.tabs.isOpen(session.id),
         at: session.lastActivityAt,
         workers,
         workerActive,
@@ -1353,10 +1348,7 @@ export class AppSidebar {
     });
   }
 
-  private workerRows(
-    session: SessionSummary,
-    projectId: ProjectId,
-  ): ReadonlyArray<SidebarWorkerRow> {
+  private workerRows(session: SessionSummary): ReadonlyArray<SidebarWorkerRow> {
     const saved = new Map<SessionId, SessionWorkerSummary[]>();
     for (const worker of session.workers ?? []) {
       const siblings = saved.get(worker.parentSessionId) ?? [];
@@ -1403,7 +1395,6 @@ export class AppSidebar {
         result.push({
           id: worker.sessionId,
           ancestors: path,
-          canOpenInSplit: this.tabs.canOpenWorkerInSplit(worker.sessionId, projectId, path),
           title: worker.title,
           status: workerStatus(worker.state),
           needsPermission: worker.state === 'requiresAction',
@@ -1628,7 +1619,7 @@ export class AppSidebar {
     if (session !== null) this.tabs.open(session);
   }
 
-  protected openSidebarWorker(worker: SidebarWorkerRow, projectId: ProjectId, split = false): void {
+  protected openSidebarWorker(worker: SidebarWorkerRow, projectId: ProjectId): void {
     this.clearSelection();
     const device = this.projects.deviceOf(projectId);
     const status = worker.needsPermission
@@ -1645,13 +1636,7 @@ export class AppSidebar {
       ...(worker.activity === undefined ? {} : { activity: worker.activity }),
       ...(worker.blockedTarget === undefined ? {} : { blockedTarget: worker.blockedTarget }),
     };
-    if (split) this.tabs.openWorkerInSplit(session, worker.ancestors);
-    else this.tabs.openWorkerFromPanel(session, worker.ancestors);
-  }
-
-  protected openSessionInSplit(id: SessionId): void {
-    const session = this.toOpenSession(id);
-    if (session !== null) this.tabs.openSessionInSplit(session);
+    this.tabs.openWorkerFromPanel(session, worker.ancestors);
   }
 
   protected async renameSession(id: SessionId, title: string): Promise<void> {
