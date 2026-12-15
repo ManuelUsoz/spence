@@ -20,14 +20,12 @@ import {
   type WorkspacePanel,
 } from '../../../shared/tabs/tabs.rpc';
 import { EMPTY_WORKSPACE, allTabLeaves } from '../../../shared/tabs/workspace-layout';
-import { ChatBackgrounds } from '../../core/chat-backgrounds';
 import { makeDesktopTestLayer } from '../../core/desktop-layers';
 import { DESKTOP_LAYER } from '../../core/effect-runtime';
 import { KEYMAP_PLATFORM } from '../../core/keymap';
 import { PANEL_DEFINITION, type PanelDefinition } from '../../core/panel-registry';
-import { SessionToolbar, type SessionToolbarAction } from '../../core/session-toolbar';
+import { SessionToolbar } from '../../core/session-toolbar';
 import { Tabs } from '../../core/tabs';
-import { WorkersPaneState } from '../../core/workers-pane';
 import { PanelHeader } from './panel-header';
 import { SessionConfirmDialog } from './session-confirm-dialog';
 import { SessionsState } from './sessions-state';
@@ -185,8 +183,6 @@ const mountHeader = async (
     readonly changes?: Stream.Stream<SessionChange>;
     readonly paneId?: PaneId | null;
     readonly tabId?: TabId | null;
-    readonly isSplit?: boolean;
-    readonly canSplit?: boolean;
     readonly focused?: boolean;
     readonly definitions?: ReadonlyArray<PanelDefinition>;
     readonly summaries?: ReadonlyArray<SessionSummary>;
@@ -209,8 +205,6 @@ const mountHeader = async (
         [projectId]="projectId"
         [projectName]="'spence'"
         [focused]="focused()"
-        [canSplit]="canSplit()"
-        [isSplit]="isSplit()"
       />
       <app-session-confirm-dialog />
     `,
@@ -221,8 +215,6 @@ const mountHeader = async (
     readonly panel = input.required<WorkspacePanel>();
     readonly paneId = input<PaneId | null>(null);
     readonly focused = input(true);
-    readonly canSplit = input(true);
-    readonly isSplit = input(true);
   }
 
   TestBed.configureTestingModule({
@@ -251,8 +243,6 @@ const mountHeader = async (
   fixture.componentRef.setInput('panel', panel);
   fixture.componentRef.setInput('paneId', options?.paneId ?? null);
   fixture.componentRef.setInput('focused', options?.focused ?? true);
-  fixture.componentRef.setInput('canSplit', options?.canSplit ?? true);
-  fixture.componentRef.setInput('isSplit', options?.isSplit ?? true);
   const tabs = TestBed.inject(Tabs);
   const toolbar = TestBed.inject(SessionToolbar);
   if (options?.summaries !== undefined) {
@@ -344,146 +334,6 @@ describe('PanelHeader', () => {
     expect(all(custom.fixture, 'panel-rename')).toHaveLength(0);
   });
 
-  it('reads per-Session context and actions from SessionToolbar, runs operations, and handles Archive/Unarchive/Delete', async () => {
-    const panel: WorkspacePanel = {
-      id: PanelId.make('panel-s1'),
-      spec: { _tag: 'Session', sessionId: s1 },
-    };
-    const h = await mountHeader(panel, {
-      summaries: [sessionSummary(s1, 'Fix login')],
-    });
-    h.tabs.open({ id: s1, projectId: p1, title: 'Fix login' });
-
-    const ran1: string[] = [];
-    const ran2: string[] = [];
-    const withdraw1 = h.toolbar.publish({
-      sessionId: signal<string>(s1),
-      context: signal({ label: '42k of 200k · 21%', fraction: 0.21 }),
-      actions: signal<ReadonlyArray<SessionToolbarAction>>([
-        {
-          id: 'compact',
-          operation: 'Compact',
-          label: 'Compact context',
-          command: '/compact',
-          disabled: false,
-        },
-        {
-          id: 'clear',
-          operation: 'Clear',
-          label: 'Clear context',
-          command: '/clear',
-          disabled: false,
-        },
-        {
-          id: 'switch-agent',
-          operation: 'Switch Agent',
-          label: 'Switch Agent or Model…',
-          disabled: false,
-        },
-      ]),
-      run: (op) => ran1.push(op),
-    });
-    const withdraw2 = h.toolbar.publish({
-      sessionId: signal<string>(s2),
-      context: signal({ label: '99k of 200k · 50%', fraction: 0.5 }),
-      actions: signal([]),
-      run: (op) => ran2.push(op),
-    });
-
-    expect(one(h.fixture, 'session-actions-trigger').hasAttribute('hlmBtn')).toBe(true);
-    expect(one(h.fixture, 'panel-close').getAttribute('data-slot')).toBe('button');
-    one(h.fixture, 'session-actions-trigger').click();
-    expect(one(h.fixture, 'session-context-label').textContent).toBe('42k of 200k · 21%');
-    expect(one(h.fixture, 'session-context-progress').getAttribute('data-slot')).toBe('progress');
-    expect(one(h.fixture, 'session-context-progress').getAttribute('aria-valuenow')).toBe('21');
-    one(h.fixture, 'session-action-compact').click();
-    expect(ran1).toEqual(['Compact']);
-    expect(ran2).toEqual([]);
-
-    // Archive closes the Session and calls Session.archive.
-    one(h.fixture, 'session-actions-trigger').click();
-    one(h.fixture, 'menu-archive').click();
-    await vi.waitFor(() => expect(h.archived).toEqual([s1]));
-
-    // Delete prompts confirmation dialog and calls Session.delete.
-    one(h.fixture, 'session-actions-trigger').click();
-    one(h.fixture, 'menu-delete').click();
-    await vi.waitFor(() => expect(all(h.fixture, 'confirm-action')).toHaveLength(1));
-    one(h.fixture, 'confirm-action').click();
-    await vi.waitFor(() => expect(h.deleted).toEqual([s1]));
-
-    withdraw1();
-    withdraw2();
-  });
-
-  it('opens the ⋯ menu via Mod+Shift+K only on the focused Panel when multiple Panels are mounted', async () => {
-    const panel1: WorkspacePanel = {
-      id: PanelId.make('panel-1'),
-      spec: { _tag: 'Session', sessionId: s1 },
-    };
-    const panel2: WorkspacePanel = {
-      id: PanelId.make('panel-2'),
-      spec: { _tag: 'Session', sessionId: s2 },
-    };
-
-    @Component({
-      selector: 'app-dual-panel-header-host',
-      imports: [PanelHeader],
-      changeDetection: ChangeDetectionStrategy.OnPush,
-      template: `
-        <app-panel-header [panel]="p1" [projectId]="projectId" [focused]="false" />
-        <app-panel-header [panel]="p2" [projectId]="projectId" [focused]="true" />
-      `,
-    })
-    class DualHost {
-      readonly projectId = p1;
-      readonly p1 = panel1;
-      readonly p2 = panel2;
-    }
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: DESKTOP_LAYER, useValue: makeDesktop() },
-        { provide: KEYMAP_PLATFORM, useValue: 'other' },
-      ],
-    });
-    const fixture = TestBed.createComponent(DualHost);
-    const tabs = TestBed.inject(Tabs);
-    const toolbar = TestBed.inject(SessionToolbar);
-    await vi.waitFor(() => expect(tabs.restored()).toBe(true));
-
-    const w1 = toolbar.publish({
-      sessionId: signal<string>(s1),
-      context: signal({ label: 'Session One Context', fraction: 0.1 }),
-      actions: signal([]),
-      run: () => undefined,
-    });
-    const w2 = toolbar.publish({
-      sessionId: signal<string>(s2),
-      context: signal({ label: 'Session Two Context', fraction: 0.2 }),
-      actions: signal([]),
-      run: () => undefined,
-    });
-    fixture.detectChanges();
-
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'K',
-        code: 'KeyK',
-        ctrlKey: true,
-        shiftKey: true,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-    fixture.detectChanges();
-
-    expect(all(fixture, 'session-actions-menu')).toHaveLength(1);
-    expect(one(fixture, 'session-context-label').textContent).toBe('Session Two Context');
-    w1();
-    w2();
-  });
-
   it('shows Worker parent link, kind, working spinner, and Parent needs you pill, and navigates to Parent on click', async () => {
     const workerPanel: WorkspacePanel = {
       id: PanelId.make('panel-worker'),
@@ -524,7 +374,7 @@ describe('PanelHeader', () => {
     withdraw();
   });
 
-  it('launches full-Tab Changes and Workers overlays with active worker count and closes split Panes via panel-close without deleting kept Sessions', async () => {
+  it('keeps the Session actions menu but omits Changes and Workers controls on Session Panels', async () => {
     const h = await mountHeader(
       {
         id: PanelId.make('placeholder'),
@@ -539,65 +389,18 @@ describe('PanelHeader', () => {
     h.fixture.componentRef.setInput('paneId', leaf.id);
     h.fixture.detectChanges();
 
-    expect(all(h.fixture, 'open-workers-count')).toHaveLength(0);
-    h.tabs.applyLive(s1, {
-      agentStatus: 'ready',
-      status: 'idle',
-      title: { auto: 'Fix login', autoIsPlaceholder: false },
-      options: { permissionMode: 'auto' },
-      commands: [],
-      commandsLoaded: true,
-      queue: [],
-      canAttachImages: false,
-      imageLimits: { maxBase64Bytes: 1, maxDimensionPx: 1, maxPerMessage: 1 },
-      workers: [
-        { sessionId: workerId, title: 'Test writer', state: 'running' },
-        { sessionId: SessionId.make('worker-2'), title: 'Done', state: 'idle' },
-      ],
-    });
-    h.fixture.detectChanges();
-    expect(one(h.fixture, 'open-workers-count').textContent?.trim()).toBe('1');
-
-    one(h.fixture, 'open-changes').click();
-    expect(h.tabs.activeTabOverlay()).toEqual({
-      kind: 'Changes',
-      sessionId: s1,
-      sourcePaneId: leaf.id,
-    });
-
-    const workersPane = TestBed.inject(WorkersPaneState);
-    expect(workersPane.isOpen(s1)).toBe(false);
-    one(h.fixture, 'open-workers').click();
-    expect(workersPane.isOpen(s1)).toBe(true);
-    one(h.fixture, 'open-workers').click();
-    expect(workersPane.isOpen(s1)).toBe(false);
-    h.tabs.closeTabOverlay(tab.id);
-
-    // Clicking panel-close (when isSplit is true) closes the Panel cleanly without deleting/archiving the Session.
-    one(h.fixture, 'panel-close').click();
-    expect(h.tabs.tabs().some((t) => t.id === tab.id)).toBe(false);
-    expect(h.tabs.activeTab()).toBeNull();
-    expect(h.deleted).toEqual([]);
-    expect(h.archived).toEqual([]);
-
-    // Draft Panel closes cleanly too.
-    const draftTab = h.tabs.newTab(p1);
-    const draftPanel = h.tabs.focusedPanel()!;
-    h.fixture.componentRef.setInput('tabId', draftTab.id);
-    h.fixture.componentRef.setInput('panel', draftPanel);
-    h.fixture.detectChanges();
-    one(h.fixture, 'panel-close').click();
-    expect(h.tabs.tabs().some((t) => t.id === draftTab.id)).toBe(false);
-    expect(h.tabs.draftOf(p1)).toBeNull();
+    expect(all(h.fixture, 'session-actions-trigger')).toHaveLength(1);
+    expect(all(h.fixture, 'open-changes')).toHaveLength(0);
+    expect(all(h.fixture, 'open-workers')).toHaveLength(0);
   });
 
-  it('hides duplicate Session title and panel-close on 1-Pane Session Tabs while offering Change background in different mode', async () => {
+  it('hides duplicate Session title and panel-close on Session Tabs', async () => {
     const h = await mountHeader(
       {
         id: PanelId.make('placeholder'),
         spec: { _tag: 'Session', sessionId: s1 },
       },
-      { summaries: [sessionSummary(s1, 'Fix login')], isSplit: false },
+      { summaries: [sessionSummary(s1, 'Fix login')] },
     );
     const tab = h.tabs.open({ id: s1, projectId: p1, title: 'Fix login' });
     const leaf = allTabLeaves(tab)[0]!;
@@ -614,71 +417,6 @@ describe('PanelHeader', () => {
     h.tabs.renameTab(tab.id, 'Auth sprint');
     h.fixture.detectChanges();
     expect(one(h.fixture, 'panel-title').classList.contains('sr-only')).toBe(false);
-
-    // Default 'solid' mode hides menu-change-background.
-    one(h.fixture, 'session-actions-trigger').click();
-    h.fixture.detectChanges();
-    expect(all(h.fixture, 'menu-change-background')).toHaveLength(0);
-    // Close the menu before switching mode and re-opening.
-    one(h.fixture, 'session-actions-trigger').click();
-    h.fixture.detectChanges();
-
-    // Switching to 'different' mode offers Change background submenu and updates panel wallpaper on click.
-    TestBed.inject(ChatBackgrounds).applySettings({
-      chatBackgroundMode: 'different',
-      customWallpapers: [{ id: 'custom-rose', name: 'Rose', mimeType: 'image/png', data: 'AQID' }],
-    });
-    one(h.fixture, 'session-actions-trigger').click();
-    h.fixture.detectChanges();
-    const bgTrigger = one(h.fixture, 'menu-change-background');
-    bgTrigger.click();
-    h.fixture.detectChanges();
-    await h.fixture.whenStable();
-    const option = all(h.fixture, 'menu-background-option').find(
-      (el) => el.getAttribute('data-wallpaper-id') === 'custom-rose',
-    )!;
-    expect(option).toBeDefined();
-    option.click();
-    h.fixture.detectChanges();
-    expect(h.tabs.panelWallpaper(leaf.panels[0]!)?.id).toBe('custom-rose');
-
-    // Switching ChatBackgrounds back to 'solid' hides menu-change-background again.
-    TestBed.inject(ChatBackgrounds).applySettings({ chatBackgroundMode: 'solid' });
-    one(h.fixture, 'session-actions-trigger').click();
-    h.fixture.detectChanges();
-    expect(all(h.fixture, 'menu-change-background')).toHaveLength(0);
-    // Avoid unused TabId type lint if only passed through options.
     expect(TabId.make('t1')).toBeDefined();
-  });
-
-  it('offers Split right and Split down in the Panel header menu when inside a Pane and disables them when canSplit is false', async () => {
-    const h = await mountHeader({
-      id: PanelId.make('placeholder'),
-      spec: { _tag: 'Session', sessionId: s1 },
-    });
-    const tab = h.tabs.open({ id: s1, projectId: p1, title: 'Fix login' });
-    const leaf = allTabLeaves(tab)[0]!;
-    h.fixture.componentRef.setInput('panel', leaf.panels[0]!);
-    h.fixture.componentRef.setInput('paneId', leaf.id);
-    h.fixture.detectChanges();
-
-    one(h.fixture, 'panel-split-trigger').click();
-    (one(h.fixture, 'panel-split-right') as HTMLButtonElement).click();
-    h.fixture.detectChanges();
-    expect(h.tabs.paneCount(h.tabs.activeTab()!)).toBe(2);
-
-    one(h.fixture, 'panel-split-trigger').click();
-    (one(h.fixture, 'panel-split-down') as HTMLButtonElement).click();
-    h.fixture.detectChanges();
-    expect(h.tabs.paneCount(h.tabs.activeTab()!)).toBe(3);
-
-    h.fixture.componentRef.setInput('canSplit', false);
-    h.fixture.detectChanges();
-    one(h.fixture, 'panel-split-trigger').click();
-    const rightBtn = one(h.fixture, 'panel-split-right') as HTMLButtonElement;
-    const downBtn = one(h.fixture, 'panel-split-down') as HTMLButtonElement;
-    expect(rightBtn.disabled).toBe(true);
-    expect(downBtn.disabled).toBe(true);
-    expect(all(h.fixture, 'panel-split-reason')).toHaveLength(2);
   });
 });

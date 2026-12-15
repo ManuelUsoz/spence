@@ -25,6 +25,7 @@ import { Tabs } from '../../core/tabs';
 import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
 import { PanelHeader } from './panel-header';
+import { StatusBar } from './status-bar';
 
 const studio = DeviceId.make('device-studio');
 
@@ -164,7 +165,7 @@ const layer = (served: Served) =>
 
 @Component({
   selector: 'app-remote-projects-host',
-  imports: [AppTopbar, AppSidebar, PanelHeader],
+  imports: [AppTopbar, AppSidebar, PanelHeader, StatusBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-topbar />
@@ -173,6 +174,9 @@ const layer = (served: Served) =>
       @if (tabs.activeProjectId(); as projectId) {
         <app-panel-header [panel]="panel" [projectId]="projectId" />
       }
+    }
+    @if (tabs.activeProjectId(); as projectId) {
+      <app-status-bar [projectId]="projectId" [device]="tabs.projectDevice(projectId)" />
     }
   `,
 })
@@ -241,7 +245,7 @@ describe('Projects grouped by Device', () => {
     click(fixture, 'session-row');
     const tabs = TestBed.inject(Tabs);
     expect(tabs.active()).toMatchObject({ session: remoteSession.id, device: studio });
-    await vi.waitFor(() => expect(texts(fixture, 'device-chip')).toEqual(['Studio PC']));
+    await vi.waitFor(() => expect(texts(fixture, 'status-device')).toEqual(['Studio PC']));
   });
 
   it('starts a new Session in a Remote Project on its Device', async () => {

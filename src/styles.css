@@ -85,10 +85,10 @@
   /* A running Session or Worker mark. */
   --working: #2563eb;
   /* A connected Remote device's status dot. */
-  --online: #15803d;
-  --tray: #eef1f4;
-  --diff-add: #15803d;
-  --diff-del: #c92a2a;
+  --online: #2f7d4a;
+  --tray: oklch(0.97 0 0);
+  --diff-add: #2f7d4a;
+  --diff-del: #c0392b;
   --tile-claude: #f4ebe4;
   --tile-claude-foreground: #8c4519;
   --tile-codex: #e4f1ec;
@@ -112,35 +112,37 @@
   --radius: 0.625rem;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --background: #f8f9fa;
-  --foreground: #212529;
-  --card: #ffffff;
-  --card-foreground: #212529;
-  --popover: #ffffff;
-  --popover-foreground: #212529;
-  --primary: #212529;
-  --primary-foreground: #f8f9fa;
-  --secondary: #e9ecef;
-  --secondary-foreground: #343a40;
-  --muted: #e9ecef;
-  --muted-foreground: #596169;
-  --accent: #dee2e6;
-  --accent-foreground: #212529;
-  --destructive: #c92a2a;
-  --border: #ced4da;
-  --input: #ced4da;
-  --ring: #495057;
-  --sidebar: #e9ecef;
-  --workspace-frame: var(--sidebar);
+  /* Neutral palette (design "Status bar · split"): the frame is a hair darker than the shell surface. */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(0.985 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(1 0 0);
+  --workspace-frame: oklch(0.985 0 0);
   --workspace-rail-width: 50px;
   --topbar-height: 44px;
-  --sidebar-foreground: #212529;
-  --sidebar-primary: #212529;
-  --sidebar-primary-foreground: #f8f9fa;
-  --sidebar-accent: #dee2e6;
-  --sidebar-accent-foreground: #212529;
-  --sidebar-border: #ced4da;
-  --sidebar-ring: #495057;
+  --statusbar-height: 28px;
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
   --terminal-black: #212529;
   --terminal-red: #c92a2a;
   --terminal-green: #15803d;
@@ -170,10 +172,10 @@
     --chart-5: #2dd4bf;
     --attention: #fbbf24;
     --working: #60a5fa;
-    --online: #4ade80;
-    --tray: #24292e;
-    --diff-add: #4ade80;
-    --diff-del: #f87171;
+    --online: #5bbf7f;
+    --tray: oklch(0.205 0 0);
+    --diff-add: #5bbf7f;
+    --diff-del: #f0796b;
     --tile-claude: rgb(234 148 92 / 24%);
     --tile-claude-foreground: #f6cfb4;
     --tile-codex: rgb(74 201 169 / 24%);
@@ -193,33 +195,34 @@
     --flow-fork: #f472b6;
     --flow-waiting: #fbbf24;
     --flow-error: #f87171;
-    --background: #212529;
-    --foreground: #f8f9fa;
-    --card: #2a2f35;
-    --card-foreground: #f8f9fa;
-    --popover: #343a40;
-    --popover-foreground: #f8f9fa;
-    --primary: #e9ecef;
-    --primary-foreground: #212529;
-    --secondary: #343a40;
-    --secondary-foreground: #f8f9fa;
-    --muted: #2f353b;
-    --muted-foreground: #adb5bd;
-    --accent: #343a40;
-    --accent-foreground: #f8f9fa;
-    --destructive: #e05252;
-    --border: rgb(222 226 230 / 13%);
-    --input: rgb(222 226 230 / 18%);
-    --ring: #adb5bd;
-    --sidebar: #1b1f22;
-    --workspace-frame: #272c31;
-    --sidebar-foreground: #f8f9fa;
-    --sidebar-primary: #e9ecef;
-    --sidebar-primary-foreground: #212529;
-    --sidebar-accent: #2c3238;
-    --sidebar-accent-foreground: #f8f9fa;
-    --sidebar-border: rgb(222 226 230 / 13%);
-    --sidebar-ring: #adb5bd;
+    /* In dark the frame is lighter than the shell surface it holds. */
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --sidebar: oklch(0.145 0 0);
+    --workspace-frame: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.922 0 0);
+    --sidebar-primary-foreground: oklch(0.205 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
     --terminal-black: #343a40;
     --terminal-red: #f87171;
     --terminal-green: #4ade80;
@@ -241,7 +244,6 @@
 
 @layer base {
   html {
-    scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     overscroll-behavior: none;
@@ -372,4 +374,33 @@
     -webkit-mask: none;
     mask: none;
   }
+}
+
+/*
+ * The topbar is the window's title bar (no native frame): its empty space drags the window and double-clicking it
+ * maximizes. Everything that takes a click inside it opts out, and so do overlays (menus, popovers, dialogs, toasts)
+ * that can open over it.
+ */
+[data-window-drag] {
+  -webkit-app-region: drag;
+}
+[data-window-drag]
+  :is(
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    [role='button'],
+    [role='tab'],
+    [role='menu'],
+    [role='combobox'],
+    [contenteditable],
+    [tabindex]:not([tabindex='-1'])
+  ),
+.cdk-overlay-container,
+.cdk-overlay-container *,
+[data-sonner-toaster],
+[data-sonner-toaster] * {
+  -webkit-app-region: no-drag;
 }

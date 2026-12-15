@@ -225,18 +225,16 @@ describe('TabStrip', () => {
     expect(tabs.activeTab()?.customTitle).toBeUndefined();
   });
 
-  it('displays and aggregates Attention (priority over Working) indicators across all Panels in a Tab', async () => {
+  it('displays Working, Error, and Attention indicators on a Tab', async () => {
     const changes = Effect.runSync(Queue.unbounded<SessionChange>());
     const { fixture, tabs } = await mount({ changes: Stream.fromQueue(changes) });
     const tab = tabs.open({ id: s1, projectId: p1, title: 'Fix login' });
     expect(tab).toBeDefined();
-    tabs.openSessionInSplit({ id: s2, projectId: p1, title: 'Split worker' }, 'bottom');
-    tabs.openSessionInSplit({ id: s3, projectId: p1, title: 'Split session' }, 'right');
     fixture.detectChanges();
 
     expect(all(fixture, 'tab-activity-indicator')).toHaveLength(0);
 
-    // Working on one Panel shows session-running inside tab-activity-indicator.
+    // Working shows status-working inside tab-activity-indicator.
     Queue.offerUnsafe(changes, {
       sessionId: s1,
       projectId: p1,
@@ -250,9 +248,9 @@ describe('TabStrip', () => {
       ).not.toBeNull();
     });
 
-    // Error on the split Panel overrides Working on the first Panel.
+    // Error shows status-error.
     Queue.offerUnsafe(changes, {
-      sessionId: s3,
+      sessionId: s1,
       projectId: p1,
       state: liveState({ status: 'error' }),
     });
@@ -264,9 +262,9 @@ describe('TabStrip', () => {
       expect(all(fixture, 'status-working')).toHaveLength(0);
     });
 
-    // blocked on the collapsed stacked Panel overrides both error and working.
+    // Blocked shows status-blocked.
     Queue.offerUnsafe(changes, {
-      sessionId: s2,
+      sessionId: s1,
       projectId: p1,
       state: liveState({ status: 'blocked', runningTurn: TurnId.make('t2') }),
     });
@@ -278,20 +276,11 @@ describe('TabStrip', () => {
       expect(all(fixture, 'status-error')).toHaveLength(0);
     });
 
-    // Clearing blocked falls back to error, and clearing error falls back to working.
-    Queue.offerUnsafe(changes, { sessionId: s2, projectId: p1, state: liveState() });
+    // Clearing blocked back to idle hides the indicator.
+    Queue.offerUnsafe(changes, { sessionId: s1, projectId: p1, state: liveState() });
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(
-        one(fixture, 'tab-activity-indicator').querySelector('[data-testid="status-error"]'),
-      ).not.toBeNull();
-    });
-    Queue.offerUnsafe(changes, { sessionId: s3, projectId: p1, state: liveState() });
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(
-        one(fixture, 'tab-activity-indicator').querySelector('[data-testid="status-working"]'),
-      ).not.toBeNull();
+      expect(all(fixture, 'tab-activity-indicator')).toHaveLength(0);
     });
   });
 

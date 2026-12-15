@@ -614,8 +614,6 @@ describe('Per-Project Tab workspace persistence and migration', () => {
         const folders = [PROJECT_FOLDER];
 
         const tabId = TabId.make('tab-wp');
-        const splitA = PaneId.make('split-a');
-        const splitB = PaneId.make('split-b');
         const pane1 = PaneId.make('pane-wp-1');
         const pane2 = PaneId.make('pane-wp-2');
         const pane3 = PaneId.make('pane-wp-3');
@@ -658,36 +656,38 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                 tabs: [
                   {
                     id: tabId,
-                    focusedPanelId: panel3,
+                    focusedPanelId: panel1,
                     layout: {
-                      rootPaneId: splitA,
+                      rootPaneId: pane1,
                       nodes: [
-                        {
-                          _tag: 'Split',
-                          id: splitA,
-                          direction: 'horizontal',
-                          ratio: 0.4,
-                          first: pane1,
-                          second: splitB,
-                        },
-                        {
-                          _tag: 'Split',
-                          id: splitB,
-                          direction: 'vertical',
-                          ratio: 0.5,
-                          first: pane2,
-                          second: pane3,
-                        },
                         {
                           _tag: 'Leaf',
                           id: pane1,
                           panels: [{ id: panel1, spec: { _tag: 'Session', sessionId: s1 } }],
                         },
+                      ],
+                    },
+                  },
+                  {
+                    id: TabId.make('tab-2'),
+                    focusedPanelId: panel2,
+                    layout: {
+                      rootPaneId: pane2,
+                      nodes: [
                         {
                           _tag: 'Leaf',
                           id: pane2,
                           panels: [{ id: panel2, spec: { _tag: 'Session', sessionId: s2 } }],
                         },
+                      ],
+                    },
+                  },
+                  {
+                    id: TabId.make('tab-3'),
+                    focusedPanelId: panel3,
+                    layout: {
+                      rootPaneId: pane3,
+                      nodes: [
                         {
                           _tag: 'Leaf',
                           id: pane3,
@@ -724,15 +724,17 @@ describe('Per-Project Tab workspace persistence and migration', () => {
           return { p1, s1, s2, s3 };
         }).pipe(Effect.provide(buildOnRoot(root, install, folders)), Effect.scoped);
 
-        // Cold restart: draft & its wallpaper dropped; real wallpapers & split layout restored cleanly.
+        // Cold restart: draft & its wallpaper dropped; real wallpapers & Tabs restored cleanly.
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
           const remembered = yield* Remembered;
           const restored = yield* sessions.restoreTabs;
           expect(restored.workspace.projects[0]?.projectId).toBe(p1);
-          const restoredTab = restored.workspace.projects[0]?.tabs[0];
-          expect(restoredTab?.id).toBe(tabId);
-          expect(allTabPanels(restoredTab!).map((p) => p.spec.sessionId)).toEqual([s1, s2, s3]);
+          const restoredTabs = restored.workspace.projects[0]?.tabs ?? [];
+          expect(restoredTabs[0]?.id).toBe(tabId);
+          expect(restoredTabs.flatMap((t) => allTabPanels(t).map((p) => p.spec.sessionId))).toEqual(
+            [s1, s2, s3],
+          );
           expect(restored.workspace.sessionWallpapers).toEqual({
             [s1]: 'cobalt-halftone',
             [s2]: 'amber-halftone',
@@ -743,7 +745,9 @@ describe('Per-Project Tab workspace persistence and migration', () => {
           yield* sessions.remove(s2);
           const afterRemove = yield* sessions.restoreTabs;
           expect(
-            allTabPanels(afterRemove.workspace.projects[0]!.tabs[0]!).map((p) => p.spec.sessionId),
+            afterRemove.workspace.projects[0]!.tabs.flatMap((t) =>
+              allTabPanels(t).map((p) => p.spec.sessionId),
+            ),
           ).toEqual([s1, s3]);
           expect(afterRemove.workspace.sessionWallpapers).toEqual({
             [s1]: 'cobalt-halftone',
@@ -771,36 +775,30 @@ describe('Per-Project Tab workspace persistence and migration', () => {
   );
 
   it.live(
-    'persists nested horizontal & vertical binary split trees and split ratios per Project across restart, collapsing draft split Panes on disk',
+    'persists multiple Tabs per Project across restart, dropping draft Tabs on disk',
     () =>
       Effect.gen(function* () {
         const root = yield* Effect.acquireRelease(
-          Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-ws-splits-'))),
+          Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-ws-tabs-'))),
           (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
         );
         const dirB = yield* Effect.acquireRelease(
-          Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-ws-splits-b-'))),
+          Effect.promise(() => mkdtemp(path.join(tmpdir(), 'spence-ws-tabs-b-'))),
           (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
         );
         const install = yield* installFakeAgent;
         const folders = [PROJECT_FOLDER, dirB];
 
-        const splitRoot = PaneId.make('split-root');
-        const splitRight = PaneId.make('split-right');
-        const splitDraft = PaneId.make('split-draft');
-        const splitP2 = PaneId.make('split-p2');
         const pane1 = PaneId.make('pane-1');
         const pane2 = PaneId.make('pane-2');
-        const pane3 = PaneId.make('pane-3');
-        const pane4 = PaneId.make('pane-4');
         const paneDraft = PaneId.make('pane-draft');
         const pane5 = PaneId.make('pane-5');
-        const pane6 = PaneId.make('pane-6');
         const tab1 = TabId.make('t1');
         const tab2 = TabId.make('t2');
+        const tabDraft = TabId.make('t-draft');
         const tabP2 = TabId.make('t-p2');
 
-        const { p1, p2, s1, s2, s3, s4, s5, s6 } = yield* Effect.gen(function* () {
+        const { p1, p2, s1, s2, s5 } = yield* Effect.gen(function* () {
           const projects = yield* Projects;
           const sessions = yield* Sessions;
           const p1 = (yield* projects.add)!.id;
@@ -816,41 +814,22 @@ describe('Per-Project Tab workspace persistence and migration', () => {
 
           const s1 = yield* makeKept(p1, 'echo:one');
           const s2 = yield* makeKept(p1, 'echo:two');
-          const s3 = yield* makeKept(p1, 'echo:three');
-          const s4 = yield* makeKept(p1, 'echo:four');
           const draft = yield* sessions.create(p1);
           const s5 = yield* makeKept(p2, 'echo:five');
-          const s6 = yield* makeKept(p2, 'echo:six');
 
           const workspace: WorkspaceState = {
             activeProjectId: p1,
             projects: [
               {
                 projectId: p1,
-                activeTabId: tab1,
+                activeTabId: tab2,
                 tabs: [
                   {
                     id: tab1,
-                    focusedPanelId: PanelId.make('pan-2'),
+                    focusedPanelId: PanelId.make('pan-1'),
                     layout: {
-                      rootPaneId: splitRoot,
+                      rootPaneId: pane1,
                       nodes: [
-                        {
-                          _tag: 'Split',
-                          id: splitRoot,
-                          direction: 'horizontal',
-                          ratio: 0.35,
-                          first: pane1,
-                          second: splitRight,
-                        },
-                        {
-                          _tag: 'Split',
-                          id: splitRight,
-                          direction: 'vertical',
-                          ratio: 0.62,
-                          first: pane2,
-                          second: pane3,
-                        },
                         {
                           _tag: 'Leaf',
                           id: pane1,
@@ -861,6 +840,15 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                             },
                           ],
                         },
+                      ],
+                    },
+                  },
+                  {
+                    id: tab2,
+                    focusedPanelId: PanelId.make('pan-2'),
+                    layout: {
+                      rootPaneId: pane2,
+                      nodes: [
                         {
                           _tag: 'Leaf',
                           id: pane2,
@@ -871,43 +859,15 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                             },
                           ],
                         },
-                        {
-                          _tag: 'Leaf',
-                          id: pane3,
-                          panels: [
-                            {
-                              id: PanelId.make('pan-3'),
-                              spec: { _tag: 'Session', sessionId: s3 },
-                            },
-                          ],
-                        },
                       ],
                     },
                   },
                   {
-                    id: tab2,
+                    id: tabDraft,
                     focusedPanelId: PanelId.make('pan-draft'),
                     layout: {
-                      rootPaneId: splitDraft,
+                      rootPaneId: paneDraft,
                       nodes: [
-                        {
-                          _tag: 'Split',
-                          id: splitDraft,
-                          direction: 'horizontal',
-                          ratio: 0.4,
-                          first: pane4,
-                          second: paneDraft,
-                        },
-                        {
-                          _tag: 'Leaf',
-                          id: pane4,
-                          panels: [
-                            {
-                              id: PanelId.make('pan-4'),
-                              spec: { _tag: 'Session', sessionId: s4 },
-                            },
-                          ],
-                        },
                         {
                           _tag: 'Leaf',
                           id: paneDraft,
@@ -931,16 +891,8 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                     id: tabP2,
                     focusedPanelId: PanelId.make('pan-5'),
                     layout: {
-                      rootPaneId: splitP2,
+                      rootPaneId: pane5,
                       nodes: [
-                        {
-                          _tag: 'Split',
-                          id: splitP2,
-                          direction: 'vertical',
-                          ratio: 0.72,
-                          first: pane5,
-                          second: pane6,
-                        },
                         {
                           _tag: 'Leaf',
                           id: pane5,
@@ -948,16 +900,6 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                             {
                               id: PanelId.make('pan-5'),
                               spec: { _tag: 'Session', sessionId: s5 },
-                            },
-                          ],
-                        },
-                        {
-                          _tag: 'Leaf',
-                          id: pane6,
-                          panels: [
-                            {
-                              id: PanelId.make('pan-6'),
-                              spec: { _tag: 'Session', sessionId: s6 },
                             },
                           ],
                         },
@@ -970,59 +912,29 @@ describe('Per-Project Tab workspace persistence and migration', () => {
           };
 
           yield* sessions.setTabs(workspace);
-          return { p1, p2, s1, s2, s3, s4, s5, s6 };
+          return { p1, p2, s1, s2, s5 };
         }).pipe(Effect.provide(buildOnRoot(root, install, folders)), Effect.scoped);
 
-        // Cold restart: split trees and ratios restore per Project; draft Pane collapses cleanly.
+        // Cold restart: kept Tabs restore per Project; draft Tab is dropped cleanly.
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
           const restored = yield* sessions.restoreTabs;
           expect(restored.workspace.activeProjectId).toBe(p1);
 
           const proj1 = restored.workspace.projects.find((p) => p.projectId === p1)!;
-          const restoredTab1 = proj1.tabs.find((t) => t.id === tab1)!;
-          expect(restoredTab1.layout.rootPaneId).toBe(splitRoot);
-          expect(restoredTab1.layout.nodes.find((n) => n.id === splitRoot)).toEqual({
-            _tag: 'Split',
-            id: splitRoot,
-            direction: 'horizontal',
-            ratio: 0.35,
-            first: pane1,
-            second: splitRight,
-          });
-          expect(restoredTab1.layout.nodes.find((n) => n.id === splitRight)).toEqual({
-            _tag: 'Split',
-            id: splitRight,
-            direction: 'vertical',
-            ratio: 0.62,
-            first: pane2,
-            second: pane3,
-          });
-          expect(allTabLeaves(restoredTab1).map((l) => l.panels[0]?.spec.sessionId)).toEqual([
+          expect(proj1.tabs.map((t) => t.id)).toEqual([tab1, tab2]);
+          expect(proj1.activeTabId).toBe(tab2);
+          expect(allTabLeaves(proj1.tabs[0]!).map((l) => l.panels[0]?.spec.sessionId)).toEqual([
             s1,
+          ]);
+          expect(allTabLeaves(proj1.tabs[1]!).map((l) => l.panels[0]?.spec.sessionId)).toEqual([
             s2,
-            s3,
           ]);
 
-          const restoredTab2 = proj1.tabs.find((t) => t.id === tab2)!;
-          expect(restoredTab2.layout.rootPaneId).toBe(pane4);
-          expect(allTabLeaves(restoredTab2).map((l) => l.panels[0]?.spec.sessionId)).toEqual([s4]);
-          expect(restoredTab2.focusedPanelId).toBe(PanelId.make('pan-4'));
-
           const proj2 = restored.workspace.projects.find((p) => p.projectId === p2)!;
-          const restoredTabP2 = proj2.tabs[0]!;
-          expect(restoredTabP2.layout.rootPaneId).toBe(splitP2);
-          expect(restoredTabP2.layout.nodes.find((n) => n.id === splitP2)).toEqual({
-            _tag: 'Split',
-            id: splitP2,
-            direction: 'vertical',
-            ratio: 0.72,
-            first: pane5,
-            second: pane6,
-          });
-          expect(allTabLeaves(restoredTabP2).map((l) => l.panels[0]?.spec.sessionId)).toEqual([
+          expect(proj2.tabs.map((t) => t.id)).toEqual([tabP2]);
+          expect(allTabLeaves(proj2.tabs[0]!).map((l) => l.panels[0]?.spec.sessionId)).toEqual([
             s5,
-            s6,
           ]);
         }).pipe(Effect.provide(buildOnRoot(root, install, folders)), Effect.scoped);
       }).pipe(Effect.scoped),
@@ -1030,7 +942,7 @@ describe('Per-Project Tab workspace persistence and migration', () => {
   );
 
   it.live(
-    'prunes a deleted Session from a nested binary split tree, collapsing empty Panes and Tabs live & on disk',
+    'prunes a deleted Session Tab live & on disk',
     () =>
       withTwoProjects((p1) =>
         Effect.gen(function* () {
@@ -1047,44 +959,25 @@ describe('Per-Project Tab workspace persistence and migration', () => {
 
           const s1 = yield* makeKept('echo:one');
           const s2 = yield* makeKept('echo:two');
-          const s3 = yield* makeKept('echo:three');
 
-          const splitRoot = PaneId.make('split-root');
-          const splitRight = PaneId.make('split-right');
           const pane1 = PaneId.make('pane-1');
           const pane2 = PaneId.make('pane-2');
-          const pane3 = PaneId.make('pane-3');
-          const tab1 = TabId.make('t-split-del');
+          const tab1 = TabId.make('t-del-1');
+          const tab2 = TabId.make('t-del-2');
 
           const workspace: WorkspaceState = {
             activeProjectId: p1,
             projects: [
               {
                 projectId: p1,
-                activeTabId: tab1,
+                activeTabId: tab2,
                 tabs: [
                   {
                     id: tab1,
-                    focusedPanelId: PanelId.make('pan-2'),
+                    focusedPanelId: PanelId.make('pan-1'),
                     layout: {
-                      rootPaneId: splitRoot,
+                      rootPaneId: pane1,
                       nodes: [
-                        {
-                          _tag: 'Split',
-                          id: splitRoot,
-                          direction: 'horizontal',
-                          ratio: 0.38,
-                          first: pane1,
-                          second: splitRight,
-                        },
-                        {
-                          _tag: 'Split',
-                          id: splitRight,
-                          direction: 'vertical',
-                          ratio: 0.65,
-                          first: pane2,
-                          second: pane3,
-                        },
                         {
                           _tag: 'Leaf',
                           id: pane1,
@@ -1095,6 +988,15 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                             },
                           ],
                         },
+                      ],
+                    },
+                  },
+                  {
+                    id: tab2,
+                    focusedPanelId: PanelId.make('pan-2'),
+                    layout: {
+                      rootPaneId: pane2,
+                      nodes: [
                         {
                           _tag: 'Leaf',
                           id: pane2,
@@ -1102,16 +1004,6 @@ describe('Per-Project Tab workspace persistence and migration', () => {
                             {
                               id: PanelId.make('pan-2'),
                               spec: { _tag: 'Session', sessionId: s2 },
-                            },
-                          ],
-                        },
-                        {
-                          _tag: 'Leaf',
-                          id: pane3,
-                          panels: [
-                            {
-                              id: PanelId.make('pan-3'),
-                              spec: { _tag: 'Session', sessionId: s3 },
                             },
                           ],
                         },
@@ -1125,33 +1017,16 @@ describe('Per-Project Tab workspace persistence and migration', () => {
 
           yield* sessions.setTabs(workspace);
 
-          // Deleting s2 collapses splitRight away, promotes pane3 into splitRoot.second, preserves ratio 0.38.
+          // Deleting s2 closes tab2 live and on disk, shifting activeTabId to tab1.
           yield* sessions.remove(s2);
-          const afterS2Live = (yield* sessions.restoreTabs).workspace.projects[0]!.tabs[0]!;
-          const afterS2Disk = (yield* remembered.workspace)!.projects[0]!.tabs[0]!;
-          for (const tab of [afterS2Live, afterS2Disk]) {
-            expect(tab.layout.rootPaneId).toBe(splitRoot);
-            expect(tab.layout.nodes.find((n) => n.id === splitRoot)).toEqual({
-              _tag: 'Split',
-              id: splitRoot,
-              direction: 'horizontal',
-              ratio: 0.38,
-              first: pane1,
-              second: pane3,
-            });
-            expect(allTabLeaves(tab).map((l) => l.id)).toEqual([pane1, pane3]);
+          const afterS2Live = (yield* sessions.restoreTabs).workspace.projects[0]!;
+          const afterS2Disk = (yield* remembered.workspace)!.projects[0]!;
+          for (const proj of [afterS2Live, afterS2Disk]) {
+            expect(proj.tabs.map((t) => t.id)).toEqual([tab1]);
+            expect(proj.activeTabId).toBe(tab1);
           }
 
-          // Deleting s3 collapses splitRoot away and promotes pane1 to root.
-          yield* sessions.remove(s3);
-          const afterS3Live = (yield* sessions.restoreTabs).workspace.projects[0]!.tabs[0]!;
-          const afterS3Disk = (yield* remembered.workspace)!.projects[0]!.tabs[0]!;
-          for (const tab of [afterS3Live, afterS3Disk]) {
-            expect(tab.layout.rootPaneId).toBe(pane1);
-            expect(allTabLeaves(tab).map((l) => l.id)).toEqual([pane1]);
-          }
-
-          // Deleting s1 collapses the now-empty Tab away live and on disk.
+          // Deleting s1 closes the last Tab live and on disk.
           yield* sessions.remove(s1);
           expect((yield* sessions.restoreTabs).workspace.projects).toEqual([]);
           expect((yield* remembered.workspace)?.projects).toEqual([]);

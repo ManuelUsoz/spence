@@ -227,7 +227,7 @@ describe('Settings', () => {
           models,
         });
         expect(yield* readJson(root, 'state.json')).toStrictEqual({
-          version: 3,
+          version: 4,
           agents: { claude: { lastModel: 'opus', lastEffort: 'high', models } },
         });
       }),
@@ -255,7 +255,7 @@ describe('Settings', () => {
         yield* remembered.rememberLastAgent(antigravity);
         expect(yield* remembered.lastAgent).toBe(antigravity);
         expect(yield* readJson(root, 'state.json')).toStrictEqual({
-          version: 3,
+          version: 4,
           agents: {},
           lastAgent: antigravity,
         });

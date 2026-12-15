@@ -2,7 +2,7 @@ import { Injector, inject } from '@angular/core';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { type Cause, Effect, Layer, PubSub, Queue, Stream } from 'effect';
+import { type Cause, Effect, Layer, Queue, Stream } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type Agent,
@@ -71,6 +71,7 @@ import { OverlayOcclusion } from '../../core/overlay-occlusion';
 import { PANEL_DEFINITION, type PanelDefinition } from '../../core/panel-registry';
 import { PullRequestsState } from '../../core/pull-requests-state';
 import { Tabs } from '../../core/tabs';
+import { CHANGES_PANE_VIEW } from '../../core/changes-pane';
 import { WORKERS_PANE_VIEW } from '../../core/workers-pane';
 import { ChangesPage } from '../changes/changes-page';
 import { WorkersPanelHost } from '../session/workers-panel';
@@ -678,6 +679,7 @@ const mountShell = async (
       },
       { provide: PANEL_DEFINITION, multi: true, useFactory: createChangesPanelDef },
       { provide: PANEL_DEFINITION, multi: true, useValue: workersPanelDef },
+      { provide: CHANGES_PANE_VIEW, useValue: ChangesPage },
       { provide: WORKERS_PANE_VIEW, useValue: WorkersPanelHost },
       ...(options.extraPanels ?? []).map((def) => ({
         provide: PANEL_DEFINITION,
@@ -1109,100 +1111,6 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     expect(tabs.tabs()).toHaveLength(0);
   });
 
-  it('renders split Panes with independent headers, updates focus when clicking an unfocused PanelFrame, and closes one via panel-close', async () => {
-    const s1 = SessionId.make('s1');
-    const s2 = SessionId.make('s2');
-    const panel1 = PanelId.make('panel-1');
-    const panel2 = PanelId.make('panel-2');
-    const splitId = PaneId.make('split-1');
-    const pane1 = PaneId.make('pane-1');
-    const pane2 = PaneId.make('pane-2');
-    const tab1 = TabId.make('tab-1');
-
-    const { fixture, tabs } = await mountShell('other', {
-      restored: {
-        workspace: {
-          activeProjectId: p1,
-          projects: [
-            {
-              projectId: p1,
-              activeTabId: tab1,
-              tabs: [
-                {
-                  id: tab1,
-                  focusedPanelId: panel1,
-                  layout: {
-                    rootPaneId: splitId,
-                    nodes: [
-                      {
-                        _tag: 'Split',
-                        id: splitId,
-                        direction: 'horizontal',
-                        ratio: 0.5,
-                        first: pane1,
-                        second: pane2,
-                      },
-                      {
-                        _tag: 'Leaf',
-                        id: pane1,
-                        panels: [{ id: panel1, spec: { _tag: 'Session', sessionId: s1 } }],
-                      },
-                      {
-                        _tag: 'Leaf',
-                        id: pane2,
-                        panels: [{ id: panel2, spec: { _tag: 'Session', sessionId: s2 } }],
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          ],
-        },
-        sessions: [
-          {
-            id: s1,
-            projectId: p1,
-            title: { auto: 'First', autoIsPlaceholder: false },
-            status: 'idle',
-          },
-          {
-            id: s2,
-            projectId: p1,
-            title: { auto: 'Second', autoIsPlaceholder: false },
-            status: 'idle',
-          },
-        ],
-      },
-    });
-    const host = fixture.nativeElement as HTMLElement;
-
-    const frames = [...host.querySelectorAll<HTMLElement>('[data-testid="panel-frame"]')];
-    expect(frames).toHaveLength(2);
-    expect(frames.map((el) => el.getAttribute('data-focused'))).toEqual(['true', 'false']);
-    expect(
-      [...host.querySelectorAll('[data-testid="panel-title"]')].map((el) => el.textContent?.trim()),
-    ).toEqual(['First', 'Second']);
-
-    // Clicking inside the second PanelFrame focuses it.
-    frames[1]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    fixture.detectChanges();
-    expect(tabs.focusedPanel()?.id).toBe(panel2);
-    expect(
-      [...host.querySelectorAll('[data-testid="panel-frame"]')].map((el) =>
-        el.getAttribute('data-focused'),
-      ),
-    ).toEqual(['false', 'true']);
-
-    // Closing the first Panel keeps the Tab open with the second Panel as a 1-Pane Tab.
-    frames[0]!.querySelector<HTMLButtonElement>('[data-testid="panel-close"]')!.click();
-    fixture.detectChanges();
-    expect(tabs.tabs()).toHaveLength(1);
-    expect(host.querySelectorAll('[data-testid="panel-frame"]')).toHaveLength(1);
-    expect(host.querySelector('[data-testid="panel-title"]')?.textContent?.trim()).toBe('Second');
-    expect(host.querySelector('[data-testid="panel-close"]')).toBeNull();
-  });
-
   it('opens full-Tab Changes and Workers overlays, re-binds via @ui/select, exits via Back or Esc, and opens Workers in the parent Pane', async () => {
     const s1 = SessionId.make('s1');
     const s2 = SessionId.make('s2');
@@ -1273,42 +1181,18 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     tabs.applyLive(s1, liveWithWorkers([{ sessionId: w1, title: 'Worker One', state: 'running' }]));
     fixture.detectChanges();
 
-    // Open Changes from Session Panel header -> shows full-Tab overlay leaving underlying Pane intact.
+    // Open Changes from the secondary right rail -> shows right-hand Changes sidepanel leaving underlying Pane intact.
     expect(host.querySelector('[data-testid="open-workers-count"]')?.textContent?.trim()).toBe('1');
     host.querySelector<HTMLButtonElement>('[data-testid="open-changes"]')!.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
+      expect(host.querySelector('[data-testid="changes-pane-container"]')).not.toBeNull();
       expect(host.querySelector('[data-testid="changes-head"]')?.textContent).toContain('feat/one');
     });
-    expect(host.querySelector('[data-testid="tab-overlay-header"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="tab-overlay-title"]')?.textContent).toContain(
-      'Changes',
-    );
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(0);
-    expect(host.querySelector('[data-testid="panel-bound-session"]')?.textContent?.trim()).toBe(
-      'One',
-    );
-
-    // Re-bind the full-Tab Changes overlay to s2 via @ui/select -> updates ChangesPage to feat/two.
-    host.querySelector<HTMLButtonElement>('[data-testid="panel-session-picker"] button')!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    [...document.querySelectorAll<HTMLElement>('hlm-select-item')]
-      .find((item) => item.textContent?.trim() === 'Two')!
-      .click();
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(host.querySelector('[data-testid="changes-head"]')?.textContent).toContain('feat/two');
-    });
-    expect(host.querySelector('[data-testid="panel-bound-session"]')?.textContent?.trim()).toBe(
-      'Two',
-    );
-
-    // Clicking Back exits overlay back to underlying Panes.
-    host.querySelector<HTMLButtonElement>('[data-testid="tab-overlay-back"]')!.click();
-    fixture.detectChanges();
-    expect(host.querySelector('[data-testid="tab-overlay-header"]')).toBeNull();
     expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(1);
+    host.querySelector<HTMLButtonElement>('[data-testid="changes-pane-close"]')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="changes-pane-container"]')).toBeNull();
 
     // Open Workers -> opens right-hand Workers sidebar; close button dismisses it; clicking Worker row opens the Worker in the parent Pane.
     host.querySelector<HTMLButtonElement>('[data-testid="open-workers"]')!.click();
@@ -1345,9 +1229,6 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
     const pane2 = PaneId.make('pane2');
     const pane3 = PaneId.make('pane3');
     const pane4 = PaneId.make('pane4');
-    const splitRoot = PaneId.make('split-root');
-    const splitLeft = PaneId.make('split-left');
-    const splitRight = PaneId.make('split-right');
     const updates: WorkspaceState[] = [];
 
     const { fixture, tabs } = await mountShell('other', {
@@ -1364,32 +1245,8 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
                   id: t1,
                   focusedPanelId: PanelId.make('panel-s1'),
                   layout: {
-                    rootPaneId: splitRoot,
+                    rootPaneId: pane1,
                     nodes: [
-                      {
-                        _tag: 'Split',
-                        id: splitRoot,
-                        direction: 'horizontal',
-                        ratio: 0.5,
-                        first: splitLeft,
-                        second: splitRight,
-                      },
-                      {
-                        _tag: 'Split',
-                        id: splitLeft,
-                        direction: 'vertical',
-                        ratio: 0.5,
-                        first: pane1,
-                        second: pane2,
-                      },
-                      {
-                        _tag: 'Split',
-                        id: splitRight,
-                        direction: 'vertical',
-                        ratio: 0.5,
-                        first: pane3,
-                        second: pane4,
-                      },
                       {
                         _tag: 'Leaf',
                         id: pane1,
@@ -1400,6 +1257,15 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
                           },
                         ],
                       },
+                    ],
+                  },
+                },
+                {
+                  id: TabId.make('t-w1'),
+                  focusedPanelId: PanelId.make('panel-w1'),
+                  layout: {
+                    rootPaneId: pane2,
+                    nodes: [
                       {
                         _tag: 'Leaf',
                         id: pane2,
@@ -1410,6 +1276,15 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
                           },
                         ],
                       },
+                    ],
+                  },
+                },
+                {
+                  id: TabId.make('t-w2'),
+                  focusedPanelId: PanelId.make('panel-w2'),
+                  layout: {
+                    rootPaneId: pane3,
+                    nodes: [
                       {
                         _tag: 'Leaf',
                         id: pane3,
@@ -1420,6 +1295,15 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
                           },
                         ],
                       },
+                    ],
+                  },
+                },
+                {
+                  id: TabId.make('t-w3'),
+                  focusedPanelId: PanelId.make('panel-w3'),
+                  layout: {
+                    rootPaneId: pane4,
+                    nodes: [
                       {
                         _tag: 'Leaf',
                         id: pane4,
@@ -1925,712 +1809,6 @@ describe('Shell workspace layout, Panel registry, and Settings isolation', () =>
   });
 });
 
-describe('Shell binary split Panes, 4-Pane cap, resizing, and focus/close collapsing', () => {
-  it('splits Panes from 1-up -> side-by-side -> 1+2 -> 2x2 via PanelHeader, caps at 4 Panes, and collapses on focus + Mod+W', async () => {
-    const s1 = SessionId.make('s1');
-    const { fixture, tabs } = await mountShell('other', {
-      restored: makeRestored(
-        [
-          {
-            projectId: p1,
-            tabs: [
-              { tabId: 't1', paneId: 'pane1', panelId: 'panel1', sessionId: s1, title: 'One' },
-            ],
-          },
-        ],
-        p1,
-      ),
-    });
-    const host = fixture.nativeElement as HTMLElement;
-
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(1);
-    expect(host.querySelectorAll('[data-testid="pane-resize-divider"]')).toHaveLength(0);
-
-    // 1-up -> side-by-side via Split right.
-    host.querySelector<HTMLButtonElement>('[data-testid="panel-split-trigger"]')!.click();
-    fixture.detectChanges();
-    document.querySelector<HTMLButtonElement>('[data-testid="panel-split-right"]')!.click();
-    fixture.detectChanges();
-
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(2);
-    const rootSplit = host.querySelector<HTMLElement>('[data-testid="pane-split"]')!;
-    expect(rootSplit.classList.contains('flex-row')).toBe(true);
-    const branches = [...host.querySelectorAll<HTMLElement>('[data-testid="pane-branch"]')];
-    expect(branches).toHaveLength(2);
-    expect(branches[0]!.classList.contains('min-w-[220px]')).toBe(true);
-    expect(branches[0]!.style.flexGrow).toBe('0.5');
-    expect(branches[1]!.style.flexGrow).toBe('0.5');
-    const firstDivider = host.querySelector<HTMLElement>('[data-testid="pane-resize-divider"]')!;
-    expect(firstDivider.getAttribute('role')).toBe('separator');
-    expect(firstDivider.getAttribute('aria-orientation')).toBe('vertical');
-
-    const twoFrames = [...host.querySelectorAll<HTMLElement>('[data-testid="panel-frame"]')];
-    expect(twoFrames.map((el) => el.getAttribute('data-focused'))).toEqual(['false', 'true']);
-
-    // Side-by-side -> 1+2 via Split down on the second Pane.
-    host.querySelectorAll<HTMLButtonElement>('[data-testid="panel-split-trigger"]')[1]!.click();
-    fixture.detectChanges();
-    document.querySelector<HTMLButtonElement>('[data-testid="panel-split-down"]')!.click();
-    fixture.detectChanges();
-
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(3);
-    const splitsAfter3 = [...host.querySelectorAll<HTMLElement>('[data-testid="pane-split"]')];
-    expect(splitsAfter3.some((el) => el.classList.contains('flex-col'))).toBe(true);
-    const dividersAfter3 = [
-      ...host.querySelectorAll<HTMLElement>('[data-testid="pane-resize-divider"]'),
-    ];
-    expect(dividersAfter3.map((el) => el.getAttribute('aria-orientation'))).toEqual([
-      'vertical',
-      'horizontal',
-    ]);
-    const verticalBranches = [
-      ...host.querySelectorAll<HTMLElement>('[data-testid="pane-branch"]'),
-    ].filter((el) => el.classList.contains('min-h-[140px]'));
-    expect(verticalBranches).toHaveLength(2);
-
-    // 1+2 -> 2x2 via Split down on the first Pane.
-    host.querySelectorAll<HTMLButtonElement>('[data-testid="panel-split-trigger"]')[0]!.click();
-    fixture.detectChanges();
-    document.querySelector<HTMLButtonElement>('[data-testid="panel-split-down"]')!.click();
-    fixture.detectChanges();
-
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(4);
-    expect(host.querySelectorAll('[data-testid="pane-resize-divider"]')).toHaveLength(3);
-
-    // At 4 Panes, Split right and Split down are disabled with clear disabled reason.
-    host.querySelectorAll<HTMLButtonElement>('[data-testid="panel-split-trigger"]')[0]!.click();
-    fixture.detectChanges();
-    const splitRight = document.querySelector<HTMLButtonElement>(
-      '[data-testid="panel-split-right"]',
-    )!;
-    const splitDown = document.querySelector<HTMLButtonElement>(
-      '[data-testid="panel-split-down"]',
-    )!;
-    expect(splitRight.disabled).toBe(true);
-    expect(splitDown.disabled).toBe(true);
-    expect(document.body.textContent).toContain('Up to 4 Panes per Tab');
-    splitRight.click();
-    fixture.detectChanges();
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(4);
-    dispatchKey({ key: 'Escape', code: 'Escape' });
-    fixture.detectChanges();
-
-    // Clicking inside the first Pane focuses it, and Mod+W closes only the focused Panel & collapses its Pane.
-    const framesAt4 = [...host.querySelectorAll<HTMLElement>('[data-testid="panel-frame"]')];
-    framesAt4[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    fixture.detectChanges();
-    expect(tabs.focusedPanel()?.id).toBe(PanelId.make('panel1'));
-    expect(
-      [...host.querySelectorAll<HTMLElement>('[data-testid="panel-frame"]')].map((el) =>
-        el.getAttribute('data-focused'),
-      ),
-    ).toEqual(['true', 'false', 'false', 'false']);
-
-    dispatchKey({ key: 'w', code: 'KeyW', ctrlKey: true });
-    fixture.detectChanges();
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(3);
-    expect(host.querySelectorAll('[data-testid="pane-resize-divider"]')).toHaveLength(2);
-    expect(tabs.isOpen(s1)).toBe(false);
-
-    // Closing remaining 3 Panes with Mod+W collapses the Tab and shows EmptyWorkspace.
-    dispatchKey({ key: 'w', code: 'KeyW', ctrlKey: true });
-    fixture.detectChanges();
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(2);
-
-    dispatchKey({ key: 'w', code: 'KeyW', ctrlKey: true });
-    fixture.detectChanges();
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(1);
-    expect(host.querySelectorAll('[data-testid="pane-resize-divider"]')).toHaveLength(0);
-
-    dispatchKey({ key: 'w', code: 'KeyW', ctrlKey: true });
-    fixture.detectChanges();
-    expect(tabs.tabs()).toHaveLength(0);
-    expect(host.querySelector('[data-testid="empty-workspace"]')).not.toBeNull();
-  });
-
-  it('resizes split Panes by pointer drag and keyboard arrows with ratio and minimum-size clamping, persisting via Tabs.update', async () => {
-    const pointerEvent = (
-      type: string,
-      init: { readonly clientX?: number; readonly clientY?: number; readonly button?: number },
-    ): Event => {
-      const Ctor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
-      return new Ctor(type, { bubbles: true, cancelable: true, button: 0, ...init });
-    };
-
-    const s1 = SessionId.make('s1');
-    const updates: WorkspaceState[] = [];
-    const { fixture, tabs } = await mountShell('other', {
-      updates,
-      restored: makeRestored(
-        [
-          {
-            projectId: p1,
-            tabs: [
-              { tabId: 't1', paneId: 'pane1', panelId: 'panel1', sessionId: s1, title: 'One' },
-            ],
-          },
-        ],
-        p1,
-      ),
-    });
-    const host = fixture.nativeElement as HTMLElement;
-
-    // Create a horizontal split (2 Panes).
-    host.querySelector<HTMLButtonElement>('[data-testid="panel-split-trigger"]')!.click();
-    fixture.detectChanges();
-    document.querySelector<HTMLButtonElement>('[data-testid="panel-split-right"]')!.click();
-    fixture.detectChanges();
-
-    const splitEl = host.querySelector<HTMLElement>('[data-testid="pane-split"]')!;
-    const divider = host.querySelector<HTMLElement>('[data-testid="pane-resize-divider"]')!;
-    const setRect = (el: HTMLElement, rect: Partial<DOMRect>) => {
-      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
-        x: rect.left ?? 0,
-        y: rect.top ?? 0,
-        left: rect.left ?? 0,
-        top: rect.top ?? 0,
-        right: (rect.left ?? 0) + (rect.width ?? 0),
-        bottom: (rect.top ?? 0) + (rect.height ?? 0),
-        width: rect.width ?? 0,
-        height: rect.height ?? 0,
-        toJSON: () => ({}),
-      });
-    };
-
-    // Container width 1000px -> 220px min width clamps ratio to [0.22, 0.78].
-    setRect(splitEl, { left: 100, width: 1000, top: 0, height: 600 });
-    const updatesBeforeDrag = updates.length;
-
-    divider.dispatchEvent(pointerEvent('pointerdown', { clientX: 600 }));
-    divider.dispatchEvent(pointerEvent('pointermove', { clientX: 700 }));
-    fixture.detectChanges();
-    const branches = [...host.querySelectorAll<HTMLElement>('[data-testid="pane-branch"]')];
-    expect(Number(branches[0]!.style.flexGrow)).toBeCloseTo(0.6, 4);
-    expect(Number(branches[1]!.style.flexGrow)).toBeCloseTo(0.4, 4);
-    // Live drag does not spam Tabs.update before pointerup.
-    expect(updates.length).toBe(updatesBeforeDrag);
-
-    divider.dispatchEvent(pointerEvent('pointerup', { clientX: 700 }));
-    fixture.detectChanges();
-    expect(updates.length).toBe(updatesBeforeDrag + 1);
-    const rootId = tabs.activeTab()!.layout.rootPaneId;
-    const rootAfterDrag = tabs.activeTab()!.layout.nodes.find((n) => n.id === rootId);
-    expect(rootAfterDrag?._tag === 'Split' ? rootAfterDrag.ratio : null).toBeCloseTo(0.6, 4);
-    expect(divider.getAttribute('aria-valuenow')).toBe('60');
-
-    // Dragging below 220px minimum clamps to 0.22.
-    divider.dispatchEvent(pointerEvent('pointerdown', { clientX: 700 }));
-    divider.dispatchEvent(pointerEvent('pointermove', { clientX: 120 }));
-    divider.dispatchEvent(pointerEvent('pointerup', { clientX: 120 }));
-    fixture.detectChanges();
-    const rootMinPx = tabs.activeTab()!.layout.nodes.find((n) => n.id === rootId);
-    expect(rootMinPx?._tag === 'Split' ? rootMinPx.ratio : null).toBeCloseTo(0.22, 4);
-
-    // Wider container (2000px) clamps to [0.15, 0.85].
-    setRect(splitEl, { left: 0, width: 2000, top: 0, height: 600 });
-    divider.dispatchEvent(pointerEvent('pointerdown', { clientX: 500 }));
-    divider.dispatchEvent(pointerEvent('pointermove', { clientX: 50 }));
-    divider.dispatchEvent(pointerEvent('pointerup', { clientX: 50 }));
-    fixture.detectChanges();
-    let rootWide = tabs.activeTab()!.layout.nodes.find((n) => n.id === rootId);
-    expect(rootWide?._tag === 'Split' ? rootWide.ratio : null).toBeCloseTo(0.15, 4);
-
-    divider.dispatchEvent(pointerEvent('pointerdown', { clientX: 300 }));
-    divider.dispatchEvent(pointerEvent('pointermove', { clientX: 1990 }));
-    divider.dispatchEvent(pointerEvent('pointerup', { clientX: 1990 }));
-    fixture.detectChanges();
-    rootWide = tabs.activeTab()!.layout.nodes.find((n) => n.id === rootId);
-    expect(rootWide?._tag === 'Split' ? rootWide.ratio : null).toBeCloseTo(0.85, 4);
-
-    // Keyboard ArrowLeft / ArrowRight on horizontal split divider adjusts ratio by 0.05 and persists.
-    const updatesBeforeKey = updates.length;
-    divider.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
-    );
-    fixture.detectChanges();
-    rootWide = tabs.activeTab()!.layout.nodes.find((n) => n.id === rootId);
-    expect(rootWide?._tag === 'Split' ? rootWide.ratio : null).toBeCloseTo(0.8, 4);
-    expect(updates.length).toBe(updatesBeforeKey + 1);
-
-    // Vertical split respects 140px min height (height 500px -> minRatio 0.28) and ArrowDown/Home/End.
-    host.querySelectorAll<HTMLButtonElement>('[data-testid="panel-split-trigger"]')[1]!.click();
-    fixture.detectChanges();
-    document.querySelector<HTMLButtonElement>('[data-testid="panel-split-down"]')!.click();
-    fixture.detectChanges();
-
-    const verticalSplit = [
-      ...host.querySelectorAll<HTMLElement>('[data-testid="pane-split"]'),
-    ].find((el) => el.getAttribute('data-direction') === 'vertical')!;
-    const verticalSplitId = PaneId.make(verticalSplit.getAttribute('data-split-id')!);
-    const verticalDivider = verticalSplit.querySelector<HTMLElement>(
-      '[data-testid="pane-resize-divider"]',
-    )!;
-    setRect(verticalSplit, { left: 0, width: 800, top: 50, height: 500 });
-
-    verticalDivider.dispatchEvent(pointerEvent('pointerdown', { clientY: 300 }));
-    verticalDivider.dispatchEvent(pointerEvent('pointermove', { clientY: 70 }));
-    verticalDivider.dispatchEvent(pointerEvent('pointerup', { clientY: 70 }));
-    fixture.detectChanges();
-    let vNode = tabs.activeTab()!.layout.nodes.find((n) => n.id === verticalSplitId);
-    expect(vNode?._tag === 'Split' ? vNode.ratio : null).toBeCloseTo(0.28, 4);
-
-    verticalDivider.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
-    );
-    fixture.detectChanges();
-    vNode = tabs.activeTab()!.layout.nodes.find((n) => n.id === verticalSplitId);
-    expect(vNode?._tag === 'Split' ? vNode.ratio : null).toBeCloseTo(0.33, 4);
-
-    verticalDivider.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
-    );
-    fixture.detectChanges();
-    vNode = tabs.activeTab()!.layout.nodes.find((n) => n.id === verticalSplitId);
-    expect(vNode?._tag === 'Split' ? vNode.ratio : null).toBeCloseTo(0.72, 4);
-  });
-
-  it('drags Panel headers to split edges and center-drops to swap Panes, enforces the 4-Pane cap, and cancels on Escape', async () => {
-    const pointerEvent = (
-      type: string,
-      init: {
-        readonly clientX?: number;
-        readonly clientY?: number;
-        readonly button?: number;
-        readonly pointerId?: number;
-      },
-    ): Event => {
-      const Ctor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
-      return new Ctor(type, { bubbles: true, cancelable: true, button: 0, ...init });
-    };
-    const setRect = (el: HTMLElement, rect: Partial<DOMRect>) => {
-      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
-        x: rect.left ?? 0,
-        y: rect.top ?? 0,
-        left: rect.left ?? 0,
-        top: rect.top ?? 0,
-        right: (rect.left ?? 0) + (rect.width ?? 0),
-        bottom: (rect.top ?? 0) + (rect.height ?? 0),
-        width: rect.width ?? 0,
-        height: rect.height ?? 0,
-        toJSON: () => ({}),
-      });
-    };
-
-    const s1 = SessionId.make('s1');
-    const updates: WorkspaceState[] = [];
-    const { fixture, tabs } = await mountShell('other', {
-      updates,
-      restored: makeRestored(
-        [
-          {
-            projectId: p1,
-            tabs: [
-              { tabId: 't1', paneId: 'pane1', panelId: 'panel1', sessionId: s1, title: 'First' },
-            ],
-          },
-        ],
-        p1,
-      ),
-    });
-    const host = fixture.nativeElement as HTMLElement;
-
-    // Set up 2 Panes: pane1 (panel1) | pane2 (panel2)
-    host.querySelector<HTMLButtonElement>('[data-testid="panel-split-trigger"]')!.click();
-    fixture.detectChanges();
-    document.querySelector<HTMLButtonElement>('[data-testid="panel-split-right"]')!.click();
-    fixture.detectChanges();
-
-    const getPane = (index: number) =>
-      host.querySelectorAll<HTMLElement>('[data-testid="pane-view"]')[index]!;
-    const pane1El = getPane(0);
-    const pane2El = getPane(1);
-    const initialPane1Panel = pane1El
-      .querySelector('[data-testid="panel-frame"]')
-      ?.getAttribute('data-panel-id');
-    const initialPane2Panel = pane2El
-      .querySelector('[data-testid="panel-frame"]')
-      ?.getAttribute('data-panel-id');
-    setRect(pane1El, { left: 0, top: 0, width: 400, height: 400 });
-    setRect(pane2El, { left: 400, top: 0, width: 400, height: 400 });
-
-    // Short click (< 5px) and button pointerdown do NOT trigger drag overlay.
-    const header1Title = pane1El.querySelector<HTMLElement>('[data-testid="panel-title"]')!;
-    const updatesBeforeShort = updates.length;
-    header1Title.dispatchEvent(
-      pointerEvent('pointerdown', { clientX: 50, clientY: 15, pointerId: 1 }),
-    );
-    header1Title.dispatchEvent(
-      pointerEvent('pointermove', { clientX: 52, clientY: 17, pointerId: 1 }),
-    );
-    fixture.detectChanges();
-    expect(host.querySelector('[data-testid="pane-drop-zone"]')).toBeNull();
-    header1Title.dispatchEvent(
-      pointerEvent('pointerup', { clientX: 52, clientY: 17, pointerId: 1 }),
-    );
-    fixture.detectChanges();
-    expect(updates.length).toBe(updatesBeforeShort);
-
-    // Interactive button inside PanelHeader does NOT start drag.
-    const splitBtn = pane1El.querySelector<HTMLElement>('[data-testid="panel-split-trigger"]')!;
-    splitBtn.dispatchEvent(
-      pointerEvent('pointerdown', { clientX: 300, clientY: 15, pointerId: 2 }),
-    );
-    splitBtn.dispatchEvent(
-      pointerEvent('pointermove', { clientX: 600, clientY: 200, pointerId: 2 }),
-    );
-    fixture.detectChanges();
-    expect(host.querySelector('[data-testid="pane-drop-zone"]')).toBeNull();
-    splitBtn.dispatchEvent(pointerEvent('pointerup', { clientX: 600, clientY: 200, pointerId: 2 }));
-
-    // Dragging panel1 onto pane2 center shows [data-drop-zone="center"] and Escape cancels cleanly.
-    header1Title.dispatchEvent(
-      pointerEvent('pointerdown', { clientX: 50, clientY: 15, pointerId: 3 }),
-    );
-    window.dispatchEvent(pointerEvent('pointermove', { clientX: 600, clientY: 200, pointerId: 3 }));
-    fixture.detectChanges();
-    expect(
-      pane2El.querySelector('[data-testid="pane-drop-zone"]')?.getAttribute('data-drop-zone'),
-    ).toBe('center');
-    dispatchKey({ key: 'Escape', code: 'Escape' });
-    fixture.detectChanges();
-    expect(host.querySelector('[data-testid="pane-drop-zone"]')).toBeNull();
-    window.dispatchEvent(pointerEvent('pointerup', { clientX: 600, clientY: 200, pointerId: 3 }));
-    fixture.detectChanges();
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(2);
-    expect(updates.length).toBe(updatesBeforeShort);
-
-    // Dragging panel1 onto pane2 center swaps pane1 and pane2 Panels cleanly and persists via Tabs.update.
-    header1Title.dispatchEvent(
-      pointerEvent('pointerdown', { clientX: 50, clientY: 15, pointerId: 4 }),
-    );
-    window.dispatchEvent(pointerEvent('pointermove', { clientX: 600, clientY: 200, pointerId: 4 }));
-    fixture.detectChanges();
-    window.dispatchEvent(pointerEvent('pointerup', { clientX: 600, clientY: 200, pointerId: 4 }));
-    fixture.detectChanges();
-    expect(host.querySelectorAll('[data-testid="pane-view"]')).toHaveLength(2);
-    expect(
-      getPane(0).querySelector('[data-testid="panel-frame"]')?.getAttribute('data-panel-id'),
-    ).toBe(initialPane2Panel);
-    expect(
-      getPane(1).querySelector('[data-testid="panel-frame"]')?.getAttribute('data-panel-id'),
-    ).toBe(initialPane1Panel);
-    expect(updates.length).toBe(updatesBeforeShort + 1);
-
-    // Split to 4 Panes and verify lone-Panel drag onto another Pane edge at 4-Pane cap collapses source cleanly.
-    const pane0Id = PaneId.make(getPane(0).getAttribute('data-pane-id')!);
-    const pane1Id = PaneId.make(getPane(1).getAttribute('data-pane-id')!);
-    const pSplit3 = tabs.splitPane(pane0Id, 'bottom')!;
-    const pSplit4 = tabs.splitPane(pane1Id, 'bottom')!;
-    expect(pSplit3 && pSplit4).toBeTruthy();
-    expect(tabs.paneCount(tabs.activeTab()!)).toBe(4);
-    fixture.detectChanges();
-
-    const panesAt4 = [...host.querySelectorAll<HTMLElement>('[data-testid="pane-view"]')];
-    setRect(panesAt4[0]!, { left: 0, top: 0, width: 400, height: 200 });
-    setRect(panesAt4[1]!, { left: 0, top: 200, width: 400, height: 200 });
-    setRect(panesAt4[2]!, { left: 400, top: 0, width: 400, height: 200 });
-    setRect(panesAt4[3]!, { left: 400, top: 200, width: 400, height: 200 });
-
-    const loneHeader = panesAt4[1]!.querySelector<HTMLElement>('[data-testid="panel-title"]')!;
-    const lonePaneId = panesAt4[1]!.getAttribute('data-pane-id');
-    loneHeader.dispatchEvent(
-      pointerEvent('pointerdown', { clientX: 50, clientY: 215, pointerId: 7 }),
-    );
-    window.dispatchEvent(pointerEvent('pointermove', { clientX: 780, clientY: 300, pointerId: 7 }));
-    fixture.detectChanges();
-    expect(
-      panesAt4[3]!.querySelector('[data-testid="pane-drop-zone"]')?.getAttribute('data-drop-zone'),
-    ).toBe('right');
-    window.dispatchEvent(pointerEvent('pointerup', { clientX: 780, clientY: 300, pointerId: 7 }));
-    fixture.detectChanges();
-    expect(tabs.paneCount(tabs.activeTab()!)).toBe(4);
-    expect(host.querySelector(`[data-pane-id="${lonePaneId}"]`)).toBeNull();
-  });
-});
-
-describe('Shell Attention & Working bubbling and activation auto-expand routing', () => {
-  const liveState = (overrides: Partial<LiveState> = {}): LiveState => ({
-    agentStatus: 'ready',
-    status: 'idle',
-    title: { auto: 'Session', autoIsPlaceholder: false },
-    options: { permissionMode: 'auto' },
-    commands: [],
-    commandsLoaded: true,
-    queue: [],
-    canAttachImages: false,
-    imageLimits: { maxBase64Bytes: 1, maxDimensionPx: 1, maxPerMessage: 1 },
-    ...overrides,
-  });
-
-  const sessionSummary = (id: SessionId, title: string): SessionSummary => ({
-    id,
-    agentId: AgentId.make('claude'),
-    title: { auto: title, autoIsPlaceholder: false },
-    lastActivityAt: 100,
-    status: 'idle',
-  });
-
-  it('bubbles Attention/Working across split Panes to TabStrip and focuses on sidebar click or Tabs.activations', async () => {
-    const s1 = SessionId.make('s1');
-    const s2 = SessionId.make('s2');
-    const s3 = SessionId.make('s3');
-    const s4 = SessionId.make('s4');
-    const t1 = TabId.make('t1');
-    const t2 = TabId.make('t2');
-    const t3 = TabId.make('t3');
-    const splitId = PaneId.make('split1');
-    const pane1 = PaneId.make('pane1');
-    const pane1b = PaneId.make('pane1b');
-    const pane2 = PaneId.make('pane2');
-    const pane3 = PaneId.make('pane3');
-    const pLeft = PanelId.make('panel-left');
-    const pRight = PanelId.make('panel-right');
-    const pOtherTab = PanelId.make('panel-other-tab');
-    const pApi = PanelId.make('panel-api');
-
-    const changes = Effect.runSync(PubSub.unbounded<SessionChange>());
-    const activations = Effect.runSync(Queue.unbounded<TabActivation>());
-    const publishChange = (change: SessionChange) =>
-      Effect.runSync(PubSub.publish(changes, change));
-    const updates: WorkspaceState[] = [];
-    const visibilityUpdates: boolean[] = [];
-
-    const { fixture, tabs } = await mountShell('other', {
-      projects: [project1, project2],
-      sessionsByProject: {
-        [p1]: [
-          sessionSummary(s1, 'Primary'),
-          sessionSummary(s2, 'Split worker'),
-          sessionSummary(s3, 'Secondary tab'),
-        ],
-        [p2]: [sessionSummary(s4, 'API task')],
-      },
-      changes: Stream.fromPubSub(changes),
-      activations: Stream.fromQueue(activations),
-      updates,
-      visibilityUpdates,
-      restored: {
-        workspace: {
-          activeProjectId: p1,
-          projects: [
-            {
-              projectId: p1,
-              activeTabId: t1,
-              tabs: [
-                {
-                  id: t1,
-                  focusedPanelId: pLeft,
-                  layout: {
-                    rootPaneId: splitId,
-                    nodes: [
-                      {
-                        _tag: 'Split',
-                        id: splitId,
-                        direction: 'horizontal',
-                        ratio: 0.5,
-                        first: pane1,
-                        second: pane1b,
-                      },
-                      {
-                        _tag: 'Leaf',
-                        id: pane1,
-                        panels: [{ id: pLeft, spec: { _tag: 'Session', sessionId: s1 } }],
-                      },
-                      {
-                        _tag: 'Leaf',
-                        id: pane1b,
-                        panels: [{ id: pRight, spec: { _tag: 'Session', sessionId: s2 } }],
-                      },
-                    ],
-                  },
-                },
-                {
-                  id: t2,
-                  focusedPanelId: pOtherTab,
-                  layout: {
-                    rootPaneId: pane2,
-                    nodes: [
-                      {
-                        _tag: 'Leaf',
-                        id: pane2,
-                        panels: [{ id: pOtherTab, spec: { _tag: 'Session', sessionId: s3 } }],
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-            {
-              projectId: p2,
-              activeTabId: t3,
-              tabs: [
-                {
-                  id: t3,
-                  focusedPanelId: pApi,
-                  layout: {
-                    rootPaneId: pane3,
-                    nodes: [
-                      {
-                        _tag: 'Leaf',
-                        id: pane3,
-                        panels: [{ id: pApi, spec: { _tag: 'Session', sessionId: s4 } }],
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          ],
-        },
-        sessions: [
-          {
-            id: s1,
-            projectId: p1,
-            title: { auto: 'Primary', autoIsPlaceholder: false },
-            status: 'idle',
-          },
-          {
-            id: s2,
-            projectId: p1,
-            title: { auto: 'Split worker', autoIsPlaceholder: false },
-            status: 'idle',
-          },
-          {
-            id: s3,
-            projectId: p1,
-            title: { auto: 'Secondary tab', autoIsPlaceholder: false },
-            status: 'idle',
-          },
-          {
-            id: s4,
-            projectId: p2,
-            title: { auto: 'API task', autoIsPlaceholder: false },
-            status: 'idle',
-          },
-        ],
-      },
-    });
-    const host = fixture.nativeElement as HTMLElement;
-    const settings = TestBed.inject(SettingsState);
-
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(host.querySelectorAll('[data-testid="session-row"]')).toHaveLength(3);
-    });
-
-    // Live updates: both split Panes working -> Tab shows working.
-    publishChange({
-      sessionId: s1,
-      projectId: p1,
-      state: liveState({ status: 'working', runningTurn: TurnId.make('turn-1') }),
-    });
-    publishChange({
-      sessionId: s2,
-      projectId: p1,
-      state: liveState({ status: 'working', runningTurn: TurnId.make('turn-2') }),
-    });
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      const tabBadge = host.querySelector('[data-testid="tab-activity-indicator"]');
-      expect(tabBadge?.querySelector('[data-testid="status-working"]')).not.toBeNull();
-    });
-
-    // s2 hits error while s1 is still working -> Tab shows status-error (error > working).
-    publishChange({
-      sessionId: s2,
-      projectId: p1,
-      state: liveState({ status: 'error', runningTurn: TurnId.make('turn-2') }),
-    });
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(
-        host.querySelector('[data-testid="tab-activity-indicator"] [data-testid="status-error"]'),
-      ).not.toBeNull();
-    });
-
-    // s2 becomes blocked -> blocked wins in TabStrip.
-    publishChange({
-      sessionId: s2,
-      projectId: p1,
-      state: liveState({ status: 'blocked', runningTurn: TurnId.make('turn-2') }),
-    });
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(
-        host.querySelector('[data-testid="tab-activity-indicator"] [data-testid="status-blocked"]'),
-      ).not.toBeNull();
-    });
-
-    // Switch to t2 in p1, then click s2 in the sidebar -> switches back to t1, focuses pRight, and emits Tabs.update.
-    tabs.activateTab(t2);
-    fixture.detectChanges();
-    expect(tabs.activeTab()?.id).toBe(t2);
-
-    const updatesBeforeSidebarClick = updates.length;
-    const s2Row = host.querySelector<HTMLButtonElement>(
-      `[data-testid="session-row"][data-session-id="${s2}"]`,
-    )!;
-    s2Row.click();
-    fixture.detectChanges();
-
-    expect(tabs.activeProjectId()).toBe(p1);
-    expect(tabs.activeTab()?.id).toBe(t1);
-    expect(tabs.focusedPanel()?.id).toBe(pRight);
-    expect(updates.length).toBeGreaterThan(updatesBeforeSidebarClick);
-
-    const rightFrameAfterClick = host.querySelector<HTMLElement>(
-      `[data-testid="panel-frame"][data-panel-id="${pRight}"]`,
-    )!;
-    expect(rightFrameAfterClick.getAttribute('data-focused')).toBe('true');
-    expect(
-      rightFrameAfterClick
-        .querySelector('[data-testid="session-view-stub"]')
-        ?.getAttribute('data-focused'),
-    ).toBe('true');
-
-    // Focus pLeft, switch to Project p2, and open Settings -> Tabs.setVisibility reports obscured: true;
-    // OS notification activation with turnId on Tabs.activations closes Settings, switches Project back to p1,
-    // focuses pRight, records pendingTurnScroll, and clears obscured visibility.
-    tabs.focusPanel(pLeft);
-    tabs.switchProject(p2);
-    settings.show();
-    fixture.detectChanges();
-    expect(settings.open()).toBe(true);
-    expect(tabs.activeProjectId()).toBe(p2);
-    await vi.waitFor(() => expect(visibilityUpdates.at(-1)).toBe(true));
-
-    const updatesBeforeOsActivation = updates.length;
-    const targetTurn = TurnId.make('turn-2');
-    Queue.offerUnsafe(activations, {
-      sessionId: s2,
-      projectId: p1,
-      title: { auto: 'Split worker', autoIsPlaceholder: false },
-      turnId: targetTurn,
-    });
-
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(settings.open()).toBe(false);
-      expect(tabs.activeProjectId()).toBe(p1);
-      expect(tabs.activeTab()?.id).toBe(t1);
-      expect(tabs.focusedPanel()?.id).toBe(pRight);
-      expect(tabs.pendingTurnScroll()).toEqual({ sessionId: s2, turnId: targetTurn });
-    });
-    expect(updates.length).toBeGreaterThan(updatesBeforeOsActivation);
-    await vi.waitFor(() => expect(visibilityUpdates.at(-1)).toBe(false));
-
-    const frameAfterActivation = host.querySelector<HTMLElement>(
-      `[data-testid="panel-frame"][data-panel-id="${pRight}"]`,
-    )!;
-    expect(frameAfterActivation.getAttribute('data-focused')).toBe('true');
-    expect(
-      frameAfterActivation
-        .querySelector('[data-testid="session-view-stub"]')
-        ?.getAttribute('data-focused'),
-    ).toBe('true');
-  });
-});
-
 describe('Shell Browser split pane & PanelHeader toggle', () => {
   it('toggles Browser split pane for local Sessions, hides during Settings, and disables for remote Sessions', async () => {
     const spy: BrowserTestSpy = {
@@ -2864,13 +2042,13 @@ describe('Shell Browser split pane & PanelHeader toggle', () => {
     fixture.detectChanges();
     await vi.waitFor(() => expect(spy.occludedCalls.at(-1)).toBe(false));
 
-    // PanelHeader session actions dropdown menu occludes on open and restores on close.
-    root.querySelector<HTMLButtonElement>('[data-testid="session-actions-trigger"]')!.click();
+    // Topbar project switcher dropdown menu occludes on open and restores on close.
+    root.querySelector<HTMLButtonElement>('[data-testid="current-project"]')!.click();
     fixture.detectChanges();
     await vi.waitFor(() => expect(spy.occludedCalls.at(-1)).toBe(true));
-    const actionsMenu = document.querySelector<HTMLElement>('[data-testid="session-actions-menu"]');
-    expect(actionsMenu).not.toBeNull();
-    actionsMenu?.dispatchEvent(
+    const projectMenu = document.querySelector<HTMLElement>('[data-testid="project-menu"]');
+    expect(projectMenu).not.toBeNull();
+    projectMenu?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
     );
     fixture.detectChanges();

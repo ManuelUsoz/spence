@@ -42,8 +42,10 @@ export class RemoteDevices {
   private readonly runtime = inject(EffectRuntime);
   private readonly aborts = new AbortController();
   private readonly _connections = signal<ReadonlyArray<DeviceConnection>>([]);
+  private readonly _localName = signal<string | null>(null);
 
   readonly connections = this._connections.asReadonly();
+  readonly localName = this._localName.asReadonly();
   /** The Remote devices connected now, in pairing order. */
   readonly online = computed(
     (): ReadonlyArray<OnlineDevice> =>
@@ -62,6 +64,13 @@ export class RemoteDevices {
     inject(DestroyRef).onDestroy(() => this.aborts.abort());
     void this.runtime.run(
       followConnections((connections) => this._connections.set(connections)),
+      { signal: this.aborts.signal },
+    );
+    void this.runtime.run(
+      DesktopApi.use((api) => api['Devices.local']()).pipe(
+        Effect.tap((local) => Effect.sync(() => this._localName.set(local.name))),
+        Effect.ignore,
+      ),
       { signal: this.aborts.signal },
     );
   }

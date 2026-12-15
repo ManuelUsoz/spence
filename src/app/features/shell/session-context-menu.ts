@@ -75,26 +75,6 @@ import { Keymap } from '../../core/keymap';
         >
           Open in new Tab
         </button>
-        <button
-          type="button"
-          hlmDropdownMenuItem
-          class="h-auto min-h-8 py-1.5"
-          data-testid="menu-open-split"
-          [disabled]="!canOpenInSplit()"
-          (triggered)="openInSplit.emit()"
-        >
-          <span class="flex min-w-0 flex-1 flex-col text-left">
-            <span i18n>Open in split</span>
-            @if (!canOpenInSplit()) {
-              <span
-                class="text-muted-foreground text-xs leading-4 font-normal"
-                data-testid="menu-open-split-reason"
-                i18n
-                >Up to 4 Panes per Tab</span
-              >
-            }
-          </span>
-        </button>
         <hlm-dropdown-menu-separator />
         <button
           type="button"
@@ -223,14 +203,12 @@ export class SessionContextMenu {
   readonly selected = input.required<boolean>();
   readonly selectedCount = input(0);
   readonly selectedAllArchived = input(false);
-  readonly canOpenInSplit = input(true);
   readonly showMoveToGroup = input(false);
   readonly customGroups = input<ReadonlyArray<CustomGroup>>([]);
   readonly currentGroupId = input<CustomGroupId | undefined>(undefined);
 
   readonly open = output();
   readonly openInNewTab = output();
-  readonly openInSplit = output();
   readonly rename = output();
   readonly togglePin = output();
   readonly archive = output();

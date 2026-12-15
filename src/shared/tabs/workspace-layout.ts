@@ -6,34 +6,19 @@ import {
   TabId,
   type LeafPaneNode,
   type PaneLayout,
-  type PaneNode,
   type PanelId,
   type PanelSpec,
   type ProjectWorkspace,
-  type SplitDirection,
-  type SplitPaneNode,
   type WorkspacePanel,
   type WorkspaceState,
   type WorkspaceTab,
 } from './tabs.rpc';
 
-export const MAX_PANES_PER_TAB = 4;
-export const MIN_SPLIT_RATIO = 0.15;
-export const MAX_SPLIT_RATIO = 0.85;
-
 export const EMPTY_WORKSPACE: WorkspaceState = { projects: [] };
-
-export type SplitSide = 'left' | 'right' | 'top' | 'bottom';
 
 export interface TabIdsFactory {
   readonly tabId: TabId;
   readonly paneId: PaneId;
-  readonly panelId: PanelId;
-}
-
-export interface SplitIdsFactory {
-  readonly splitPaneId: PaneId;
-  readonly newPaneId: PaneId;
   readonly panelId: PanelId;
 }
 
@@ -42,10 +27,7 @@ export interface NewWorkspacePanel {
   readonly spec: PanelSpec;
 }
 
-const clampRatio = (ratio: number): number =>
-  Number.isFinite(ratio) ? Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, ratio)) : 0.5;
-
-const buildNodeMap = (layout: PaneLayout): ReadonlyMap<PaneId, PaneNode> =>
+const buildNodeMap = (layout: PaneLayout): ReadonlyMap<PaneId, LeafPaneNode> =>
   new Map(layout.nodes.map((node) => [node.id, node]));
 
 const keepWallpapers = (
@@ -55,29 +37,12 @@ const keepWallpapers = (
     ? { sessionWallpapers }
     : {};
 
-/** Traverses a `PaneLayout` in left-to-right / top-to-bottom order and returns reachable `LeafPaneNode`s. */
+/** Returns the reachable `LeafPaneNode` of a `PaneLayout` (0 or 1 element). */
 export const allTabLeaves = (tab: { readonly layout: PaneLayout }): ReadonlyArray<LeafPaneNode> => {
   const byId = buildNodeMap(tab.layout);
-  const visited = new Set<PaneId>();
-  const leaves: Array<LeafPaneNode> = [];
-  const visit = (paneId: PaneId): void => {
-    if (visited.has(paneId)) return;
-    visited.add(paneId);
-    const node = byId.get(paneId);
-    if (node === undefined) return;
-    if (node._tag === 'Leaf') {
-      leaves.push(node);
-      return;
-    }
-    visit(node.first);
-    visit(node.second);
-  };
-  visit(tab.layout.rootPaneId);
-  return leaves;
+  const leaf = byId.get(tab.layout.rootPaneId) ?? tab.layout.nodes[0];
+  return leaf === undefined ? [] : [leaf];
 };
-
-/** Returns the number of reachable Leaf Panes in `tab` (or `{ layout }`). */
-export const paneCount = (tab: { readonly layout: PaneLayout }): number => allTabLeaves(tab).length;
 
 /** Returns all Panels in `tab` in layout traversal order. */
 export const allTabPanels = (tab: WorkspaceTab): ReadonlyArray<WorkspacePanel> =>
@@ -329,29 +294,30 @@ const normalizeLayout = (
   promoted?: Array<WorkspacePanel>,
 ): PaneLayout | null => {
   const byId = buildNodeMap(layout);
-  const visited = new Set<PaneId>();
-  const collected: Array<PaneNode> = [];
+  const rootLeaf = byId.get(layout.rootPaneId);
+  const orderedLeaves: Array<LeafPaneNode> = [];
+  if (rootLeaf !== undefined) orderedLeaves.push(rootLeaf);
+  for (const node of layout.nodes) {
+    if (node.id !== rootLeaf?.id) orderedLeaves.push(node);
+  }
 
-  const visit = (paneId: PaneId): PaneId | null => {
-    if (visited.has(paneId)) return null;
-    visited.add(paneId);
-    const node = byId.get(paneId);
-    if (node === undefined) return null;
+  let keptLeaf: LeafPaneNode | null = null;
+  for (const node of orderedLeaves) {
+    const candidates = node.panels.filter((panel) => {
+      if (!filterPanel(panel)) return false;
+      if (panel.spec._tag === 'Session' && panel.spec.sessionId !== undefined) {
+        return !seenSessions.has(panel.spec.sessionId);
+      }
+      return true;
+    });
+    if (candidates.length === 0) continue;
 
-    if (node._tag === 'Leaf') {
-      const candidates = node.panels.filter((panel) => {
-        if (!filterPanel(panel)) return false;
-        if (panel.spec._tag === 'Session' && panel.spec.sessionId !== undefined) {
-          return !seenSessions.has(panel.spec.sessionId);
-        }
-        return true;
-      });
-      if (candidates.length === 0) return null;
+    if (keptLeaf === null) {
       const primary =
         (focusedPanelId === undefined
           ? undefined
           : candidates.find((panel) => panel.id === focusedPanelId)) ?? candidates[0];
-      if (primary === undefined) return null;
+      if (primary === undefined) continue;
       if (primary.spec._tag === 'Session' && primary.spec.sessionId !== undefined) {
         seenSessions.add(primary.spec.sessionId);
       }
@@ -369,27 +335,24 @@ const normalizeLayout = (
           }
         }
       }
-      collected.push({ ...node, panels: [{ id: primary.id, spec: primary.spec }] });
-      return node.id;
+      keptLeaf = { ...node, panels: [{ id: primary.id, spec: primary.spec }] };
+    } else if (promoted !== undefined) {
+      for (const extra of candidates) {
+        if (
+          extra.spec._tag === 'Session' &&
+          extra.spec.draft !== true &&
+          extra.spec.sessionId !== undefined &&
+          !seenSessions.has(extra.spec.sessionId)
+        ) {
+          seenSessions.add(extra.spec.sessionId);
+          promoted.push({ id: extra.id, spec: extra.spec });
+        }
+      }
     }
+  }
 
-    const first = visit(node.first);
-    const second = visit(node.second);
-    if (first === null && second === null) return null;
-    if (first === null) return second;
-    if (second === null) return first;
-    collected.push({ ...node, ratio: clampRatio(node.ratio), first, second });
-    return node.id;
-  };
-
-  const rootPaneId = visit(layout.rootPaneId);
-  if (rootPaneId === null) return null;
-  // Keep parent nodes before children or root first so traversal is tidy.
-  const ordered = [
-    ...collected.filter((node) => node.id === rootPaneId),
-    ...collected.filter((node) => node.id !== rootPaneId),
-  ];
-  return { rootPaneId, nodes: ordered };
+  if (keptLeaf === null) return null;
+  return { rootPaneId: keptLeaf.id, nodes: [keptLeaf] };
 };
 
 const normalizeTab = (
@@ -885,12 +848,6 @@ export const closeTab = (workspace: WorkspaceState, tabId: TabId): WorkspaceStat
   };
 };
 
-const pruneTabPanels = (
-  tab: WorkspaceTab,
-  shouldRemove: (panel: WorkspacePanel) => boolean,
-): WorkspaceTab =>
-  updateLeafPanels(tab, (panels) => panels.filter((panel) => !shouldRemove(panel)));
-
 const prunePanelsWhere = (
   workspace: WorkspaceState,
   shouldRemove: (panel: WorkspacePanel) => boolean,
@@ -987,222 +944,6 @@ export const stripDrafts = (
   );
 };
 
-const insertSplitIntoLayout = (
-  layout: PaneLayout,
-  targetPaneId: PaneId,
-  side: SplitSide,
-  ids: { readonly splitPaneId: PaneId; readonly newPaneId: PaneId },
-  panel: WorkspacePanel,
-): PaneLayout => {
-  const direction: SplitDirection = side === 'left' || side === 'right' ? 'horizontal' : 'vertical';
-  const before = side === 'left' || side === 'top';
-  const newLeaf: LeafPaneNode = {
-    _tag: 'Leaf',
-    id: ids.newPaneId,
-    panels: [panel],
-  };
-  const splitNode: SplitPaneNode = {
-    _tag: 'Split',
-    id: ids.splitPaneId,
-    direction,
-    ratio: 0.5,
-    first: before ? ids.newPaneId : targetPaneId,
-    second: before ? targetPaneId : ids.newPaneId,
-  };
-  const updatedNodes = layout.nodes.map((node) =>
-    node._tag === 'Split'
-      ? {
-          ...node,
-          first: node.first === targetPaneId ? ids.splitPaneId : node.first,
-          second: node.second === targetPaneId ? ids.splitPaneId : node.second,
-        }
-      : node,
-  );
-  const rootPaneId = layout.rootPaneId === targetPaneId ? ids.splitPaneId : layout.rootPaneId;
-  return {
-    rootPaneId,
-    nodes:
-      rootPaneId === ids.splitPaneId
-        ? [splitNode, ...updatedNodes, newLeaf]
-        : [...updatedNodes, splitNode, newLeaf],
-  };
-};
-
-/**
- * Splits `paneId` along `side`, placing a new Leaf Pane holding `spec` beside it. Enforces max-1-Panel-per-Session
- * uniqueness (focusing and expanding if `spec` references an already-open Session) and `MAX_PANES_PER_TAB = 4`.
- */
-export const splitPane = (
-  workspace: WorkspaceState,
-  options: {
-    readonly paneId: PaneId;
-    readonly side: SplitSide;
-    readonly spec: PanelSpec;
-    readonly createIds: () => SplitIdsFactory;
-  },
-): {
-  readonly workspace: WorkspaceState;
-  readonly paneId?: PaneId;
-  readonly panelId?: PanelId;
-  readonly created: boolean;
-} => {
-  if (options.spec._tag === 'Session' && options.spec.sessionId !== undefined) {
-    const existing = findSessionPanel(workspace, options.spec.sessionId);
-    if (existing !== undefined) {
-      return {
-        workspace: focusPanel(workspace, existing.panel.id),
-        paneId: existing.pane.id,
-        panelId: existing.panel.id,
-        created: false,
-      };
-    }
-  }
-
-  const found = findPane(workspace, options.paneId);
-  if (found === undefined || paneCount(found.tab) >= MAX_PANES_PER_TAB) {
-    return { workspace, created: false };
-  }
-
-  const ids = options.createIds();
-  const nextLayout = insertSplitIntoLayout(found.tab.layout, options.paneId, options.side, ids, {
-    id: ids.panelId,
-    spec: options.spec,
-  });
-
-  const nextWorkspace: WorkspaceState = {
-    ...workspace,
-    activeProjectId: found.projectId,
-    projects: workspace.projects.map((project) =>
-      project.projectId === found.projectId
-        ? {
-            ...project,
-            activeTabId: found.tab.id,
-            tabs: project.tabs.map((tab) =>
-              tab.id === found.tab.id
-                ? { ...tab, focusedPanelId: ids.panelId, layout: nextLayout }
-                : tab,
-            ),
-          }
-        : project,
-    ),
-  };
-
-  return {
-    workspace: nextWorkspace,
-    paneId: ids.newPaneId,
-    panelId: ids.panelId,
-    created: true,
-  };
-};
-
-/** Returns whether moving a Panel from `sourcePaneId` onto a split edge of `targetPaneId` is valid. */
-export const canSplitDrop = (
-  tab: WorkspaceTab,
-  sourcePaneId: PaneId,
-  targetPaneId: PaneId,
-): boolean => {
-  const leaves = allTabLeaves(tab);
-  const sourcePane = leaves.find((leaf) => leaf.id === sourcePaneId);
-  const targetPane = leaves.find((leaf) => leaf.id === targetPaneId);
-  return sourcePane !== undefined && targetPane !== undefined && sourcePane.id !== targetPane.id;
-};
-
-/**
- * Moves `panelId` from its source Pane into a new split on `side` of `targetPaneId` within the same Tab,
- * collapsing the empty source Pane while respecting the 4-Pane cap.
- */
-export const movePanelToSplit = (
-  workspace: WorkspaceState,
-  options: {
-    readonly panelId: PanelId;
-    readonly targetPaneId: PaneId;
-    readonly side: SplitSide;
-    readonly createSplitIds: () => Pick<SplitIdsFactory, 'splitPaneId' | 'newPaneId'>;
-  },
-): WorkspaceState => {
-  const source = findPanel(workspace, options.panelId);
-  const target = findPane(workspace, options.targetPaneId);
-  if (source === undefined || target === undefined || source.tab.id !== target.tab.id) {
-    return workspace;
-  }
-  if (!canSplitDrop(source.tab, source.pane.id, target.pane.id)) {
-    return workspace;
-  }
-
-  const pruned = pruneTabPanels(source.tab, (panel) => panel.id === options.panelId);
-  const collapsedLayout = normalizeLayout(
-    pruned.layout,
-    source.tab.focusedPanelId,
-    () => true,
-    new Set(),
-  );
-  if (collapsedLayout === null) return workspace;
-
-  const ids = options.createSplitIds();
-  const movedPanel: WorkspacePanel = { id: source.panel.id, spec: source.panel.spec };
-  const nextLayout = insertSplitIntoLayout(
-    collapsedLayout,
-    options.targetPaneId,
-    options.side,
-    ids,
-    movedPanel,
-  );
-
-  return updateTabInWorkspace(workspace, source.tab.id, (tab) => ({
-    ...tab,
-    focusedPanelId: options.panelId,
-    layout: nextLayout,
-  }));
-};
-
-/** Swaps the Panels between `panelId`'s Pane and `targetPaneId` within the same Tab, focusing `panelId`. */
-export const swapPanelToPane = (
-  workspace: WorkspaceState,
-  options: {
-    readonly panelId: PanelId;
-    readonly targetPaneId: PaneId;
-  },
-): WorkspaceState => {
-  const source = findPanel(workspace, options.panelId);
-  const target = findPane(workspace, options.targetPaneId);
-  if (
-    source === undefined ||
-    target === undefined ||
-    source.tab.id !== target.tab.id ||
-    source.pane.id === target.pane.id
-  ) {
-    return workspace;
-  }
-  const sourcePanels = source.pane.panels;
-  const targetPanels = target.pane.panels;
-  return updateTabInWorkspace(workspace, source.tab.id, (tab) => ({
-    ...tab,
-    focusedPanelId: options.panelId,
-    layout: {
-      ...tab.layout,
-      nodes: tab.layout.nodes.map((node) => {
-        if (node._tag !== 'Leaf') return node;
-        if (node.id === source.pane.id) return { ...node, panels: targetPanels };
-        if (node.id === target.pane.id) return { ...node, panels: sourcePanels };
-        return node;
-      }),
-    },
-  }));
-};
-
-/** Swaps the Panels of two Panes within a Tab. */
-export const swapPanePanels = (
-  workspace: WorkspaceState,
-  firstPaneId: PaneId,
-  secondPaneId: PaneId,
-): WorkspaceState => {
-  const first = findPane(workspace, firstPaneId);
-  if (first === undefined) return workspace;
-  const panel = first.pane.panels[0];
-  if (panel === undefined) return workspace;
-  return swapPanelToPane(workspace, { panelId: panel.id, targetPaneId: secondPaneId });
-};
-
 /** Reorders `fromTabId` to `toTabId`'s position within `projectId`'s Tab strip without mutating `activeTabId`. */
 export const reorderTabs = (
   workspace: WorkspaceState,
@@ -1227,109 +968,6 @@ export const reorderTabs = (
     projects: workspace.projects.map((candidate) =>
       candidate.projectId === projectId ? { ...candidate, tabs: nextTabs } : candidate,
     ),
-  };
-};
-
-/** Updates `splitPaneId`'s ratio in `tabId`, clamped to `[MIN_SPLIT_RATIO, MAX_SPLIT_RATIO]`. */
-export const setSplitRatio = (
-  workspace: WorkspaceState,
-  tabId: TabId,
-  splitPaneId: PaneId,
-  ratio: number,
-): WorkspaceState => {
-  const found = findTab(workspace, tabId);
-  if (found === undefined) return workspace;
-  const clamped = clampRatio(ratio);
-  const target = found.tab.layout.nodes.find(
-    (node): node is SplitPaneNode => node._tag === 'Split' && node.id === splitPaneId,
-  );
-  if (target === undefined || target.ratio === clamped) return workspace;
-  return updateTabInWorkspace(workspace, tabId, (tab) => ({
-    ...tab,
-    layout: {
-      ...tab.layout,
-      nodes: tab.layout.nodes.map((node) =>
-        node._tag === 'Split' && node.id === splitPaneId ? { ...node, ratio: clamped } : node,
-      ),
-    },
-  }));
-};
-
-/**
- * Opens `sessionId` in a split of `projectId`'s active Tab (defaulting to `'right'` of its focused Pane).
- * Enforces max-1-Panel-per-Session uniqueness (focusing and expanding if already open anywhere) and
- * `MAX_PANES_PER_TAB = 4` (returning `capped: true` without mutating when full). Opens a new single-Pane
- * Tab if `projectId` currently has no Tabs.
- */
-export const openSessionInSplit = (
-  workspace: WorkspaceState,
-  options: {
-    readonly projectId: ProjectId;
-    readonly sessionId: SessionId;
-    readonly side?: SplitSide;
-    readonly createTabIds: () => TabIdsFactory;
-    readonly createSplitIds: () => SplitIdsFactory;
-  },
-): {
-  readonly workspace: WorkspaceState;
-  readonly tab?: WorkspaceTab;
-  readonly tabId?: TabId;
-  readonly panelId?: PanelId;
-  readonly created: boolean;
-  readonly capped: boolean;
-} => {
-  const existing = findSessionPanel(workspace, options.sessionId);
-  if (existing !== undefined) {
-    const next = focusPanel(workspace, existing.panel.id);
-    const updatedTab = findTab(next, existing.tab.id)?.tab ?? existing.tab;
-    return {
-      workspace: next,
-      tab: updatedTab,
-      tabId: existing.tab.id,
-      panelId: existing.panel.id,
-      created: false,
-      capped: false,
-    };
-  }
-
-  const activeTab = activeTabOf(workspace, options.projectId);
-  if (activeTab === undefined) {
-    const opened = openSessionTab(workspace, {
-      projectId: options.projectId,
-      sessionId: options.sessionId,
-      createIds: options.createTabIds,
-    });
-    return { ...opened, capped: false };
-  }
-
-  if (paneCount(activeTab) >= MAX_PANES_PER_TAB) {
-    return { workspace, created: false, capped: true };
-  }
-
-  const leaves = allTabLeaves(activeTab);
-  const focused = focusedPanelOf(activeTab);
-  const targetPane =
-    (focused === undefined
-      ? undefined
-      : leaves.find((leaf) => leaf.panels.some((panel) => panel.id === focused.id))) ?? leaves[0];
-  if (targetPane === undefined) {
-    return { workspace, created: false, capped: false };
-  }
-
-  const split = splitPane(workspace, {
-    paneId: targetPane.id,
-    side: options.side ?? 'right',
-    spec: { _tag: 'Session', sessionId: options.sessionId },
-    createIds: options.createSplitIds,
-  });
-  const updatedTab = findTab(split.workspace, activeTab.id)?.tab;
-  return {
-    workspace: split.workspace,
-    ...(updatedTab === undefined ? {} : { tab: updatedTab }),
-    tabId: activeTab.id,
-    ...(split.panelId === undefined ? {} : { panelId: split.panelId }),
-    created: split.created,
-    capped: !split.created,
   };
 };
 

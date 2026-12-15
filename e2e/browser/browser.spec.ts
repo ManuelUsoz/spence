@@ -124,6 +124,16 @@ test('embedded Browser syncs WebContentsView bounds, enforces zero-preload isola
     }
 
     // Drag the resize handle left by 120px and verify WebContentsView width updates to match.
+    // clampPaneWidth keeps a 320px chat column inside `shell-split`, so the pane grows by the drag
+    // or up to that cap, whichever is smaller (the rails and sidebar narrow the split container).
+    const startPaneWidth = Number(
+      await page.getByTestId('browser-resize-handle').getAttribute('aria-valuenow'),
+    );
+    const splitWidth = await page
+      .getByTestId('shell-split')
+      .evaluate((element) => element.clientWidth);
+    const expectedGrowth = Math.min(120, Math.min(960, splitWidth - 320) - startPaneWidth);
+    expect(expectedGrowth).toBeGreaterThan(30);
     const handleBox = await page.getByTestId('browser-resize-handle').boundingBox();
     expect(handleBox).not.toBeNull();
     if (handleBox) {
@@ -143,8 +153,11 @@ test('embedded Browser syncs WebContentsView bounds, enforces zero-preload isola
           return view?.getBounds().width ?? 0;
         }),
       )
-      // With both the 50px rail and 256px sidebar open, clampPaneWidth caps growth around +78px.
-      .toBeGreaterThan((viewBounds?.width ?? 0) + 70);
+      .toBeGreaterThanOrEqual((viewBounds?.width ?? 0) + expectedGrowth - 2);
+    await expect(page.getByTestId('browser-resize-handle')).toHaveAttribute(
+      'aria-valuenow',
+      String(startPaneWidth + expectedGrowth),
+    );
 
     // Navigate to page2, verify back/forward/reload, and hide/restore across Settings.
     await urlInput.fill(`${server.baseUrl}/page2`);

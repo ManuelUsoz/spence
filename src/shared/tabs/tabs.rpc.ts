@@ -21,11 +21,6 @@ export const PanelId = Schema.String.pipe(Schema.brand('PanelId')).annotate({
 });
 export type PanelId = typeof PanelId.Type;
 
-export const SplitDirection = Schema.Literals(['horizontal', 'vertical']).annotate({
-  identifier: 'SplitDirection',
-});
-export type SplitDirection = typeof SplitDirection.Type;
-
 export const PanelSpec = Schema.Union([
   Schema.TaggedStruct('Session', {
     sessionId: Schema.optionalKey(SessionId),
@@ -52,23 +47,9 @@ export const LeafPaneNode = Schema.TaggedStruct('Leaf', {
 }).annotate({ identifier: 'LeafPaneNode' });
 export type LeafPaneNode = typeof LeafPaneNode.Type;
 
-export const SplitPaneNode = Schema.TaggedStruct('Split', {
-  id: PaneId,
-  direction: SplitDirection,
-  ratio: Schema.Number,
-  first: PaneId,
-  second: PaneId,
-}).annotate({ identifier: 'SplitPaneNode' });
-export type SplitPaneNode = typeof SplitPaneNode.Type;
-
-export const PaneNode = Schema.Union([LeafPaneNode, SplitPaneNode]).annotate({
-  identifier: 'PaneNode',
-});
-export type PaneNode = typeof PaneNode.Type;
-
 export const PaneLayout = Schema.Struct({
   rootPaneId: PaneId,
-  nodes: Schema.Array(PaneNode),
+  nodes: Schema.Array(LeafPaneNode),
 }).annotate({ identifier: 'PaneLayout' });
 export type PaneLayout = typeof PaneLayout.Type;
 

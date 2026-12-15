@@ -31,10 +31,7 @@ test('two Projects: switch between them and start a Session in each', async ({ s
   await page.getByTestId('add-project').click();
   await expect(current).toContainText('demo-project');
   await expect(page.getByTestId('sessions-empty')).toHaveText(
-    spence.t({
-      en: 'No Sessions in demo-project yet.',
-      es: 'Aún no hay Sesiones en demo-project.',
-    }),
+    spence.t({ en: 'No Sessions yet', es: 'Aún no hay Sesiones' }),
   );
   await spence.shot('sidebar-empty', { mask });
 

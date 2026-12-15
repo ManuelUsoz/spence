@@ -46,7 +46,6 @@ describe('SessionList', () => {
               {
                 id: SessionId.make('w1'),
                 ancestors: [SessionId.make('s1')],
-                canOpenInSplit: true,
                 title: 'Run integration suite',
                 status: 'Working',
                 needsPermission: false,

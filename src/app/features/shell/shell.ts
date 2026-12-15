@@ -22,13 +22,14 @@ import {
   BROWSER_MIN_WIDTH,
   clampBrowserWidth,
 } from '../../../shared/browser/browser.rpc';
+import type { DeviceId } from '../../../shared/devices/devices.rpc';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
 import type { SessionId } from '../../../shared/sessions/sessions.rpc';
 import {
+  allTabLeaves,
   allTabPanels,
   findPanel,
   findProject,
-  MAX_PANES_PER_TAB,
 } from '../../../shared/tabs/workspace-layout';
 import {
   PanelId,
@@ -37,6 +38,7 @@ import {
   type WorkspaceTab,
 } from '../../../shared/tabs/tabs.rpc';
 import { BROWSER_PANE_VIEW, BrowserPaneState } from '../../core/browser-pane';
+import { CHANGES_PANE_VIEW, ChangesPaneState } from '../../core/changes-pane';
 import { FLOW_PANE_VIEW, FlowPaneState } from '../../core/flow-pane';
 import { ViewModeState } from '../../core/view-mode';
 import { WORKERS_PANE_VIEW, WorkersPaneState } from '../../core/workers-pane';
@@ -53,7 +55,7 @@ import { AppSidebar } from './app-sidebar';
 import { AppTopbar } from './app-topbar';
 import { EmptyWorkspace } from './empty-workspace';
 import { FolderBrowserDialog } from './folder-browser-dialog';
-import { PaneTree } from './pane-tree';
+import { PaneView } from './pane-view';
 import { PanelSessionPicker } from './panel-session-picker';
 import { type DeviceProject, ProjectsState } from './projects-state';
 import { SendToSessionDialog } from './send-to-session-dialog';
@@ -65,6 +67,8 @@ import { SessionsState } from './sessions-state';
 import { SettingsPage } from './settings/settings-page';
 import { SettingsState } from './settings-state';
 import { TabSwitcher } from './tab-switcher';
+import { SecondaryRail } from './secondary-rail';
+import { StatusBar } from './status-bar';
 import { WorkspaceRail } from './workspace-rail';
 import { IssuesPage } from './issues-page';
 import { WorktreesPage } from './worktrees-page';
@@ -99,12 +103,14 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
     AppSidebar,
     AppTopbar,
     EmptyWorkspace,
-    PaneTree,
+    PaneView,
     PanelSessionPicker,
     SettingsPage,
     FolderBrowserDialog,
     RouterOutlet,
     TabSwitcher,
+    SecondaryRail,
+    StatusBar,
     WorkspaceRail,
     IssuesPage,
     WorktreesPage,
@@ -121,14 +127,17 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div hlmSidebarWrapper class="h-dvh min-h-0 flex-col overflow-hidden bg-(--workspace-frame)">
+    <div
+      hlmSidebarWrapper
+      class="h-dvh min-h-0 w-full flex-col overflow-hidden bg-(--workspace-frame)"
+    >
       <app-topbar />
       <div class="flex min-h-0 flex-1 overflow-hidden">
         <app-workspace-rail />
         <app-sidebar />
         <main
           hlmSidebarInset
-          class="border-sidebar-border h-full min-h-0 min-w-0 overflow-hidden rounded-tl-xl border-t border-l md:peer-has-[[data-slot=sidebar][data-state=expanded]]:rounded-tl-none md:peer-has-[[data-slot=sidebar][data-state=expanded]]:border-l-0"
+          class="border-sidebar-border h-full min-h-0 min-w-0 overflow-hidden rounded-xl border md:peer-has-[[data-slot=sidebar][data-state=expanded]]:rounded-l-none md:peer-has-[[data-slot=sidebar][data-state=expanded]]:border-l-0"
         >
           @if (settings.open()) {
             <div class="min-h-0 flex-1 overflow-y-auto p-6 [scrollbar-gutter:stable]">
@@ -245,14 +254,13 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                       </div>
                     }
                   </div>
-                } @else {
-                  <app-pane-tree
+                } @else if (activeTabLeaf(); as leaf) {
+                  <app-pane-view
                     [tabId]="activeTab.id"
-                    [layout]="activeTab.layout"
+                    [pane]="leaf"
                     [projectId]="project.id"
                     [projectName]="project.name"
                     [focusedPanelId]="activeTab.focusedPanelId"
-                    [canSplit]="canSplitActiveTab()"
                   />
                 }
                 @if (activeRightPane(); as rightPane) {
@@ -262,9 +270,11 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                     [attr.aria-label]="
                       rightPane.kind === 'browser'
                         ? 'Resize Browser pane'
-                        : rightPane.kind === 'workers'
-                          ? 'Resize Workers pane'
-                          : 'Resize Flow pane'
+                        : rightPane.kind === 'changes'
+                          ? 'Resize Changes pane'
+                          : rightPane.kind === 'workers'
+                            ? 'Resize Workers pane'
+                            : 'Resize Flow pane'
                     "
                     [attr.aria-valuenow]="rightPaneWidth()"
                     [attr.aria-valuemin]="minBrowserWidth"
@@ -280,9 +290,11 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                     [attr.data-testid]="
                       rightPane.kind === 'browser'
                         ? 'browser-pane-container'
-                        : rightPane.kind === 'workers'
-                          ? 'workers-pane-container'
-                          : 'flow-pane-container'
+                        : rightPane.kind === 'changes'
+                          ? 'changes-pane-container'
+                          : rightPane.kind === 'workers'
+                            ? 'workers-pane-container'
+                            : 'flow-pane-container'
                     "
                     class="bg-background border-border/60 flex h-full shrink-0 flex-col border-l"
                     [style.width.px]="rightPaneWidth()"
@@ -291,6 +303,50 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
                       <ng-container
                         *ngComponentOutlet="view; inputs: { sessionId: rightPane.sessionId }"
                       />
+                    } @else if (rightPane.kind === 'changes' && changesView; as view) {
+                      <header
+                        class="border-border/60 flex h-9 shrink-0 items-center justify-between border-b px-3"
+                      >
+                        <span class="text-xs font-medium" i18n>Changes</span>
+                        <button
+                          hlmBtn
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          data-testid="changes-pane-close"
+                          aria-label="Close Changes"
+                          i18n-aria-label
+                          class="text-muted-foreground -me-1 size-6 rounded-md"
+                          (click)="closeChangesPane(rightPane.sessionId)"
+                        >
+                          <svg
+                            class="size-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M18 6 6 18M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </header>
+                      <div
+                        class="flex min-h-0 flex-1 flex-col overflow-hidden"
+                        [appDeviceScope]="rightPane.device"
+                      >
+                        <ng-container
+                          *ngComponentOutlet="
+                            view;
+                            inputs: {
+                              sessionId: rightPane.sessionId,
+                              running: rightPane.running,
+                            }
+                          "
+                        />
+                      </div>
                     } @else if (rightPane.kind === 'workers' && workersView; as view) {
                       <ng-container
                         *ngComponentOutlet="
@@ -346,7 +402,17 @@ const clampPaneWidth = (container: HTMLElement, width: number): number => {
             </div>
           }
         </main>
+        <app-secondary-rail
+          [sessionId]="activeSessionForRail()"
+          [isRemote]="activeProject()?.device !== undefined"
+          [activeWorkerCount]="activeRailWorkerCount()"
+        />
       </div>
+      <app-status-bar
+        [sessionId]="activeSessionForRail()"
+        [projectId]="activeProject()?.id ?? null"
+        [device]="activeProject()?.device"
+      />
     </div>
     <app-tab-switcher />
     <app-folder-browser-dialog />
@@ -362,6 +428,7 @@ export class Shell {
   protected readonly tabs = inject(Tabs);
   private readonly registry = inject(PanelRegistry);
   protected readonly browserView = inject(BROWSER_PANE_VIEW);
+  protected readonly changesView = inject(CHANGES_PANE_VIEW);
   protected readonly flowView = inject(FLOW_PANE_VIEW);
   protected readonly workersView = inject(WORKERS_PANE_VIEW);
   private readonly projects = inject(ProjectsState);
@@ -383,6 +450,7 @@ export class Shell {
   protected readonly installNotifications = inject(AgentInstallNotifications);
   protected readonly lowQuotaNotifications = inject(LowQuotaNotifications);
   private readonly browser = inject(BrowserPaneState);
+  private readonly changesPane = inject(ChangesPaneState);
   private readonly flow = inject(FlowPaneState);
   private readonly viewMode = inject(ViewModeState);
   private readonly workersPane = inject(WorkersPaneState);
@@ -435,9 +503,37 @@ export class Shell {
     return null;
   });
 
+  protected readonly activeSessionForRail = computed((): SessionId | null => {
+    if (
+      this.settings.open() ||
+      this.usageState.open() ||
+      this.terminalsState.open() ||
+      this.worktreesPageState.open() ||
+      this.issuesState.open() ||
+      this.prState.prPageOpen()
+    ) {
+      return null;
+    }
+    return this.activeFlowSession();
+  });
+
+  protected readonly activeRailWorkerCount = computed((): number => {
+    const sid = this.activeSessionForRail();
+    if (sid === null) return 0;
+    return (this.tabs.liveState(sid)?.workers ?? []).filter(
+      (worker) => worker.state === 'running' || worker.state === 'requiresAction',
+    ).length;
+  });
+
   protected readonly activeRightPane = computed(
     ():
       | { readonly kind: 'browser'; readonly sessionId: SessionId }
+      | {
+          readonly kind: 'changes';
+          readonly sessionId: SessionId;
+          readonly running: boolean;
+          readonly device: DeviceId | undefined;
+        }
       | {
           readonly kind: 'workers';
           readonly sessionId: SessionId;
@@ -456,6 +552,21 @@ export class Shell {
       }
       const flowSessionId = this.activeFlowSession();
       const project = this.activeProject();
+      if (
+        this.changesView !== null &&
+        flowSessionId !== null &&
+        this.changesPane.isOpen(flowSessionId)
+      ) {
+        const running =
+          this.tabs.liveState(flowSessionId)?.runningTurn !== undefined ||
+          this.tabs.sessionStatus(flowSessionId)?.status === 'working';
+        return {
+          kind: 'changes',
+          sessionId: flowSessionId,
+          running,
+          device: project?.device,
+        };
+      }
       if (
         this.workersView !== null &&
         flowSessionId !== null &&
@@ -484,6 +595,10 @@ export class Shell {
       return null;
     },
   );
+
+  protected closeChangesPane(sessionId: SessionId): void {
+    this.changesPane.close(sessionId);
+  }
 
   protected readonly rightPaneWidth = computed(() =>
     this.browser.widthFor(this.activeRightPane()?.sessionId ?? null),
@@ -519,9 +634,9 @@ export class Shell {
     return this.projects.lastUsed() ?? ordered[0] ?? null;
   });
 
-  protected readonly canSplitActiveTab = computed((): boolean => {
+  protected readonly activeTabLeaf = computed(() => {
     const tab = this.tabs.activeTab();
-    return tab !== null && this.tabs.paneCount(tab) < MAX_PANES_PER_TAB;
+    return tab === null ? null : (allTabLeaves(tab)[0] ?? null);
   });
 
   protected readonly overlayDefinition = computed(() => {

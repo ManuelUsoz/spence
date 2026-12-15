@@ -23,6 +23,7 @@ import { WindowFocus } from './sessions/window-focus';
 import { installE2EHook } from './settings/e2e-hook';
 import { Settings } from './settings/settings';
 import { setTheme, windowBackground } from './settings/window';
+import { frameOptions, setControlledWindow, windowPlatform } from './window/frame';
 
 /**
  * Isolate data directories so E2E runs and local dev builds never collide with an installed Spence
@@ -166,6 +167,8 @@ const createWindow = (locale: Locale): void => {
     show: false, // avoid the white flash, show once the renderer is ready
     ...(isE2EHidden ? { x: -10000, y: -10000, skipTaskbar: true, focusable: false } : {}),
     title: isDevInstance ? 'Spence (Dev)' : 'Spence',
+    // No native title bar: the topbar is the title bar (it draws minimize, maximize and close outside macOS).
+    ...frameOptions(windowPlatform(process.platform)),
     // Keeps the first paint close to the background of the theme in effect (see src/styles.css).
     backgroundColor: windowBackground(),
     webPreferences: {
@@ -178,6 +181,7 @@ const createWindow = (locale: Locale): void => {
     },
   });
   setBrowserWindow(mainWindow);
+  setControlledWindow(mainWindow);
   if (isDevInstance) {
     // Keep the dev window title instead of letting `<title>Spence</title>` in index.html overwrite it.
     mainWindow.on('page-title-updated', (event) => {
@@ -234,6 +238,7 @@ const createWindow = (locale: Locale): void => {
   });
   mainWindow.on('closed', () => {
     setBrowserWindow(null);
+    setControlledWindow(null);
     mainWindow = null;
     void MainRuntime.runPromise(WindowFocus.use((focus) => focus.setFocused(false)));
     syncTray();

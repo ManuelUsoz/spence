@@ -143,17 +143,26 @@ describe('EmptyWorkspace', () => {
     expect(all(fixture, 'empty-workspace-wallpaper')).toHaveLength(0);
   });
 
-  it('renders a quiet display heading and opens a new draft Tab from the New Tab action', async () => {
+  it('invites a new Session in the Project and starts a draft from the New Session action', async () => {
     const { fixture, tabs } = await mount([]);
     const heading = one(fixture, 'empty-workspace-heading');
-    expect(heading.className).toContain('font-display');
-    expect(heading.className).toContain('text-xl');
-    expect(heading.textContent).toContain('app');
+    expect(heading.closest('h1')?.className).toContain('font-display');
+    expect(heading.textContent?.trim()).toBe('Start a new Session');
+    expect(one(fixture, 'empty-workspace').textContent).toContain('Ask an Agent to work in app.');
+    expect(one(fixture, 'empty-workspace').textContent).not.toContain('Tab');
+    await vi.waitFor(() =>
+      expect(all(fixture, 'empty-workspace-sessions-loading')).toHaveLength(0),
+    );
+    expect(all(fixture, 'empty-workspace-pick-hint')).toHaveLength(0);
 
     one(fixture, 'empty-new-tab').click();
     expect(tabs.tabs()).toHaveLength(1);
     expect(tabs.active()?.projectId).toBe(project.id);
     expect(tabs.active()?.session).toBeNull();
+
+    // Same action as the topbar's New Session: the existing draft Tab is reused.
+    one(fixture, 'empty-new-tab').click();
+    expect(tabs.tabs()).toHaveLength(1);
   });
 
   it('lists recent unarchived Sessions in the Project and opens the clicked Session in a Tab', async () => {
@@ -164,6 +173,7 @@ describe('EmptyWorkspace', () => {
     ]);
 
     await vi.waitFor(() => expect(all(fixture, 'empty-recent-session')).toHaveLength(2));
+    expect(all(fixture, 'empty-workspace-pick-hint')).toHaveLength(1);
     expect(all(fixture, 'empty-recent-session')[0]?.getAttribute('data-slot')).toBe('button');
     expect(all(fixture, 'empty-recent-session').map((el) => el.textContent)).toEqual([
       expect.stringContaining('Latest task'),

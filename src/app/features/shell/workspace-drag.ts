@@ -1,32 +1,15 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import type { ProjectId } from '../../../shared/projects/projects.rpc';
-import type { PaneId, PanelId, TabId, WorkspacePanel } from '../../../shared/tabs/tabs.rpc';
-import type { SplitSide } from '../../../shared/tabs/workspace-layout';
+import type { TabId } from '../../../shared/tabs/tabs.rpc';
 import { Keymap } from '../../core/keymap';
 import { Tabs } from '../../core/tabs';
 
 export const DRAG_THRESHOLD_PX = 5;
-const EDGE_FRACTION = 0.25;
-
-export type DropZone = SplitSide | 'center';
-
-export interface PanelDropTarget {
-  readonly tabId: TabId;
-  readonly paneId: PaneId;
-  readonly zone: DropZone;
-}
 
 export interface TabDropTarget {
   readonly projectId: ProjectId;
   readonly fromTabId: TabId;
   readonly overTabId: TabId;
-}
-
-export interface PaneDropRegistration {
-  readonly tabId: () => TabId | null;
-  readonly paneId: () => PaneId;
-  readonly panels: () => ReadonlyArray<WorkspacePanel>;
-  readonly element: HTMLElement;
 }
 
 export interface TabDragRegistration {
@@ -35,18 +18,7 @@ export interface TabDragRegistration {
   readonly element: HTMLElement;
 }
 
-interface PendingPanelDrag {
-  readonly kind: 'panel';
-  readonly pointerId: number | null;
-  readonly startX: number;
-  readonly startY: number;
-  readonly tabId: TabId;
-  readonly sourcePaneId: PaneId;
-  readonly panelId: PanelId;
-}
-
 interface PendingTabDrag {
-  readonly kind: 'tab';
   readonly pointerId: number | null;
   readonly startX: number;
   readonly startY: number;
@@ -54,26 +26,15 @@ interface PendingTabDrag {
   readonly tabId: TabId;
 }
 
-type PendingDrag = PendingPanelDrag | PendingTabDrag;
-
-type ActiveDrag =
-  | {
-      readonly kind: 'panel';
-      readonly tabId: TabId;
-      readonly sourcePaneId: PaneId;
-      readonly panelId: PanelId;
-      readonly target: PanelDropTarget | null;
-    }
-  | {
-      readonly kind: 'tab';
-      readonly projectId: ProjectId;
-      readonly tabId: TabId;
-      readonly overTabId: TabId | null;
-    };
+interface ActiveTabDrag {
+  readonly projectId: ProjectId;
+  readonly tabId: TabId;
+  readonly overTabId: TabId | null;
+}
 
 /**
- * Coordinates direct pointer drag-and-drop for Panels (split edges + center Pane swap) and
- * Tabs (horizontal strip reorder) with a 5px activation threshold and `Keymap` Esc cancellation.
+ * Coordinates direct pointer drag-and-drop for Tabs (horizontal strip reorder)
+ * with a 5px activation threshold and `Keymap` Esc cancellation.
  */
 @Injectable({ providedIn: 'root' })
 export class WorkspaceDragService {
@@ -81,37 +42,23 @@ export class WorkspaceDragService {
   private readonly keymap = inject(Keymap);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly panes = new Set<PaneDropRegistration>();
   private readonly tabItems = new Set<TabDragRegistration>();
 
-  private pending: PendingDrag | null = null;
+  private pending: PendingTabDrag | null = null;
   private listenersAttached = false;
   private suppressClick = false;
 
-  private readonly _activeDrag = signal<ActiveDrag | null>(null);
-
-  readonly panelDropTarget = computed((): PanelDropTarget | null => {
-    const drag = this._activeDrag();
-    return drag?.kind === 'panel' ? drag.target : null;
-  });
+  private readonly _activeDrag = signal<ActiveTabDrag | null>(null);
 
   readonly tabDropTarget = computed((): TabDropTarget | null => {
     const drag = this._activeDrag();
-    if (drag?.kind !== 'tab' || drag.overTabId === null || drag.overTabId === drag.tabId) {
+    if (drag === null || drag.overTabId === null || drag.overTabId === drag.tabId) {
       return null;
     }
     return { projectId: drag.projectId, fromTabId: drag.tabId, overTabId: drag.overTabId };
   });
 
-  readonly draggingPanelId = computed((): PanelId | null => {
-    const drag = this._activeDrag();
-    return drag?.kind === 'panel' ? drag.panelId : null;
-  });
-
-  readonly draggingTabId = computed((): TabId | null => {
-    const drag = this._activeDrag();
-    return drag?.kind === 'tab' ? drag.tabId : null;
-  });
+  readonly draggingTabId = computed((): TabId | null => this._activeDrag()?.tabId ?? null);
 
   private readonly handlePointerMove = (event: PointerEvent): void => this.onPointerMove(event);
   private readonly handlePointerUp = (event: PointerEvent): void => this.onPointerUp(event);
@@ -127,39 +74,10 @@ export class WorkspaceDragService {
     this.destroyRef.onDestroy(() => this.detachListeners());
   }
 
-  /** Registers a `PaneView` element for drop-zone hit-testing and returns an unregister callback. */
-  registerPane(entry: PaneDropRegistration): () => void {
-    this.panes.add(entry);
-    return () => this.panes.delete(entry);
-  }
-
   /** Registers a `TabStrip` item element for horizontal reorder hit-testing and returns an unregister callback. */
   registerTab(entry: TabDragRegistration): () => void {
     this.tabItems.add(entry);
     return () => this.tabItems.delete(entry);
-  }
-
-  /** Begins tracking a potential Panel drag on `pointerdown` (activates past `5px` movement). */
-  beginPanelDrag(options: {
-    readonly pointerId: number | null;
-    readonly clientX: number;
-    readonly clientY: number;
-    readonly tabId: TabId;
-    readonly paneId: PaneId;
-    readonly panelId: PanelId;
-  }): void {
-    this.suppressClick = false;
-    this.pending = {
-      kind: 'panel',
-      pointerId: options.pointerId,
-      startX: options.clientX,
-      startY: options.clientY,
-      tabId: options.tabId,
-      sourcePaneId: options.paneId,
-      panelId: options.panelId,
-    };
-    this._activeDrag.set(null);
-    this.attachListeners();
   }
 
   /** Begins tracking a potential Tab drag on `pointerdown` (activates past `5px` horizontal movement). */
@@ -172,7 +90,6 @@ export class WorkspaceDragService {
   }): void {
     this.suppressClick = false;
     this.pending = {
-      kind: 'tab',
       pointerId: options.pointerId,
       startX: options.clientX,
       startY: options.clientY,
@@ -213,44 +130,17 @@ export class WorkspaceDragService {
 
     if (active === null) {
       const dx = event.clientX - pending.startX;
-      const dy = event.clientY - pending.startY;
-      const movedEnough =
-        pending.kind === 'tab'
-          ? Math.abs(dx) >= DRAG_THRESHOLD_PX
-          : Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX;
-      if (!movedEnough) return;
-
-      active =
-        pending.kind === 'panel'
-          ? {
-              kind: 'panel',
-              tabId: pending.tabId,
-              sourcePaneId: pending.sourcePaneId,
-              panelId: pending.panelId,
-              target: null,
-            }
-          : {
-              kind: 'tab',
-              projectId: pending.projectId,
-              tabId: pending.tabId,
-              overTabId: null,
-            };
+      if (Math.abs(dx) < DRAG_THRESHOLD_PX) return;
+      active = {
+        projectId: pending.projectId,
+        tabId: pending.tabId,
+        overTabId: null,
+      };
     }
 
     event.preventDefault();
-    if (active.kind === 'panel') {
-      const target = this.hitTestPanel(
-        active.tabId,
-        active.sourcePaneId,
-        active.panelId,
-        event.clientX,
-        event.clientY,
-      );
-      this._activeDrag.set({ ...active, target });
-    } else {
-      const overTabId = this.hitTestTab(active.projectId, event.clientX);
-      this._activeDrag.set({ ...active, overTabId });
-    }
+    const overTabId = this.hitTestTab(active.projectId, event.clientX);
+    this._activeDrag.set({ ...active, overTabId });
   }
 
   private onPointerUp(event: PointerEvent): void {
@@ -267,24 +157,6 @@ export class WorkspaceDragService {
       this.suppressClick = false;
     });
 
-    if (active.kind === 'panel') {
-      const target =
-        this.hitTestPanel(
-          active.tabId,
-          active.sourcePaneId,
-          active.panelId,
-          event.clientX,
-          event.clientY,
-        ) ?? active.target;
-      if (target === null) return;
-      if (target.zone === 'center') {
-        this.tabs.swapPanelToPane(active.panelId, target.paneId);
-      } else {
-        this.tabs.movePanelToSplit(active.panelId, target.paneId, target.zone);
-      }
-      return;
-    }
-
     const overTabId = this.hitTestTab(active.projectId, event.clientX) ?? active.overTabId;
     if (overTabId !== null && overTabId !== active.tabId) {
       this.tabs.reorderTabs(active.projectId, active.tabId, overTabId);
@@ -294,59 +166,6 @@ export class WorkspaceDragService {
   private onPointerCancel(event: PointerEvent): void {
     if (!this.matchesPointer(event)) return;
     this.cancel();
-  }
-
-  private hitTestPanel(
-    tabId: TabId,
-    sourcePaneId: PaneId,
-    _panelId: PanelId,
-    clientX: number,
-    clientY: number,
-  ): PanelDropTarget | null {
-    for (const entry of this.panes) {
-      if (entry.tabId() !== tabId) continue;
-      const rect = entry.element.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      if (
-        clientX < rect.left ||
-        clientX > rect.right ||
-        clientY < rect.top ||
-        clientY > rect.bottom
-      ) {
-        continue;
-      }
-
-      const targetPaneId = entry.paneId();
-      const rx = (clientX - rect.left) / rect.width;
-      const ry = (clientY - rect.top) / rect.height;
-
-      let bestSide: SplitSide | null = null;
-      let bestDist = EDGE_FRACTION;
-      if (rx < bestDist) {
-        bestDist = rx;
-        bestSide = 'left';
-      }
-      if (1 - rx < bestDist) {
-        bestDist = 1 - rx;
-        bestSide = 'right';
-      }
-      if (ry < bestDist) {
-        bestDist = ry;
-        bestSide = 'top';
-      }
-      if (1 - ry < bestDist) {
-        bestSide = 'bottom';
-      }
-
-      if (bestSide !== null) {
-        if (!this.tabs.canDropSplit(tabId, sourcePaneId, targetPaneId)) return null;
-        return { tabId, paneId: targetPaneId, zone: bestSide };
-      }
-
-      if (sourcePaneId === targetPaneId) return null;
-      return { tabId, paneId: targetPaneId, zone: 'center' };
-    }
-    return null;
   }
 
   private hitTestTab(projectId: ProjectId, clientX: number): TabId | null {

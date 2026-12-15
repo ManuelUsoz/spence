@@ -4918,11 +4918,11 @@ describe('SessionView', () => {
     const s1 = SessionId.make('s1');
     const s2 = SessionId.make('s2');
     const t1 = TabId.make('t1');
+    const t2 = TabId.make('t2');
     const pane1 = PaneId.make('pane-1');
     const pane2 = PaneId.make('pane-2');
     const panel1 = PanelId.make('panel-1');
     const panel2 = PanelId.make('panel-2');
-    const splitPane = PaneId.make('split-1');
     const activations = Effect.runSync(Queue.unbounded<TabActivation>());
 
     const layer = makeDesktopTestLayer(
@@ -4941,16 +4941,8 @@ describe('SessionView', () => {
                         id: t1,
                         focusedPanelId: panel1,
                         layout: {
-                          rootPaneId: splitPane,
+                          rootPaneId: pane1,
                           nodes: [
-                            {
-                              _tag: 'Split',
-                              id: splitPane,
-                              direction: 'horizontal',
-                              ratio: 0.5,
-                              first: pane1,
-                              second: pane2,
-                            },
                             {
                               _tag: 'Leaf',
                               id: pane1,
@@ -4958,11 +4950,18 @@ describe('SessionView', () => {
                                 {
                                   id: panel1,
                                   spec: { _tag: 'Session', sessionId: s1 },
-                                  collapsed: false,
-                                  heightShare: 1,
                                 },
                               ],
                             },
+                          ],
+                        },
+                      },
+                      {
+                        id: t2,
+                        focusedPanelId: panel2,
+                        layout: {
+                          rootPaneId: pane2,
+                          nodes: [
                             {
                               _tag: 'Leaf',
                               id: pane2,
@@ -4970,8 +4969,6 @@ describe('SessionView', () => {
                                 {
                                   id: panel2,
                                   spec: { _tag: 'Session', sessionId: s2 },
-                                  collapsed: false,
-                                  heightShare: 1,
                                 },
                               ],
                             },

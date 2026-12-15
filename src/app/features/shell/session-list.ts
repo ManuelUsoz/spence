@@ -49,7 +49,6 @@ export interface SessionRow {
   readonly selected: boolean;
   readonly archived: boolean;
   readonly pinned?: boolean;
-  readonly canOpenInSplit?: boolean;
   readonly status: SessionStatus;
   readonly activity?: LiveActivity;
   readonly blockedTarget?: string;
@@ -65,7 +64,6 @@ export interface SessionRow {
 export interface SidebarWorkerRow {
   readonly id: SessionId;
   readonly ancestors: ReadonlyArray<SessionId>;
-  readonly canOpenInSplit: boolean;
   readonly title: string;
   readonly status: string;
   readonly needsPermission: boolean;
@@ -403,8 +401,6 @@ export interface RowClickEvent {
                 [attr.aria-current]="worker.active ? 'page' : null"
                 [hlmTooltip]="workerTip"
                 position="right"
-                [hlmContextMenuTrigger]="workerMenu"
-                [hlmContextMenuTriggerData]="{ $implicit: worker }"
                 [class.bg-sidebar-accent]="worker.active"
                 class="hover:bg-sidebar-accent focus-visible:ring-ring flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-start text-xs transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 outline-none focus-visible:ring-2 focus-visible:ring-inset"
                 (focus)="roving.focusedKey.set(worker.id)"
@@ -455,21 +451,6 @@ export interface RowClickEvent {
       }
     </ng-template>
 
-    <ng-template #workerMenu let-worker>
-      <hlm-dropdown-menu class="w-52">
-        <button
-          type="button"
-          hlmDropdownMenuItem
-          data-testid="worker-open-in-split"
-          [disabled]="!worker.canOpenInSplit"
-          (triggered)="workerOpenInSplit.emit(worker)"
-          i18n
-        >
-          Open in split
-        </button>
-      </hlm-dropdown-menu>
-    </ng-template>
-
     <ng-template #sessionMenu let-rowId>
       @if (rowById(rowId); as row) {
         <app-session-context-menu
@@ -478,13 +459,11 @@ export interface RowClickEvent {
           [selected]="row.selected"
           [selectedCount]="selectedCount()"
           [selectedAllArchived]="selectedAllArchived()"
-          [canOpenInSplit]="row.canOpenInSplit !== false"
           [showMoveToGroup]="true"
           [customGroups]="customGroups()"
           [currentGroupId]="row.customGroupId"
           (open)="menuOpen.emit(row)"
           (openInNewTab)="menuOpenInNewTab.emit(row)"
-          (openInSplit)="menuOpenInSplit.emit(row)"
           (rename)="startRename(row.id)"
           (togglePin)="menuTogglePin.emit(row)"
           (archive)="menuArchive.emit(row)"
@@ -577,7 +556,6 @@ export class SessionList {
   }>();
   readonly menuCreateGroupAndMove = output<SessionRow>();
   readonly workerOpen = output<SidebarWorkerRow>();
-  readonly workerOpenInSplit = output<SidebarWorkerRow>();
   readonly toggleSelect = output<SessionId>();
   readonly extendSelection = output<{ readonly from: SessionId; readonly to: SessionId }>();
   readonly deleteKey = output<SessionRow>();
@@ -587,7 +565,6 @@ export class SessionList {
   readonly clearSelection = output();
   readonly menuOpen = output<SessionRow>();
   readonly menuOpenInNewTab = output<SessionRow>();
-  readonly menuOpenInSplit = output<SessionRow>();
   readonly menuTogglePin = output<SessionRow>();
   readonly menuArchive = output<SessionRow>();
   readonly menuUnarchive = output<SessionRow>();

@@ -113,15 +113,10 @@ test('returns from a running Worker and can explicitly reopen it in a split', as
   expect(await scroller.evaluate((element) => element.scrollTop)).toBe(240);
   await workerRow.click();
   await expect(worker.getByTestId('stop')).toBeVisible();
+  await stopWorker(page);
   await worker.getByTestId('worker-parent').click();
   await expect(parent.getByTestId('composer-input')).toHaveValue('Unsent parent draft');
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(240);
-  await workerRow.click({ button: 'right' });
-  await page.getByTestId('worker-open-in-split').click();
-  await expect(page.getByTestId('pane-view')).toHaveCount(2);
-  await expect(worker.getByTestId('stop')).toBeVisible();
-  await stopWorker(page);
-  await worker.getByTestId('worker-parent').click();
   await expect(worker).toHaveCount(0);
   await expect(parent.getByTestId('stop')).toBeHidden();
 });
